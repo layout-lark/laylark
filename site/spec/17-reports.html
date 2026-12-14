@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 17 章 报告 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 17 章：报告（Reports）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a class="here" href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（7 节）</summary><ul><li class="lv2"><a href="#s-17-1">17.1 报告的范围、分工与诊断独立性</a></li>
+    <li class="lv2"><a href="#s-17-2">17.2 求值报告必含内容（解释器侧）</a></li>
+    <li class="lv2"><a href="#s-17-3">17.3 断言检查报告必含内容（检查器侧）</a></li>
+    <li class="lv2"><a href="#s-17-4">17.4 端口检查与引脚被切导致端口丢失的报告（资料性草案）</a></li>
+    <li class="lv2"><a href="#s-17-5">17.5 非输出检查证据的交付边界</a></li>
+    <li class="lv2"><a href="#s-17-6">17.6 禁止误导性签核声明</a></li>
+    <li class="lv2"><a href="#s-17-7">17.7 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 17 章</span><span class="chip">正文</span></p><h1>第 17 章　报告</h1><p class="spec-en-sub">Reports · <code>docs/spec/17-reports.md</code></p></header>
+<p>本章规定 Laylark 求值报告与断言检查报告<strong>必须包含的内容与字段语义</strong>，以及报告的禁止性表述。本章不规定报告的具体磁盘序列化格式（如 JSON 或 HTML 模式；推荐交付格式见资料性附录 E，跨实现比对报告所需核对的字段见第 19 章）。</p>
+<h2 id="s-17-1">17.1 报告的范围、分工与诊断独立性<a class="h-anchor" href="#s-17-1" aria-label="#">#</a></h2>
+<p>17.1.1 <strong>只规定内容与字段语义，不规定文件格式</strong>：Laylark 0.1 规范正文仅规定求值报告与断言检查报告<strong>必须包含的信息项与字段语义</strong>，不强制具体的磁盘编码、文件扩展名或排版形式（例如 JSON 模式、结构清单格式与检查证据包格式均留待资料性附录 E 推荐；两个合规实现比对报告时必须核对的语义字段由第 19 章规定）。</p>
+<p>17.1.2 <strong>解释器与检查器的报告分工</strong>：遵循第 0 章 0.5.1 三类规范一致性：</p>
+<ul>
+<li><strong>解释器</strong>在每次求值结束时必须产出<strong>求值报告</strong>（17.2 节），并在求值成功时一并产出结构清单（第 11 章 11.6.1）与供检查器消费的逻辑检查证据（17.5 节）；
+</li><li><strong>检查器</strong>在每次断言检查结束时必须产出<strong>断言检查报告</strong>（17.3–17.4 节）；
+</li><li><strong>完整实现</strong>可以将求值报告与断言检查报告合并输出为同一份交付报告，或作为两份通过输入摘要相互绑定的关联报告输出，但两者各自必含的全部内容均不得缺失。
+</li></ul>
+<p>17.1.3 <strong>诊断信息独立于程序字符串格式</strong>：求值报告与断言检查报告面向工程师与下游审计工具，不属于程序内可观察的 <code>string</code> 值；报告不受第 2 章 2.3.2、2.3.4 的格式化限制，<strong>可以且建议</strong>直接写出精确有理分数（如 <code>1/3</code>）以及各层（含非输出特殊层）的底层 GDS <code>(L, D)</code> 编号（第 2 章 2.3.5）。</p>
+<p>17.1.4 <strong>报告只覆盖单次运行</strong>：本章规定的求值报告与断言检查报告只描述一次求值（及对其输出的一次检查）的输入、过程与结果。语言只规定单次运行的行为：同一设计在多个工艺实现上分别运行后，是否汇总各次结果并出具迁移报告、汇总报告采用何种形式，由工具决定；哪些结果满足验收条件，由项目自行制定。本规范不定义迁移报告或可迁移等级。示例：两个工艺实现都通过加载收尾的接口兼容性检查，其中一个在执行 <code>tech().PMOS(w=9)</code> 时调用 <code>fail(...)</code>，则该次运行按基本错误 <code>E2-9</code> 失败，其求值报告照常按 17.2 节写出；两次运行是否合并成一份对照表，不属于本章要求。</p>
+<h2 id="s-17-2">17.2 求值报告必含内容（解释器侧）<a class="h-anchor" href="#s-17-2" aria-label="#">#</a></h2>
+<p>17.2.1 <strong>求值配置、源码指纹与全部输入输出摘要（含阶段适用语义）</strong>：每次求值报告必须完整记录下列配置与摘要，以便复现与核对证据归属。对全部强制字段，报告必须<strong>严格区分“确定值”、“读取失败（附错误码与诊断）”与“尚未生成/不适用（<code>not_generated</code> / <code>not_applicable</code>）”</strong>——求值在入口加载失败、基本错误失败或资源中止而未产出 GDS 时，对应产物字段必须标为 <code>not_generated</code>，<strong>绝不得填 <code>0</code> 或伪造空摘要</strong>：</p>
+<ol>
+<li><strong>工具与入口标识</strong>：解释器标识与版本号；选定入口标识（明确标明是常规 <code>@entry</code> 还是单 cell 测试入口，以及是由唯一入口自动选定还是由求值配置显式指定；若为单 cell 测试入口，须列出目标 <code>@cell</code> 及其外部实参，第 5 章 5.6.1、5.7.2；入口加载前即失败时如实标明失败阶段）；
+</li><li><strong>包、根工作区源码指纹、工艺、前导库与锁定校验</strong>：本次绑定的工艺实现，即所选入口以 <code>@entry(tech=...)</code> 指定的实现类（第 5、18 章）——给出实现包名、版本、内容哈希与实现类名；单 cell 测试入口按第 5 章 5.7 节从该次运行的求值配置取得所绑定的类，它也必须是实现类（第 18 章），报告给出同样各项并标明来源；本次运行所用预声明前导库的标识，即其源码的 MD5（附录 I I.4.1，Laylark 0.1 为 <code>5ed1f90002c14c8cc21ba981302bcc17</code>）；本次求值实际加载的全部显式版本包清单（包名、版本、第 4 章 4.2.3 内容哈希）及锁定文件校验结果；以及<strong>隐式根设计工作区内实际加载的全部 <code>.lyk</code> 源文件清单</strong>（相对工作区规范 POSIX 路径与原始字节的 MD5 值；读取失败时标 <code>read_failed</code> 并附诊断）；
+</li><li><strong>外部输入与产物摘要</strong>：所有引用的网表文件（第 14 章）路径、所声明的方言名（省略 <code>&quot;format&quot;</code> 时写“未声明”，并列出参与比较的方言与因无法读取而不参与的方言，第 14 章 14.1.4）与原始字节的 MD5 值（读取失败时标 <code>read_failed</code>）；解释器收到的有序外部 GDS 搜索路径列表（第 0 章 0.4.1 第 5 项、第 12 章）；所有实际选中的外部 GDS 文件路径与原始字节的 MD5 值（逐文件明细见 17.2.4）；求值成功时产出的输出 GDS 文件、结构清单与逻辑检查证据集合（17.5 节）的 MD5 值（求值失败或中止时此三项标 <code>not_generated</code>）。
+</li></ol>
+<p>本章与第 19 章所称的“摘要”，凡写进报告或证据文件的，一律是 MD5，写成 32 位小写十六进制。</p>
+<p>17.2.2 <strong>“由实现定义”项的实际取值（第 0 章 0.2.2–0.2.3）</strong>：凡本规范定为<strong>由实现定义（implementation-defined）</strong>的行为或取值，必须逐项载入本次求值报告（不得仅在外部产品手册中说明）：</p>
+<ol>
+<li>解释器支持的语言版本集合，以及本次求值实际加载的每一个 <code>.lyk</code> 文件所声明的语言版本（第 1 章 1.5.2）；
+</li><li>本次求值实际生效的资源上限配置（步数、内存、有理数位数、区域顶点数、递归深度等，第 3 章 3.6.2）；
+</li><li>区域写成 GDS <code>BOUNDARY</code> 时所采用的多边形切分策略的稳定算法名与版本号（第 6 章 6.7.2、第 10 章 10.3.2）；
+</li><li>若开启了宽松模式，各项放宽实际采用的规则（网格、取整方向与计算步骤，第 0 章 0.4.3 第 3 项）；未开启时标 <code>not_applicable</code>；
+</li><li>网表方言与适配器诊断：本次求值使用的每个网表方言名；若使用了实现另行接受的方言名，写明它所指的方言变体及与附录 G、H 基准规则的差异（第 14 章 14.1.4）；报告中的每条适配器诊断写出实现所用的诊断标识及其含义（第 20 章 20.2.1 第 4 项）。
+</li></ol>
+<p>结构名的兼容改名不是语言的配置项（第 0 章 0.4.4、第 11 章），报告中不设结构名长度上限或兼容改名配置。</p>
+<p>17.2.3 <strong>求值模式、精度与非输出层记录</strong>：</p>
+<ol>
+<li><strong>求值模式与实际放宽（第 0 章 0.4.3）</strong>：明确报告本次为<strong>保守模式</strong>还是<strong>宽松模式</strong>。开启宽松模式时，报告必须：
+<ul>
+<li>写明放宽配置（各类放宽采用的网格与取整方向等，规则本身按 17.2.2 第 4 项）；
+</li><li>按第 0 章 0.4.3 第 2 项所列五类逐类记录<strong>实际发生</strong>的放宽及每类的发生次数（某类未发生记 <code>0</code>）：放置时与负片裁剪后的离网舍入（第 8 章）、回读结果取整（第 9 章）、外部 GDS 未映射源层自动丢弃（第 12 章）、网表函数结果舍入（第 14 章）、<code>Region</code> 测量方法使用全局网格与舍入方向（第 6 章）；
+</li><li>逐次给出发生位置：Laylark 源码位置（文件、行、列）与所属放置或调用；网表函数舍入另给网表文件、行、实例路径与参数名；外部 GDS 自动丢弃按 17.2.4 第 2 项逐 <code>(结构名, 源 (L, D))</code> 列出；离网舍入另须给出原精确有理值与舍入后的网格值；
+</li><li>显著标明本次输出与检查结果<strong>不在实现间等价要求之内</strong>（第 0 章 0.4.3 第 4 项、第 19 章 19.1.3），即使本次没有实际发生任何放宽。
+</li></ul>
+</li></ol>
+<p>保守模式下本项只记模式名。</p>
+<ol>
+<li><strong>数据库单位、网格与 <code>UNITS</code>（第 10 章 10.2.6）</strong>：列出本次求值生效的精确 <code>dbu</code> 与 <code>GRID</code>（单位 μm），并标明两者都取自入口的声明（单 cell 测试取自求值配置，第 5 章 5.6.2、5.7.1）；若入口加载前即失败尚未确定，两者都标 <code>not_applicable</code>；求值成功产出 GDS 时，列出实际写入输出 GDS 库头 <code>UNITS</code> 记录的两个 <code>REAL8</code> 字段的精确解码值及原始 16 字节十六进制表示（要求写出原始十六进制字节属）；<strong>若求值失败或中止未产出有效 GDS（17.2.6），输出 <code>UNITS</code> 字段必须标为 <code>not_generated</code>，严禁填写 <code>0</code> 或伪造字节</strong>；
+</li><li><strong>跳过未写出的非输出特殊层</strong>：列出本次输出可达结构中出现、但因负层号（第 7 章 7.1.2、7.2.3，即全部 <code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code> 的非输出特殊层）而未写进输出 GDS 的全部特殊层清单及各自所在结构/图形数（求值未达输出阶段时标 <code>not_generated</code>）。
+</li></ol>
+<p>17.2.4 <strong>外部 GDS 源文件摘要与逐引用上下文统计（第 12 章）</strong>：每次 <code>gds_file(...)</code> 调用只读入一个文件。为保证同一份外部文件以不同 <code>root</code> 或不同映射被多次引用时统计口径唯一，报告必须按下列两层分别记录：</p>
+<ol>
+<li><strong>源文件级摘要表（按实际选中文件的规范路径去重）</strong>：列出本次求值实际选中（或尝试读取而失败）的每一份外部 GDS 文件：规范路径、命中位置（写下该调用的 <code>.lyk</code> 文件所在目录，或解释器搜索路径列表中的第几项，第 12 章）、原始字节的 MD5 值（依第 12 章首次读取快照唯一）、源库物理 <code>dbu</code>；凡有调用声明了 <code>md5</code>，另列预期值与校验结果。读取或校验失败时，摘要标 <code>read_failed</code> 并附错误码（如找不到文件 <code>E12-1</code>、<code>md5</code> 不符 <code>E12-7</code>、流格式错误 <code>E10-4</code>），<code>dbu</code> 标 <code>unavailable</code>；
+</li><li><strong>逐引用上下文统计表（按独立引用配置键分列，绝不跨配置混并）</strong>：以四元组 <code>(实际选中的源文件, 选定 root, 生效 layers 映射, rename/prefix 改写)</code> 作为引用上下文键：
+<ul>
+<li><strong>调用处</strong>：列出归入该上下文的每个调用处（<code>.lyk</code> 文件、行、列）及其所写的路径参数；同一相对路径从不同 <code>.lyk</code> 文件调用而命中不同文件时，属于不同的上下文；
+</li><li><strong>去重规则</strong>：源码以完全相同的引用上下文键多次调用 <code>gds_file(...)</code>（缓存复用）时，报告合并为唯一一条上下文条目并记录复用次数；只要 <code>root</code>、<code>layers</code> 或 <code>rename</code>/<code>prefix</code> 任一项不同（例如对同一文件一次把文字所用的源编号 <code>(81, 7)</code> 映射到目标层、另一次以 <code>(81, 7): None</code> 显式丢弃），<strong>必须分列为两条独立的引用上下文条目</strong>；<code>md5</code> 与 <code>dbu</code> 声明只作校验，不改变上下文键；
+</li><li><strong>根结构表示</strong>：列出本次 <code>gds_file(...)</code> 引用选定的单个 <code>root</code>（外部 GDS 原样往返属于第 19 章一致性测试要求，不在语言求值报告中作为入口模式）；
+</li><li><strong>逐 <code>(结构名, 源 (L, D))</code> 使用与丢弃明细</strong>：在本次引用上下文可达结构内，分别列出每个实际用到的 <code>(结构名, 源 (L, D))</code> 的映射目标层与按元素类型分计的留存元素数，以及每个被丢弃的 <code>(结构名, 源 (L, D))</code> 的丢弃原因类别——<code>layers</code> 中显式写为 <code>None</code>，或宽松模式下因缺少映射条目而自动丢弃（第 0 章 0.4.3）——与按元素类型分计的被丢弃元素数（读入阶段即失败的引用标 <code>unavailable</code> 并附错误码）。
+</li></ul>
+</li></ol>
+<p>17.2.5 <strong>结构清单摘要与试生成清单（按生成调用单列）</strong>：</p>
+<ul>
+<li>报告须汇总输出 GDS 的结构母版总数、输出根集合、同名合并次数以及逻辑根标识与最终 <code>STRNAME</code> 对照（详表见第 11 章 11.6.1 结构清单）；
+</li><li><strong>试生成清单（第 5 章 5.5.2）</strong>：单独列出全部已调用 <code>@cell</code> 生成但未从输出根可达（未被任何可达结构放置、也未在入口经 <code>place(s)</code> 写出为输出根）的结构生成，<strong>必须按每一次源码生成调用逐条列出</strong>（不得按缓存复用合并去重），每条记录包含 <code>@cell</code> 来源、调用位置（文件、行、列）、求值期候选结构名，以及该次生成内部登记但未检查的声明、断言与豁免标注条数。
+</li></ul>
+<p>17.2.6 <strong>未执行的断言语句与求值终止状态</strong>：</p>
+<ul>
+<li><strong>未执行的断言语句</strong>：对于从选定入口可达的全部 <code>@cell</code> 定义体，凡在本次求值期间处于未执行分支（执行次数为 <code>0</code>）的断言语句，必须在报告中明确标出“未执行”——根设计工作区内的文件须逐条给出源码位置（文件、行、列）与断言名/类别，导入包内的文件可以按包与未执行语句条数汇总；
+</li><li><strong>求值终止状态与诊断</strong>：标明本次求值为“成功”、“基本错误失败”或“资源中止”。失败或中止时不得产出有效 GDS，且每条诊断必须按第 3 章 3.6.3 给出源码文件、行、列及对应四类执行上下文（资源中止另须给出耗费资源最多的源码位置，第 3 章 3.6.2）。
+</li></ul>
+<p>17.2.7 <strong>非阻断运行期警告（标签删除、pin 渲染图形被切、<code>int(num)</code> 整数强转与 <code>set_bbox</code> 重复声明）</strong>：文字标签按实际放置层与注册点裁剪，本 cell 该层的负片切到注册点即删除该标签（第 8 章）；pin 的渲染图形同样只按实际写入层被负片裁剪，逻辑 pin 保留完整声明（第 13 章）；单参 <code>int(x)</code> 对分母为 1 的整数值 <code>num</code> 执行显式强转时按第 2 章 2.2.9 发出告警（非整数有理数 <code>num</code> 直接报基本错误 <code>E2-3</code>，不发告警）；同一活动 <code>@cell</code> 生成内第二次及以后每次有效调用 <code>set_bbox(box)</code> 时按第 8 章 8.5.1 发出重复声明告警（非法或零面积参数直接报 <code>E13-2</code>，不发告警）。解释器按第 2、8、13 章给出的下列四类非阻断警告，必须按类别逐条列入求值报告的警告清单（<strong>不混入也不重复写入仅承载终止错误的顶层 <code>diagnostics</code> 清单</strong>）：</p>
+<ul>
+<li><strong>标签被删除</strong>（稳定警告标识 <code>warning:label-deleted</code>）：实际删除的每条文字标签（含 <code>text(...)</code> 放置的文字与 pin 渲染生成的文字）——所属结构名与逻辑生成标识、标签文字、实际层（含底层 <code>(L, D)</code> 编号）、注册点坐标；来自 pin 渲染时另给引脚名；
+</li><li><strong>pin 渲染图形被切</strong>（稳定警告标识 <code>warning:pin-render-cut</code>）：实际被负片切到的 pin 渲染图形——所属结构名与逻辑生成标识、引脚名及其在 <code>.pins[name]</code> 元组中的序号、实际层（含底层 <code>(L, D)</code> 编号）、切前外框与切后留存面积，并标明是否已被全部切空；实现保存运行轨迹时，上列两项每条另附造成删除或切割的负片放置源码位置（文件、行、列）；
+</li><li><strong><code>int(num)</code> 整数强转</strong>（稳定警告标识 <code>warning:int-from-num</code>）：按全局动态执行次序逐次记录每一次成功的 <code>int(num)</code> 强转——调用 <code>int(...)</code> 的源码位置（文件、行、列）、所处阶段（模块加载阶段、入口阶段或 <code>@cell</code> 生成阶段）、在活动 <code>@cell</code> 已完成命名/封口时给出所属结构名与逻辑生成标识（模块加载阶段、入口阶段或因后续错误/资源中止未完成封口时标为空/<code>null</code>），以及被强转的精确整数值；
+</li><li><strong><code>set_bbox</code> 重复声明</strong>（稳定警告标识 <code>warning:bbox-redefined</code>）：同一活动 <code>@cell</code> 单次逻辑生成内从第二次有效调用 <code>set_bbox(box)</code> 起，按全局动态执行次序逐次记录每一次覆盖——本次 <code>set_bbox</code> 调用的源码位置 <code>loc</code>（文件、行、列）、同一次生成内紧邻上一次有效 <code>set_bbox</code> 调用的源码位置 <code>previous_loc</code>（例如连续三次有效调用 <span class="math">b<sub>1</sub>, b<sub>2</sub>, b<sub>3</sub></span> 依次产出 <span class="math">(b<sub>1</sub> → b<sub>2</sub>)</span> 与 <span class="math">(b<sub>2</sub> → b<sub>3</sub>)</span> 两条告警）、在完成命名/封口时给出所属结构名与逻辑生成标识（因后续错误/资源中止未完成封口时标为空/<code>null</code>），以及上一次与本次传入的原始未取整精确矩形 <strong><code>previous_bbox</code></strong> 与 <strong><code>new_bbox</code></strong>（均采用两点嵌套数组 <code>[[xmin, ymin], [xmax, ymax]]</code> 精确有理表示，最后一次有效声明覆盖前值作为本生成的显式外框）。
+</li></ul>
+<p><strong>动态次序、<code>stderr</code> 输出与 <code>@cell</code> 子树缓存重放（适用于默认启用的 <code>warning:int-from-num</code> 与 <code>warning:bbox-redefined</code>）</strong>：循环或多次调用不去重；<code>@cell</code> 缓存项按发生顺序记录其完整动态调用子树（含自身及按调用次序展开的子 <code>@cell</code> 生成）产生的告警序列，当且仅当某次 <code>@cell</code> 调用在入口处直接命中缓存跳过函数体时按序重放该完整子树序列，确保嵌套父警→子警→父警及冷热求值的全局次序一致且不重复。命令行工具在运行求值或检查时默认按发生次序将这些告警输出到标准错误流（<code>stderr</code>）；若后续发生基本错误（报告 <code>status = &quot;error&quot;</code>）或资源中止（报告保留独立 <code>status = &quot;resource_abort&quot;</code>），先发生的告警排在终止诊断之前，并在未完成求值报告的警告清单中予以保留。</p>
+<p>摊平放置拷进当前 cell 的元素不是当前 cell 的引脚渲染输出（第 9 章 9.4.2 第 4 项）：被切时不给“pin 渲染图形被切”警告；其中的文字被删除时按普通文字给“标签被删除”警告，不附引脚名。</p>
+<p>警告不是基本错误（第 20 章 20.1.2），不改变求值终止状态与退出码，也不改变输出 GDS。实现未启用某类警告时，报告须标明该类警告“未启用”，不得以空清单冒充“未发生”。</p>
+<h2 id="s-17-3">17.3 断言检查报告必含内容（检查器侧）<a class="h-anchor" href="#s-17-3" aria-label="#">#</a></h2>
+<p>17.3.1 <strong>检查顶层、多根分报告、输入摘要绑定与完成标志</strong>：依据第 16 章 16.1.2，检查器默认对入口写出的<strong>每一个输出根</strong>各自执行一次检查并<strong>各出一份独立的检查结果</strong>（或按检查顶层严格隔离的独立报告段，绝不将不同检查顶层的实例、违例或端口统计混并）；配置亦可只选其中一个检查顶层。每一份检查顶层报告的头部必须包含下列强制字段：</p>
+<ol>
+<li><strong>检查顶层、选定方式、检查层级 <code>check_level</code> 与 <code>&quot;auto&quot;</code> 策略披露</strong>：检查报告根部及每一份检查顶层摘要必须记录本次运行的<strong>规范检查层级 <code>check_level</code></strong>（非负整数 <code>0</code> / <code>1</code> / <code>&lt;k&gt;</code>、默认 <code>&quot;auto&quot;</code> 或完整复核 <code>&quot;full&quot;</code>，第 16 章 16.5.1；不再设 <code>check_mode</code>）；每份检查顶层报告另须记录所依据检查顶层的最终输出结构名 <code>STRNAME</code>、唯一<strong>逻辑根标识</strong>（第 11 章 11.5.1、第 16 章 16.1.2）以及该顶层是由“默认全输出根检查”自动纳入还是由检查配置显式指定。<strong>当 <code>check_level == &quot;auto&quot;</code> 时（方案 B：自动展开深度策略由实现定义，第 0 章 0.2.2–0.2.3）</strong>，报告<strong>必须</strong>额外披露实现本次采用的 <code>&quot;auto&quot;</code> 策略标识与版本号、生效的阈值/预算配置参数，以及该检查顶层本次实际展开边界的结构化摘要（如已展开/未展开子放置或生成计数、触及截断边界的最大/最小深度摘要等，不得仅写 <code>&quot;auto&quot;</code> 字符串而省略策略与实际展开边界）；
+</li><li><strong>全部检查输入的摘要绑定</strong>：所检查的输出 GDS、逻辑检查证据集合（17.5 节）、工艺实现交付的连通规则表（<code>tech().connectivity</code>，第 15 章）、网表及外部豁免输入的 MD5 值（17.2.1；缺失或未提供项须标 <code>not_provided</code> / <code>missing</code> 而非空串），防止事后复查或回标错用不同运行批次的产物；
+</li><li><strong>完成标志、预期实例数、主动跳过子断言计数与未访问计数</strong>：
+<ul>
+<li>布尔字段 <code>completed</code>（是否完整检查完本次 <code>check_level</code> 下该检查顶层需评估的全部断言实例）、本次检查层级下的<strong>预期需评估断言实例总数</strong>（非 <code>&quot;full&quot;</code> 层级 <code>0</code>、<code>&lt;k&gt;</code>、<code>&quot;auto&quot;</code> 下仅计 <span class="math">π = ()</span> 的顶层实例，<code>&quot;full&quot;</code> 下计全部可达实例；若在放置树枚举或前置证据包络校验完成前即因资源中止或损坏证据而中断，则标 <code>unknown</code>，绝不填 <code>0</code>）、<strong>实际已完成检查的实例数</strong>、<strong>未访问/未完成实例数</strong>（预期总数未知时标 <code>unknown</code>），以及独立列出的<strong>主动跳过子单元断言数 <code>skipped_subcell_assertions</code></strong>（非 <code>&quot;full&quot;</code> 层级下因 <span class="math">π ≠ ()</span> 被主动跳过的全部可达子结构断言实例总数，按完整展开放置树含 <code>AREF</code> <code>cols * rows</code> 重数统计，即使子结构已因 <span class="math">k ≥ 1</span>、<code>check_flatten=True</code> 或 <code>&quot;auto&quot;</code> 策略展开几何仍照常计入跳过数，绝不混入四态 <code>state_counts</code> 或异常 <code>unvisited_instances</code>；<code>&quot;full&quot;</code> 下恒为 <code>0</code>）；
+</li><li><strong>检查期确定混网 <code>E16-2</code> 的单顶层中止与四态零计数规则</strong>：当某检查顶层 <span class="math">T<sub>i</sub></span> 内某条 <code>assert_connected(pin_selection)</code> 在检查期检出确定混网（<span class="math">|N<sub><span class="m-txt">must</span></sub>| ≥ 2</span>，第 16 章 16.4.4(1)）时，检查器向 <code>stderr</code> 报告 <code>E16-2</code>（主位置取该 <code>assert_connected</code> 调用处）并以退出码 <code>1</code> 结束（源码检查与离线证据检查同义；<strong>绝不覆写或删除已成功生成的有效 GDS、结构清单、检查证据与 <code>status = &quot;ok&quot;</code> 的求值报告</strong>）。在检查报告中：<strong>仅被中止的顶层 <span class="math">T<sub>i</sub></span></strong> 置 <code>completed = False</code>、记录 <code>E16-2</code> 诊断与中止位置 <code>abort_location</code>、置 <code>completed_instances = 0</code>、<code>unvisited_instances = expected_instances</code>，且其四态汇总 <code>state_counts</code> <strong>仍保留标准四键并各置 <code>0</code></strong>（<code>satisfied = 0, violation = 0, unchecked = 0, waived = 0</code>——只统计已完成裁决的实例，不得省略必填键或虚构结果；<code>skipped_subcell_assertions</code> 与未执行语句数保留其真实统计）；同次运行中其余未触发错误的健康检查顶层 <span class="math">T<sub>j</sub></span> 保持 <code>completed = True</code> 及其真实非零四态计数，顶层总汇总仅累加已完成检查顶层的计数。其他在实例枚举完成前发生的中止（如 <code>resource_abort</code>、<code>invalid_evidence</code>）仍按上文将未知计数标为 <code>unknown</code>，不得一概归零。
+</li></ul>
+</li></ol>
+<p>17.3.2 <strong>覆盖范围与按断言语句汇总</strong>：</p>
+<ul>
+<li>报告必须清晰列出本次检查层级 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>）、实际<strong>覆盖的规范性断言类别</strong>（第 16 章与规范性附录 B 的全部 10 类）以及<strong>具名断言清单</strong>（若实现另行输出第 13 章 13.5 / 本章 17.4 的资料性端口检查，须与规范性断言结果区隔）；
+</li><li>按每条断言语句给出汇总记录：源码位置（文件、行、列）、断言名（若有）、断言类别、<strong>在当前检查顶层 <span class="math">T</span> 可达的全部逻辑生成中的总执行次数 <code>exec_count</code></strong>（取自求值阶段已记录的可达生成证据，在全部 <code>check_level</code> 下<strong>严格一致</strong>，严禁在非 <code>&quot;full&quot;</code> 层级下把已被主动跳过子实例的子结构已执行断言语句写成 <code>exec_count = 0</code> 或漏掉可达子结构内的死分支未执行断言语句！）、本检查层级下需评估的断言实例数（枚举前中止时标 <code>unknown</code>）、非 <code>&quot;full&quot;</code> 检查层级下被主动跳过的子单元实例数 <code>skipped_count</code>（按完整展开放置实例数统计，如 <code>2×2</code> 阵列内 1 条已执行子断言计 <code>exec_count = 1</code>、<code>skipped_count = 4</code>；<code>&quot;full&quot;</code> 层级下 <code>skipped_count</code> 为 <code>0</code>），以及四种状态（<code>satisfied</code>、<code>violation</code>、<code>unchecked</code>、<code>waived</code>）各自的实例计数与未访问实例数；在 <span class="math">T</span> 可达 <code>@cell</code> 定义体中处于未执行分支（<code>exec_count == 0</code>）的语句在所有 <code>check_level</code> 下均标为“未执行”（计入 <code>summary.unexecuted_statements</code>）。
+</li></ul>
+<p>17.3.3 <strong>可展开到每个断言实例的明细</strong>：报告可以按语句、结构或结果提供聚合视图，但<strong>必须完整保留底层明细数据以支持展开到每一个已评估的独立断言实例</strong>。每个断言实例记录必须包含下列语义字段：</p>
+<ol>
+<li><strong>实例唯一身份</strong>：逻辑生成标识、断言语句源码位置、本次生成内断言执行序号、从检查顶层出发的完整放置路径（含每级放置语句位置、动态放置序号、<code>AREF</code> 阵列下标 <code>(col, row)</code> 及摊平复制引用的 <code>flatten_copy</code>，第 16 章 16.1.3）；
+</li><li><strong>断言名、类别与有效参数</strong>：断言名（若有）、类别名及换名/变换至检查顶层后的有效参数摘要；
+</li><li><strong>四态结果与选集对象数（区分精确值、未知与悬空）</strong>：唯一状态（<code>violation</code> / <code>unchecked</code> / <code>waived</code> / <code>satisfied</code>，第 16 章 16.4.2）。<code>assert_keepout</code> 报告 <code>selected_exact</code>（禁布区的连通块数，第 16 章 16.4.5 第 4 项，恒为精确值；禁布区为空且路径无透传放置时标“空选集”）。其余 9 类规范性断言（附录 B）的选集对象数必须区分：
+<ul>
+<li><strong><code>selected_exact</code></strong>：当选集未受看不透内容、未展开子结构包络边界或缺失规则影响时给出精确非负整数，<strong>否则标为 <code>unknown</code>（绝不得填 <code>0</code> 冒充未知！）</strong>；
+</li><li><strong>有限对象集合区间</strong>：当 <code>selected_exact</code> 为 <code>unknown</code> 且选集属于有限对象集合（<code>device</code>、<code>pin</code>、<code>net</code>）时，给出按第 16 章 16.4.4(2) 算得的精确区间 <span class="math">[|S<sub><span class="m-txt">must</span></sub>|, |S<sub><span class="m-txt">may</span></sub>|]</span>；当选集计数属于几何连通块数或电气连通块数且受不确定区影响时，<strong>不</strong>给出上下界，直接保持 <code>unknown</code> 并由未检查范围列出原因与涉事看不透来源；
+</li><li><strong>空选集与悬空区隔</strong>：仅当 <code>selected_exact == 0</code> 且无悬空声明/悬空引脚时显式标明<strong>“空选集”</strong>；对 <code>assert_connected</code> 在全确定条件下存在悬空声明或悬空引脚时单列悬空计数，绝不与“无声明空选集”混淆；
+</li></ul>
+</li><li><strong>违例明细与稳定单元身份</strong>：已证实违例单元总数、未豁免违例单元数，以及每一个已证实违例单元的完整描述——均须携带第 16 章 16.6.3 第 4 级规定的<strong>稳定规范单元标识（<code>unit_id</code> / <code>unit_key</code>）</strong>；违例单元按所属断言的定义划分：
+<ul>
+<li><strong>有位置违例</strong>：给出检查顶层坐标系下的外框、精确面积，以及<strong>完整规范几何描述</strong>（含外轮廓与全部内洞的规范顶点序列，或闭线段/点坐标，确保外轮廓相同但内洞不同的形状可无损区分与重建），并附类别定义的来源信息（例如电气连通块单元的层与连通块来源签名、确认悬空声明/引脚的原逻辑层与源码位置，附录 B）；
+</li><li><strong>无位置违例</strong>：给出所属类别与该类别定义的判别键或对比原因（例如 <code>(器件规范身份, 参数键名)</code> 或 <code>expect</code> 实测值与期望值，附录 B）；
+</li></ul>
+</li><li><strong>未检查范围与诊断</strong>：凡存在受看不透内容、未展开子结构截断边界（含第 16 章 16.5.1 第 4 项深度截断违例单元稳定性守卫）或有限豁免配额竞争影响的未检查范围（包括主状态为 <code>violation</code> 但同时存在未检查范围的混合情形、已证实违例全被豁免压制但仍含未检查范围因而主状态为 <code>unchecked</code> 的情形，以及有限 <code>max_hits</code> 配额存在竞争候选因而主状态为 <code>unchecked</code> 的情形，第 16 章 16.4.2、16.4.4、16.5.1、16.6.3）或缺少规则/检查失败，必须给出<strong>非空的未检查原因 <code>reason</code> 与具体依赖来源列表 <code>sources</code></strong>（如涉事看不透图形/透传引用、未展开子结构放置或配额竞争候选断言位置，严禁在依赖型 <code>unchecked</code> 上留空 <code>sources</code>！）及未检查区域范围（若有几何范围）；
+</li><li><strong>豁免关联</strong>：命中本实例各已证实违例单元的豁免实例标识列表（<code>waived_by</code>）。
+</li></ol>
+<p>17.3.4 <strong>豁免审计报告与压掉几何</strong>：报告必须逐条列出检查顶层可达范围内登记的每一条豁免实例，并包含下列强制字段（0.1 的豁免不设外部 GDS 的版本绑定机制（把豁免绑定到特定放置、源根 cell 与文件版本），<code>path</code> 只限定作用范围，更换外部 GDS 不会自动撤销旧豁免，报告因此不设版本绑定或版本失配栏）：</p>
+<ol>
+<li><strong>豁免身份与目标</strong>：源码位置、所属结构与放置路径、目标（断言名 <code>target</code> 或类别 <code>cls</code> 加匹配参数 <code>params</code>）、理由 <code>reason</code>、范围条件（<code>region</code> 与 <code>path</code>）、命中上限 <code>max_hits</code>（若有）；
+</li><li><strong>命中统计、超限标示与有限配额竞争</strong>：实际确定按相交命中的已证实违例单元总数 <code>hit_count</code>、在一切相容竞争候选实现下确定消耗配额并压制的违例单元数 <code>suppressed_count</code>、仅在确定命中集合内部名次即超出 <code>max_hits</code> 的确定超限违例数 <code>overflow_count</code>（有限配额存在跳过或 <code>unchecked</code> 竞争候选时，名次未定的竞争命中不计入 <code>suppressed_count</code> 亦不计入 <code>overflow_count</code>；实现可同时附带按闭包含判定的对照命中数），以及所确定命中的断言实例与违例单元稳定标识（<code>unit_id</code>）列表；
+</li><li><strong>实际压掉的完整几何</strong>：逐处列出该豁免实际确定压制的每一个有位置违例单元的<strong>完整几何</strong>（给出精确外框、精确面积，并通过 <code>unit_id</code> 引用或内嵌其完整规范轮廓——含外轮廓与全部内洞——绝不得仅回显豁免自身的 <code>region</code> 窗口或仅给外框面积而丢失形状）；对于<strong>仅写了断言名字（未写 <code>region</code> 与 <code>path</code>）</strong>的豁免，必须显著标示为<strong>“范围不限（全部压掉）”</strong>（即使同时配置了 <code>max_hits</code>，仍须同时列明范围不限、实际压制数与超限数，并照常列出被压各违例的完整几何）；
+</li><li><strong>未使用的豁免清单（<code>unused</code>，与第 16 章 16.6.2–16.6.3 统一口径）</strong>：基于全树可达断言声明索引（16.2.4）统一判定：（a）因目标简称多义失效（16.2.4）或显式指定零配额 <code>max_hits == 0</code> 的豁免确定无法压制任何违例（<code>suppressed_count == 0</code>），<strong>确定判为 <code>unused = True</code></strong> 并单列原因（目标多义时列出全部冲突 <code>@cell</code> 定义来源）；（b）对 <code>max_hits is None</code> 或 <code>max_hits &gt;= 1</code> 的有效豁免，<strong>当且仅当实际确定压制违例数 <code>suppressed_count == 0</code>，且不存在任何有限配额竞争未定命中或向下完整放置子树内可能匹配的非 <code>&quot;full&quot;</code> 主动跳过子断言 / <code>unchecked</code> 候选断言（<span class="math"><span class="m-cal">P</span><sub><span class="m-txt">comp</span></sub>(w) = ∅</span>）</strong>时，方判定为<strong>“未使用（<code>unused = True</code>）”</strong>并集中单列附具体原因（存在竞争候选或跳过子断言可能命中时 <code>unused = False</code>，绝不得误报豁免未用）。未使用清单便于在换件或交付前集中复查豁免（第 16 章）。
+</li></ol>
+<h2 id="s-17-4">17.4 端口检查与引脚被切导致端口丢失的报告（资料性草案）<a class="h-anchor" href="#s-17-4" aria-label="#">#</a></h2>
+<p>本节属资料性草案，不属于 0.1 一致性要求；端口状态检查（有效、丢失、未能判定）随断言原型与 pin 新模型重订（第 13 章 13.5）。实现若提供端口检查，建议按本节报告。实际删除标签与切到 pin 渲染图形的非阻断警告属求值报告的规范内容，见 17.2.7。按 pin 新模型，逻辑 pin 保留完整声明，负片只裁剪渲染结果；渲染图形被切开后各块仍属同一逻辑端口，物理连通性按最终几何检查，分成多块本身不是错误（第 13 章）。下文中的“接入点”指同名 pin 在该 cell 内的一次 <code>place(p)</code>，即 <code>.pins[name]</code> 元组中的一个元素。</p>
+<p>17.4.1 <strong>内部端口检查三态汇总与双口径区隔（第 13 章 13.5 节）</strong>：报告单列检查顶层 <span class="math">T</span> 的内部端口检查汇总，按第 13 章 13.5 与第 15 章的最终版图统一判据明确区分三态：</p>
+<ul>
+<li>顶层 <span class="math">T</span> 自身放置的 pin（<code>place(p)</code>，含以 <code>from_pin</code> 继承子单元引脚后再放置者）所登记的逻辑端口总数、接入点总数与端口名清单；
+</li><li><strong>有效（<code>valid</code>）</strong>端口/接入点数与清单；
+</li><li><strong>已证实丢失（<code>lost</code>）</strong>端口/接入点数与清单（详表见 17.4.2）；
+</li><li><strong>未能判定（<code>unknown</code>）</strong>端口/接入点数与清单——每项列出原因（缺少工艺连通规则、相关派生层依赖不可算 <code>chip_bounds()</code>，或注册点仅在乐观图 <span class="math">G<sub><span class="m-txt">opt</span></sub></span> 中被透传引用/不透明图形覆盖）及三类覆盖证据状态（承载层原掩膜覆盖 / 确定有效派生导体覆盖 / 仅乐观图覆盖），绝不得将其混入有效或丢失两栏；
+</li><li>若顶层在入口经 <code>place(..., subckt=...)</code> 绑定了网表子电路（第 14 章），列出网表期望端口数、缺失端口列表、多余端口列表，以及与网表端口同名但状态为 <code>lost</code> 或 <code>unknown</code> 的端口对照；
+</li><li><strong>强制口径标注</strong>：该项汇总必须明确标示其基于经 <code>place(p)</code> 放置的 pin 对象（第 13 章 13.5.1–13.5.2），<strong>不等同于外部官方 LVS 工具从输出 GDS 提取出的导出端口清单</strong>。
+</li></ul>
+<p>17.4.2 <strong>负片切割引脚渲染与端口丢失明细报告（第 8 章；第 13 章 13.5）</strong>：本节与第 13 章 13.5 采用<strong>完全相同的最终版图判据</strong>，区分“最终版图端口丢失”、“本 cell 渲染被切但其他层次仍有导体”以及“未能判定”：</p>
+<ul>
+<li><strong>已证实端口/接入点丢失清单（<code>lost</code>）</strong>：凡在最终版图乐观上界 <span class="math">C<sup>↑</sup></span> 上确认注册点 <code>label_pos</code>（只声明 <code>shape</code> 的接入点如何判定随草案重订）无任何有效承载导体的端口或接入点，在端口专项中单列为<strong>“端口丢失”</strong>，每项包含：逻辑引脚名、接入点在 <code>.pins[name]</code> 元组中的序号、声明的逻辑层与工艺实现渲染的实际层（含底层 <code>(L, D)</code> 编号）、注册点坐标、所属结构名与放置路径、渲染图形切后剩余面积（切空记 <code>0</code>）、渲染标签是否已被负片删除、丢失原因证据（原掩膜无覆盖 vs 原掩膜有覆盖但被派生阻断层完全扣除），以及（若实现保存运行轨迹）造成切割的负片放置源码位置；
+</li><li><strong>本 cell 渲染被负片切离注册点但最终版图仍有效的提示清单</strong>：若某接入点在本 cell 的渲染图形被负片切离注册点，但最终版图 <span class="math">F</span> 中因存在子结构或其他层次的同层有效导体而使该端口判定为<strong>有效（<code>valid</code>）</strong>，报告<strong>不得</strong>将其列入“端口丢失”，而应单列为提示项（标明“本 cell 渲染图形在注册点处被负片切除，但由最终版图其他层次导体承载，端口仍有效”并附切后留存面积）；
+</li><li><strong>未能判定（<code>unknown</code>）明细</strong>：逐项列出注册点未能判定的接入点（附原因与原掩膜/确定派生导体/仅乐观图三类覆盖证据）；
+</li><li><strong>切分但未丢失的引脚记录</strong>：若接入点的渲染图形被负片切为 <span class="math">N ≥ 2</span> 块分离留存几何片但注册点仍在最终导体上，报告在对应端口核验条目中如实列出切后分离片数 <span class="math">N</span> 与留存区域外框；按 pin 新模型这些分块仍属同一逻辑端口，分块本身不构成违例。
+</li></ul>
+<h2 id="s-17-5">17.5 非输出检查证据的交付边界<a class="h-anchor" href="#s-17-5" aria-label="#">#</a></h2>
+<p>17.5.1 <strong>独立检查器所需的非输出证据集合</strong>：由于输出 GDS 仅包含经输出映射后的物理输出层与合并后的母版结构，单凭输出 GDS 无法重建下列检查必需信息：</p>
+<ol>
+<li>逻辑生成层次、逻辑根标识（区分同名合并后共享同一 GDS 母版的不同逻辑生成，第 11 章 11.3.3、11.5.1），以及每个逻辑生成条目的四项<strong>必填</strong>生成元数据键——<strong><code>cell_source</code></strong>（产生该生成的 <code>@cell</code> 词法定义来源标识，含所属包名与版本或根工作区标识、规范模块相对路径，以及顶层 <code>@cell</code> 名或类内定义名 <code>DefClass.Method</code>，供第 11 章 11.5.1 标注语义等价与第 16 章 16.2.4 全树豁免目标消歧使用；外部 <code>gds_file</code> 结构必须显式填 <code>None</code>/<code>null</code>，不得省略该键）、检查展开标志 <strong><code>check_flatten</code></strong>（严格布尔值，本语言生成取 <code>@cell(..., check_flatten=False)</code> 生效布尔值；<strong>外部 <code>gds_file</code> 结构的 <code>check_flatten</code> 必须为 <code>False</code></strong>，否则判为 <code>invalid_evidence</code>，第 5 章 5.2.3、第 16 章 16.5.1）、显式外框声明 <strong><code>declared_bbox</code></strong>（若调用过 <code>set_bbox</code>，取最后一次有效声明按 <code>GRID</code> 向外取整后的结构外框，未声明时显式填 <code>None</code>/<code>null</code>，绝不得省略该键，第 8 章 8.5.1）、逻辑结构外框 <code>s.bbox()</code>，以及<strong>必填</strong>按层实际几何内容包络 <strong><code>content_envelope</code></strong>（含总体包络 <code>overall</code> 与按层条目 <code>by_layer</code>，可超出 <code>declared_bbox</code>，绝不裁剪；不可算时显式标 <code>&quot;unknown&quot;</code>；无面积层可不在 <code>by_layer</code> 出现或显式记 <code>bounds = null</code>——如仅含 <code>TEXT</code> 或零面积记录的层不贡献面积包络，此时全生成无正面积内容则 <code>overall = null</code>；绝不得省略 <code>content_envelope</code> 字段或以字段缺失冒充空包络；<strong>0.1 停止交付预聚合缓存字段 <code>interface_summary</code></strong>，检查器直接消费必填 <code>content_envelope</code> 与各生成完整声明）。<strong>不透明图形记录完整性与自底向上包络完整性前置校验义务</strong>：独立检查器在运行<strong>任意 <code>check_level</code></strong>（含 <code>0</code>、<code>&lt;k&gt;</code>、<code>&quot;auto&quot;</code>、<code>&quot;full&quot;</code>）之前，<strong>必须</strong>先完成两项完整性核验：（a）<strong>不透明图形记录完整性</strong>：每个生成的证据 <code>opaque_shapes</code> 必须与输出 GDS 对应母版结构中的普通层看不透记录（第 16 章 16.4.3 的 P1/P2/P6/P7 <code>PATH</code>、自相交 <code>BOUNDARY</code> 等）完整一致——缺失、清空或篡改 <code>opaque_shapes</code> 必须判为 <code>invalid_evidence</code>（退出码 <code>4</code>），独立检查器严禁静默丢弃或忽略输出 GDS 中的不透明记录；（b）<strong>逻辑生成 DAG 自底向上包络完整性校验</strong>：对每个生成及每一层，凡 <code>content_envelope</code> 给出有限边界框（或 <code>null</code> 空包络）而非 <code>&quot;unknown&quot;</code>，必须核验其完整覆盖本生成在该层上的全部直接正面积图形（输出 GDS 母版记录与 <code>special_layer_shapes</code> 中非文字有面积图形）、全部看不透面积包络（<code>opaque_shapes</code>；含全平面无界图形的层不得记为有限框或 <code>null</code>），以及<strong>全部子 <code>SREF</code>/<code>AREF</code> 引用不仅按实际物理几何、而且按子生成在证据中声明的 <code>content_envelope</code> 经该放置变换后的结果</strong>（无论该子包络是 <code>&quot;unknown&quot;</code> 还是大于物理图形的外扩有限盒：子层声明包络为 <code>&quot;unknown&quot;</code> 时父层对应层与 <code>overall</code> 不得伪报为有限框或 <code>null</code>；子层声明包络为有限盒时父层有限框必须完整包含变换后的该子声明包络盒），且 <code>overall</code> 完整覆盖 <code>by_layer</code> 中全部非空层边界框；任何漏包、失配或必填键缺失/类型非法均按 17.7.1 判为 <code>invalid_evidence</code>（退出码 <code>4</code>）拒绝执行；
+</li><li><strong>非输出特殊层几何与直接放置来源归属（第 7 章、第 9 章、第 16 章）</strong>：全部因负层号（<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>）未写进输出 GDS 的非输出特殊层经本 cell 负片裁剪后的留存几何，以及各结构自身直接放置（含 <code>flatten=True</code> 拷贝，供 <code>sel.own</code> 与 <code>assert_keepout(..., scope=&quot;own&quot;)</code> 区分）的来源归属与摊平复制引用序号 <code>flatten_copy</code>；
+</li><li>全部已放置 pin 的登记信息（第 13 章）：按引脚名与放置顺序保存每个接入点的声明值——名称、逻辑层、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code>——以及工艺实现渲染所写入的实际层；声明值保存构造时的值，不记录负片切割后的形状；
+</li><li>逐放置网络声明、器件声明与器件关联、逐层网表对应关系，以及外部 GDS 放置的实际选中源文件路径、源 <code>root</code> 与原始字节的 MD5 值（第 12、13 章）；
+</li><li>全部断言标注与豁免标注（含登记快照参数、选择条件表达式树以及未执行断言语句记录，第 16 章）；
+</li><li>与之对应的输出 GDS 文件的 MD5 值、全部源输入（含根工作区源码、包、网表、外部 GDS）的 MD5 值、所绑定工艺实现的标识（17.2.1 第 2 项）以及本次求值模式（第 0 章 0.4.3）；
+</li><li>所绑定实现的 <code>connectivity</code> 不为 <code>None</code> 时，求值后的完整连通规则表（第 15 章 15.1.2，规范化后的具名派生层 <code>derive</code>、导体层 <code>conductors</code>、表级阻断字典 <code>stop</code>、引脚承载覆盖表 <code>pin_map</code> 以及每条连接规则 <code>connect(via, joins, to, stop, within)</code>）；为 <code>None</code>（<code>BaseTech</code> 的缺省值，附录 I I.3）时注明“无连通规则表”。<strong>共享派生层表达式 DAG 的保真与复杂度要求</strong>：源码构造的匿名 <code>DerivedLayer</code> 子表达式可能构成菱形共享有向无环图（DAG，例如多步重复引用同一子表达式）；证据写出与独立检查器恢复、求值时<strong>必须保持共享子表达式的 DAG 等价语义，不得做无去重的指数级树展开</strong>（序列化体积与恢复求值时间须与唯一表达式 DAG 节点数成线性/多项式关系）。按 17.1.1，规范正文只规定上述可移植语义与无环恢复义务，<strong>不强制单一磁盘线格式</strong>（实现可采用每根表达式内部的后序已完成匿名节点局部引用或表级表达式池；推荐 JSON 表示见资料性附录 E E.3）。独立检查器读入外部证据时，凡遇到越界、前向未定义、成环或类型非法的表达式引用，必须按 17.7.1 判为损坏/无效证据输入并拒绝执行，严禁静默回退或猜测。
+</li></ol>
+<p>0.1 的检查证据不含豁免的版本绑定信息，不含引脚的接入模式或本层裁剪标志，亦不再交付 <code>interface_summary</code>。</p>
+<p>合规解释器（第 0 章 0.5.1）必须向独立检查器交付包含上述完整语义内容的检查证据集合，使独立检查器在读入输出 GDS 与检查证据集合（含第 7 项的连通规则表）后能够唯一复现本章规定的各确定性 <code>check_level</code>（<code>0</code>、<code>&lt;k&gt;</code>、<code>&quot;full&quot;</code>）断言检查报告并满足 <code>&quot;auto&quot;</code> 可靠性要求（推荐交付格式见附录 E）。</p>
+<h2 id="s-17-6">17.6 禁止误导性签核声明<a class="h-anchor" href="#s-17-6" aria-label="#">#</a></h2>
+<p>17.6.1 <strong>严禁将断言报告写成“DRC 干净”或“LVS 通过”</strong>：无论断言检查报告中是否全部断言均处于 <code>satisfied</code> 状态，任何合规实现<strong>严禁</strong>在报告标题、摘要结论、状态码说明或导出文本中将其表述为<strong>“DRC 干净（DRC clean）”</strong>、<strong>“LVS 通过（LVS clean / LVS pass）”</strong>或任何暗示已替代官方签核工具的等价措辞。报告必须如实陈述选定的检查顶层、本次实际覆盖的断言清单、已豁免条数与未检查条数，并明示最终物理与电路签核须以官方 DRC/LVS 工具为准。</p>
+<h2 id="s-17-7">17.7 本章基本错误<a class="h-anchor" href="#s-17-7" aria-label="#">#</a></h2>
+<p>17.7.1 本章规定求值报告与断言检查报告的内容语义、字段义务与禁止性表述，不新增独立的源码求值期基本错误；17.2.7 的非阻断警告与宽松模式下的放宽记录（17.2.3）都不是基本错误；检查器选定检查顶层的歧义错误见第 11 章 <code>E11-6</code>（11.5.1），检查期检出 <code>assert_connected(pin_selection)</code> 确定混网的基本错误见第 16 章 <code>E16-2</code>（16.4.4(1)、本章 17.3.1 第 3 项：仅中止该检查顶层并保留标准四键全零的 <code>state_counts</code> 及已有有效输出 GDS）。若独立检查器收到的输入证据缺失、损坏——包括<strong>缺失或类型非法的生成条目必填键 <code>cell_source</code>、<code>declared_bbox</code>、<code>check_flatten</code>（含外部 GDS 生成的 <code>check_flatten</code> 不为 <code>False</code>）或 <code>content_envelope</code>（含缺 <code>overall</code>/<code>by_layer</code>、<code>overall</code> 为 <code>null</code> 却存在 <code>bounds != null</code> 的非空层包络，或在 17.5.1(1) 前置校验中发现证据 <code>opaque_shapes</code> 与输出 GDS 母版中的普通层不透明记录不一致/被清空篡改，或有限 <code>content_envelope</code> 未完整覆盖直接正面积图形、非文字特殊层面积图形、看不透图形包络以及子 <code>SREF</code>/<code>AREF</code> 不仅按物理几何而且按子生成证据声明的 <code>content_envelope</code> 经放置变换后的包络，或子层声明包络为 <code>&quot;unknown&quot;</code> 而父层伪报有限框/<code>null</code>；注意仅含 <code>TEXT</code>/零面积图形的层记 <code>bounds = null</code> 与 <code>overall = null</code> 合法相容）</strong>，以及连通表达式引用越界/成环/类型非法（17.5.1 第 1、7 项）——或证据版本不受支持、与输出 GDS 摘要不匹配，或检查中途因资源上限中止，检查器必须报工具级诊断（损坏证据对应 <code>invalid_evidence</code>、CLI 退出码 <code>4</code>）、将受影响报告完成标志置为 <code>completed = False</code>，并将尚未算完的计数或对象数如实标为 <code>unknown</code>（绝不填 <code>0</code>，绝不得静默丢弃 GDS 不透明记录，亦绝不得跳过前置包络校验或将缺失/被低估篡改的必填 <code>content_envelope</code> 静默当作有效包络继续产出 <code>satisfied</code>/<code>violation</code>/<code>unchecked</code> 结果，17.3.1、17.3.3）。</p>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="16-assertions.html"><span class="sp-dir">← 上一章</span><b>第 16 章 · 断言、检查器与豁免</b></a><a class="sp-next" href="18-tech.html"><span class="sp-dir">下一章 →</span><b>第 18 章 · 工艺接口与工艺实现</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-17-1">17.1 报告的范围、分工与诊断独立性</a></li>
+    <li class="lv2"><a href="#s-17-2">17.2 求值报告必含内容（解释器侧）</a></li>
+    <li class="lv2"><a href="#s-17-3">17.3 断言检查报告必含内容（检查器侧）</a></li>
+    <li class="lv2"><a href="#s-17-4">17.4 端口检查与引脚被切导致端口丢失的报告（资料性草案）</a></li>
+    <li class="lv2"><a href="#s-17-5">17.5 非输出检查证据的交付边界</a></li>
+    <li class="lv2"><a href="#s-17-6">17.6 禁止误导性签核声明</a></li>
+    <li class="lv2"><a href="#s-17-7">17.7 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

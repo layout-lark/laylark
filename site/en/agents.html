@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en" data-locale="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For agents · Laylark</title>
+<meta name="description" content="Rules for writing Laylark 0.1 .lyk files, a complete example, prototype error diagnostics, and llms.txt.">
+
+<link rel="alternate" hreflang="en" href="../en/agents.html">
+<link rel="alternate" hreflang="zh-CN" href="../zh/agents.html">
+<link rel="alternate" hreflang="x-default" href="../en/agents.html">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/languages.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="agents">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Pages" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="Pages"><a href="./">Home</a>
+      <a href="language.html">Language</a>
+      <a href="gallery.html">Cases</a>
+      <a href="tools.html">Tools</a>
+      <a class="is-on" aria-current="page" href="agents.html">Agents</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a></nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="On this page" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <details class="language-menu"><summary class="lang-link" aria-label="Choose language: English">EN<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav class="language-options" aria-label="Choose language"><a href="../en/agents.html" hreflang="en" lang="en" data-lang-link data-language="en" aria-current="true">English<span aria-hidden="true">✓</span></a><a href="../zh/agents.html" hreflang="zh-CN" lang="zh-CN" data-lang-link data-language="zh">简体中文<span aria-hidden="true"></span></a></nav></details>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch color theme"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<section class="hero tour-hero" id="top" aria-labelledby="agents-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · AGENTS</span></p>
+      <h1 id="agents-title" class="tour-h1">For agents</h1>
+      <p class="lead">Rules for generating valid <code>.lyk</code> files, also in plain text at <a href="../llms.txt"><code>llms.txt</code></a>. Built-in signatures are also documented in <code>docs/spec/laylark_builtins.pyi</code>.</p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+<nav id="toc" aria-label="Contents">
+  <p class="toc-title">Contents</p>
+  <ul>
+    <li><a href="#status">Status</a></li>
+    <li><a href="#rules">Rules</a></li>
+    <li><a href="#example">Example</a></li>
+    <li><a href="#errors">Diagnostics</a></li>
+    <li><a href="#llms">llms.txt</a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="status" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · Status</p>
+      <h2>Status</h2>
+    </header>
+  <div class="note"><p><strong>No skill package or installable CLI yet.</strong> Rules and diagnostics below follow the 0.1 frozen specification baseline and private Python prototype.</p></div>
+  </div>
+</section>
+
+<section id="rules" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · Rules</p>
+      <h2>Rules for .lyk files</h2>
+    </header>
+  <ol class="prose">
+    <li>Use <code>.lyk</code>; start with <code>from __future__ import laylark_0_1</code> (only comments and a docstring before it).</li>
+    <li>Top-level <code>@cell</code> sets <code>tech=Interface</code> (read via <code>tech()</code>) or <code>tech=BaseTech</code>. Inside a <code>BaseTech</code> subclass, define <code>@cell</code> methods directly with <code>self</code> and no <code>tech=</code>. Mark simple passive/bridge cells (vias, guard rings, MIMs) with <code>check_flatten=True</code> for zero-depth-cost check expansion.</li>
+    <li>Write <code>@entry(tech=Impl, dbu=Impl.dbu, grid=Impl.grid)</code>: <code>dbu=</code> and <code>grid=</code> are required. Call <code>place(structure)</code> to emit roots—never shapes.</li>
+    <li>Mark abstract process interfaces with <code>@abstract</code> and <code>ABSTRACT</code> (never removed <code>REQUIRED</code>); concrete subclasses set <code>dbu</code> and <code>grid</code>. Class bodies hold only single-name assignments, methods, a docstring, and <code>pass</code>.</li>
+    <li><code>DBU</code>, <code>GRID</code>, and <code>ABSTRACT</code> are the three system constants: never bind these names (<code>E3-12</code>). Read <code>DBU</code> and <code>GRID</code> only in cells and entries, not at load time.</li>
+    <li>Construct layers with <code>layer(L, D)</code> (never removed <code>gds</code>). Declare explicit semantic bounds in active cells via <code>set_bbox(box)</code> (never removed <code>BOUNDARY</code>); repeated calls emit <code>warning:bbox-redefined</code> and keep the last box. Draw physical boundary layers explicitly.</li>
+    <li><code>int</code> and exact rational <code>num</code> are distinct (no <code>float</code>; <code>um = 1</code>, <code>nm = 1/1000</code>, <code>mm = 1000</code>; default 333-bit cap). <code>int</code> promotes implicitly to <code>num</code>, never the reverse (<code>E2-2</code>).</li>
+    <li><code>floor</code>, <code>ceil</code>, <code>round</code>, <code>trunc</code> (toward zero), <code>sqrt_floor</code>, and <code>sqrt_ceil</code> return <code>int</code> without <code>grid</code> and <code>num</code> with <code>grid</code>. Use <code>fixed_num_str(x, digits)</code> (<code>0..1000</code> digits, half-toward-+∞, never <code>-0.00</code>) for decimal formatting. <code>int(num)</code> warns (<code>warning:int-from-num</code>) on integer rationals and fails on fractions (<code>E2-3</code>); use <code>num(x)</code> for explicit conversion. Placements off <code>GRID</code> fail, <code>AREF</code> origins and steps included.</li>
+    <li>Optional runtime type annotations require a value—never write bare <code>x: T</code> (<code>E1-5</code>). Use <code>|</code> unions on single values only; <code>list[T]</code>, <code>dict[K, V]</code>, and <code>set[T]</code> forbid unions in slots. Direct <code>list</code>/<code>dict</code> literals and comprehensions inherit target tags in bindings and call arguments; convert existing variables explicitly via <code>list[T](raw)</code>.</li>
+    <li>Only <code>place()</code> writes: <code>layer=L</code> for shapes, <code>layer=L.neg</code> to cut, <code>x, y, orient</code> or <code>cols, rows, col_step, row_step</code> for structures. <code>anchor(name, target)</code> accepts a point or any <code>Shape</code>; <code>Path.points</code> and <code>Polygon.points</code> return read-only vertex tuples.</li>
+    <li><code>grow(dx, dy=None)</code> and <code>shrink(dx, dy=None)</code> scale by rectangles; a <code>Box</code> stays a <code>Box</code>, and shrinking one to nothing fails—write <code>region(b).shrink(...)</code> when the result may be empty.</li>
+    <li><code>region(L)</code> reads only prior placements in this cell. <code>place(s, ..., flatten=True)</code> copies one level of <code>s</code> into this cell (cut by its negatives, seen by readback; pins, anchors, <code>set_bbox()</code>, and pin labels stay behind; returns <code>None</code>). Flatten only inside a PDK's device pcells; above them, place by reference.</li>
+    <li>Globals freeze after load; cells see only parameters, frozen globals, and locals, rejecting functions, placement handles, built-in type objects, or <code>sel</code> (<code>E5-1</code>).</li>
+    <li>Name structures by template: <code>name_num(x)</code> encodes numbers, <code>name_layer(L)</code> encodes layers, and <code>@cell(name="mos_{arg_hash()}")</code> hashes bound arguments (including <code>int</code>/<code>num</code> kinds and container tags). Call <code>arg_hash()</code> only inside that template.</li>
+    <li>Subclass method and <code>@cell</code> overrides must match ancestor parameter names, order, required/optional status, and compatible types (<code>E3-13</code>), with optional trailing defaults allowed; do not override ancestor methods with a top-level <code>@cell</code> assignment. Calls via <code>tech()</code> enforce the declared interface signature (<code>E3-8</code>) and block implementation-private tail parameters.</li>
+    <li>Device cells belong to each PDK: shared code gets them from <code>tech()</code>, reads pins and outlines, and places by reference. Interfaces may export DRC constants for shared wells/implants.</li>
+    <li>All 10 assertions (<code>assert_keepout</code>, <code>assert_width</code>, <code>assert_space</code>, <code>assert_enclosure</code>, <code>assert_symmetric</code>, <code>assert_inside_ring</code>, <code>assert_isolated</code>, <code>assert_connected</code>, <code>assert_param_match</code>, <code>assert_count</code>), <code>sel.*</code> (including <code>sel.own</code>), and <code>waiver</code> are predeclared in 0.1 (old <code>assert_short</code>/<code>assert_open</code>/<code>assert_same_net</code> do not exist). Use <code>stop=</code>/<code>within=</code>/<code>pin_map=</code> on <code>connectivity()</code> and <code>connect()</code>, and select depth with <code>--check-level 0|&lt;k&gt;|auto|full</code> (default <code>auto</code>).</li>
+    <li>Use exact-version <code>use("pkg", version="1.2.0")</code> across packages (including <code>use("geometry", version="0.1.0")</code> from <code>stdlib/</code>), <code>load</code> inside, and <code>d["k"]</code> for dicts; no <code>import</code>, <code>try</code>, <code>with</code>, or <code>global</code>. <code>print()</code> logs only; abort with <code>fail("...")</code>.</li>
+  </ol>
+  </div>
+</section>
+
+<section id="example" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">03 · Example</p>
+      <h2>Complete example</h2>
+      <p class="lead">One process implementation, two cells, one entry (layout on the <a href="index.html#example">home page</a>).</p>
+    </header>
+  <figure class="code"><figcaption><code>hero.en.lyk</code></figcaption><pre><code><span class="ln"><span class="no">1</span><span class="tx"><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1</span></span><span class="ln"><span class="no">2</span><span class="tx"> </span></span><span class="ln"><span class="no">3</span><span class="tx">M1, VIA = <span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>), <span class="c-bi">layer</span>(<span class="c-num">41</span>, <span class="c-num">0</span>)    <span class="c-com"># invented layers</span></span></span><span class="ln"><span class="no">4</span><span class="tx">M2, RING = <span class="c-bi">layer</span>(<span class="c-num">32</span>, <span class="c-num">0</span>), <span class="c-bi">layer</span>(<span class="c-num">60</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">5</span><span class="tx"> </span></span><span class="ln"><span class="no">6</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">Demo</span>(<span class="c-bi">BaseTech</span>):                   <span class="c-com"># invented process</span></span></span><span class="ln"><span class="no">7</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">8</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">9</span><span class="tx"> </span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"finger_h{floor(h * 1000)}nm"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">11</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">FINGER</span>(h):</span></span><span class="ln"><span class="no">12</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0.4</span>, h)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0.1</span>, h - <span class="c-num">0.3</span>), (<span class="c-num">0.3</span>, h - <span class="c-num">0.1</span>)), <span class="c-bi">layer</span>=VIA)</span></span><span class="ln"><span class="no">14</span><span class="tx"> </span></span><span class="ln"><span class="no">15</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"comb_n{n}"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">16</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">COMB</span>(n, h=<span class="c-num">3</span>, pitch=<span class="c-num">0.9</span>):</span></span><span class="ln"><span class="no">17</span><span class="tx">    f = FINGER(h)                       <span class="c-com"># generate once</span></span></span><span class="ln"><span class="no">18</span><span class="tx">    <span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-bi">range</span>(n):</span></span><span class="ln"><span class="no">19</span><span class="tx">        <span class="c-bi">place</span>(f, x=i * pitch)           <span class="c-com"># place n references</span></span></span><span class="ln"><span class="no">20</span><span class="tx">    bb = <span class="c-bi">region</span>(M1).bbox()              <span class="c-com"># read back placed M1</span></span></span><span class="ln"><span class="no">21</span><span class="tx">    x0, x1 = bb.lower_left[<span class="c-num">0</span>], bb.upper_right[<span class="c-num">0</span>]</span></span><span class="ln"><span class="no">22</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((x0, h - <span class="c-num">0.4</span>), (x1, h)), <span class="c-bi">layer</span>=M2)</span></span><span class="ln"><span class="no">23</span><span class="tx">    keep = bb.grow(<span class="c-num">0.6</span>)</span></span><span class="ln"><span class="no">24</span><span class="tx">    <span class="c-com"># ring: region with a hole</span></span></span><span class="ln"><span class="no">25</span><span class="tx">    <span class="c-bi">place</span>(keep.grow(<span class="c-num">0.5</span>) - keep, <span class="c-bi">layer</span>=RING)</span></span><span class="ln"><span class="no">26</span><span class="tx"> </span></span><span class="ln"><span class="no">27</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"comb_demo"</span>, <span class="c-bi">tech</span>=Demo,</span></span><span class="ln"><span class="no">28</span><span class="tx">       dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">29</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">30</span><span class="tx">    <span class="c-bi">place</span>(COMB(n=<span class="c-num">6</span>))                    <span class="c-com"># write output root</span></span></span></code></pre></figure>
+  </div>
+</section>
+
+<section id="errors" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">04 · Diagnostics</p>
+      <h2>Common diagnostics</h2>
+      <p class="lead">Verbatim prototype diagnostics with error code, location, hint, and call stack.</p>
+    </header>
+  <h3>Missing <code>tech=</code> on top-level <code>@cell</code></h3>
+  <figure class="code"><figcaption><code>notech.err.lyk</code> · lines 7–9</figcaption><pre><code><span class="ln"><span class="no">7</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"bar"</span>)</span></span><span class="ln"><span class="no">8</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">BAR</span>():</span></span><span class="ln"><span class="no">9</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">0.4</span>)), <span class="c-bi">layer</span>=<span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>))</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E18-7 notech.err.lyk:7:2: @cell BAR must declare tech=...
+  hint: cells that need no process data declare tech=BaseTech
+  module loading stack: notech.err.lyk
+  placement path: not applicable</pre></div>
+  <h3>Leaving out <code>dbu=</code> and <code>grid=</code> on <code>@entry</code></h3>
+  <figure class="code"><figcaption><code>entrydbu.err.lyk</code> · lines 11–13</figcaption><pre><code><span class="ln"><span class="no">11</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo)</span></span><span class="ln"><span class="no">12</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-bi">place</span>(BAR())</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E5-4 entrydbu.err.lyk:11:2: @entry main: dbu= is required (no default)
+  hint: write dbu=Tech.dbu, grid=Tech.grid
+  module loading stack: entrydbu.err.lyk
+  placement path: not applicable</pre></div>
+  <h3>Binding a system constant</h3>
+  <figure class="code"><figcaption><code>sysconst.err.lyk</code> · lines 3–3</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx"><span class="c-const">GRID</span> = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E3-12 sysconst.err.lyk:3:1: GRID is a system constant and cannot be rebound
+  hint: choose another name (3.1.9)</pre></div>
+  <h3>Bare type annotation without a value</h3>
+  <figure class="code"><figcaption><code>bareannot.err.lyk</code> · lines 3–5</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx"><span class="c-dec">@abstract</span></span></span><span class="ln"><span class="no">4</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">Ifc</span>(<span class="c-bi">BaseTech</span>):</span></span><span class="ln"><span class="no">5</span><span class="tx">    m1: <span class="c-bi">Layer</span></span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E1-5 bareannot.err.lyk:5:5: annotate a single name and supply its value
+  hint: use x: T = ABSTRACT in an abstract class or an initial value such as x: T | None = None</pre></div>
+  <h3>Passing a <code>num</code> where <code>int</code> is required</h3>
+  <figure class="code"><figcaption><code>numtoint.err.lyk</code> · lines 3–6</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">repeat</span>(n: <span class="c-bi">int</span>) -&gt; <span class="c-bi">int</span>:</span></span><span class="ln"><span class="no">4</span><span class="tx">    <span class="c-kw">return</span> n</span></span><span class="ln"><span class="no">5</span><span class="tx"> </span></span><span class="ln"><span class="no">6</span><span class="tx">X = repeat(<span class="c-num">2.0</span>)</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E2-2 numtoint.err.lyk:6:5: n requires int, got num
+  module loading stack: numtoint.err.lyk
+  placement path: not applicable</pre></div>
+  <h3>Placing a shape in <code>@entry</code></h3>
+  <figure class="code"><figcaption><code>geomentry.err.lyk</code> · lines 7–9</figcaption><pre><code><span class="ln"><span class="no">7</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo, dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">8</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">9</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">1</span>)), <span class="c-bi">layer</span>=<span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>))</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E5-5 geomentry.err.lyk:9:5: entry-level place() takes a structure, not box
+  entry call stack: main
+  placement path: not applicable</pre></div>
+  <h3>Multi-target assignment in a class body</h3>
+  <figure class="code"><figcaption><code>classbody.err.lyk</code> · lines 3–4</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">Demo</span>(<span class="c-bi">BaseTech</span>):</span></span><span class="ln"><span class="no">4</span><span class="tx">    dbu, grid = <span class="c-num">5</span> * <span class="c-bi">nm</span>, <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E1-6 classbody.err.lyk:4:5: a class body may contain only attribute assignments, methods, a docstring and pass</pre></div>
+  <h3>Calling <code>float()</code></h3>
+  <figure class="code"><figcaption><code>float.err.lyk</code> · lines 3–3</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx">W = float(<span class="c-str">"0.35"</span>)</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E2-8 float.err.lyk:3:5: float() is not part of Laylark
+  hint: use exact decimal literals or exact division /</pre></div>
+  <h3>Off-grid coordinate at <code>place()</code></h3>
+  <figure class="code"><figcaption><code>offgrid.err.lyk</code> · lines 9–15</figcaption><pre><code><span class="ln"><span class="no">9</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"bar"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">BAR</span>(w):</span></span><span class="ln"><span class="no">11</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, <span class="c-num">0.4</span>)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">12</span><span class="tx"> </span></span><span class="ln"><span class="no">13</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo, dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">14</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">15</span><span class="tx">    <span class="c-bi">place</span>(BAR(w=<span class="c-num">1.2345</span>))</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E8-1 offgrid.err.lyk:11:5: place() of a box on layer(31, 0): 1 off-grid field(s); smallest xmax[0] = 1.2345 is not a multiple of GRID 0.005
+  generation call stack: main -&gt; BAR
+  placement path: not applicable</pre></div>
+  <h3>Shrinking a <code>Box</code> to nothing</h3>
+  <figure class="code"><figcaption><code>boxshrink.err.lyk</code> · lines 7–14</figcaption><pre><code><span class="ln"><span class="no">7</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"pad"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">8</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">PAD</span>(w):</span></span><span class="ln"><span class="no">9</span><span class="tx">    b = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, w))</span></span><span class="ln"><span class="no">10</span><span class="tx">    <span class="c-bi">place</span>(b.shrink(<span class="c-num">0.5</span>), <span class="c-bi">layer</span>=<span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>))</span></span><span class="ln"><span class="no">11</span><span class="tx"> </span></span><span class="ln"><span class="no">12</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo, dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">13</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">14</span><span class="tx">    <span class="c-bi">place</span>(PAD(w=<span class="c-num">0.8</span>))</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E6-8 boxshrink.err.lyk:10:11: shrink(0.5, 0.5) leaves nothing of box((0, 0), (0.8, 0.8)); write region(b).shrink(...) to allow an empty result
+  generation call stack: main -&gt; PAD
+  placement path: not applicable</pre></div>
+  <h3>Calling <code>arg_hash()</code> outside a name template</h3>
+  <figure class="code"><figcaption><code>arghash.err.lyk</code> · lines 7–13</figcaption><pre><code><span class="ln"><span class="no">7</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"bar_{arg_hash()}"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">8</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">BAR</span>(w):</span></span><span class="ln"><span class="no">9</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, <span class="c-num">0.4</span>)), <span class="c-bi">layer</span>=<span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>))</span></span><span class="ln"><span class="no">10</span><span class="tx"> </span></span><span class="ln"><span class="no">11</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo, dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">12</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-bi">place</span>(BAR(w=<span class="c-num">1</span>, name=<span class="c-str">"bar_"</span> + <span class="c-bi">arg_hash</span>()))</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E11-8 arghash.err.lyk:13:34: arg_hash() can only be called while a @cell default name template is evaluated
+  hint: write it in @cell(name=&quot;..._{arg_hash()}&quot;)
+  entry call stack: main
+  placement path: not applicable</pre></div>
+  <h3>Array parameters with <code>flatten=True</code></h3>
+  <figure class="code"><figcaption><code>flatarray.err.lyk</code> · lines 13–16</figcaption><pre><code><span class="ln"><span class="no">13</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"strap"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">14</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">STRAP</span>():</span></span><span class="ln"><span class="no">15</span><span class="tx">    <span class="c-bi">place</span>(VIA(), cols=<span class="c-num">4</span>, rows=<span class="c-num">1</span>, col_step=(<span class="c-num">1.5</span>, <span class="c-num">0</span>), row_step=(<span class="c-num">0</span>, <span class="c-num">1</span>),</span></span><span class="ln"><span class="no">16</span><span class="tx">          flatten=<span class="c-const">True</span>)</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">Prototype diagnostic</div><pre>E8-10 flatarray.err.lyk:15:5: a flatten placement writes no reference and takes no argument &#x27;cols&#x27; (9.4.4)
+  generation call stack: main -&gt; STRAP
+  placement path: not applicable</pre></div>
+  <p class="prose">Flattening writes no reference, so it takes no array parameters; to flatten an array, flatten in a loop.</p>
+  <h3>Other common mistakes</h3>
+  <ul class="prose">
+    <li><b><code>E3-1</code>: removed names.</b> <code>gds()</code> → <code>layer()</code>, <code>REQUIRED</code> → <code>ABSTRACT</code>, <code>BOUNDARY</code> → <code>set_bbox()</code>, <code>assert_short</code> → <code>assert_isolated</code>, <code>assert_open</code> / <code>assert_same_net</code> → <code>assert_connected</code>.</li>
+    <li><b><code>E3-13</code> / <code>E3-8</code>: override or interface signature mismatch.</b> Subclasses must keep ancestor parameters before appending optional defaults; calling through <code>tech()</code> rejects implementation-private tail parameters.</li>
+    <li><b><code>E16-2</code>: mixed nets in <code>assert_connected(pin_sel)</code>.</b> Pin selections passed to <code>assert_connected</code> must belong to one effective net.</li>
+    <li><b>Flattening in module code.</b> Arrays, routing, and modules should place subcells by reference so pins and hierarchy stay intact. Keep <code>flatten=True</code> inside a PDK's device pcells.</li>
+    <li><b><code>E9-5</code>: flattening external GDS.</b> <code>place(gds_file(...), flatten=True)</code> fails. Read back the layers you need and place them as this cell's geometry instead.</li>
+  </ul>
+  </div>
+</section>
+
+<section id="llms" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">05 · llms.txt</p>
+      <h2>llms.txt</h2>
+      <p class="lead"><a href="../llms.txt"><code>llms.txt</code></a> serves this guide in plain English at the site root (relative links until published).</p>
+    </header>
+  </div>
+</section>
+
+</main>
+</div>
+
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 frozen specification baseline (Chinese working text; English becomes normative at formal release). Code and site under MIT; language specification under CC-BY-4.0. The first public release publishes the specification, official logo, and site; no production CLI is released yet. Minimal examples use invented layers; open-PDK cases use SKY130 and GF180MCU.</p>
+    </div>
+    <div>
+      <h4>See also</h4>
+      <ul>
+        <li><a href="timeline.html">Full timeline</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li><a href="https://github.com/layout-lark/laylark">GitHub</a></li>
+        <li>Code &amp; site MIT · spec CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/languages.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

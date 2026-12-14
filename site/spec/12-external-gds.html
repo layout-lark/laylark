@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 12 章 外部 GDS 与层映射 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 12 章：外部 GDS 与层映射（External GDS and layer maps）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a class="here" href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（8 节）</summary><ul><li class="lv2"><a href="#s-12-1">12.1 外部 GDS 引用语义与支持范围</a></li>
+    <li class="lv2"><a href="#s-12-2">12.2 路径查找与缓存重验</a></li>
+    <li class="lv2"><a href="#s-12-3">12.3 配置字典、独立配置文件与配置项</a></li>
+    <li class="lv2"><a href="#s-12-4">12.4 逐层显式映射、layer_map 类型与已知风险</a></li>
+    <li class="lv2"><a href="#s-12-5">12.5 dbu 换算与库单位</a></li>
+    <li class="lv2"><a href="#s-12-6">12.6 单文件引用与引用完整性</a></li>
+    <li class="lv2"><a href="#s-12-7">12.7 真实掩膜语义与抽象硬 IP</a></li>
+    <li class="lv2"><a href="#s-12-8">12.8 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 12 章</span><span class="chip">正文</span></p><h1>第 12 章　外部 GDS 与层映射</h1><p class="spec-en-sub">External GDS and layer maps · <code>docs/spec/12-external-gds.md</code></p></header>
+<p>本章规定 Laylark 引用外部 GDS 文件的语义与能力边界、路径查找与缓存重验、配置字典与显式参数的覆盖规则、逐层显式层映射与 <code>layer_map</code> 类型、不设 <code>source_tech</code> 的报告义务与已知风险、dbu 精确换算、单文件引用与引用完整性检查，以及外部 GDS 按真实掩膜对待的原则。外部 GDS 所支持的记录类型、字段与二进制编码一律以第 10 章支持表（10.6 节）为准，本章不另立新的 GDS 字段规则。</p>
+<h2 id="s-12-1">12.1 外部 GDS 引用语义与支持范围<a class="h-anchor" href="#s-12-1" aria-label="#">#</a></h2>
+<p>12.1.1 <strong>外部 GDS 引用、调用时机限制与所得结构的能力边界</strong>：源码通过内置函数</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-bi">gds_file</span>(<span class="c-bi">path</span>, *, config=<span class="c-const">None</span>, root=<span class="c-const">None</span>, rename=<span class="c-const">None</span>, prefix=<span class="c-const">None</span>, layers=<span class="c-const">None</span>, dbu=<span class="c-const">None</span>, md5=<span class="c-const">None</span>)</code></pre></figure>
+<p>给出一个外部 GDS 文件路径与配置，得到一个不可变的 <code>structure</code> 值（代表所选根结构及其可达子结构层次）。<code>path</code> 是普通的必填参数，可按位置或按名传入，必须是一个 <code>string</code>（传入列表等其他类型报 <code>E2-2</code>）；其余参数都在 <code>*</code> 之后，必须按名传入。因此 <code>gds_file(&quot;adc.gds&quot;, layers=m)</code> 与 <code>gds_file(path=&quot;adc.gds&quot;, layers=m)</code> 等价，<code>gds_file(&quot;adc.gds&quot;, m)</code> 报 <code>E3-8</code>。每次调用只读一个文件（12.6.1）。所得结构可以像普通 <code>@cell</code> 生成的结构一样被放置（<code>place(s, ...)</code> 写出 <code>SREF</code>/<code>AREF</code>，第 8 章）、查询外框（第 8 章 8.5 节）、回读与回读再放置（第 9 章 9.4.7，受透传引用与看不透图形规则约束；外部结构不能摊平放置，9.4.4）以及在入口通过 <code>place(s)</code> 写出为输出根（第 5 章 5.6.3）；但外部 GDS 不供编辑，也<strong>不能</strong>被调用方 cell 的负片层裁剪（第 8 章 8.3.3）。</p>
+<p><strong>禁止在模块加载阶段调用 <code>gds_file(...)</code></strong>：读入外部 GDS 需要本次输出的 <code>dbu</code>（12.5.1），它是所选入口声明的系统常量 <code>DBU</code>（第 3 章 3.1.9、第 10 章 10.2.6），只在入口求值阶段可用；此外模块加载不应依赖外部文件的读取。因此 <code>gds_file(...)</code> <strong>只能在入口求值阶段调用</strong>（即在选定 <code>@entry</code> 定义体、活动 <code>@cell</code> 或它们在入口阶段调用的普通辅助函数中）；在模块加载阶段（含模块顶层语句、加载期调用的普通函数与类的加载收尾）调用 <code>gds_file(...)</code> 一律报基本错误 <strong><code>E3-7</code></strong>（模块顶层允许构造外部 GDS 配置字典如 <code>ADC_CFG = {...}</code> 供后续调用传入）。</p>
+<p>12.1.2 <strong>动态格式化路径与只读求值</strong>：外部 GDS 的路径参数允许由源码参数动态格式化得到（例如包装加密 PCell 产物时写 <code>f&quot;nmos/{tag}.gds&quot;</code>）。求值过程严格只读；若按 12.2 查找不到算出的路径，直接报基本错误（<code>E12-1</code>）并报告算出的路径与所查位置，绝不得触发调用外部程序去生成该文件。</p>
+<p>12.1.3 <strong>GDS 记录与字段支持范围（严格引用第 10 章）</strong>：读入外部 GDS 时，解释器支持哪些 GDSII 记录类型、字段值域、位掩码、字符串字节编码、正规 <code>REAL8</code> 约束以及缺省字段等价，<strong>完全以第 10 章 10.6 节支持表为准</strong>——具体覆盖 10.6.2 中标为“两路径均支持”与“仅外部引用原样保留”的全部记录（含 <code>STRCLASS</code>、<code>FORMAT</code>、<code>MASK</code>、<code>ENDMASKS</code>、<code>LIBDIRSIZE</code>、<code>SRFNAME</code>、<code>LIBSECUR</code> 七种旧记录）及 10.6.3 的放宽扩展；遇到 10.6.2 标为不支持的记录、10.6.3 明确拒绝的非默认写法（单元素多条 <code>XY</code>、库级/结构级属性）或损坏流一律按第 10 章 10.4.4 报 <code>E10-4</code>（其余字段越界亦按第 10 章 <code>E10-1</code>–<code>E10-6</code> 判定）。本章不另立任何新的 GDS 记录或字段规则。</p>
+<p>12.1.4 <strong>单次求值内的首次读取一致性</strong>：在同一次求值过程中，若同一个解析后的物理外部 GDS 文件被多次引用，其原始文件内容必须以<strong>本次求值第一次读到的字节序列</strong>为准，后续引用复用该次读到的快照字节，不受求值期间外部文件系统并发改动影响。</p>
+<h2 id="s-12-2">12.2 路径查找与缓存重验<a class="h-anchor" href="#s-12-2" aria-label="#">#</a></h2>
+<p>12.2.1 <strong>查找次序</strong>：<code>gds_file(path, ...)</code> 的 <code>path</code> 是相对文件名，按下列次序查找，第一个命中的文件生效，后续位置即使也有同名文件也不构成歧义：</p>
+<ol>
+<li>先相对<strong>写下这次 <code>gds_file(...)</code> 调用表达式的 <code>.lyk</code> 文件</strong>所在目录查找（按调用表达式所在的文件，而不是入口文件，也不是路径字符串的来源）；
+</li><li>未找到时，再按解释器收到的有序 GDS 搜索路径逐个目录查找（第 0 章 0.4.1 第 5 项）。搜索路径可以直接传给解释器，也可以从路径文件读取；传入语法与路径文件格式由解释器决定。
+</li></ol>
+<p>设计源码与包内源码遵循同一次序，设计源码无需也不能在 <code>@entry</code> 中声明搜索根。例如入口是 <code>chip/main.lyk</code>，实际调用写在 <code>chip/blocks/adc.lyk</code>，则 <code>gds_file(&quot;macro.gds&quot;, ...)</code> 先试 <code>chip/blocks/macro.gds</code>。包既可以随附 GDS，也可以引用使用方提供的第三方黑盒 IP：包内的 <code>adc.lyk</code> 引用 <code>vendor_adc.gds</code> 时，先查 <code>adc.lyk</code> 所在目录，再按解释器配置的搜索路径依次查找；全部未命中才报 <code>E12-1</code>。</p>
+<p>12.2.2 <strong>路径形式与查找边界</strong>：<code>path</code> 必须是非空的相对 POSIX 路径（以 <code>/</code> 分隔，禁止绝对路径与盘符前缀），任何路径段都不得是 <code>.git</code>，否则报 <code>E12-1</code>。每个候选位置都有查找边界：第 1 步的边界是调用所在文件所属包的包根，调用文件不属于任何包时为根设计工作区根（第 4 章 4.1.1）；第 2 步每个搜索目录的边界是该目录本身。规范化（含 <code>..</code> 段与符号链接解析）后的目标路径越出该次查找的边界，或落入、穿越 <code>.git</code> 路径段的候选位置不算命中。例如设计文件 <code>chip/blocks/adc.lyk</code> 中写 <code>&quot;../common/macro.gds&quot;</code>，在工作区根为 <code>chip/</code> 时第 1 步查 <code>chip/common/macro.gds</code>；同一路径在第 2 步会越出每个搜索目录，因此不会在那里命中。全部候选位置都未命中时报 <code>E12-1</code>，诊断须列出算出的相对路径、所查位置以及因越界而不予考虑的位置。</p>
+<p>12.2.3 <strong>包内容哈希与 <code>md5</code></strong>：经第 1 步在包根内找到的 GDS 文件属于包内文件，计入第 4 章 4.2.3 的包内容哈希（只用于认定包的身份）；不论在哪一步找到，读过的文件都按第 5 章 5.4.2 第 5 项进入读它的 cell 的缓存键；经第 2 步在解释器搜索路径中找到的文件不在包内容哈希之内，也不在源码之中。需要锁定外部文件内容时，在调用处给出 <code>md5</code>（12.3.3）。求值报告须为每次外部 GDS 引用记录实际读取的文件位置及其原始字节的 MD5 值（第 17 章）。</p>
+<p>12.2.4 <strong>外部 GDS 缓存按查找次序重验</strong>：任何在多次运行间缓存外部 GDS 读取结果或 <code>@cell</code> 生成结果的实现，不仅必须核对命中文件的内容，还<strong>必须在每次求值时按 12.2.1 的完整查找次序重新确定命中的文件</strong>——例如第二次运行时在调用文件所在目录或更靠前的搜索目录中新增了同名文件，命中的文件随之改变，热运行必须与冷运行读到同一个文件，满足第 5 章 5.4.2–5.4.3 的冷热求值等价验收要求。</p>
+<h2 id="s-12-3">12.3 配置字典、独立配置文件与配置项<a class="h-anchor" href="#s-12-3" aria-label="#">#</a></h2>
+<p>12.3.1 <strong>配置字典与独立源码文件导入</strong>：外部 GDS 的配置可以直接作为关键字参数传给 <code>gds_file(...)</code>，也可以组织为一个普通 Laylark <strong>字典</strong>（<code>dict</code>，按 <code>d[&quot;k&quot;]</code> 访问，第 2 章 2.4.3）存放在单独的 <code>.lyk</code> 源码文件中，经普通 <code>load(...)</code> 或 <code>use(...)</code> 导入后通过关键字参数 <code>config=cfg</code> 传入。</p>
+<p>12.3.2 <strong>显式参数整项覆盖配置字典</strong>：当调用 <code>gds_file(...)</code> 时同时提供了 <code>config=cfg</code> 字典与显式关键字参数，对每个配置项，调用处显式传入的参数完整替换 <code>cfg</code> 中的同名值；字典值也整表替换，不作合并；调用处省略的项沿用 <code>cfg</code> 中的值；显式传入 <code>None</code> 等同省略（签名默认值均为 <code>None</code>，无法区分二者）。原 <code>config</code> 字典不被修改。例如 <code>cfg</code> 原有两条改名规则，调用处传 <code>rename={&quot;PAD&quot;: &quot;IO_PAD&quot;}</code>，则本次只改 <code>PAD</code>；传 <code>rename={}</code> 则本次清空改名规则。若需在原层映射基础上追加条目，可使用 12.4.2 的层映射并集运算 <code>|</code>。若 <code>config</code> 不是 <code>dict</code>，或含 12.3.3 所列之外的配置键（包括 <code>path</code> 与 <code>config</code> 本身），报基本错误（<code>E12-9</code>）。</p>
+<p>12.3.3 <strong>完整配置项清单与处理流水线次序</strong>：<code>gds_file(path, ...)</code> 支持下列全部配置项（可位于 <code>config</code> 字典或关键字参数中）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>配置项</th><th>类型与默认值</th><th>规范语义</th></tr></thead><tbody><tr><td><code>root</code></td><td><code>string</code>（可选）</td><td>按<strong>原始 <code>STRNAME</code></strong> 指定选作根的结构名；省略时若库中恰有 <code>1</code> 个顶层结构（不被库内任何 <code>SREF</code>/<code>AREF</code> 引用的结构）则自动选它，若顶层结构数为 <code>0</code> 或 <span class="math">≥ 2</span>，或指定 <code>root</code> 不存在，报 <code>E12-3</code>（外部 GDS 原样往返是对实现的一致性测试要求，见 12.5.2 与第 19 章）</td></tr><tr><td><code>rename</code></td><td><code>dict[string, string]</code>（可选，默认空）</td><td>原结构名到新结构名的显式映射；若映射键在可达结构中不存在，报 <code>E12-9</code>；改名后的完整新名按第 11 章 11.2 检查（<code>E11-3</code>）；若改名后与 <code>prefix</code> 组合导致同次引用内两个经层映射与换算后的结构重名且不记录等价，按第 11 章 11.3.2 报 <code>E11-1</code></td></tr><tr><td><code>prefix</code></td><td><code>string</code>（可选，默认 <code>&quot;&quot;</code>）</td><td>附加到本次引用全部可达结构名之前的前缀字符串（可由参数格式化得到）；非空时每个可达结构的完整新名按第 11 章 11.2 检查（<code>E11-3</code>）</td></tr><tr><td><code>layers</code></td><td><code>layer_map</code> 值（<code>layer_map(d)</code>、<code>tech().layer_map</code> 或并集 <code>|</code> 的结果）或普通 <code>dict</code>（可省略，省略即空映射）</td><td>一张适用于全部元素类型的逐层显式映射（12.4 节）；省略即空映射；保守模式下实际用到的源编号缺条目报 <code>E12-4</code>；提供宽松模式的实现可以自动丢弃未映射的源编号（0.4.3）</td></tr><tr><td><code>dbu</code></td><td>正精确有理数，单位 μm（可选；不是正数，例如 <code>0</code>，报 <code>E12-9</code>；不是数值报 <code>E2-2</code>）</td><td>声明源 GDS 的物理 <code>dbu</code>：与源库 <code>UNITS</code> 第二字段精确值 × <span class="math">10<sup>6</sup></span> 的相对差超过 <span class="math">2<sup>−50</sup></span> 报 <code>E12-6</code>，否则按 12.5.1 取声明值为源库 <code>dbu</code></td></tr><tr><td><code>md5</code></td><td><code>string</code>（可选）</td><td>预期的 MD5 值：32 个十六进制数字，大小写不限；对按 12.2 查找次序选中的那个文件的原始字节（12.1.4 的首读快照）计算 MD5，与预期值不符报 <code>E12-7</code>；格式不对报 <code>E12-9</code>；省略时不做校验</td></tr></tbody></table></div>
+<p><strong>外部 GDS 处理与结构名流水线的严格先后次序</strong>：对每次 <code>gds_file(...)</code> 引用，先做参数检查，再严格依次执行下列五步：</p>
+<ol>
+<li><strong>参数检查（先于文件查找）</strong>：检查 <code>gds_file</code> 的实参与配置项本身——配置键与配置值的类型和取值（<code>E12-9</code>，例如 <code>dbu=0</code>、<code>md5</code> 格式不对、<code>rename</code> 键值不是字符串）、<code>layers</code> 的形式（<code>E12-5</code>）、该是数值或字符串的参数类型不对（<code>E2-2</code>，例如 <code>dbu=&quot;1&quot;</code>、<code>path</code> 不是字符串）；全部通过后才按 12.2 查找文件（<code>E12-1</code>）；
+</li><li><strong>读取与前置校验</strong>：按 12.2 查找文件（<code>E12-1</code>）、按 12.1.4 固定首读快照、校验 <code>md5</code>（<code>E12-7</code>）、校验 GDS 流格式（<code>E10-4</code>）及声明的 <code>dbu=</code>（<code>E12-6</code>）；
+</li><li><strong>选根与可达性</strong>：按<strong>原始 <code>STRNAME</code></strong> 选定 <code>root</code>（<code>E12-3</code>）并追踪 <code>root</code> 可达原始结构集合（缺失引用或成环报 <code>E12-8</code>，12.6.2）；
+</li><li><strong>逐个结构定义的层映射与 <code>dbu</code> 换算</strong>：对每个可达结构定义只处理一次，保留父子引用与阵列，不展开（例如某子结构被放置 100 次，也只按本次映射处理一次其定义）。仅对可达结构中<strong>带源层号的五类元素（<code>BOUNDARY</code>、<code>PATH</code>、<code>TEXT</code>、<code>BOX</code>、<code>NODE</code>）</strong>按 12.4.5 执行层映射或丢弃（被丢弃元素仅计入丢弃报告，不参与后续换算与输出；<code>SREF</code> 与 <code>AREF</code> 不带源层号，跳过查表）；随后对全部留存元素（含 <code>SREF</code>/<code>AREF</code> 的 <code>XY</code> 坐标）执行 12.5.1 精确 <code>dbu</code> 换算（非整数报 <code>E10-7</code>，越 32 位整数报 <code>E10-1</code>）。一个叶子结构的图形即使全部被丢弃，也作为空定义保留，父结构仍引用它；
+</li><li><strong><code>rename</code> 与 <code>prefix</code> 改写</strong>：对可达结构原名先应用 <code>rename</code> 映射（未命中键报 <code>E12-9</code>），再统一加上 <code>prefix</code> 前缀，按第 11 章 11.2 检查经改写的完整新名（<code>E11-3</code>），并同步改写可达结构内部全部 <code>SREF</code>/<code>AREF</code> 的 <code>SNAME</code>；未改名且未加非空前缀的结构保留原名；
+</li><li><strong>进入全局输出结构名合并</strong>：完成上述四步后的结构及其最终候选名汇入全局输出命名空间，按第 11 章 11.3.2 对映射与改名后的最终记录执行同名合并或冲突判定（<code>E11-1</code>/<code>E11-2</code>）。
+</li></ol>
+<p>为外部 GDS 添加 <code>prefix</code> 或 <code>rename</code> 后，厂商提供的黑盒表与按原名生效的签核豁免将不再匹配原名，此为使用者的显式取舍。</p>
+<h2 id="s-12-4">12.4 逐层显式映射、<code>layer_map</code> 类型与已知风险<a class="h-anchor" href="#s-12-4" aria-label="#">#</a></h2>
+<p>12.4.1 <strong>逐层显式映射（无隐式透传）</strong>：<code>layers</code> 映射把外部 GDS 的无符号 <code>(L, D)</code> 编号（按第 7 章 7.1.3 在 <code>0..65535</code> 无符号解码）对应到 Laylark 的层值或显式丢弃；省略 <code>layers</code> 即空映射。所选 <code>root</code> 及其可达子结构中实际用到的每个源编号，都必须在映射中有对应条目：条目可以指定目标层，也可以用 <code>None</code> 点名丢弃该编号上的元素（例如 <code>(99, 0): None</code>）。映射中本次未用到的条目不影响结果。缺少条目时：</p>
+<ul>
+<li>保守模式下报基本错误 <code>E12-4</code>；
+</li><li>宽松模式下（第 0 章 0.4.3），实现可以自动丢弃未映射编号上的元素，并在求值报告中按源编号记录被自动丢弃的元素（第 17 章）。
+</li></ul>
+<p>Laylark 不提供未映射层的自动原样透传，也不设 <code>unmapped=</code> 一类的语言参数。</p>
+<p>12.4.2 <strong><code>layer_map</code> 类型（内置类型名 <code>LayerMap</code>）与并集运算 <code>|</code></strong>：层映射使用统一的只读类型 <code>layer_map</code>（类型标注写作 <code>LayerMap</code>，<code>type(m)</code> 为 <code>&quot;layer_map&quot;</code>），表示从源 GDS 的无符号离散整数 <code>(L, D)</code> 编号对（<code>(int, int)</code>）到合法目标（12.4.3）或显式丢弃标记 <code>None</code> 的映射。下列三种来源得到的都是 <code>layer_map</code> 值：</p>
+<ul>
+<li><strong>手写映射</strong>：<code>layer_map(d)</code> 按 12.4.3 校验手写字典 <code>d</code> 并构造映射（非法键或目标报 <code>E12-5</code>）；
+</li><li><strong>PDK 提供的映射</strong>：<code>tech().layer_map</code> 是 <code>BaseTech</code> 的标准成员，缺省为空映射，工艺实现可以覆盖它（附录 I I.3），求值时直接读取（第 7 章 7.4、第 18 章）；
+</li><li><strong>并集结果</strong>：<code>A | B</code>（见下）。
+</li></ul>
+<p><code>layer_map</code> 值的可观察语义如下：</p>
+<ol>
+<li><code>type(m)</code> 返回 <code>&quot;layer_map&quot;</code>。值只读，没有修改操作（对其下标赋值按类型不符报 <code>E2-2</code>）；
+</li><li><strong>查询</strong>：<code>m[(L, D)]</code> 返回该源编号的目标层或 <code>None</code>，键不存在报 <code>E2-7</code>；<code>(L, D) in m</code> 判断是否有该条目；<code>len(m)</code> 返回条目数；在布尔上下文中，没有条目的映射为假，否则为真（与 <code>dict</code> 相同）；
+</li><li><strong>遍历</strong>：<code>for k in m</code> 按键升序（先比 <code>L</code>、再比 <code>D</code> 的数值升序）依次给出源编号二元组 <code>(int, int)</code>；<code>m.keys()</code>、<code>m.values()</code>、<code>m.items()</code> 按同一顺序分别返回键 <code>(int, int)</code>、目标与 <code>((L, D), 目标)</code> 二元组的无标签列表；
+</li><li><strong>打印</strong>：<code>str(m)</code> 与 <code>repr(m)</code> 相同，写作 <code>layer_map({k1: v1, ...})</code>，条目按键升序，键按元组写出，目标按第 7 章 7.5.1 的层文字写出或写作 <code>None</code>，例如 <code>layer_map({(91, 0): layer(91, 0), (99, 0): None})</code>。层值不携带来源名字，只按编号写出（第 7 章 7.5.1）。<code>tech().layer_map</code> 的键与目标都是所绑定工艺的 GDS 编号，因此依赖这些编号的代码随所绑定的实现而变；
+</li><li><strong>比较</strong>：<code>==</code>/<code>!=</code> 按内容比较，两者键集合相同且每个键的目标相等（层按底层 <code>(L, D)</code> 比较，第 2 章 2.5.3）时相等；与其他类型的值比较恒不相等；有序比较报 <code>E2-5</code>；
+</li><li><strong>不可哈希</strong>：不能作字典键或集合元素（<code>E2-5</code>）；
+</li><li>可以作为实参传入 <code>@cell</code>（第 5 章 5.2.2），也可以写进配置字典。
+</li></ol>
+<p>普通字典可以直接作为 <code>gds_file(..., layers=d)</code> 的输入：调用时按 12.4.3 校验并按其内容查找，<code>d</code> 本身仍是 <code>dict</code>。</p>
+<p><strong>并集运算 <code>A | B</code></strong>：左、右操作数中至少一方为 <code>layer_map</code>，另一方为 <code>layer_map</code> 或符合 12.4.3 的手写字典，结果为新的 <code>layer_map</code>；支持交换与链式写法，例如 <code>tech().layer_map | {(199, 1): tech().blk_m1}</code>、<code>{(199, 1): tech().blk_m1} | tech().layer_map</code> 或 <code>tech().layer_map | d1 | d2</code>。并集遵守下列两条语义：</p>
+<ol>
+<li><strong>合法性校验</strong>：若任一操作数为手写字典，先按 12.4.3 校验全部键与目标（非法键、非法目标或负片层报 <code>E12-5</code>）；
+</li><li><strong>同键判重与冲突报错</strong>：对同时出现在 <code>A</code> 与 <code>B</code> 中的每一个 <code>(L, D)</code> 键，若两方映射到<strong>相同目标</strong>（同为 <code>None</code>，或同为底层编号相等的层值，第 7 章 7.3.3 <code>==</code>）则合并为同一条目；若两方映射到<strong>不同目标</strong>（包括映射到两个不同编号的层，或一方映射到某层而另一方映射到 <code>None</code>），报基本错误 <strong><code>E12-5</code></strong>。
+</li></ol>
+<p>两方都是普通 <code>dict</code> 时，<code>|</code> 是普通的字典并集（第 2 章），结果仍是 <code>dict</code>，不做上述冲突检查；需要冲突检查时先用 <code>layer_map(d)</code> 构造。</p>
+<p>12.4.3 <strong>映射的键与合法目标（不依赖工艺）</strong>：<code>layer_map(d)</code> 的实参、作为 <code>layers</code> 传入的普通字典以及参与 <code>|</code> 并集的手写字典，都写作 <code>{(src_L, src_D): target, ...}</code>；<code>tech().layer_map</code> 的条目同样满足本条。每个键须为满足 <code>0 &lt;= src_L &lt;= 65535</code> 且 <code>0 &lt;= src_D &lt;= 65535</code> 的离散整数 <code>int</code> 二元组（含 <code>num</code> 分量报 <code>E12-5</code>），每个值须为下列合法目标之一（否则报 <code>E12-5</code>）：</p>
+<ul>
+<li>任意 Laylark 普通层值（工艺层或 <code>layer(L, D)</code>，<code>0 &lt;= L, D &lt;= 65535</code>）；
+</li><li>任意非输出特殊层值（<code>layer(L, D)</code>，<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>，含已释放的 <code>(-1, 0)</code> 及工艺分配的阻挡层，第 7 章 7.1.2）；
+</li><li><code>None</code>（显式丢弃该层上的元素）。
+</li></ul>
+<p><strong>禁止</strong>将外部层映射到任何负片层（<code>D &lt; 0</code>，如 <code>M1.neg</code>），违者报基本错误（<code>E12-5</code>）。因此只用手写映射（映射到普通层 <code>layer(L, D)</code>、特殊层或 <code>None</code>，第 7 章 7.1.6）也能读入外部 GDS，映射本身不读取任何工艺成员；这样的 cell 可以写 <code>@cell(tech=BaseTech)</code>（附录 I I.1.4）。</p>
+<p>12.4.4 <strong>一张映射表适用于全部元素类型</strong>：<code>BOUNDARY</code>/<code>PATH</code> 的 <code>(LAYER, DATATYPE)</code>、<code>TEXT</code> 的 <code>(LAYER, TEXTTYPE)</code>、<code>BOX</code> 的 <code>(LAYER, BOXTYPE)</code> 与 <code>NODE</code> 的 <code>(LAYER, NODETYPE)</code> 都按源编号 <code>(L, D)</code> 查同一张 <code>layers</code> 映射，语言不按元素类型另设映射；映射后各元素保留原来的元素类型。例如 <code>layers={(91, 0): tech().m1}</code> 会把编号 <code>(91, 0)</code> 上的多边形和文字都映射到 M1；文字若使用别的编号，可以在 <code>layers</code> 中单独映射或丢弃它。映射成功后，元素原有的 GDS <code>props</code>、<code>ELFLAGS</code> 与 <code>PLEX</code> 随元素保留；被丢弃元素的属性一并丢弃。</p>
+<p>12.4.5 <strong>层映射查找与报告决策表</strong>：仅对从 <code>root</code> 可达结构中<strong>带源层号的五类元素</strong>（<code>BOUNDARY</code>、<code>PATH</code>、<code>TEXT</code>、<code>BOX</code>、<code>NODE</code>；<code>SREF</code> 与 <code>AREF</code> 不带源层号，跳过本表，12.3.3 第 3 步）按其源编号 <code>(L, D)</code> 查表，按下列四种互斥情形处理：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>情形</th><th>处理结果</th><th>报告义务（第 17 章）</th></tr></thead><tbody><tr><td><code>layers</code> 含键 <code>(L, D)</code>，目标为合法层 <code>L_dst</code></td><td>映射到 <code>L_dst</code>（保留 <code>props</code>/<code>ELFLAGS</code>/<code>PLEX</code>）</td><td>计入该引用的已使用层统计</td></tr><tr><td><code>layers</code> 含键 <code>(L, D)</code>，目标为 <code>None</code></td><td><strong>显式丢弃</strong>该元素（含属性），不报 <code>E12-4</code></td><td>计入丢弃层统计（注明显式 <code>None</code> 丢弃及元素数）</td></tr><tr><td><code>layers</code> 不含键 <code>(L, D)</code>，保守模式</td><td>报基本错误 <strong><code>E12-4</code></strong>（诊断列出外部 GDS 文件位置、结构名、元素类型与 <code>(L, D)</code>）</td><td>求值失败，不输出 GDS</td></tr><tr><td><code>layers</code> 不含键 <code>(L, D)</code>，宽松模式（第 0 章 0.4.3）</td><td>实现可以自动丢弃该元素（含属性），未放宽时同保守模式报 <code>E12-4</code></td><td>实际丢弃时计入宽松模式的放宽记录（注明自动丢弃、源编号及元素数）</td></tr></tbody></table></div>
+<p>12.4.6 <strong>不设 <code>source_tech</code> 与跨工艺同号已知风险</strong>：Laylark 0.1 <strong>不提供</strong> <code>source_tech</code>（来源工艺声明）配置项——GDSII 二进制流本身不含工艺身份信息，用户声明无法向文件核实。保守模式下逐层显式映射（12.4.1）要求源 GDS 实际用到的每个编号都被映射认领，可以拦截大多数跨工艺误用（例如直接用 <code>tech().layer_map</code> 读入一份来自另一工艺的 GDS 时，表外编号会报 <code>E12-4</code>）。同时规范作如下报告要求与风险声明：</p>
+<ul>
+<li><strong>报告义务</strong>：求值报告（第 17 章）须为每次外部 GDS 引用列出实际读取的文件位置、原始字节的 MD5 值、根结构、各 <code>(L, D)</code> 的映射目标、使用与丢弃统计（区分显式 <code>None</code> 丢弃与宽松模式自动丢弃）；
+</li><li><strong>已知风险</strong>：若一份来自其他工艺的外部 GDS 恰好只用到当前映射中<strong>编号全部对得上但物理含义不同</strong>的源编号，映射将通过检查而不报错。核实外部 GDS 的真实工艺来源属于使用者的责任，建议用 <code>md5</code> 锁定文件内容并审阅求值报告，降低误用风险。
+</li></ul>
+<h2 id="s-12-5">12.5 dbu 换算与库单位<a class="h-anchor" href="#s-12-5" aria-label="#">#</a></h2>
+<p>12.5.1 <strong>精确 dbu 换算与主错误码分工（遵循第 10 章 10.2.5–10.2.6）</strong>：外部 GDS 的物理 <code>dbu</code> 按第 10 章 10.2.6 第 3 模式识别：令 <span class="math">u</span> 为源库头 <code>UNITS</code> 第二 <code>REAL8</code> 字段的精确值乘以 <span class="math">10<sup>6</sup></span>（μm），依次取 <code>dbu=</code> 声明值（与 <span class="math">u</span> 的相对差须不超过 <span class="math">2<sup>−50</sup></span>，否则报 <code>E12-6</code>）、与 <span class="math">u</span> 的相对差不超过 <span class="math">2<sup>−50</sup></span> 的输出 <code>dbu</code>、闭区间 <span class="math">[u(1 − 2<sup>−50</sup>), u(1 + 2<sup>−50</sup>)]</span> 内分母最小的有理数。换算比例为 <span class="math"><span class="m-txt">dbu</span><sub><span class="m-txt">src</span></sub> / <span class="m-txt">dbu</span><sub><span class="m-txt">out</span></sub></span>，换算后的坐标须为整数。这是物理单位的识别，不是记录比较的容差。三种失败条件分别具有唯一主错误码：</p>
+<ul>
+<li>若配置显式给出了 <code>dbu</code> 参数且它与 <span class="math">u</span> 的相对差超过 <span class="math">2<sup>−50</sup></span>，主错误码为 <strong><code>E12-6</code></strong>；
+</li><li>当识别出的源库 <code>dbu</code> 与本次求值输出库的有效物理 <code>dbu</code> 不相等时，依据第 10 章 10.2.6 第 3 模式，对经 12.4.5 映射后<strong>留存</strong>（未被丢弃）的全部元素（含 <code>SREF</code>/<code>AREF</code>），将其原生整数坐标（<code>XY</code>）、<code>WIDTH</code>、<code>BGNEXTN</code> 与 <code>ENDEXTN</code> 按精确有理比值 <span class="math"><span class="m-txt">dbu</span><sub><span class="m-txt">src</span></sub> / <span class="m-txt">dbu</span><sub><span class="m-txt">out</span></sub></span> 换算：
+<ul>
+<li>若任意留存数值换算结果不是精确整数，主错误码为 <strong><code>E10-7</code></strong>（严禁任何隐式舍入，宽松模式也不放宽这一换算，第 0 章 0.4.3）；
+</li><li>若全部换算结果均为精确整数但任意结果越出 32 位有符号整数区间 <span class="math">[−2<sup>31</sup>, 2<sup>31</sup> − 1]</span>，主错误码为 <strong><code>E10-1</code></strong>。
+</li></ul>
+</li></ul>
+<p>换算只按 <code>DBU</code>：外部 GDS 结构内部的坐标不是语言放的，不按 <code>GRID</code> 重判离网，只要求能按上述规则精确换算；引用外部结构的那次 <code>SREF</code>/<code>AREF</code> 放置照常按 <code>GRID</code> 判原点与步距（第 8 章 8.2.2）。外部结构的外框与语言生成的结构一样向外取整到 <code>GRID</code>（第 8 章 8.5.1）。</p>
+<p>12.5.2 <strong>外部 GDS 原样往返与混合库头归属</strong>：</p>
+<ul>
+<li><strong>外部 GDS 原样往返</strong>：外部 GDS 原样往返是对实现的一致性测试要求，见第 19 章（不再作为语言内的 <code>@entry</code> 模式）。
+</li><li><strong>混合与常规 <code>gds_file(...)</code> 引用</strong>：当外部 GDS 经 <code>gds_file(...)</code> 与本语言生成的结构或多个外部 GDS 共同混入同一输出库时，输出 GDS 的唯一库头（含 <code>UNITS</code>、<code>HEADER</code>、<code>LIBNAME</code> 与可选库头）取自选定入口（第 5 章 5.6.2、第 10 章 10.2.1），各源外部 GDS 各自的库级旧头记录（<code>FORMAT</code>/<code>MASK</code>/<code>ENDMASKS</code>/<code>LIBDIRSIZE</code>/<code>SRFNAME</code>/<code>LIBSECUR</code>）不覆盖入口库头，而结构级 <code>STRCLASS</code> 仍随对应外部结构原样保留。
+</li></ul>
+<h2 id="s-12-6">12.6 单文件引用与引用完整性<a class="h-anchor" href="#s-12-6" aria-label="#">#</a></h2>
+<p>12.6.1 <strong>一次引用一个文件</strong>：每次 <code>gds_file(...)</code> 调用只读一个 GDS 文件，不设多文件合库。一个 GDS 文件仍可包含多个结构及其层级；所选根引用的子结构定义必须能在同一文件中找到（否则按 12.6.2 报 <code>E12-8</code>）。两份各自完整的 GDS 可以分别调用两次 <code>gds_file(...)</code>，两次所得结构中的同名结构按第 11 章 11.3.2 合并或报冲突。</p>
+<p>12.6.2 <strong>引用成环与缺失检查</strong>：从选定 <code>root</code> 出发，沿可达结构中的全部 <code>SREF</code> 与 <code>AREF</code> 追踪子结构引用：若任意可达引用指向库中不存在的结构名，或引用关系形成环路（含直接自引用），必须报基本错误（<code>E12-8</code>）。外部 GDS 文件中从 <code>root</code> 不可达的孤立结构不并入返回结构，不触发层映射或缺失引用错误（但文件自身的 GDS 流格式完整性仍须通过第 10 章 <code>E10-4</code> 校验）。</p>
+<h2 id="s-12-7">12.7 真实掩膜语义与抽象硬 IP<a class="h-anchor" href="#s-12-7" aria-label="#">#</a></h2>
+<p>12.7.1 <strong>按真实掩膜对待（限于具备物理掩膜语义的元素与目标层）</strong>：对于按元素类型与映射目标层原本即具备物理掩膜语义的外部图形——即映射到普通层（<code>0 &lt;= L, D &lt;= 65535</code>）的 <code>BOUNDARY</code> 与 <code>PATH</code> 面积图形（明确<strong>排除</strong>按第 10 章 10.3.3、10.3.6 仅透传而不参与负片/回读/检查的 <code>BOX</code> 与 <code>NODE</code>，其中 <code>BOX</code> 计入外框，与生成的 <code>box_rec</code> 一致；以及映射到第 7 章 7.1.2、12.7.2 非物理阻挡特殊层的图形）——检查器与回读一律将其当作真实物理掩膜对待。语言不区分一份外部 GDS 是完整掩膜还是抽象视图，不设“不完整的层”配置项。</p>
+<p>12.7.2 <strong>抽象硬 IP 的规范用法与已知误报说明</strong>：引用仅有抽象（如引脚与阻挡区）的硬 IP 时，用户应通过层映射（例如利用 12.4.2 的并集语法 <code>layers = tech().layer_map | {(199, 1): tech().blk_m1}</code>，或手写映射）将阻挡层映射到非物理阻挡特殊层（而非真实金属层），并编写“布线不碰阻挡层”等断言；只有抽象时断言结论的语义含义由用户负责。抽象硬 IP 的已知误报场景（例如内部短接的多同名电源引脚在抽象上触发开路违例）按第 16 章用普通检查豁免处理，并在交付前换回完整宏复验。豁免不绑定宏的版本，更换外部 GDS 不会自动撤销旧豁免：宜在豁免旁注明适用原因，换件或交付前集中复查，移除已不适用的条目；<code>md5</code> 只用于校验实际读入的文件。</p>
+<p>示例：配置字典单独存放并按普通文件 <code>load</code>、显式参数整项覆盖配置项、<code>md5</code> 校验，以及用 <code>|</code> 在 <code>tech().layer_map</code> 上叠加私有阻挡层（扩展名 <code>.lyk</code>，纯数与 <code>d[&quot;k&quot;]</code>；层号与校验值均为虚构）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：ip_cfg.lyk</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+<span class="c-com"># 只用 layer(...) 的手写映射不依赖工艺，可以在模块顶层构造；文字 (10, 5) 单独映射</span>
+ADC_CFG = {
+    <span class="c-str">"layers"</span>: {(<span class="c-num">10</span>, <span class="c-num">0</span>): <span class="c-bi">layer</span>(<span class="c-num">10</span>, <span class="c-num">0</span>), (<span class="c-num">11</span>, <span class="c-num">0</span>): <span class="c-bi">layer</span>(<span class="c-num">11</span>, <span class="c-num">0</span>), (<span class="c-num">10</span>, <span class="c-num">5</span>): <span class="c-bi">layer</span>(<span class="c-num">10</span>, <span class="c-num">5</span>), (<span class="c-num">99</span>, <span class="c-num">0</span>): <span class="c-const">None</span>},
+    <span class="c-str">"rename"</span>: {<span class="c-str">"ADC_CORE"</span>: <span class="c-str">"adc_core"</span>, <span class="c-str">"PAD"</span>: <span class="c-str">"IO_PAD"</span>},
+}</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：chip_top.lyk</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+<span class="c-kw">load</span>(<span class="c-str">"./ip_cfg.lyk"</span>, <span class="c-str">"ADC_CFG"</span>)
+CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"chip_top"</span>, <span class="c-bi">tech</span>=CMOS.tech_interface)
+<span class="c-kw">def</span> <span class="c-def">CHIP_TOP</span>():
+    <span class="c-com"># 先在 chip_top.lyk 所在目录找 adc_core.gds，再按解释器的搜索路径找</span>
+    <span class="c-com"># 显式 rename 整表替换 ADC_CFG 中的改名表：本次只把 PAD 改为 IO_PAD，ADC_CORE 保留原名</span>
+    adc = <span class="c-bi">gds_file</span>(<span class="c-str">"adc_core.gds"</span>, config=ADC_CFG, root=<span class="c-str">"ADC_CORE"</span>,
+                   rename={<span class="c-str">"PAD"</span>: <span class="c-str">"IO_PAD"</span>}, md5=<span class="c-str">"0123456789abcdef0123456789abcdef"</span>)
+    <span class="c-bi">place</span>(adc, x=<span class="c-num">0</span>, y=<span class="c-num">0</span>)
+    <span class="c-com"># PDK 提供的映射加一条：源层 (199, 1) 映射到特殊阻挡层；多边形与文字共用这一张表</span>
+    macro_layers = <span class="c-bi">tech</span>().<span class="c-bi">layer_map</span> | {(<span class="c-num">199</span>, <span class="c-num">1</span>): <span class="c-bi">layer</span>(-<span class="c-num">2</span>, <span class="c-num">0</span>)}
+    ip = <span class="c-bi">gds_file</span>(<span class="c-str">"hard_macro.gds"</span>, root=<span class="c-str">"HARD_MACRO"</span>, layers=macro_layers)
+    <span class="c-bi">place</span>(ip, x=<span class="c-num">50</span>, y=<span class="c-num">0</span>)
+    <span class="c-com"># gds_file("hard_macro.gds", macro_layers)   # 错误 E3-8：path 之后的参数须按名传入</span></code></pre></figure>
+<h2 id="s-12-8">12.8 本章基本错误<a class="h-anchor" href="#s-12-8" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E12-1（外部 GDS 路径非法或文件缺失）</strong>：<code>path</code> 不是非空的相对 POSIX 路径或含 <code>.git</code> 路径段，或按 12.2.1 的查找次序（先查调用所在 <code>.lyk</code> 文件的目录，再查解释器的搜索路径）在全部候选位置均未命中；越出查找边界或落入 <code>.git</code> 的候选位置不算命中（12.1.2、12.2.1、12.2.2）。
+</li><li><strong>E12-2（［已作废］原“搜索根多处命中歧义”）</strong>：保留编号以便历史对照，不再触发；路径查找取第一个命中的文件，后续位置的同名文件不构成歧义（12.2.1）。
+</li><li><strong>E12-3（外部 GDS 根结构缺失或歧义）</strong>：<code>gds_file</code> 指定的 <code>root</code> 在外部 GDS 中不存在，或未指定 <code>root</code> 而库内顶层结构数不等于 <code>1</code>（12.3.3）。
+</li><li><strong>E12-4（存在未映射的层）</strong>：保守模式下，可达结构中带源层号的元素（<code>BOUNDARY</code>/<code>PATH</code>/<code>TEXT</code>/<code>BOX</code>/<code>NODE</code>）的源编号 <code>(L, D)</code> 在 <code>layers</code> 中没有条目（12.4.1、12.4.5）。宽松模式下未映射编号上的元素可以自动丢弃并记入报告（第 0 章 0.4.3）。
+</li><li><strong>E12-5（非法的层映射或并集冲突）</strong>：<code>layer_map(d)</code> 的实参、作为 <code>layers</code> 传入的字典或参与并集的手写字典中，键不是有效的无符号 <code>(L, D)</code> 整数二元组，目标不是 12.4.3 所列的合法目标（含映射到负片层），或 <code>layers</code> 既不是 <code>layer_map</code> 也不是 <code>dict</code>；或层映射并集 <code>A | B</code> 将同一个 <code>(L, D)</code> 键映射到两个不同目标（12.4.2、12.4.3）。
+</li><li><strong>E12-6（外部 GDS 声明 <code>dbu</code> 与源库不符）</strong>：配置显式声明的 <code>dbu</code> 参数 <span class="math">d</span> 与 <span class="math">u</span>（源库 <code>UNITS</code> 第二字段精确值乘以 <span class="math">10<sup>6</sup></span>）的相对差超过 <span class="math">2<sup>−50</sup></span>，即 <span class="math">| d − u | &gt; 2<sup>−50</sup> · u</span>（唯一主错误码；跨 <code>dbu</code> 换算产生非整数主码为第 10 章 <code>E10-7</code>，越 32 位整数界主码为 <code>E10-1</code>）（12.5.1）。
+</li><li><strong>E12-7（外部 GDS 内容摘要不符）</strong>：按查找次序选中的外部 GDS 文件原始字节的 MD5 值与调用给出的 <code>md5</code> 不相等（12.3.3）。
+</li><li><strong>E12-8（外部 GDS 引用成环或目标结构缺失）</strong>：从 <code>root</code> 可达的 <code>SREF</code>/<code>AREF</code> 引用了库中不存在的结构或形成引用环路（12.6.2）。
+</li><li><strong>E12-9（非法的外部 GDS 配置）</strong>：<code>config</code> 参数非字典或含 12.3.3 所列之外的配置键（含 <code>path</code>、<code>config</code>）；<code>md5</code> 不是由 32 个十六进制数字组成的字符串；<code>dbu</code> 不是正数（例如 <code>0</code>）；或 <code>rename</code> 含非字符串键值、某个键未命中任何可达结构（12.3.2、12.3.3）。
+</li></ul>
+<p>注：在模块加载阶段调用 <code>gds_file(...)</code> 的主错误码为第 3 章 <code>E3-7</code>（12.1.1）；把配置项按位置传入（如 <code>gds_file(&quot;adc.gds&quot;, m)</code>）为第 3 章 <code>E3-8</code>（12.1.1）；改写后的结构名不合规为第 11 章 <code>E11-3</code>（12.3.3）；GDS 二进制流格式、超限及跨 <code>dbu</code> 换算非整数/越界的主错误码见第 10 章 <code>E10-1</code>、<code>E10-4</code>、<code>E10-7</code>（12.1.3、12.5.1）。</p>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="11-structure-names.html"><span class="sp-dir">← 上一章</span><b>第 11 章 · 结构名与合并</b></a><a class="sp-next" href="13-nets-pins.html"><span class="sp-dir">下一章 →</span><b>第 13 章 · 网络、引脚与器件关联</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-12-1">12.1 外部 GDS 引用语义与支持范围</a></li>
+    <li class="lv2"><a href="#s-12-2">12.2 路径查找与缓存重验</a></li>
+    <li class="lv2"><a href="#s-12-3">12.3 配置字典、独立配置文件与配置项</a></li>
+    <li class="lv2"><a href="#s-12-4">12.4 逐层显式映射、layer_map 类型与已知风险</a></li>
+    <li class="lv2"><a href="#s-12-5">12.5 dbu 换算与库单位</a></li>
+    <li class="lv2"><a href="#s-12-6">12.6 单文件引用与引用完整性</a></li>
+    <li class="lv2"><a href="#s-12-7">12.7 真实掩膜语义与抽象硬 IP</a></li>
+    <li class="lv2"><a href="#s-12-8">12.8 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

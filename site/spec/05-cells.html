@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 5 章 函数、cell 与入口 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 5 章：函数、cell 与入口（Functions, cells and entries）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a class="here" href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（8 节）</summary><ul><li class="lv2"><a href="#s-5-1">5.1 普通函数</a></li>
+    <li class="lv2"><a href="#s-5-2">5.2 @cell 定义与入口封闭</a></li>
+    <li class="lv2"><a href="#s-5-3">5.3 复合参数的冻结快照</a></li>
+    <li class="lv2"><a href="#s-5-4">5.4 调用生成、缓存键与冷热等价验收</a></li>
+    <li class="lv2"><a href="#s-5-5">5.5 试生成</a></li>
+    <li class="lv2"><a href="#s-5-6">5.6 @entry 入口与完整声明清单</a></li>
+    <li class="lv2"><a href="#s-5-7">5.7 单 cell 测试入口</a></li>
+    <li class="lv2"><a href="#s-5-8">5.8 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 5 章</span><span class="chip">正文</span></p><h1>第 5 章　函数、cell 与入口</h1><p class="spec-en-sub">Functions, cells and entries · <code>docs/spec/05-cells.md</code></p></header>
+<p>本章规定 Laylark 中普通函数、<code>@cell</code> 与 <code>@entry</code> 的定义与执行语义、<code>@cell</code> 入口封闭的四条封口、复合参数的冻结快照规则、调用生成与缓存复用不可观察的验收要求、试生成、入口的完整声明清单，以及作为入口特例的单 cell 测试入口。</p>
+<h2 id="s-5-1">5.1 普通函数<a class="h-anchor" href="#s-5-1" aria-label="#">#</a></h2>
+<p>5.1.1 <strong>执行上下文与能力</strong>：普通函数（<code>def</code> 与 <code>lambda</code>）不创建新的 GDS 结构，而在调用者的执行上下文中运行（第 3 章 3.5.3）。当普通函数从活动 <code>@cell</code>（或其辅助函数）内部被直接或间接调用时，它与调用者共享同一个最内层活动 <code>@cell</code>，可以向该 cell 放置几何值、放置结构、执行本 cell 回读以及登记显式外框 <code>set_bbox</code>、网络、引脚、器件、障碍、锚点、断言与豁免声明；当从 <code>@entry</code> 体（无活动 <code>@cell</code> 时）调用时，允许调用无放置参数的入口级 <code>place(s)</code> 写出输出根（5.6.3，传几何值或带放置参数报 <code>E5-5</code>），但不得调用 <code>set_bbox</code>、执行电气/断言声明或本 cell 回读（报 <code>E3-6</code>）；在模块加载期或默认参数/cell 名模板/断言与豁免实参求值期执行任何放置或结构内声明均报基本错误（<code>E3-6</code>，第 3 章 3.4.5、3.5.2）。</p>
+<p>5.1.2 <strong>值传递、可变性与递归</strong>：普通函数可以接收并返回任意 Laylark 值（含几何值、结构、容器、函数与闭包），可以原地修改调用方传入的未冻结容器及外层函数的未冻结局部容器（第 3 章 3.1.6、3.5.3），可以对其自身形参名重新赋值（第 3 章 3.2.4），并支持直接递归与间接互递归（第 3 章 3.2.3）。普通函数不进入语言的结构复用缓存（5.4 节）。</p>
+<p>5.1.3 <strong>求值次序与默认参数</strong>：普通函数的实参严格按书写顺序从左到右求值；默认参数表达式在执行 <code>def</code> 定义语句时从左到右求值一次并随函数对象保存（第 3 章 3.4.2–3.4.4），模块顶层函数的默认参数随模块加载结束一并冻结（第 2 章 2.6.2）。求值默认参数时不得放置或声明（<code>E3-6</code>）。</p>
+<h2 id="s-5-2">5.2 <code>@cell</code> 定义与入口封闭<a class="h-anchor" href="#s-5-2" aria-label="#">#</a></h2>
+<p>5.2.1 <strong>cell 的语义</strong>：<code>@cell</code> 定义一个结构生成器。调用 <code>@cell</code> 即<strong>生成</strong>一个新的不可变 <code>structure</code> 值（对应 GDS 中的一个 <code>BGNSTR</code>…<code>ENDSTR</code> 结构），拥有独立的局部坐标系、仅限本 cell 的负片层作用域（第 8 章 8.3.3）以及归属本次生成的标注（声明、断言与豁免）。<code>@cell</code> 内部可以生成并放置其他 <code>@cell</code>（允许递归与互递归，第 3 章 3.2.3）。</p>
+<p>5.2.2 <strong><code>@cell</code> 入口封闭的四条封口</strong>：为保证每个 <code>@cell</code> 在给定输入下结果唯一且可安全缓存，以下四条封口必须全部强制执行：</p>
+<ol>
+<li><strong>仅模块顶层或工艺类体定义</strong>：<code>@cell</code> 只能直接定义在模块顶层（<code>@cell(tech=..., ...)</code>），或直接定义在继承 <code>BaseTech</code> 的模块顶层工艺类体内（无括号 <code>@cell</code> 或 <code>@cell(name=&quot;...&quot;, check_flatten=...)</code>，5.2.7）；<code>@entry</code> 只能直接定义在模块顶层。禁止将 <code>@cell</code> 或 <code>@entry</code> 定义在函数、<code>@cell</code>、<code>@entry</code> 或控制流语句块内（第 1 章 1.3.1、1.3.6，<code>E1-4</code>/<code>E1-6</code>），防止捕获外层未冻结的局部变量；
+</li><li><strong>模块加载期禁止调用</strong>：在模块加载阶段（模块顶层语句、类体语句、加载收尾初始化方法及其调用的普通函数内）调用任何 <code>@cell</code>（含类内 <code>@cell</code> 方法）均为基本错误（<code>E3-7</code>，第 3 章 3.5.1），保证任意 <code>@cell</code> 开始执行时其可见的全部模块全局绑定与类对象属性表均已永久冻结；
+</li><li><strong>完整绑定与形参类型检查后递归检查禁止入参的值</strong>：调用 <code>@cell</code> 时，实参从左到右求值后，<strong>必须先按签名完成全部参数绑定</strong>（包括类内 <code>@cell</code> 的隐式接收者 <code>self</code>、位置实参、关键字实参、本次调用实际采用的默认参数、<code>*args</code> 与 <code>**kwargs</code>，并剥离 5.2.3 保留的 <code>name</code> 关键字参数；经 <code>tech()</code> 视图调用时先按声明接口可见签名核对，绑定不匹配报 <code>E3-8</code>），<strong>再对带有有效形参类型标注（含从祖先继承的形参注解，第 3 章 3.7.5）的参数执行运行时类型检查、<code>int -&gt; num</code> 提升与调用点直接 <code>list</code>/<code>dict</code> 字面量/推导式递归标签传播</strong>（违者报 <code>E2-2</code>，主位置取调用表达式起点），<strong>然后</strong>递归遍历全部已绑定参数的对象图（按对象身份记访问集以安全处理环引用）。凡在任意嵌套深度包含禁止值，立即报基本错误（<code>E5-1</code>）。<strong>不得</strong>因未被本次调用采用的默认参数含函数或闭包而在 <code>@cell</code> 定义期或覆盖了该默认值的调用中提前报 <code>E5-1</code>（第 2 章 2.6.3、第 3 章 3.4.3）：
+<ul>
+<li><strong>允许传入 <code>@cell</code> 的值</strong>：<code>None</code>、<code>bool</code>、<code>int</code>、<code>num</code>、<code>string</code>、<code>string.elems</code>、<code>bytes</code>、<code>bytes.elems</code>、<code>range</code>、<code>layer</code>、全部几何值（<code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code>、<code>Region</code> 及五类记录级构造）、<code>structure</code>、非根网表视图（<code>netlist_view</code> 中 <code>.kind ∈ {&quot;subckt&quot;, &quot;device&quot;, &quot;iterated&quot;}</code> 的子电路相对视图、叶器件视图与迭代实例组视图，以及子电路视图与叶器件视图的只读集合 <code>.kind == &quot;collection&quot;</code>，第 14 章 14.2.5）、类对象（含类内 <code>@cell</code> 的接收类 <code>self</code> 及显式传入的类；检查不进入类对象内部，第 2 章 2.6.3）、pin 对象（传参保留调用时的值与坐标，不作坐标变换，也不放置该 pin，第 13 章）、<code>layer_map</code> 值（第 12 章 12.4），以及由上述允许值任意嵌套组成的 <code>list</code>、<code>tuple</code>、<code>dict</code>、<code>set</code>（含带类型标签的容器）；
+</li><li><strong>禁止在任意深度传入 <code>@cell</code> 的值（报 <code>E5-1</code>）</strong>：一切函数（<code>def</code>、<code>lambda</code>、闭包）、内置函数、绑定方法（含经类对象或 <code>tech()</code> 读取的方法与类内 <code>@cell</code> 绑定句柄）、<code>@cell</code>、<code>@entry</code>、<code>use()</code> 包命名空间（即使包里全是常量或装进容器也不允许，第 4 章 4.3.4）、放置句柄（<code>placement</code>，归属调用者坐标系与放置上下文，不得泄漏入子 cell）、选择条件（<code>selection</code>）与预声明选择器命名空间（<code>sel</code>，<code>selection_namespace</code>）、网表根视图（<code>netlist_view</code> 中 <code>.kind == &quot;netlist&quot;</code>）及其 <code>.subckts</code>、<code>.params</code> 集合（维护网表只在入口引用的边界，第 14 章 14.2.5）、连通规则表（<code>connectivity</code>）、派生层值（<code>derived_layer</code>，含具名与匿名）与通孔连接声明（<code>connect_rule</code>）（第 15 章 15.1.2、15.2.3）、内置类型对象（<code>type(x) == &quot;type&quot;</code>，如 <code>Layer</code>、<code>Box</code>、<code>Shape</code>）以及工艺视图（<code>tech()</code> 的返回值，每个 cell 须按自己的 <code>tech</code> 声明读取工艺，第 18 章 18.4.4）；
+</li></ul>
+</li><li><strong>入口取冻结快照</strong>：通过第 3 项检查后，在执行 <code>@cell</code> 定义体第一条语句之前，必须按 5.3 节对全部已绑定参数取冻结快照。
+</li></ol>
+<p>5.2.3 <strong>默认结构名模板与调用点覆盖</strong>：</p>
+<ul>
+<li>模块顶层 <code>@cell</code> 装饰器必须带关键字参数 <code>tech</code>（5.2.6；裸写无括号 <code>@cell</code> 在语法阶段报 <code>E18-7</code>，第 1 章 1.3.1），工艺类内的 <code>@cell</code> 方法必须省略 <code>tech</code>（可写无括号 <code>@cell</code> 或 <code>@cell(name=&quot;...&quot;, check_flatten=...)</code>，5.2.7）；两者均可带可选关键字参数 <code>name=&quot;...&quot;</code> 指定默认结构名模板字符串（例如 <code>@cell(tech=BaseTech, name=&quot;nmos_w{floor(w * 1000)}nm_nf{nf}&quot;)</code>）以及可选检查期透视标记 <code>check_flatten=False</code>（5.2.6–5.2.7）。模板的<strong>静态语法与名字检查</strong>（校验其为字符串字面量、解码后满足第 1 章 1.2.4 基本 f-string 替换域语法、无未配对花括号或空 <code>{}</code>，且替换域内名字通过第 3 章 3.1.9/3.1.4 静态检查）在 <code>@cell</code> 定义解析阶段立即执行（模板语法或替换域内未定义名静报 <code>E5-3</code>；替换域内重绑系统常量报 <code>E3-12</code>、引用已移除内置名报 <code>E2-8</code>、非法使用 <code>ABSTRACT</code> 报 <code>E2-12</code>）。因 <code>name=&quot;...&quot;</code> 是先经字符串字面量解码再切分替换域的模板字符串（而非源码级 <code>f&quot;...&quot;</code> 字面量），替换域内部触发的一切静态或动态诊断，其对外主源码位置均统一锚定在该 <code>name=&quot;...&quot;</code> 字符串字面量的起点（第 3 章 3.6.3）；
+</li><li>任意 <code>@cell</code> 在调用点均接受保留关键字参数 <code>name=&quot;...&quot;</code>（必须为 <code>string</code>，否则报 <code>E2-2</code>；同一次调用以位置/关键字/<code>**kwargs</code> 重复传入 <code>name</code> 按第 3 章 3.4.3 报 <code>E3-8</code>）显式指定结构名，覆盖默认模板，且不受 <code>use(..., names=...)</code> 包改名规则影响（第 4 章 4.5.1、第 11 章 11.1.3）；即使 <code>@cell</code> 定义包含 <code>**kwargs</code>，调用点传入的保留关键字 <code>name</code> 亦在绑定前剥离用于结构名覆盖，<strong>不进入</strong> <code>**kwargs</code>；
+</li><li><strong>动态求值与显式名短路</strong>：仅当调用点<strong>未</strong>传入显式 <code>name=&quot;...&quot;</code> 时，才在完成 5.2.2 全部参数绑定并取得快照后、执行 cell 定义体之前动态求值 <code>@cell(name=...)</code> 默认模板：其词法求值环境以本 <code>@cell</code> 的已绑定参数快照为局部块、外层连接该 <code>@cell</code> 所在模块的冻结全局块与预声明块（例如 <code>floor</code>、<code>nm</code> 与冻结模块常量），按第 1 章 1.2.4 基本 f-string 规则与第 2 章 2.3.2–2.3.4 的 <code>str()</code> 规则转为字符串（写不尽的有理数按 2.3.2 输出分数 <code>p/q</code>，若因此拼入字符 <code>/</code> 则在输出结构名检查阶段按第 11 章 11.2 报错；求值模板期间不得执行放置、声明或原地修改，违者报 <code>E3-6</code>：经普通函数间接执行的同样算，包括该函数原地修改它自己的局部容器；模板中调用另一个 <code>@cell</code> 时，那次生成的 cell 体内的操作不算，那是另一次生成的执行；求值模板时被调 cell 已是活动 cell，模板中经 <code>tech()</code> 可读的成员按被调 cell 自己的 <code>tech</code> 声明确定，第 18 章 18.4.4；模板中可以调用 <code>arg_hash()</code>，得到本次调用的定义身份与已绑定实参的 12 位十六进制哈希，第 11 章 11.1.2），因此 cell 定义体内后续对形参名重新赋值<strong>不改变</strong>默认结构名。当调用点显式提供了 <code>name=&quot;...&quot;</code> 时，<strong>跳过</strong>默认模板的动态求值（例如 <code>@cell(name=&quot;W{w}&quot;)</code> 收到 <code>C(w=1 / 3, name=&quot;OK&quot;)</code> 时不求值 <code>&quot;W{w}&quot;</code>，直接得名 <code>&quot;OK&quot;</code>，不引入 <code>&quot;W1/3&quot;</code> 中的非法字符 <code>/</code>）；
+</li><li><code>@cell</code> 定义的显式形参表中不得声明名为 <code>name</code> 的形参（否则静态报 <code>E5-3</code>），以免与调用点保留参数冲突（注意：装饰器关键字 <code>check_flatten</code> <strong>不是</strong>调用点保留参数，用户可以合法声明名为 <code>check_flatten</code> 的普通形参并在调用点按普通实参绑定）；
+</li><li>若 <code>@cell</code> 既未在装饰器声明默认 <code>name=&quot;...&quot;</code> 模板，调用点亦未传入 <code>name=&quot;...&quot;</code>，调用时报基本错误（<code>E5-3</code>）；<code>arg_hash()</code> 只在默认模板中可用（第 11 章 11.1.2），不改变这一条。
+</li></ul>
+<p>5.2.4 <strong>cell 内部可见性、参数重绑与只返回结构</strong>：</p>
+<ul>
+<li>在 <code>@cell</code> 定义体及其调用的普通辅助函数中，程序仅能看到：本 cell 的冻结参数快照、已冻结的模块全局常量（含导入包与类对象）、经 <code>tech()</code> 读取的所绑定工艺实现中本 cell 所声明类的成员（5.2.6；第 18 章 18.4.4）、本 cell 自身创建的局部变量与未冻结局部容器、本 cell 已放置的几何图形、本 cell 生成的结构以及本 cell 自己的放置。cell 绝不可见父 cell 或同层其他 cell 的任何状态；
+</li><li><code>@cell</code> 的形参名是普通局部变量，可在定义体内重新赋值（第 3 章 3.2.4），不影响参数快照或调用方变量；
+</li><li>调用 <code>@cell</code> <strong>只返回</strong>本次生成的不可变 <code>structure</code> 值（若 <code>@cell</code> 函数头声明了返回类型标注 <code>-&gt; R</code>，<code>Structure</code> 类型必须满足 <code>R</code>，否则在定义或返回核对处按 <code>def</code> 关键字起点报 <code>E2-2</code>）。在 <code>@cell</code> 定义体直接词法作用域内（不含定义在其中的嵌套普通 <code>def</code> 函数体内），任何带表达式的 <code>return expr</code>（包括 <code>return None</code>，即使位于未执行的死分支内）均在<strong>静态检查阶段</strong>报基本错误（<code>E5-2</code>；<code>@abstract</code> 类内抽象 <code>@cell</code> 方法体仅含唯一语句 <code>ABSTRACT</code>，不含 <code>return</code>，第 3 章 3.7.6）；允许书写不带表达式的裸 <code>return</code> 提前结束定义体执行，随后照常执行 cell 结束阶段（负片裁剪第 8 章 8.3 节、切后网格检查第 8 章 8.2.3 与结构封口）。
+</li></ul>
+<p>5.2.5 <strong>0.1 不提供接口无关参数声明</strong>：Laylark 0.1 不在 <code>@cell</code> 签名中提供“引脚和外框不依赖哪些参数”的声明机制（“复用试生成”不纳入 0.1）。</p>
+<p>5.2.6 <strong>模块顶层装饰器参数、工艺声明 <code>tech</code> 与检查期透视标记 <code>check_flatten</code></strong>：模块顶层 <code>@cell(...)</code> 装饰器只接受关键字参数 <code>name</code>（5.2.3）、<code>tech</code> 与可选关键字参数 <code>check_flatten=False</code>，其中 <code>tech</code> 必填（模块顶层裸写无括号 <code>@cell</code> 在语法阶段报 <code>E18-7</code>，第 1 章 1.3.1）；传入位置实参、未知关键字实参或<strong>重复关键字实参（含重复给出 <code>name=</code>、<code>tech=</code> 或 <code>check_flatten=</code>）</strong>一律按实参绑定错误报 <strong><code>E3-8</code></strong>，省略 <code>tech</code> 或其值不合法报 <strong><code>E18-7</code></strong>，<code>check_flatten</code> 的求值结果不是严格布尔值 <code>bool</code>（如传入 <code>1</code>、<code>0</code>、<code>None</code>、<code>&quot;true&quot;</code>）报 <strong><code>E2-2</code></strong>。在 <code>name=&quot;...&quot;</code> 字面量与形参名 <code>name</code> 的静态检查（<code>E5-3</code>）通过后，模块加载执行 <code>@cell(...)</code> 装饰器时的动态检查次序遵循与 <code>@entry</code> 相同的原则（5.6.2）：有位置实参时直接报 <code>E3-8</code>；关键字实参按源码书写次序从左到右逐个处理，遇到 <code>name</code>、<code>tech</code>、<code>check_flatten</code> 之外的关键字或在同一 <code>@cell(...)</code> 中重复出现的关键字名时立即报 <code>E3-8</code>（不求该违规项的值，因此排在它前面的合法关键字实参表达式求值时出的错先报）；全部关键字实参求值完毕后，先检查 <code>tech</code> 是否省略或不合法（<code>E18-7</code>），再检查 <code>check_flatten</code>（若给出）的运行时类型是否为 <code>bool</code>（<code>E2-2</code>；<code>check_flatten</code> 表达式在定义执行时仅求值一次并随 <code>@cell</code> 定义保存，省略时默认为 <code>False</code>）。这些装饰器错误的诊断主位置见 5.6.2。<code>tech=X</code> 声明本 cell 所需的工艺类：继承 <code>BaseTech</code> 的类，或由这样的类组成的非空元组；不需要工艺数据的 cell 写 <code>tech=BaseTech</code>（第 18 章 18.4.1）。该参数在执行 <code>@cell</code> 定义语句时求值，加载器据此收集要求：声明全是 <code>@abstract</code> 接口类的模块顶层 cell 在加载结束后与所选入口绑定的实现统一核对，声明中含具体实现类的 cell 在被调用时、实参绑定（<code>E3-8</code>）、形参类型检查（<code>E2-2</code>）与禁止值检查（5.2.2 第 3 项，<code>E5-1</code>）之后、名字模板求值之前核对（第 18 章 18.4.3）。<code>check_flatten</code> 仅作为每次逻辑生成的检查期透视元数据写入检查证据（第 16 章 16.5.1、第 17 章 17.5.1），不改变求值期几何、回读、摊平、GDS 输出或 <code>arg_hash()</code>（第 11 章 11.1.2、11.4.2、11.5.1），也不作为调用点保留关键字。cell 中经 <code>tech()</code> 只能读所声明类的成员（第 18 章 18.4.4）。所绑定的实现是全部 cell 的隐式输入与缓存依赖（5.4.2 第 4 项）。</p>
+<p>5.2.7 <strong>工艺类内的 <code>@cell</code> 方法</strong>：在继承 <code>BaseTech</code> 的类体内（含 <code>@abstract</code> 接口类与具体实现类；在未继承 <code>BaseTech</code> 的类体内使用 <code>@cell</code> 报 <code>E18-7</code>），允许在非同名初始化方法上附加无括号 <code>@cell</code>（隐含 <code>check_flatten=False</code>）或带括号 <code>@cell(name=&quot;...&quot;, check_flatten=...)</code>：</p>
+<ul>
+<li><strong>禁止显式写 <code>tech=</code>、装饰器参数校验与隐式接收者首参</strong>：类内 <code>@cell</code> 隐式归属其接收类，装饰器不得传 <code>tech=</code>：出现位置实参、<code>name</code>/<code>tech</code>/<code>check_flatten</code> 以外的未知关键字或重复关键字（含重复 <code>name=</code>、<code>tech=</code> 或 <code>check_flatten=</code>）按 5.2.6 同一从左到右次序先报 <strong><code>E3-8</code></strong>；传入 <code>tech=</code>（或所属类在执行完类体后不继承 <code>BaseTech</code>）报 <strong><code>E18-7</code></strong>；<code>check_flatten</code> 在类体执行该定义时求值一次，非 <code>bool</code> 报 <strong><code>E2-2</code></strong>（省略时默认为 <code>False</code>）。方法首个形参必须是无默认值的普通隐式接收者形参（习惯命名为 <code>self</code>，否则语法阶段报 <code>E1-6</code>，第 1 章 1.3.6）。<code>@abstract</code> 类内抽象 <code>@cell</code> 方法体写 <code>ABSTRACT</code>（第 3 章 3.7.6），由子类覆盖并按第 3 章 3.7.5 第 3 步检查前缀用户形参兼容与尾部可选扩展（<code>E3-13</code>）；<strong>类内覆盖时，生成的 <code>check_flatten</code> 标记始终取实际执行的有效实现方法自身的设定（覆盖方法省略 <code>check_flatten</code> 即取 <code>False</code>，不继承祖先装饰器的标记；抽象祖先的 <code>check_flatten</code> 不约束子类覆盖，也不参与 <code>E3-13</code> 比较）</strong>；
+</li><li><strong>调用期唯一接收者核对与内部可见性</strong>：类内 <code>@cell</code> 方法不参加进入入口前的 18.4.3 第 2 项检查，而在<strong>每次被调用时</strong>（实参绑定、形参类型检查与 <code>E5-1</code> 禁止值检查之后、默认名字模板求值之前）核对接收类 <code>self</code> 必须<strong>就是本次运行唯一选定绑定的那个实现类本身</strong>（<code>self is bound_impl</code>，否则报 <code>E18-4</code>；使多入口文件同时加载未选定 PDK 时不误报，同时保证继承派生实现类绑定时 <code>self</code> 与内部 <code>tech()</code> 合一）；在类内 <code>@cell</code> 体与默认名字模板中，可直接经 <code>self.xxx</code> 读取该实现类的全部公私成员，若调用 <code>tech()</code> 则可读范围按定义该方法的类判定（第 18 章 18.2.4、18.4.4）。
+</li></ul>
+<h2 id="s-5-3">5.3 复合参数的冻结快照<a class="h-anchor" href="#s-5-3" aria-label="#">#</a></h2>
+<p>5.3.1 <strong>按对象图快照与遇环终止</strong>：5.2.2 第 4 项的入口冻结快照必须采用与第 2 章 2.6.2 一致的<strong>对象图遍历算法</strong>（使用按原对象身份索引的映射表 <code>memo</code>，保证遇已访问节点立即终止，安全处理共享子容器与自引用环），且<strong>完整保留每个数值标量的 <code>int</code>/<code>num</code> 运行时类型、各级可变容器的类型标签以及 <code>dict</code>/<code>set</code> 首次代表键的原始运行时类型</strong>：</p>
+<ol>
+<li>所有不可变标量（严格区分 <code>int</code> 与 <code>num</code>）与领域值，以及整个可达子图均已处于冻结状态的容器（<code>list</code>、<code>dict</code>、<code>set</code>，连同其容器类型标签）与 <code>tuple</code>，不必复制，可直接共享；
+</li><li>遇到尚未登记在 <code>memo</code> 中的未冻结 <code>list</code>、<code>dict</code> 或 <code>set</code> 时，先分配<strong>携带原容器相同类型标签</strong>（第 2 章 2.4.6）的新空容器并将其登记到 <code>memo</code> 中，将 <code>(原容器, 新容器)</code> 推入待填充工作队列后<strong>立即返回该新容器引用</strong>；
+</li><li>遇到含未冻结可达后代的 <code>tuple</code> 时，先逐元素递归获取各子元素的快照引用（因所有环必然经过至少一个可变容器，步骤 2 保证遇到环上可变容器时立即可返回其新空容器引用而不陷入无限递归），构造新 <code>tuple</code> 并登记到 <code>memo</code>；
+</li><li>主递归返回后，依次从待填充工作队列取出每个 <code>(原容器, 新容器)</code> 填充其快照后的元素（对 <code>dict</code> 与 <code>set</code>，必须严格保留原<strong>插入顺序</strong>及首次插入的<strong>代表键/元素对象及其运行时类型</strong>），全部填充完成后将本次新建的所有容器标记为永久冻结。
+</li></ol>
+<p>5.3.2 <strong>调用方权限保持与快照不可变性</strong>：</p>
+<ul>
+<li>取快照<strong>绝不冻结</strong>调用方原有的未冻结容器：调用 <code>@cell</code> 之后，调用方对其原列表、字典或集合的后续原地修改完全合法，且不会影响已生成的结构或正在执行的 <code>@cell</code>；
+</li><li>在 <code>@cell</code> 及其调用的任何普通辅助函数中，对快照内任意容器执行第 3 章 3.2.7 所列的原地修改操作，一律报基本错误（<code>E2-6</code>）；
+</li><li>快照中已冻结的 <code>list</code>、<code>dict</code>、<code>set</code> 依照第 2 章 2.5.5 仍然<strong>无条件不可哈希</strong>，不会因为进入 <code>@cell</code> 被冻结而突然可作字典键或集合元素。
+</li></ul>
+<p>5.3.3 <strong>嵌套非法参数的诊断</strong>：当 5.2.2 第 3 项在复合参数的深层嵌套中检测到禁止值时，基本错误 <code>E5-1</code> 的诊断必须指明形参名、嵌套路径（例如 <code>cfg[&quot;cb&quot;]</code> 或 <code>items[2]</code>）以及该禁止值的类型名（第 2 章 2.7.1）。</p>
+<h2 id="s-5-4">5.4 调用生成、缓存键与冷热等价验收<a class="h-anchor" href="#s-5-4" aria-label="#">#</a></h2>
+<p>5.4.1 <strong>调用几次就生成几次</strong>：语言的标准语义是每次调用 <code>@cell</code> 都独立执行一次定义体并生成一份结构。生成期间一旦发生任何基本错误，整次求值立即按第 3 章 3.6.3 失败并禁止输出 GDS（第 10 章 10.5.4），即使该结构最终未被放置。</p>
+<p>5.4.2 <strong>缓存复用与完整缓存键</strong>：实现可以缓存并复用相同 <code>@cell</code> 调用的结果作为性能优化，但复用<strong>必须对程序、输出 GDS、基本错误诊断和报告完全不可观察</strong>（注：<code>print(...)</code> 仅写诊断日志，不进入缓存键；命中缓存的 <code>@cell</code> 不重跑定义体，因此其 <code>print</code> 输出只出现一次，第 2 章 2.7.1）。缓存键必须涵盖下列全部可影响结果或可观察行为的要素，任一项不同均不得命中同一缓存项。缓存键内部用什么哈希算法表示这些输入，由实现决定，规范不作规定：</p>
+<ol>
+<li><strong>定义与依赖身份</strong>：具名包与无 <code>package(...)</code> 声明的隐式根设计工作区（第 4 章 4.1.1）用同一条规则，缓存键按求值实际能读到的文件确定：
+<ul>
+<li><code>@cell</code> 定义身份：所在模块的规范相对路径（在具名包内时连同所属包的 <code>(name, version)</code>，在根设计工作区内时连同工作区根边界）、<code>@cell</code> 名（类内 <code>@cell</code> 方法连同定义它的类名与方法名）以及该定义的 <code>check_flatten</code> 布尔标记（缓存项须完整保留该标记并写入检查证据，第 17 章 17.5.1）；
+</li><li>该 <code>@cell</code> 所在模块，以及经 <code>load(...)</code> 与 <code>use(...)</code> 传递可达的全部 <code>.lyk</code> 文件（含派生包的基包，第 4 章 4.6）：每个文件记规范相对路径（跨包时连同该包的 <code>(name, version)</code>）、内容与生效语言版本（第 1 章 1.5.2）。<code>load</code> 与 <code>use</code> 的参数都是字面量，这个集合不执行代码就能确定；
+</li><li>该 cell 的求值（含它调用的普通函数与方法，以及它调用的 <code>@cell</code> 的生成）实际读过的全部外部文件的内容，见第 5 项。
+</li></ul>
+</li></ol>
+<p>求值读不到的文件不进缓存键，例如包里的文档与 <code>tool_config</code> 指向的文件（第 18 章 18.1.3）。Laylark 只经 <code>load</code>、<code>use</code> 与 <code>gds_file</code> 读文件；网表文件只在入口经 <code>netlist(...)</code> 读取，<code>@cell</code> 读不到它，网表视图实参按其内容指纹进入第 2 项（第 14 章 14.2.5）；因此上列集合是完整的。包内容哈希（第 4 章 4.2.3）只用于认定包的身份，不作为缓存键的要素。若实现无法完整计算或重验上述依赖，<strong>必须跳过</strong>对该 <code>@cell</code> 的跨运行缓存复用；</p>
+<ol>
+<li><strong>已绑定参数快照的全部可观察内容（程序内 <code>a == b</code> 不等于可共用缓存）</strong>：
+<ul>
+<li>标量值的<strong>运行时类型与精确值</strong>（必须严格区分 <code>int</code> <code>1</code> 与 <code>num</code> <code>1.0</code>：无标注 <code>@cell</code> 内可通过 <code>type(x)</code> 观察差别；形参已标 <code>: num</code> 时，<code>int</code> 实参在绑定阶段已先提升为 <code>num</code>，快照中均为 <code>(num, v)</code>，此时 <code>C(1)</code> 与 <code>C(1.0)</code> 合法命中同一缓存）、字符串与字节串的精确值；
+</li><li><code>dict</code> 与 <code>set</code> 的<strong>键/元素插入顺序以及首次插入代表键/元素的运行时类型</strong>（第 2 章 2.4.4–2.4.5，例如 <code>{1: &quot;a&quot;}</code> 与 <code>{1.0: &quot;a&quot;}</code> 在程序内 <code>==</code> 为真，但遍历 <code>.keys()</code> 可观察代表键类型不同，缓存键必须区分）；
+</li><li><code>layer</code> 值的底层 <code>(L, D)</code> 编号（层值不携带来源名，第 7 章 7.5.1）；
+</li><li>类对象参数（含类内 <code>@cell</code> 方法隐式接收者 <code>self</code>）按类的身份区分（定义所在包与模块、类名），并纳入定义该类的模块经 <code>load</code>、<code>use</code> 传递可达的全部 <code>.lyk</code> 文件（记法同第 1 项），以免类属性改变而身份未变时命中旧缓存。模块加载阶段不能调用 <code>gds_file</code>（第 3 章 3.5.1），类属性只取决于这些源码；方法在求值阶段读过的文件按第 5 项计入调用它的 cell；pin 对象按其全部只读字段，<code>layer_map</code> 值按其条目；
+</li><li>基本图形与记录级构造的全部原始构造字段（不止点集），以及 <code>Region</code> 的唯一规范形式（第 6 章 6.3.6）；
+</li><li>嵌套容器的完整结构与<strong>每一层可变容器（<code>list</code>/<code>dict</code>/<code>set</code>）的运行时容器类型标签</strong>（例如无标签 <code>[]</code>、<code>list[int]()</code> 与 <code>list[num]()</code> 虽 <code>==</code> 为真，但传给 <code>: list[int]</code> 成败不同，缓存键必须逐层编码标签；含环容器参数时，实现可保守跳过缓存或按带标签有向图同构键入缓存）；
+</li><li><code>structure</code> 参数按生成身份区分（即使内容相同、生成不同亦保守不复用，不影响结果）；
+</li><li><code>netlist_view</code> 参数按第 14 章 14.2.1、14.2.5 按 <code>.kind</code> 规定的规范身份区分（含剥离父侧放置绑定句柄、逻辑网表含传递包含文件的完整内容指纹，以及叶器件局部端口与规范有效参数）；
+</li></ul>
+</li><li><strong>命名与改名环境</strong>：调用点是否显式给名、显式给名字符串（若有），以及该 <code>@cell</code> 所属包实例绑定的改名规则字典（第 4 章 4.5.2 的静态绑定）；
+</li><li><strong>工艺与求值配置</strong>：
+<ul>
+<li>本次所绑定的工艺实现是每个 <code>@cell</code> 的隐式输入：缓存键须含该实现类的身份，以及定义该类的模块经 <code>load</code>、<code>use</code> 传递可达的全部 <code>.lyk</code> 文件（含各接口包，记法同第 1 项），不论该 cell 声明了哪些类、是否实际调用了 <code>tech()</code>（第 18 章 18.4.2）。实现的 <code>tool_config</code> 字典本身写在源码里，随源码进入缓存键；它指向的文件不进（第 1 项）。只声明 <code>tech=BaseTech</code> 的 cell 放置的子 cell 与 pin 的渲染（第 18 章 18.1.7）仍可能取决于所绑定的实现；例如只写 <code>place(DIFF_PAIR(w=4))</code> 的组合 cell，换绑实现后若复用旧缓存，就会拿到按旧实现生成的子结构；
+</li><li>预声明前导库（附录 I）的内容：它随语言版本而定，<code>BaseTech</code> 是全部工艺类的祖先（附录 I I.4.2）；
+</li><li>系统常量 <code>DBU</code>、<code>GRID</code>（第 3 章 3.1.9）与 <code>UNITS</code> 模式（第 10 章 10.2.6）；
+</li><li>求值模式（保守模式或宽松模式）及宽松模式的放宽配置（第 0 章 0.4.3）；
+</li></ul>
+</li><li><strong>读过的外部文件</strong>：该次生成（含它调用的普通函数与方法，以及它调用的 <code>@cell</code> 的生成，因为子结构随父结构一起复用）实际读过的全部外部文件的内容摘要，按 cell 记下。目前只有 <code>gds_file(...)</code> 读的外部 GDS，不论它在包根之内还是在解释器搜索路径中找到；每次外部路径都按第 12 章 12.2.1 的完整查找次序（调用文件所在目录优先，其后为解释器给出的搜索路径）重新确定命中的文件（第 12 章 12.2.4）。
+</li></ol>
+<p>5.4.3 <strong>冷热求值等价的规范性验收要求</strong>：任何启用缓存复用的合规实现，在相同输入下分别以<strong>冷求值</strong>（完全禁用缓存复用）与<strong>热求值</strong>（启用单次运行内复用及跨运行增量缓存）运行，必须同时满足下列四项等价验收要求（<code>print(...)</code> 诊断日志的条目数与顺序不在冷热等价要求之内，第 2 章 2.7.1）：</p>
+<ol>
+<li>产出 GDS 满足实现间几何等价（第 0 章 0.6.24、第 10 章 10.6.4、第 19 章），且结构名集合完全相同（涉及外部 GDS 时相应结构记录等价）；
+</li><li>基本错误成败一致，出错时触发同一错误条件，且满足第 3 章 3.6.3 规定的诊断位置（源码文件、行、列）与阶段上下文（模块加载栈、生成调用栈或所属输出根与放置路径）一致；
+</li><li>断言实例集合（含实例身份、放置路径、选集对象数与检查结果）完全相同；
+</li><li>报告中的试生成清单（5.5.2）与非阻断运行期警告清单（含 <code>warning:int-from-num</code> 与 <code>warning:bbox-redefined</code> 的统一全局动态发生次序与明细：缓存项须按动态发生顺序合并保存完整调用子树产生的运行期告警序列，并在入口直接命中缓存跳过函数体时按原交错次序整段重放，不遗漏内层子 cell 告警亦不重复，第 17 章 17.2.7）完全相同。
+</li></ol>
+<h2 id="s-5-5">5.5 试生成<a class="h-anchor" href="#s-5-5" aria-label="#">#</a></h2>
+<p>5.5.1 <strong>输出可达性与试生成的定义</strong>：调用 <code>@cell</code> 生成结构后，可对其查询外框、引脚、锚点、回读或摊平（第 8、9 章）。设本次求值的<strong>输出根集合</strong>按入口模式唯一确定（第 0 章 0.6.18、第 10 章 10.5.1）：普通 <code>@entry</code> 模式为入口体中通过入口级 <code>place(s)</code> 写出的全部逻辑生成（每个只提交一次，5.6.3）；单 cell 测试入口为被测目标 <code>@cell</code> 的那一次逻辑生成（5.7.2）。称一次逻辑生成为<strong>输出可达</strong>，当且仅当它本身属于输出根集合（允许零步到达），或从输出根集合中的某个逻辑生成出发经由一次或多次 <code>SREF</code>/<code>AREF</code> 放置引用可达；摊平放置不写出引用，不建立可达（第 9 章 9.4.6）。凡<strong>不属于</strong>输出可达集合的逻辑生成，均为<strong>试生成（trial generation）</strong>（第 0 章 0.6.17）。</p>
+<p>5.5.2 <strong>试生成的输出、检查与按调用报告规则</strong>：试生成的结构不写出到输出 GDS（第 10 章 10.5.1），不参与输出结构名的冲突检查与合并（第 11 章 11.3.1），但其结构名同样在输出结构名检查阶段按第 11 章 11.2.1 检查合法性（<code>E11-3</code>），其内部登记的断言与豁免不产生任何断言实例且不参与检查（第 16 章）。与之相对，输出根集合本身（包括仅在入口执行 <code>place(C())</code>、未被任何父结构放置的输出根）属于输出可达集合，必须写出到 GDS 并照常产生断言实例。求值报告必须单列全部试生成及其标注数，且<strong>必须按每次生成调用列出</strong>（不得按缓存复用后的结构对象合并去重），确保复用与否不可经由报告观察。</p>
+<p>5.5.3 <strong>试生成中的基本错误</strong>：试生成的 <code>@cell</code> 内部一旦触发基本错误，整次求值同样必须失败且不得输出 GDS（5.4.1、第 3 章 3.6.3）。</p>
+<h2 id="s-5-6">5.6 <code>@entry</code> 入口与完整声明清单<a class="h-anchor" href="#s-5-6" aria-label="#">#</a></h2>
+<p>5.6.1 <strong>入口的定义与选定</strong>：<code>@entry</code> 是仅允许定义在模块顶层的无形参装饰函数（第 1 章 1.3.1；若 <code>@entry</code> 声明了任意形参报 <code>E5-4</code>），作为一次求值的起点。只有求值配置给出的主文件中定义的 <code>@entry</code> 参加入口选定；主文件经 <code>load</code> 加载的工作区文件与经 <code>use</code> 导入的包中定义的 <code>@entry</code> 照常定义，不参加选定，但仍按第 18 章 18.4.3 第 1 项检查其 <code>tech</code> 是实现类。主文件中可以定义多个 <code>@entry</code>：</p>
+<ul>
+<li>当主文件中<strong>仅存在唯一一个 <code>@entry</code></strong> 时，解释器<strong>自动选定</strong>该入口，无需在求值配置中显式指定；
+</li><li>当主文件中存在多个 <code>@entry</code> 时，必须在求值配置（第 0 章 0.4.1 第 5 项；具体写法属于实现，例如命令行参数）中显式指定目标入口；
+</li><li>主文件不含任何 <code>@entry</code>、存在多个 <code>@entry</code> 但未在配置中指定、或配置指定的目标入口不在主文件中时，均报基本错误 <strong><code>E5-5</code></strong>。
+</li></ul>
+<p>普通代码、函数、<code>@cell</code> 或模块加载期均不得像普通函数那样直接调用 <code>@entry</code>，否则一律以 <strong><code>E5-5</code></strong> 为主错误码报基本错误（<code>E3-7</code> 用于模块加载期调用 <code>@cell</code> 或 <code>gds_file</code>）。</p>
+<p>5.6.2 <strong>入口的完整声明清单与装饰参数捕获时刻</strong>：<code>@entry(...)</code> 装饰器接受下列完整的关键字声明项（传入未列出的关键字，或声明项的值类型不符，例如 <code>libname=3</code>，都报 <code>E5-4</code>；<code>tech</code> 除外，见第 18 章 <code>E18-7</code>），输出 GDS 的库头信息取自入口声明（第 10 章 10.2.1）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>声明项</th><th>类型与默认值</th><th>规范语义</th></tr></thead><tbody><tr><td><code>libname</code></td><td><code>string</code> 或合法原始 <code>bytes</code>（可选，默认为入口函数名）</td><td>输出 GDS 的 <code>LIBNAME</code>（支持无 NUL 的 UTF-8 <code>string</code> 或符合第 10 章 10.4.3 尾零可逆与 <code>65530</code> 字节上限约束的原始 <code>bytes</code>）；字节检查在入口声明时进行，不合报 <code>E5-4</code></td></tr><tr><td><code>tech</code></td><td>具体实现类（<strong>必填</strong>）</td><td>本入口运行时绑定的工艺实现，通常写作所导入实现包的导出名，例如 <code>tech=pdk.tech_impl</code>（第 18 章 18.4.2）。省略或值不是继承 <code>BaseTech</code> 的类报 <code>E18-7</code>；标了 <code>@abstract</code> 的抽象类在加载收尾后的兼容性检查时报 <code>E18-11</code>。语言不读该实现的 <code>dbu</code>、<code>grid</code> 成员，也不核对它们与入口的 <code>dbu</code>、<code>grid</code> 是否相等（第 18 章 18.1.3）</td></tr><tr><td><code>dbu</code></td><td>正精确数（<code>int</code> 或 <code>num</code>），单位 μm（<strong>必填</strong>，无缺省）</td><td>本次输出的数据库单位，绑定为运行时类型为 <code>num</code> 的系统常量 <code>DBU</code>（第 3 章 3.1.9），只管库头 <code>UNITS</code>、坐标的整数编码、32 位范围与外部 GDS 的单位换算（第 8 章 8.2.1、第 10 章 10.2.6、第 12 章 12.5）。通常写作 <code>dbu=Sky130.dbu</code>，取工艺自己的值</td></tr><tr><td><code>grid</code></td><td>正精确数（<code>int</code> 或 <code>num</code>），单位 μm（<strong>必填</strong>，无缺省）</td><td>判定离网所用的网格，绑定为运行时类型为 <code>num</code> 的系统常量 <code>GRID</code>（第 3 章 3.1.9；第 8 章 8.2、8.5）。<code>grid / dbu</code> 必须是正整数，因此在 <code>GRID</code> 上的坐标总能按 <code>DBU</code> 精确编码。网格就等于 dbu 的工艺写 <code>grid=Sky130.dbu</code>；漏写不退回 <code>DBU</code></td></tr><tr><td><code>units</code></td><td><code>(uu, dm)</code> 二元组或 16 字节 <code>bytes</code>（可选）</td><td>逐元素提升时显式指定源库原始 <code>UNITS</code>（第 10 章 10.2.6 第 2 模式）；第二字段须按第 10 章 10.2.6 第 2 模式的一致性判定与入口的 <code>dbu</code> 一致：精确值 <span class="math">f</span> 与 <span class="math">t = <span class="m-txt">dbu</span> × 10<sup>−6</sup></span> 满足 <span class="math">| f − t | ≤ 2<sup>−50</sup> · t</span>，否则报 <code>E5-4</code>；以元组给出时两个值都须能被正规 <code>REAL8</code> 精确表示，否则报 <code>E5-4</code>；整数编码仍用入口的精确 <code>dbu</code>，网格判定用 <code>grid</code></td></tr><tr><td><code>gds_header</code></td><td><code>dict</code>（可选，默认空）</td><td>两路径均支持的可选库头字段（第 10 章 10.2.1–10.2.3、10.6.2），仅允许键 <code>&quot;version&quot;</code>（<code>HEADER</code>，整数，默认 <code>600</code>）、<code>&quot;generations&quot;</code>（<code>2..99</code>）、<code>&quot;reflibs&quot;</code>（长度 2 的 <code>string</code>/<code>bytes</code> 序列）、<code>&quot;fonts&quot;</code>（长度 4 的 <code>string</code>/<code>bytes</code> 序列）、<code>&quot;attrtable&quot;</code>（<code>string</code> 或合法原始 <code>bytes</code>，均遵循 10.4.3 原始字节与长度约束）；未列键省略写出；传入不支持或仅外部保留的库头键报 <code>E5-4</code>。各键的取值与槽宽在入口声明时检查：<code>version</code> 限 <code>3</code>、<code>4</code>、<code>5</code>、<code>600</code>，<code>generations</code> 限 <code>2..99</code>，<code>reflibs</code> 与 <code>fonts</code> 的每个名字以及 <code>attrtable</code> 不超过 44 字节槽宽（第 10 章 10.6.2），违者报 <code>E5-4</code></td></tr><tr><td><code>netlists</code></td><td><code>dict</code>（可选，默认空）</td><td>声明本次求值引用的具名网表输入：键为逻辑网表名，值为该网表的输入配置（路径、方言等，第 14 章 14.6.1）。入口体用 <code>netlist(name)</code> 显式取得已声明的网表，各顶层 cell 在自己的入口级 <code>place(..., subckt=...)</code> 上绑定子电路定义（5.6.3）；网表<strong>只能</strong>在入口引用，<code>@cell</code> 不可直接读网表</td></tr></tbody></table></div>
+<p>外部 GDS 的搜索路径由解释器给出（第 12 章 12.2），入口不声明搜索根；传入上表之外的关键字（包括 <code>gds_roots</code>）报 <code>E5-4</code>。</p>
+<p><code>dbu</code> 与 <code>grid</code> 在入口声明时检查（与 <code>libname</code> 等相同，因此在进入入口之前）：任一项省略、不是正精确有理数（布尔值不算数），或 <code>grid / dbu</code> 不是正整数，都报 <code>E5-4</code>。例如 <code>dbu=1 * nm, grid=5 * nm</code> 合法，<code>dbu=1 * nm, grid=2.5 * nm</code> 报 <code>E5-4</code>。</p>
+<p><strong>入口声明时的检查次序</strong>：执行 <code>@entry</code> 定义语句时，先求值装饰器实参，再检查声明项。</p>
+<p>实参的形状在求值实参的过程中检查，早于下列各步，这与第 3 章 3.4.2 的一般调用（先求值全部实参，再绑定）不同：有位置实参时直接报 <code>E5-4</code>；关键字实参按源码次序逐个求值，轮到上表没有的关键字（例如 <code>gds_roots</code>）时报 <code>E5-4</code>，不求它的值。因此排在它前面的实参求值时出的错（例如下段注中的 <code>E2-12</code>）先报。</p>
+<p>全部实参求值完毕后，声明项按下列次序检查，报第一处错误：</p>
+<ol>
+<li><code>tech</code> 缺失或不是继承 <code>BaseTech</code> 的类，报 <code>E18-7</code>；
+</li><li><code>libname</code>、<code>gds_header</code>、<code>netlists</code>、<code>units</code> 的类型与取值（含以元组给出的 <code>units</code> 能否被正规 <code>REAL8</code> 精确表示），不合报 <code>E5-4</code>；
+</li><li><code>dbu</code>、<code>grid</code> 的缺失与取值，不合报 <code>E5-4</code>；
+</li><li><code>units</code> 第二字段与 <code>dbu</code> 的一致性，不一致报 <code>E5-4</code>。这一项只在 <code>dbu</code> 合法之后判定。
+</li></ol>
+<p><code>tech</code> 是否为实现类（<code>E18-11</code>）不在入口声明时检查，而在加载结束后检查（第 18 章 18.4.3 第 1 项）。</p>
+<p>诊断位置：入口声明与 <code>@cell</code> 声明（5.2.6）的上述检查都由装饰器作为被调用方执行，按第 3 章 3.6.3 主位置第 3 条报在装饰器调用表达式的起点，包括 <code>tech</code> 不合法（<code>E18-7</code>）、未知关键字与位置实参（<code>@entry</code> 为 <code>E5-4</code>，<code>@cell</code> 为 <code>E3-8</code>）以及各项取值检查（<code>E5-4</code>）；只有求实参值时出的错（例如下段注中的 <code>E2-12</code>）报在出错的子表达式上。</p>
+<p>注：装饰器参数在模块加载时按书写顺序求值（见下段），早于上述检查。入口照常写 <code>dbu=I.dbu</code>、而 <code>tech=</code> 误写成 <code>@abstract</code> 接口类 <code>I</code> 时，<code>I.dbu</code> 仍为 <code>ABSTRACT</code>，求值该参数就报 <code>E2-12</code>（第 3 章 3.7.6 第 3 项），不会等到加载结束报 <code>E18-11</code>。专门检验 <code>E18-11</code> 的例子与用例应把 <code>dbu</code>、<code>grid</code> 写成字面值，例如 <code>dbu=1 * nm, grid=5 * nm</code>。</p>
+<p><strong>装饰参数求值与即时快照时刻</strong>：<code>@entry(...)</code> 的各关键字参数表达式在模块加载期执行到该 <code>@entry def</code> 定义语句时按书写顺序从左到右求值一次，解释器<strong>立即</strong>在定义该 <code>@entry</code> 的那一刻按 5.3.1 对象图快照算法捕获并冻结这些声明参数（不冻结模块顶层原容器变量）；因此模块后续顶层语句对原列表或字典的原地修改（例如先写 <code>nets = {&quot;ota&quot;: cfg}</code>、<code>@entry(netlists=nets)</code>，再在模块下方执行 <code>nets[&quot;bias&quot;] = cfg2</code>）<strong>不会</strong>改变该 <code>@entry</code> 已捕获的声明值。</p>
+<p>此外，入口所依据的<strong>语言版本</strong>由入口所在 <code>.lyk</code> 文件的文件标记 <code>from __future__ import laylark_X_Y</code> 声明（第 1 章 1.1.2），它同时决定所用的预声明前导库（附录 I I.4.3）；<strong>工艺实现</strong>只由所选入口的 <code>tech</code> 指定，求值配置不能另行指定或替换（单 cell 测试入口除外，5.7.1；第 18 章 18.4.2）。输出数据库单位与离网网格由入口的 <code>dbu</code>、<code>grid</code> 声明，不取自所绑定的实现：工艺类是普通类，语言不凭成员名给它特殊地位。外部 GDS 原样往返是对实现的一致性测试要求，见第 19 章，不再作为 <code>@entry</code> 声明模式。</p>
+<p>5.6.3 <strong>入口执行体与入口级 <code>place(s)</code></strong>：</p>
+<ul>
+<li>全部被依赖模块完成加载与冻结后，解释器开始执行选定 <code>@entry</code> 的定义体（第 3 章 3.5.1）；入口体（含其在无活动 <code>@cell</code> 帧时直接或间接调用的普通辅助函数）可调用 <code>@cell</code> 与 <code>gds_file(...)</code> 获得结构，但不拥有活动 cell 上下文，不得调用 <code>set_bbox(...)</code>、执行电气/断言声明或本 cell 回读（报 <code>E3-6</code>，第 3 章 3.5.2），入口体或其普通助手发生基本错误时按第 3 章 3.6.3 第 2 项报告入口调用栈；
+</li><li><strong>入口级 <code>place(obj, ...)</code>（写出输出根与可选顶层网表绑定）</strong>：入口相当于整个输出 GDS 库（GDS 结构外不能有散落图形）。在入口体（无活动 <code>@cell</code> 时）调用内置函数 <code>place(obj, *, subckt=None, netmap=None, devmap=None)</code>（正式签名见第 8 章 8.1.2 与第 14 章 14.6.2）表示将结构 <code>obj</code> 及其可达子结构写出到输出 GDS，并将其加入本次求值的<strong>输出根集合</strong>：
+<ul>
+<li>首参 <code>obj</code> 是普通形参，可按位置或按名（<code>place(obj=s)</code>）传入，按 Starlark 规则绑定（第 3 章 3.4.3）；<code>obj</code> 必须为 <code>structure</code>（<code>@cell</code> 的结果或 <code>gds_file(...)</code> 导入的结构），传入几何值、pin 对象或其他非结构值一律报基本错误 <strong><code>E5-5</code></strong>；
+</li><li><strong>不得</strong>传入位置（<code>x</code>、<code>y</code>）、姿态（<code>orient</code>/<code>reflect</code>/<code>abs_mag</code>/<code>abs_angle</code>/<code>mag</code>/<code>angle</code>）、阵列（<code>cols</code>/<code>rows</code>/<code>col_step</code>/<code>row_step</code>）、<code>layer</code>、<code>net</code>、<code>inst</code>、<code>props</code>、<code>elflags</code>、<code>plex</code> 等任何几何或实例放置参数，携带任一此类参数一律报基本错误 <strong><code>E5-5</code></strong>；<strong>仅例外地允许</strong>传入第 14 章 14.6.2 规定的顶层网表绑定关键字 <code>subckt</code>、<code>netmap</code>、<code>devmap</code>（其参数类型不符、省略 <code>subckt</code> 却传 <code>netmap</code>/<code>devmap</code> 等按第 14 章 14.6.2 报 <code>E14-4</code>）。每个顶层 cell 在自己的 <code>place</code> 上绑定对应的子电路定义，例如 <code>place(OTA(), subckt=ota_def)</code> 与 <code>place(SUPPLY(), subckt=supply_def)</code> 可以出现在同一入口；只生成版图时写 <code>place(OTA())</code>，省略绑定；
+</li><li>入口级 <code>place(...)</code> 返回 <strong><code>None</code></strong>（不返回放置句柄）；
+</li><li><strong>每个输出根只提交一次</strong>：同一次入口执行中，对同一逻辑生成 <code>s</code> 第二次调用入口级 <code>place(s, ...)</code> 即报基本错误 <strong><code>E5-6</code></strong>，包括两次都省略绑定或绑定完全一致的情形；需要网表绑定时，在首次提交时给出。一个入口可以分别提交 <code>OTA</code>、<code>SUPPLY</code> 等不同的输出根（两个不同逻辑生成同名时按第 11 章 11.3.2 合并或报 <code>E11-1</code>）；在父 cell 内可以把同一子 cell 放置为多个实例（第 8 章），不受本项限制。经 <code>place(s, ...)</code> 写出的结构同时又是另一个输出根的子结构亦完全允许（既作为独立输出根存在，也在父结构中正常被引用）；
+</li></ul>
+</li><li><strong>非空输出根强制校验与返回值限制</strong>：入口执行完毕后，输出根集合<strong>不能为空</strong>——若入口没有通过 <code>place(s)</code> 写出任何结构，立即报基本错误 <strong><code>E5-5</code></strong>（无例外）。入口定义体不得以 <code>return expr</code> 返回非 <code>None</code> 值（报 <code>E5-5</code>；返回值在求值后才能判定，诊断位置取产生该值的 <code>return</code> 语句）；
+</li><li><strong>默认检查顶层规则</strong>：当检查器未由调用方在配置中另行指定检查顶层时，<strong>默认将入口写出的每一个输出根各自作为一次检查顶层、各出一份独立的检查结果</strong>（第 16 章 16.1.2）；需要时，调用方仍可在检查配置中只选其中一个输出根（按结构名选定时的消歧规则见第 11 章 11.5 节）。
+</li></ul>
+<p>示例：绑定工艺实现并提交多个输出根的入口（虚构包名与数值，扩展名 <code>.lyk</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"revA"</span>)
+alib = <span class="c-bi">use</span>(<span class="c-str">"analog_lib"</span>, version=<span class="c-str">"revA"</span>)
+pdk = <span class="c-bi">use</span>(<span class="c-str">"mock180"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"top_ota"</span>, <span class="c-bi">tech</span>=CMOS.tech_interface)
+<span class="c-kw">def</span> <span class="c-def">TOP_OTA</span>(w):
+    dp = <span class="c-bi">place</span>(alib.DIFF_PAIR(w=w), x=<span class="c-num">0</span>, y=<span class="c-num">0</span>)
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, -<span class="c-num">2</span>), (dp.bbox().x1, -<span class="c-num">1</span>)), <span class="c-bi">layer</span>=<span class="c-bi">tech</span>().m1)
+
+<span class="c-dec">@entry</span>(libname=<span class="c-str">"ota_chip"</span>, <span class="c-bi">tech</span>=pdk.tech_impl,
+        dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)   <span class="c-com"># 取工艺自己的值</span>
+<span class="c-kw">def</span> <span class="c-def">main</span>():
+    chip = TOP_OTA(w=<span class="c-num">4</span>)
+    <span class="c-bi">place</span>(chip)
+    <span class="c-bi">place</span>(alib.DIFF_PAIR(w=<span class="c-num">4</span>))    <span class="c-com"># 另一个逻辑生成，亦作独立输出根写出</span>
+    <span class="c-com"># place(chip)                 # 同一逻辑生成第二次提交：E5-6</span></code></pre></figure>
+<h2 id="s-5-7">5.7 单 cell 测试入口<a class="h-anchor" href="#s-5-7" aria-label="#">#</a></h2>
+<p>5.7.1 <strong>定义与定位</strong>：为便于单独开发、验证与回归测试某个 <code>@cell</code>，Laylark 0.1 提供<strong>单 cell 测试入口（single-cell test entry）</strong>作为入口的一种标准特例。调用方无需在源码中另写 <code>@entry</code> 包装函数，可直接通过求值配置（第 0 章 0.4.1 第 5 项）指定：</p>
+<ol>
+<li>目标 <code>@cell</code>（模块文件路径或包 <code>(name, version)</code> 与 <code>@cell</code> 名称）；
+</li><li>本次调用的实参集合（位置实参和/或关键字实参，以及可选的调用点显式结构名 <code>name</code>）；
+</li><li>入口级求值上下文项：工艺实现（必填，须是继承 <code>BaseTech</code> 的实现类）、<code>dbu</code> 与 <code>grid</code>（必填，规则与 5.6.2 相同，不合报 <code>E5-4</code>）、可选 <code>libname</code>（默认取目标生成的结构名）、<code>units</code>、<code>netlists</code> 与 <code>gds_header</code>。
+</li></ol>
+<p>单 cell 测试入口没有 <code>@entry</code>，本次运行绑定的工艺实现取自该次测试运行的求值配置（上列第 3 项）。它与入口的 <code>tech</code> 一样必须是继承 <code>BaseTech</code> 的实现类（否则分别报 <code>E18-7</code>、<code>E18-11</code>），之后的兼容性检查与 <code>tech()</code> 读取规则与普通入口相同（第 18 章 18.4.3、18.4.4）。求值配置中的 <code>dbu</code>、<code>grid</code> 在加载任何模块之前检查，规则与 5.6.2 相同，不合报 <code>E5-4</code>，因此这类配置错误先于任何源码错误报告。</p>
+<p>5.7.2 <strong>与普通入口的严格等价语义（区分解释器与检查器职责）</strong>：遵循第 0 章 0.5.1 的三类一致性分工，单 cell 测试入口在语义上严格等价于合成并执行一个仅调用一次目标 <code>@cell</code> 并对其执行入口级 <code>place(...)</code> 的隐式 <code>@entry</code>：</p>
+<ul>
+<li><strong>解释器职责</strong>：加载并冻结目标模块及其全部依赖，以配置的实参调用目标 <code>@cell</code> 一次（完整执行 5.2.2 的四条入口封口与 5.3 的冻结快照），将该次逻辑生成作为唯一输出根（属于 5.5.1 输出可达集合，非试生成），执行输出装配、结构名合并，产出完整输出 GDS、标注数据与求值报告（报告须载明采用单 cell 测试入口及目标 <code>@cell</code> 与实参）；仅实现解释器的工具<strong>不要求</strong>执行断言检查；
+</li><li><strong>检查器与完整实现职责</strong>：当检查器（或完整实现）对单 cell 测试入口的产物执行检查且调用方未另行指定检查顶层时，默认以该唯一输出根逻辑生成作为检查顶层，在相同检查档位 <code>check_level</code>（非负整数 <code>0</code>/<code>&lt;k&gt;</code>、默认 <code>&quot;auto&quot;</code> 或完整复核 <code>&quot;full&quot;</code>，第 16 章 16.5）下产出的断言实例集合与检查结果必须与等价显式 <code>@entry</code> 完全一致。
+</li></ul>
+<p>5.7.3 <strong>外部实参值域</strong>：求值配置向单 cell 测试入口传入的实参至少须支持 <code>None</code>、<code>bool</code>、<code>int</code>、<code>num</code>（须支持无歧义区分 <code>int</code> 与 <code>num</code> 实参）、<code>string</code>、<code>bytes</code>、<code>list</code>、<code>tuple</code>、<code>dict</code>、<code>set</code>（及可选容器类型标签）、层值（按 <code>layer(L, D)</code> 编号给出）及已配置网表的网表视图；若传入 5.2.2 禁止的值类型报 <code>E5-1</code>，签名绑定不匹配报 <code>E3-8</code>，形参类型标注不匹配报 <code>E2-2</code>。外部命令行或配置文件序列化测试实参的具体格式由工具/实现定义（附录 E/F）。</p>
+<h2 id="s-5-8">5.8 本章基本错误<a class="h-anchor" href="#s-5-8" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E5-1（<code>@cell</code> 实参含禁止值）</strong>：在完成签名参数绑定与形参类型检查后，已绑定参数的对象图在任意嵌套深度包含函数、<code>lambda</code>、闭包、内置函数、绑定方法、<code>@cell</code>/<code>@entry</code>、包命名空间、放置句柄、选择条件（<code>selection</code>）、预声明选择器命名空间（<code>sel</code>，<code>selection_namespace</code>）、网表根视图（<code>.kind == &quot;netlist&quot;</code>）及其 <code>.subckts</code>、<code>.params</code> 集合、连通规则表（<code>connectivity</code>）、派生层值（<code>derived_layer</code>）、通孔连接声明（<code>connect_rule</code>）、内置类型对象（<code>type</code>），或工艺视图（<code>tech()</code> 的返回值）（5.2.2、5.3.3、5.7.3；第 14 章 14.2.5；第 15 章 15.2.3；第 16 章 16.3.1；第 18 章 18.4.4）。
+</li><li><strong>E5-2（<code>@cell</code> 包含带表达式的 <code>return</code>）</strong>：<code>@cell</code> 定义体直接词法作用域内出现任何带表达式的 <code>return expr</code>（包括 <code>return None</code> 及未执行分支内的 <code>return expr</code>，静态检查阶段报错；仅允许裸 <code>return</code>）（5.2.4）。
+</li><li><strong>E5-3（<code>@cell</code> 结构名缺失、模板非法或保留名冲突）</strong>：<code>@cell</code> 既无默认 <code>name=&quot;...&quot;</code> 模板又未在调用点提供 <code>name=&quot;...&quot;</code>、默认模板静态语法无效，或 <code>@cell</code> 显式声明了名为 <code>name</code> 的形参（5.2.3）。
+</li><li><strong>E5-4（<code>@entry</code> 声明非法或 <code>units</code> 与实现冲突）</strong>：<code>@entry</code> 声明了非空形参；<code>dbu</code> 或 <code>grid</code> 缺失、不是正精确有理数，或 <code>grid / dbu</code> 不是正整数（单 cell 测试的求值配置同此，5.7.1）；入口 <code>units</code> 的第二字段与入口的 <code>dbu</code> 不一致（第 10 章 10.2.6 第 2 模式的一致性判定），或以元组给出的值不能被正规 <code>REAL8</code> 精确表示；<code>libname</code>/<code>gds_header</code> 含非法字节、取值越界或超出槽宽，或含不支持/仅外部保留的库头键（均在入口声明时检查）；<code>@entry</code> 传入 5.6.2 声明表之外的关键字（含已取消的 <code>gds_roots</code>、<code>impl_tech</code>）；声明项的值类型不符（如 <code>libname=3</code>）；或 <code>netlists</code> 的单份网表配置含未知键、类型非法或缺少 <code>&quot;path&quot;</code>（第 14 章 14.6.1）（5.6.1、5.6.2）。<code>tech</code> 缺失或值不合法报 <code>E18-7</code>，不是实现类报 <code>E18-11</code>。
+</li><li><strong>E5-5（<code>@entry</code> 选定、调用或入口 <code>place</code>/根集合非法）</strong>：主文件不含任何 <code>@entry</code>、主文件中存在多个 <code>@entry</code> 时求值配置未指定目标入口或在主文件中找不到目标入口、任何上下文中直接像函数一样调用 <code>@entry</code>（唯一主错误码）、在入口体（无活动 <code>@cell</code> 时）向 <code>place(...)</code> 传入几何值或非结构值、向入口级 <code>place(obj, ...)</code> 传入除第 14 章 14.6.2 顶层网表绑定关键字（<code>subckt</code>/<code>netmap</code>/<code>devmap</code>）之外的任何位置/姿态/阵列/层/网络/实例/属性等放置参数（<code>subckt</code>/<code>netmap</code>/<code>devmap</code> 本身的非法取值或组合报 <code>E14-4</code>）、入口体返回非 <code>None</code> 表达式（诊断位置取该 <code>return</code> 语句），或入口未写出任何结构（输出根集合为空）（5.6.1、5.6.3）。
+</li><li><strong>E5-6（输出根重复提交）</strong>：同一次入口执行中，对同一逻辑生成第二次调用入口级 <code>place(obj, ...)</code>，包括两次都省略网表绑定或绑定完全一致的情形（5.6.3）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="04-modules.html"><span class="sp-dir">← 上一章</span><b>第 4 章 · 模块、包与版本</b></a><a class="sp-next" href="06-geometry.html"><span class="sp-dir">下一章 →</span><b>第 6 章 · 几何值与区域</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-5-1">5.1 普通函数</a></li>
+    <li class="lv2"><a href="#s-5-2">5.2 @cell 定义与入口封闭</a></li>
+    <li class="lv2"><a href="#s-5-3">5.3 复合参数的冻结快照</a></li>
+    <li class="lv2"><a href="#s-5-4">5.4 调用生成、缓存键与冷热等价验收</a></li>
+    <li class="lv2"><a href="#s-5-5">5.5 试生成</a></li>
+    <li class="lv2"><a href="#s-5-6">5.6 @entry 入口与完整声明清单</a></li>
+    <li class="lv2"><a href="#s-5-7">5.7 单 cell 测试入口</a></li>
+    <li class="lv2"><a href="#s-5-8">5.8 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

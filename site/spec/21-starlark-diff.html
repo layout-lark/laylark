@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 21 章 与 Starlark 的差别 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 21 章：与 Starlark 的差别（Differences from Starlark）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a class="here" href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（7 节）</summary><ul><li class="lv2"><a href="#s-21-1">21.1 依托的上游 Starlark 规范版本与继承基线</a></li>
+    <li class="lv2"><a href="#s-21-2">21.2 词法与语法差别</a></li>
+    <li class="lv2"><a href="#s-21-3">21.3 值、数值与类型系统差别</a></li>
+    <li class="lv2"><a href="#s-21-4">21.4 求值模型、作用域与冻结语义差别</a></li>
+    <li class="lv2"><a href="#s-21-5">21.5 模块、包与版本管理差别</a></li>
+    <li class="lv2"><a href="#s-21-6">21.6 内置函数与内置方法差别</a></li>
+    <li class="lv2"><a href="#s-21-7">21.7 版图领域语义与几何约定要点</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 21 章</span><span class="chip">规范性汇总</span></p><h1>第 21 章　与 Starlark 的差别（规范性汇总）</h1><p class="spec-en-sub">Differences from Starlark · <code>docs/spec/21-starlark-diff.md</code></p></header>
+<p>本章逐项汇总 Laylark 0.1 相对所依托上游 Starlark 规范的全部语法、值与类型、求值与作用域、模块与包、内置函数与方法及领域语义差别，每项均标明本规范对应的正式条号。本章为规范性汇总章，不新增语言规则；所有细节以各对应正文章节为准。</p>
+<h2 id="s-21-1">21.1 依托的上游 Starlark 规范版本与继承基线<a class="h-anchor" href="#s-21-1" aria-label="#">#</a></h2>
+<p>21.1.1 <strong>固定上游基线版本</strong>：依据第 0 章 0.3.1，Laylark 0.1 规范性依托 <strong><code>bazelbuild/starlark</code></strong> 仓库的语言规范 <code>spec.md</code>，固定提交为 <strong><code>c0af0ea03dc90d3bbc021394b693e6957cc15030</code></strong>（2026-02-06）。凡本规范未明确列出差别或未重写的词法、文法、运算符优先级、基础容器语义与标准类型方法，均直接沿用该提交的 Starlark 规范。</p>
+<p>21.1.2 <strong>核心继承项（非差别）</strong>：Laylark 完整沿用上游 Starlark（<code>c0af0ea</code>）的下列特性，不列入差别：</p>
+<ul>
+<li>确定性求值与无通用文件/网络/时间/随机数 I/O（第 3 章 3.6.1）；
+</li><li>模块加载结束后顶层值不可变冻结（第 2 章 2.6.2，Laylark 进一步明文列全可达边）；
+</li><li>内嵌 <code>def</code>/<code>lambda</code> 允许修改外层函数持有的<strong>尚未冻结</strong>可变容器（第 3 章 3.1.6，沿用上游闭包规则）；
+</li><li>字典按插入顺序遍历（第 2 章 2.4.4）、序列与切片、推导式、以及函数调用的实参绑定规则：普通形参可按位置或按名字传入，裸 <code>*</code> 或 <code>*args</code> 之后的形参只能按名传入，并支持 <code>*args</code>/<code>**kwargs</code>（第 3 章 3.4.3；关键字参数为上游原有特性）。这一规则同样适用于 <code>@cell</code>、<code>@entry</code>、类的方法与 Laylark 自有内置函数，Laylark 不设只能按位置传入的形参；继承自 Starlark 的内置函数保留上游原签名；
+</li><li>源码整数字面量不支持二进制前缀 <code>0b</code>/<code>0B</code>（上游 <code>c0af0ea</code> 亦不提供 <code>0b</code>/<code>0B</code> 整数字面量，仅 <code>int(&quot;0b...&quot;, 0)</code> 解析字符串前缀；Laylark 在 1.2.2 额外规定了 <code>E1-2</code> 诊断替代提示）；
+</li><li><code>hash(x)</code> 仅接受 <code>string</code>（UTF-16 Java <code>String.hashCode</code>）与 <code>bytes</code>（32 位 FNV-1a），两者结果都按有符号 32 位整数解释（第 2 章 2.7.1，沿用上游定义并明确非上述类型报 <code>E2-2</code>）。
+</li></ul>
+<h2 id="s-21-2">21.2 词法与语法差别<a class="h-anchor" href="#s-21-2" aria-label="#">#</a></h2>
+<div class="table-wrap spec-table"><table><thead><tr><th>序号</th><th>项目</th><th>上游 Starlark（<code>c0af0ea</code>）</th><th>Laylark 0.1 规定</th><th>对应条号</th></tr></thead><tbody><tr><td>1</td><td>源文件扩展名</td><td>无统一强制扩展名（常见 <code>.star</code> / <code>.bzl</code>）</td><td>标准扩展名为 <code>.lyk</code>（禁用 <code>.py</code>，避免被直接当 Python 执行）</td><td>1.1.1</td></tr><tr><td>2</td><td>强制文件标记与 <code>from</code></td><td>不支持 <code>from</code> 语句</td><td>每个 <code>.lyk</code> 文件在注释与可选 docstring 之后首条语句<strong>必须</strong>为 <code>from __future__ import laylark_&lt;major&gt;_&lt;minor&gt;</code>（0.1 为 <code>laylark_0_1</code>），兼作语言版本声明与防误入 CPython/原生 Starlark 护栏</td><td>1.1.2、1.5.1</td></tr><tr><td>3</td><td>多文件语言版本混用</td><td>无文件级语言版本机制</td><td>同一次求值中不同 <code>.lyk</code> 文件可声明不同的受支持次版本标记，各文件按自身声明版本解释</td><td>1.5.1–1.5.3</td></tr><tr><td>4</td><td>顶层包声明 <code>package(...)</code></td><td>无</td><td>包入口文件紧跟文件标记之后第一条语句可写静态字面量仅关键字形式的 <code>package(name=..., version=..., ...)</code> 声明包元信息</td><td>1.1.3、4.1.2</td></tr><tr><td>5</td><td>数值字面量（<code>int</code> 与精确有理数 <code>num</code>）</td><td>整数字面量为 <code>int</code>，带小数点或指数的字面量为 IEEE-754 <code>float</code>；不提供源码 <code>0b</code>/<code>0B</code> 二进制整数字面量（但 <code>int(&quot;0b10&quot;, 0)</code> 合法）</td><td><strong>无浮点字面量</strong>：整数字面量产生运行时 <code>int</code>；带小数点或科学计数法 <code>e</code>/<code>E</code> 的字面量在词法阶段保留原文并直接解释为精确有理数 <code>num</code>；遇 <code>0b</code>/<code>0B</code> 报 <code>E1-2</code> 并提示 <code>int(&quot;...&quot;, 2)</code> / <code>int(&quot;0b...&quot;, 0)</code></td><td>1.2.2、2.2.1、2.2.4</td></tr><tr><td>6</td><td>基本 f-string</td><td>无</td><td>支持 <code>f&quot;...&quot;</code> / <code>F&quot;...&quot;</code>（单/双/三引号），支持 <code>{expr}</code> 与 <code>{{</code>/<code>}}</code> 转义，不支持格式说明符 <code>:</code>、转换标志 <code>!r</code>/<code>!s</code>/<code>!a</code> 及 <code>=</code> 调试语法</td><td>1.2.4、2.3.3</td></tr><tr><td>7</td><td>装饰器 <code>@cell</code>、<code>@entry</code> 与 <code>@abstract</code></td><td>无装饰器语法</td><td>模块顶层 <code>def</code> 前允许单个 <code>@cell(...)</code>（必填 <code>tech=</code>，可选 <code>name=&quot;...&quot;</code>、<code>check_flatten=False</code>）或 <code>@entry(...)</code>（必填 <code>tech=</code> 具体实现类，可选 <code>libname=</code> 等）；模块顶层 <code>class</code> 前允许单个无参 <code>@abstract</code>；继承 <code>BaseTech</code> 的类体方法前允许 <code>@cell</code> 或 <code>@cell(name=&quot;...&quot;, check_flatten=False)</code>（省略 <code>tech=</code>）；禁止叠加装饰器或其他装饰器名</td><td>1.3.1、1.3.6、3.7.6、5.2、5.6、18 章</td></tr><tr><td>8</td><td>模块顶层控制流与 <code>while</code></td><td>规范默认禁止模块顶层 <code>if</code>/<code>for</code> 与 <code>while</code> 循环</td><td>正式允许模块顶层直接书写 <code>if</code>、<code>for</code>、<code>while</code> 语句，并允许一般 <code>while</code> 循环</td><td>1.3.2、3.2.2–3.2.3</td></tr><tr><td>9</td><td>受限身份空值测试 <code>is</code> / <code>is not</code></td><td>不提供 <code>is</code>/<code>is not</code> 运算符（列为保留未用）</td><td>仅允许右侧为裸字面量 <code>None</code> 的非链式比较式 <code>x is None</code> 与 <code>x is not None</code>（用于不可比较的 <code>structure</code> 与不透明领域值判空；禁止 <code>a is b</code>、<code>None is x</code> 及链式写法）</td><td>1.3.3、2.5.2</td></tr><tr><td>10</td><td>幂运算 <code>**</code> 与 <code>**=</code></td><td>不提供 <code>**</code>/<code>**=</code></td><td>新增右结合幂运算 <code>x ** n</code> 与 <code>**=</code>，要求指数 <code>n</code> 为 <code>int</code>（传入 <code>num</code> 报 <code>E2-2</code>；负指数得精确有理倒数 <code>num</code>，<code>0 ** n</code> 中 <code>n &lt; 0</code> 报 <code>E2-1</code>）</td><td>1.3.4、2.2.5、3.2.6</td></tr><tr><td>11</td><td>越界 Python 构造拒绝与替代提示</td><td>部分按通用语法错误拒绝</td><td>明确列出 <code>import</code>、<code>try</code>/<code>except</code>/<code>raise</code>、<code>with</code>、<code>global</code>/<code>nonlocal</code>、<code>yield</code>、<code>async</code>/<code>await</code>、<code>del</code>、切片赋值、<code>assert</code>、<code>match</code>/<code>case</code>、<code>:=</code>、二元 <code>@</code>/<code>@=</code>、省略号字面量 <code>...</code> 等，语法分析期统一报 <code>E1-5</code> 并<strong>必须给出替代写法</strong></td><td>1.4.1</td></tr><tr><td>12</td><td>类定义 <code>class</code> 与抽象类 <code>@abstract</code></td><td>无 <code>class</code> 语句</td><td>允许在模块顶层定义类（可多继承、可选 <code>@abstract</code>，类体含属性、方法、工艺类内 <code>@cell</code> 方法与 docstring，抽象成员用 <code>ABSTRACT</code> 标记）；类不可实例化，严禁继承内置值类型（<code>E2-2</code>），供普通包与工艺包共用</td><td>1.3.6、3.7</td></tr><tr><td>13</td><td>文法边界</td><td>文法允许若干 Python 不接受的写法，例如推导式条件中不加括号的 <code>lambda</code></td><td>文法取上游与 Python 文法的交集，上游允许而 Python 不允许的写法报 <code>E1-3</code>，例如 <code>[x for x in y if lambda: None]</code></td><td>1.4.3</td></tr><tr><td>14</td><td>第一档可选动态运行时类型标注（禁止裸标注不赋值）</td><td>不支持变量、形参或返回类型标注</td><td>允许在单标识符赋值 <code>x: T = expr</code>（顶层、局部、类属性）、函数/<code>@cell</code>/方法形参及返回 <code>-&gt; T</code> 上写可选运行时类型标注（支持 <code>|</code> 单值联合与 <code>list[T]</code>/<code>set[T]</code>/<code>dict[K, V]</code>/<code>tuple[...]</code>，无 <code>import typing</code>）；<strong>严禁只标类型不赋值</strong>（裸写 <code>x: T</code> 无 <code>= expr</code> 统一报 <code>E1-5</code> 并提示写 <code>= ABSTRACT</code> 或初值）及非单标识符标注目标</td><td>1.3.7、2.1.7、2.4.6、3.2.4、3.4.2</td></tr></tbody></table></div>
+<h2 id="s-21-3">21.3 值、数值与类型系统差别<a class="h-anchor" href="#s-21-3" aria-label="#">#</a></h2>
+<div class="table-wrap spec-table"><table><thead><tr><th>序号</th><th>项目</th><th>上游 Starlark（<code>c0af0ea</code>）</th><th>Laylark 0.1 规定</th><th>对应条号</th></tr></thead><tbody><tr><td>1</td><td><code>int</code> 与 <code>num</code> 分立、单向提升及浮点移除</td><td><code>int</code>（任意精度整数）与 <code>float</code>（IEEE-754 64 位浮点）分立</td><td><strong>彻底移除 <code>float</code>、浮点字面量及 <code>%e</code>/<code>%f</code>/<code>%g</code></strong>；运行时真分 <code>int</code>（<code>type()</code> 为 <code>&quot;int&quot;</code>，离散计数/下标/层号）与 <code>num</code>（<code>type()</code> 为 <code>&quot;num&quot;</code>，任意精度精确有理数/连续物理量）；<code>int</code> 在算术与 <code>: num</code> 位置可单向自动提升为 <code>num</code>，<code>num</code> 绝不隐式降级为 <code>int</code>（传给 <code>: int</code>、下标、<code>range</code>、<code>%d</code> 等均报 <code>E2-2</code>）；跨类型数学值判等 <code>1 == 1.0</code> 为真且字典/集合哈希一致（保留首次代表键及其运行时类型）</td><td>2.2.1、2.3.3、2.4.4–2.4.5、2.5.3、2.7.1</td></tr><tr><td>2</td><td>物理单位约定（纯数，不设独立长度类型）</td><td>无领域单位概念</td><td>数值不检查物理量纲；几何与放置坐标/尺寸约定以 μm、面积以 μm² 为基准，预声明换算常数 <code>um = 1.0</code>、<code>nm = 1/1000</code>、<code>mm = 1000.0</code>（运行时类型均为 <code>num</code>）</td><td>2.2.2–2.2.3</td></tr><tr><td>3</td><td>精确有理算术 <code>/</code>、<code>//</code>、<code>%</code>、<code>**</code></td><td><code>/</code> 返回 <code>float</code>，<code>//</code>/<code>%</code> 仅对 <code>int</code> 与 <code>float</code> 定义</td><td><code>/</code> 永远返回 <code>num</code>；<code>//</code>（向下整除）永远返回 <code>int</code>；<code>+</code>/<code>-</code>/<code>*</code>/<code>%</code> 仅在两侧均为 <code>int</code> 时返 <code>int</code>，否则返 <code>num</code>；新增整数指数幂 <code>x ** n</code>（<code>n: int</code>）；位运算仍仅限 <code>int</code></td><td>2.2.5</td></tr><tr><td>4</td><td>显式取整、定点格式化、<code>int()</code> 强转告警与 <code>num()</code></td><td><code>int(float)</code> 向零截断</td><td><strong>禁止隐式截断</strong>：<code>floor(x)</code>/<code>ceil(x)</code>/<code>round(x)</code>/<code>trunc(x)</code>/<code>sqrt_floor(x)</code>/<code>sqrt_ceil(x)</code> 省略 <code>grid</code> 时返回 <code>int</code>，显式给 <code>grid</code> 时返回 <code>num</code>（<code>round</code> 为半格向正无穷 <code>floor(x / grid + 1/2) * grid</code>；<code>trunc</code> 为向零网格截断 <code>floor(x, grid) if x &gt;= 0 else ceil(x, grid)</code>）；新增 <code>fixed_num_str(x, digits)</code>（<code>digits: int</code> 在 <code>0..1000</code> 内，半格向正无穷输出 ASCII 十进制定点串，舍入为零无负号）；<code>int(num)</code> 对非整数有理数报 <code>E2-3</code>，对整值 <code>num</code> 返回 <code>int</code> 并触发运行期警告 <code>warning:int-from-num</code>；新增 <code>num(x)</code> 显式转 <code>num</code> 及解析小数/科学计数法/分数字符串</td><td>2.2.8–2.2.9、2.3.3、6.4.6、17.2.7</td></tr><tr><td>5</td><td>字符级钉死的 <code>str</code>/<code>repr</code> 写法</td><td><code>str</code>/<code>repr</code> 细节（尤其浮点数与不透明对象）部分由实现定</td><td>全部值的 <code>str()</code>/<code>repr()</code> 逐字符钉死：精确有理数可有限十进制表示时输出最短定点十进制，写不尽时输出最简分数 <code>分子/分母</code>（<code>E2-4</code> 已作废）；层、几何与不透明领域值有固定跨实现一致模板，层值写作构造它的表达式 <code>layer(L, D)</code> 或 <code>layer(L, D).neg</code>，<code>layer_map</code> 的键与目标都按编号写出（12.4.2）；不写内存地址。例如 <code>str(range(10)) == &quot;range(0, 10)&quot;</code>，上游允许写作 <code>range(10)</code></td><td>2.3.2、2.3.4、6.2.8、6.3.7、7.5.1、12.4.2</td></tr><tr><td>6</td><td>字符串按码点索引与比较</td><td>上游规定元素按 UTF-8 字节或 UTF-16 码元（由实现二选一）</td><td>Laylark 固定 <code>string</code> 为不可变 Unicode 标量值序列，<code>len()</code>、下标、切片、<code>.elems()</code>、<code>.find()</code>、<code>.index()</code> 及字典序比较一律按 <strong>Unicode 码点</strong>执行</td><td>2.3.1</td></tr><tr><td>7</td><td>点访问边界（四类访问严格区分）</td><td>字典用 <code>d[&quot;k&quot;]</code> 查键、用 <code>d.method()</code> 调内置方法</td><td>严格区分四类点访问：（1）<strong>禁止</strong>以 <code>d.k</code> 读取字典键（报 <code>E2-2</code>，须用 <code>d[&quot;k&quot;]</code>）；（2）核心类型与字典的<strong>内置方法</strong>（如 <code>d.get(&quot;k&quot;)</code>、<code>d.keys()</code>、<code>xs.append(x)</code>）照常通过点访问调用；（3）几何值、结构、放置句柄、pin 对象、<code>layer_map</code>、<code>netlist_view</code> 等<strong>领域值的属性与方法</strong>，以及<strong>类对象的属性与方法</strong>（含 <code>tech()</code> 返回的工艺视图，如 <code>tech().l_m1</code>）支持点访问；其中网表视图的子电路、实例、器件与参数只能经 <code>.subckts</code>/<code>.instances</code>/<code>.devices</code>/<code>.params</code> 集合按名下标读取（如 <code>sub.devices[&quot;M1&quot;]</code>、<code>dev.params[&quot;w&quot;]</code>），按成员名点访问（如 <code>sub.M1</code>、<code>dev.w</code>）报 <code>E14-5</code>；（4）<strong>包命名空间成员</strong> <code>ns.SYM</code> 支持点访问</td><td>1.3.5、1.3.6、2.4.3、3.7.2、4.3.4、14.2.2</td></tr><tr><td>8</td><td>领域值、内置类型对象、带类型容器与可哈希性</td><td>仅基础核心类型，无带标签容器；<strong>函数与内置/绑定方法可哈希</strong>（如 <code>{len: 1}</code> 合法）</td><td>新增几何（含公共父类型 <code>Shape</code>）、<code>Layer</code>、<code>Structure</code>、<code>Placement</code>、<code>package</code>、<code>Pin</code>、<code>LayerMap</code>、<code>NetlistView</code>、<code>Selection</code>、<code>Connectivity</code>、<code>DerivedLayer</code>、<code>ConnectRule</code> 等领域值及内置类型对象（<code>type()</code> 为 <code>&quot;type&quot;</code>）；支持创建即带标签、出入 <span class="math">O(1)</span> 检查的带类型容器 <code>list[T]</code>/<code>set[T]</code>/<code>dict[K, V]</code>（容器元素不支持 <code>|</code> 混合标注，存量无类型容器与 <code>*/**</code> 展开不得直接赋给带类型槽位，但在带类型赋值右侧与函数调用直接实参槽位上直接写出的 <code>list</code>/<code>dict</code> 字面量与推导式按目标槽位自动传播标签，容器 <code>==</code> 只按内容比较忽略标签）；<strong>函数与绑定方法不可哈希且不可比较</strong>（<code>E2-5</code>）；新增类对象（<code>type()</code> 为 <code>&quot;class&quot;</code>）、工艺视图（<code>type()</code> 为 <code>&quot;tech&quot;</code>）与系统占位常量 <code>ABSTRACT</code>（仅限 <code>@abstract</code> 类的抽象属性与抽象方法体，读到报 <code>E2-12</code>）；具名 <code>DerivedLayer</code>（<code>derive_layer(name, expr)</code>）按结构等价支持 <code>==</code>/<code>!=</code> 及作 <code>dict</code>/<code>set</code> 键与元素，<code>structure</code>、匿名派生层表达式与其余不透明领域值不可比较/不可哈希（<code>E2-5</code>）；<strong>已冻结的 <code>list</code>/<code>dict</code>/<code>set</code> 仍无条件不可哈希</strong></td><td>2.1.3、2.1.7、2.4.6、2.5.2–2.5.5、3.4.2、3.7.6、5.3.2、15.2.3、18.4.4</td></tr><tr><td>9</td><td>引脚对象、按名查询集合与层映射的值语义</td><td>无领域值；按名查询只有通用 <code>dict</code>（可冻结）</td><td><strong>pin 对象</strong>（<code>pin(...)</code> 构造，<code>type()</code> 为 <code>&quot;pin&quot;</code>）不可变，<code>name</code>、<code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code> 六项逐项相等时 <code>==</code> 为真，按这六个字段哈希，可作字典键与集合元素，不支持有序比较（<code>E2-5</code>）；结构与单个放置句柄的 <code>.pins</code>、<code>.anchors</code> 是<strong>已冻结的 <code>dict</code></strong>（<code>.pins</code> 的值为按放置顺序排列的 pin 对象元组，即使只放置一次），缺键报 <code>E2-7</code>，修改报 <code>E2-6</code>；网表视图的 <code>.subckts</code>/<code>.instances</code>/<code>.devices</code>/<code>.params</code> 是<strong>只读集合</strong>（<code>.kind == &quot;collection&quot;</code>，不是 <code>dict</code>，不可比较、不可哈希），<code>c[k]</code> 缺键报 <code>E14-5</code>，<code>c.get(k)</code> 返回 <code>None</code>；<code>layer_map</code> 是只读映射，按键升序遍历与打印，下标赋值报 <code>E2-2</code></td><td>2.5.2、2.5.5、12.4.2、13.4.1、13.4.6、13.6.2、14.2.2、14.2.5</td></tr><tr><td>10</td><td>容器比较与含环容器</td><td>允许实现假定同一对象相等，不必逐元素比较</td><td>一律逐元素比较，没有同一对象捷径，例如 <code>l = [len]; l == l</code> 报 <code>E2-5</code>；递归比较回到当前活动祖先时报 <code>E2-5</code></td><td>2.5.1</td></tr></tbody></table></div>
+<h2 id="s-21-4">21.4 求值模型、作用域与冻结语义差别<a class="h-anchor" href="#s-21-4" aria-label="#">#</a></h2>
+<div class="table-wrap spec-table"><table><thead><tr><th>序号</th><th>项目</th><th>上游 Starlark（<code>c0af0ea</code>）</th><th>Laylark 0.1 规定</th><th>对应条号</th></tr></thead><tbody><tr><td>1</td><td>递归与循环</td><td>默认禁止递归调用（直接与间接）及 <code>while</code></td><td>正式允许直接递归、间接互递归与 <code>while</code> 循环，由实现定义的资源上限保护终止</td><td>3.2.3、3.6.2</td></tr><tr><td>2</td><td>模块顶层普通变量重绑（放宽）与定义唯一性</td><td>模块顶层变量只可绑定一次，连续写 <code>x = 1; x = 2</code> 为静态错误</td><td><strong>放宽普通变量重绑</strong>：模块加载期间允许对顶层<strong>普通变量</strong>重新赋值与增量赋值（<code>x = 1; x = 2</code> 合法，加载完冻结）；但<strong>定义名</strong>（<code>@cell</code>/<code>@entry</code>/<code>def</code>/<code>class</code>/导入名）同模块仍只能绑定一次，重复定义或赋值覆写报 <code>E3-3</code></td><td>1.3.2、3.1.7–3.1.8</td></tr><tr><td>3</td><td>两阶段求值与完整对象图冻结</td><td>单阶段模块加载并冻结顶层值</td><td>严格分为<strong>模块加载阶段</strong>（禁调 <code>@cell</code>/<code>gds_file</code> 报 <code>E3-7</code>，直接或间接调用 <code>tech()</code> 报 <code>E3-11</code>）与<strong>入口求值阶段</strong>；模块加载完后按可达对象图（含闭包变量槽、默认参数与绑定方法接收者）递归永久冻结</td><td>2.6.2、3.5.1</td></tr><tr><td>4</td><td><code>@cell</code> 入口封闭与非破坏式冻结快照</td><td>无 <code>@cell</code> 机制</td><td>四条封口：（1）仅模块顶层或 <code>BaseTech</code> 子类体内定义；（2）加载期禁调；（3）完整绑定并完成形参类型标注校验后递归拒收函数/闭包/<code>placement</code>/<code>selection</code>/网表根及其 <code>.subckts</code>、<code>.params</code> 集合/<code>connectivity</code>/整个包命名空间/<code>tech()</code> 视图等禁止值（<code>E5-1</code>；类对象、pin 对象与 <code>layer_map</code> 可以传入）；（4）对已绑定参数按对象图建冻结副本（保留标量 <code>int</code>/<code>num</code> 类型、各级容器类型标签、插入序与首次代表键类型，<strong>不冻结</strong>调用方原容器）</td><td>2.6.3、5.2.2、5.2.7、5.3.1–5.3.3</td></tr><tr><td>5</td><td>登记快照（断言、豁免与器件 <code>params</code>）</td><td>无</td><td>在执行登记语句时对值参数按对象图取不可变快照，<strong>绝不冻结</strong>调用方原有未冻结容器</td><td>2.6.4、13.3.2、16.2.2</td></tr><tr><td>6</td><td>默认参数、断言参数与模板求值期禁副作用</td><td>无放置/声明概念</td><td>默认参数表达式、断言/豁免参数表达式及 <code>@cell(name=...)</code> 模板求值期严禁执行放置或声明（<code>E3-6</code>；断言/豁免参数求值期允许只读版图回读，默认参数求值期仍禁回读）；断言/豁免参数求值期同时严禁原地修改已有未冻结容器（<code>E16-1</code>）</td><td>3.4.5、5.2.3、16.2.1</td></tr><tr><td>7</td><td>原地修改清单与遍历/回调期保护</td><td>禁止遍历中修改容器</td><td>穷举全部原地修改操作（3.2.7，不含已禁用的切片赋值），并明确将 <code>sorted</code>/<code>min</code>/<code>max</code> 的 <code>key</code> 回调期纳入活动迭代器保护（违者报 <code>E3-5</code>，已冻结报 <code>E2-6</code>）</td><td>3.2.7、3.3.1–3.3.2</td></tr><tr><td>8</td><td>类的加载收尾（四步统一检查与冻结）</td><td>无类</td><td>全部模块加载后、进入入口前，对全部已加载的类统一执行：（1）非 <code>@abstract</code> 类不得残留 <code>ABSTRACT</code> 属性或方法（<code>E2-12</code>）；（2）MRO 属性类型核对与提升（<code>E2-2</code>）；（3）MRO 方法与类内 <code>@cell</code> 覆盖签名兼容核对（前缀保名/序/必选性，允许尾部带默认值可选形参扩展，<code>E3-13</code>）；（4）对每个非 <code>@abstract</code> 具体类按 MRO 执行同名初始化方法（<code>@abstract</code> 类不单独初始化）并递归冻结全部类；加载期仅定义模块可写本类属性，加载收尾中禁止写任何类属性（<code>E3-10</code>）</td><td>3.5.1、3.7.2–3.7.6</td></tr><tr><td>9</td><td>资源中止与基本错误分离</td><td>视宿主环境定</td><td>明确区分基本错误与资源中止（后者不是基本错误、求值期不产出 GDS、须报耗费资源最多位置）</td><td>0.2.5、3.6.2–3.6.3</td></tr><tr><td>10</td><td>读取工艺实现 <code>tech()</code> 的阶段、成员范围与签名守门</td><td>无工艺机制；宿主提供的预声明值在加载与执行中同样可读</td><td>预声明 <code>tech()</code> 不接受实参，返回所选入口以 <code>@entry(tech=...)</code> 绑定的具体实现的工艺视图；<strong>加载阶段</strong>直接或间接执行到 <code>tech()</code> 报 <code>E3-11</code>；<strong>求值阶段</strong>任何位置都可调用：无活动 <code>@cell</code> 时可读实现类全成员与完整签名，有活动 <code>@cell</code> 时只能读所声明类的成员（越界报 <code>E18-12</code>），且经视图取出的方法与类内 <code>@cell</code> 永久受所声明类可见签名守门（传实现尾部私有参数报 <code>E3-8</code>），方法内部经 <code>self</code> 读取不受限</td><td>3.5.1–3.5.2、18.2.4、18.4.4</td></tr><tr><td>11</td><td>预声明前导库</td><td>预声明名字全由宿主提供</td><td>每次运行先加载以 Laylark 源码写成的预声明前导库（附录 I），它公开 <code>@abstract class BaseTech</code>；每个解释器必须原样提供这段源码，其标识为源码的 MD5</td><td>3.1.1、附录 I</td></tr><tr><td>12</td><td>不许遮蔽的系统常量</td><td>预声明名字都可以被模块或局部绑定遮蔽</td><td>预声明的 <code>ABSTRACT</code>、<code>DBU</code>、<code>GRID</code> 是系统常量，任何块中以它们为名建立绑定或类属性、或以它们为属性名写属性（如 <code>self.GRID = v</code>），都静态报 <code>E3-12</code>；<code>DBU</code>、<code>GRID</code> 取自所选入口，加载阶段读取报 <code>E3-11</code>；其余预声明名字照常可以遮蔽</td><td>3.1.8–3.1.9</td></tr></tbody></table></div>
+<h2 id="s-21-5">21.5 模块、包与版本管理差别<a class="h-anchor" href="#s-21-5" aria-label="#">#</a></h2>
+<div class="table-wrap spec-table"><table><thead><tr><th>序号</th><th>项目</th><th>上游 Starlark（<code>c0af0ea</code>）</th><th>Laylark 0.1 规定</th><th>对应条号</th></tr></thead><tbody><tr><td>1</td><td><code>load(...)</code> 与 <code>use(...)</code> 分工</td><td>仅有 <code>load(module, ...)</code>，解析策略由宿主定义</td><td><code>load(&quot;rel.lyk&quot;, ...)</code> 仅限<strong>同一包或同一设计工作区内</strong>相对 POSIX 路径导入（禁越根、禁 <code>.git</code>）；<strong>跨包导入</strong>一律用 <code>ns = use(&quot;pkg&quot;, version=&quot;revA&quot;[, names=...])</code>，版本是按原串精确匹配的字符串（无版本范围）；<code>load</code> 与 <code>use</code> 都必须直接写在模块顶层</td><td>4.3.1–4.3.4</td></tr><tr><td>2</td><td>包声明、多版本并存与改名隔离</td><td>无标准包版本与派生模型</td><td>顶层 <code>package(...)</code> 以字面量声明 <code>(name, version)</code> 与可选 <code>exports</code>/<code>extends</code>/<code>replaces</code>；允许同一包多版本并存，配合 <code>names=</code> 结构名改名规则（字典字面量或静态顶层常量）与包内容 MD5 哈希/锁定文件实现完全可复现构建；整个包命名空间不得传给 <code>@cell</code></td><td>4.1–4.7</td></tr><tr><td>3</td><td>工艺接口与实现的绑定</td><td>无</td><td>接口包与实现包都以 <code>use(...)</code> 导入；接口标 <code>@abstract</code> 并继承 <code>BaseTech</code>，实现类未标 <code>@abstract</code>；模块顶层 cell 以 <code>@cell(tech=...)</code> 声明所需接口（可写元组），工艺类内可直接定义 <code>@cell</code> 方法（省略 <code>tech=</code>），每次运行只绑定所选入口以 <code>@entry(tech=...)</code> 指定的具体实现，加载结束后核对兼容性（含具体实现类的顶层 cell 与全部类内 <code>@cell</code> 方法在调用时核对），求值阶段经 <code>tech()</code> 按所声明接口的成员与可见签名只读访问</td><td>4.4.3、第 18 章</td></tr></tbody></table></div>
+<h2 id="s-21-6">21.6 内置函数与内置方法差别<a class="h-anchor" href="#s-21-6" aria-label="#">#</a></h2>
+<p>21.6.1 <strong>移除与修改的 Starlark 内置（完整签名对照表见附录 A A.2 节）</strong>：</p>
+<ul>
+<li><strong>移除的 4 个内置函数（未遮蔽静态引用或调用报 <code>E2-8</code> 并附替代建议）</strong>：<code>float</code>（改用精确有理字面量或 <code>/</code>）、<code>dir</code>、<code>getattr</code>、<code>hasattr</code>（禁止运行期反射；改用字典 <code>d[&quot;k&quot;]</code>、<code>k in d</code>、<code>d.get(k)</code> 或工艺接口显式成员，1.4.2、2.7.1、2.7.3）；
+</li><li><strong>语义相对上游修改或精化的 6 个保留内置函数</strong>：
+<ol>
+<li><code>print(*args)</code>：移除上游 <code>sep=</code> 关键字参数，固定以单个空格 <code>&quot; &quot;</code> 连接并<strong>仅写诊断日志</strong>，不可被程序读取，不影响 GDS、断言与冷热缓存等价（2.7.1）；
+</li><li><code>int(x[, base])</code>：不再对非整数做截断，收到非整数有理数报 <code>E2-3</code>，收到整值 <code>num</code> 返回 <code>int</code> 并触发运行期警告 <code>warning:int-from-num</code>（2.2.9、17.2.7）；
+</li><li><code>type(x)</code>：返回 Laylark 固定的核心与领域运行时类型名集合（严格区分 <code>&quot;int&quot;</code> 与 <code>&quot;num&quot;</code>，内置类型对象返回 <code>&quot;type&quot;</code>，2.7.1）；
+</li><li><code>str(x)</code>：采用 2.3.2 与 2.3.4 字符级钉死格式（写不尽有理数输出 <code>p/q</code>，层值写作 <code>layer(L, D)</code> 等构造表达式）；
+</li><li><code>repr(x)</code>：同上采用 2.3.2 与 2.3.4 字符级钉死格式；
+</li><li><code>bool(x)</code>：按 2.1.5 扩展至领域值（空 <code>Region</code> 为 <code>False</code>，非空 <code>Region</code>、基本图形及全部其余领域值为 <code>True</code>）；
+</li></ol>
+</li><li><strong>其余 18 个 Starlark 保留内置函数（含按 21.1.2 原样继承的 <code>hash</code>，以及报 <code>E2-9</code> 的 <code>fail</code>）以及 <code>string</code>/<code>bytes</code>/<code>list</code>/<code>dict</code>/<code>set</code> 标准方法全部保留</strong>（2.7.1–2.7.2；按 2.3.1 字符串方法依 Unicode 码点语义，按 2.3.3 <code>%</code> 移除浮点格式说明符且 <code>%d</code>/<code>%i</code>/<code>%o</code>/<code>%x</code>/<code>%X</code> 要求 <code>int</code>，<code>list[T]</code>/<code>set[T]</code>/<code>dict[K, V]</code> 支持下标参数化构造与带标签元素检查，详见附录 A A.2 节）；
+</li><li><strong>新增 Laylark 领域预声明常数、内置类型对象、内置函数与 <code>sel</code> 命名空间</strong>：完整签名与定义条号汇总于附录 A（配套官方只读内置声明桩 <code>docs/spec/laylark_builtins.pyi</code>）；其中包括 <code>num(x)</code>、显式取整 <code>floor</code>/<code>ceil</code>/<code>round</code>/<code>trunc</code>/<code>sqrt_floor</code>/<code>sqrt_ceil</code>、十进制定点格式化 <code>fixed_num_str(x, digits)</code>、<code>layer(L, D)</code>、内置类型名（<code>Layer</code>、<code>Shape</code>、<code>Box</code> 等）、系统常量 <code>ABSTRACT</code>、<code>DBU</code>、<code>GRID</code>（第 3 章 3.1.9）、显式结构外框声明 <code>set_bbox(box)</code>（第 8 章 8.5.1）、把数和层分别写成合法结构名片段的 <code>name_num(x)</code> 与 <code>name_layer(layer)</code>、在默认名字模板中取区分标量种类与容器标签的 12 位 MD5 参数哈希 <code>arg_hash()</code>（第 11 章 11.1.2），以及规范性的选择条件命名空间 <code>sel</code>、全部 10 个内置断言（<code>assert_keepout</code>、<code>assert_width</code>、<code>assert_space</code>、<code>assert_enclosure</code>、<code>assert_symmetric</code>、<code>assert_inside_ring</code>、<code>assert_isolated</code>、<code>assert_connected</code>、<code>assert_param_match</code>、<code>assert_count</code>）与 <code>waiver</code>（第 16 章、规范性附录 B）。
+</li><li><strong>实参绑定</strong>：Laylark 自有内置函数（如 <code>place</code>、<code>pin</code>、<code>gds_file</code>、<code>tech</code>）与普通函数、<code>@cell</code> 一样按 Starlark 的签名规则绑定实参，不设只能按位置传入的形参，例如 <code>place(obj=s)</code>、<code>pin(name=&quot;a&quot;, layer=L, shape=b)</code> 与 <code>gds_file(path=&quot;adc.gds&quot;, layers=m)</code> 均合法，而 <code>*</code> 之后的选项只能按名传入（<code>gds_file(&quot;adc.gds&quot;, m)</code> 报 <code>E3-8</code>）；上述 24 个继承内置保留上游原签名，未声明为关键字的形参仍只能按位置传入（例如 <code>len(x=[1])</code> 被拒绝）。
+</li></ul>
+<h2 id="s-21-7">21.7 版图领域语义与几何约定要点<a class="h-anchor" href="#s-21-7" aria-label="#">#</a></h2>
+<p>21.7.1 <strong>领域模型核心语义（相对通用脚本语言的关键区分）</strong>：</p>
+<ol>
+<li><strong>几何值与放置分离</strong>：<code>box</code>/<code>polygon</code>/<code>path</code>/<code>text</code>/<code>region</code> 及五个记录级构造均为不可变纯几何值，创建或变换（<code>moved</code>/<code>oriented</code>/<code>to_local</code>）不产生输出；活动 <code>@cell</code> 内的 <code>place(g, layer=...)</code> 是写入 GDS 图形的唯一动作，已放置内容不可修改或删除（第 6 章 6.1、第 8 章 8.1）；
+</li><li><strong>生成与放置分离（区分 cell 内放置与入口根写出）</strong>：调用 <code>@cell(...)</code> 按参数快照生成不可变 <code>structure</code>（可查询外框/引脚/回读/试生成，同一结构可多次放置）；在活动 <code>@cell</code> 内调用 <code>place(s, ...)</code> 才写入 <code>SREF</code>/<code>AREF</code> 引用并返回放置句柄，而在 <code>@entry</code> 体（无活动 <code>@cell</code> 时）调用 <code>place(s, ...)</code> 则是将 <code>s</code> 登记为输出根并返回 <code>None</code>，<strong>不在 GDS 中新建父结构或引用</strong>（第 5 章 5.2、5.6.3，第 8 章 8.1.2）；
+</li><li><strong>按矩形扩缩与按欧氏距离谓词的区分</strong>：<code>grow(dx, dy=None)</code> 与 <code>shrink(dx, dy=None)</code>（以及连通派生 <code>layer_grow</code>/<code>layer_shrink</code>）采用<strong>轴对齐矩形 <span class="math">[−dx, dx] × [−dy, dy]</span> 的 Minkowski 扩缩</strong>（<code>dy</code> 省略时为正方形 <span class="math">Q<sub>d</sub> = [−d, d]<sup>2</sup></span>），保持顶点全为精确有理数；在斜边上单位法向 <span class="math">(n<sub>x</sub>, n<sub>y</sub>)</span> 的边法向位移为 <span class="math">dx |n<sub>x</sub>| + dy |n<sub>y</sub>|</span>（正方形时为 <span class="math">d(|n<sub>x</sub>| + |n<sub>y</sub>|)</span>，45° 边为 <span class="math">√2 d</span>），与半径 <span class="math">d</span> 欧氏圆盘扩缩不同。相反，距离谓词（最小距离、最小宽度、凹口间距、包围量 <code>encloses</code>）与几何类断言的宽度/间距检查均采用<strong>精确欧氏平方距离比较</strong>，二者语义严格分开（第 6 章 6.4.5、6.5.3–6.5.6，第 15 章 15.2.1；几何类断言见规范性附录 B B.2.1–B.2.3）；
+</li><li><strong>负片层与网格两判定时刻</strong>：<code>L.neg</code> 仅作用于本 cell 同 <code>(L, D)</code> 编号正片，书写顺序无关，逐个放置裁剪；默认在放置时与负片切后两时刻严格判网格（第 7 章 7.2、第 8 章 8.2–8.3）；
+</li><li><strong>面积回读、文字回读、摊平与顺序依赖防线</strong>：<code>region(layer, window=None)</code>（注意零参 <code>region()</code> 构造空区域）按当前语句已放内容回读精确二维正则闭点集 <code>Region</code>（不带电气声明）；<code>texts(layer, window=None)</code>（必选 <code>layer</code> 参数）返回按 9.2.4 规范排序的 <code>((x, y), string | bytes)</code> 有序列表并<strong>完整保留重数</strong>（例如同一点叠加两条同文 <code>TEXT</code> 返回两个相同条目，不按点集去重）；摊平放置 <code>place(s, ..., flatten=True)</code> 只拷元素、不带声明，回读再放置只得几何（9.4）；检查器在最终版图上按唯一规范档位 <code>check_level</code>（非负整数 <code>0</code>/<code>&lt;k&gt;</code>、默认 <code>&quot;auto&quot;</code> 或完整复核 <code>&quot;full&quot;</code>，配合 <code>@cell(..., check_flatten=True)</code> 零成本透视边，16.5.1）执行独立断言作为顺序依赖与设计意图防线（第 9、13、15、16 章）；
+</li><li><strong>引脚是值，放置才登记；<code>set_bbox</code> 与物理层分离；锚点支持二维点与全部 <code>Shape</code>（含 <code>.points</code>）</strong>：<code>pin(...)</code> 只构造只读 pin 对象，可以在任何上下文构造，也可以按值传给 <code>@cell</code>；只有在活动 <code>@cell</code> 内执行 <code>place(p)</code> 才把它登记为当前 cell 的逻辑端口，并由所绑定实现的 <code>render_pin</code> 方法（实现没有覆盖时用 <code>BaseTech</code> 的缺省画法，附录 I I.3）写出引脚图形与标签。<code>set_bbox(box)</code> 仅声明逻辑结构外框 <code>s.bbox()</code>（不写出任何 GDS 图形，允许物理图形超框，重复调用发出 <code>warning:bbox-redefined</code> 并以末次声明为准，8.5.1）。上层经 <code>s.pins[name]</code> 或单个放置句柄的 <code>p.pins[name]</code> 读取按放置顺序排列的 pin 对象元组（放置句柄上的坐标已变换一次），经 <code>.anchors[name]</code> 读取 <code>anchor(name, target)</code> 公开的二维点 <code>(num, num)</code> 或 <code>Shape</code>（<code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code>、<code>Region</code>，其中 <code>Path</code>——含 P3 零宽中心线 <code>Path</code>——与 <code>Polygon</code> 均提供随变换同步换算的只读折点元组 <code>.points</code>）；负片只裁剪渲染输出，上层读到的仍是声明值（第 6 章 6.2.2、6.2.4，第 8 章 8.1.7、8.5.1，第 13 章 13.4、13.6.2，第 18 章 18.1.7）。
+</li></ol>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="20-errors.html"><span class="sp-dir">← 上一章</span><b>第 20 章 · 基本错误清单</b></a><a class="sp-next" href="appendix-a-builtins.html"><span class="sp-dir">下一章 →</span><b>附录 A · 内置函数、常数与类型方法清单</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-21-1">21.1 依托的上游 Starlark 规范版本与继承基线</a></li>
+    <li class="lv2"><a href="#s-21-2">21.2 词法与语法差别</a></li>
+    <li class="lv2"><a href="#s-21-3">21.3 值、数值与类型系统差别</a></li>
+    <li class="lv2"><a href="#s-21-4">21.4 求值模型、作用域与冻结语义差别</a></li>
+    <li class="lv2"><a href="#s-21-5">21.5 模块、包与版本管理差别</a></li>
+    <li class="lv2"><a href="#s-21-6">21.6 内置函数与内置方法差别</a></li>
+    <li class="lv2"><a href="#s-21-7">21.7 版图领域语义与几何约定要点</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

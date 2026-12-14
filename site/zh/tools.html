@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>工具 · Laylark</title>
+<meta name="description" content="Python 参考原型的范围与命令行、WebGL2 / Canvas 2D 查看器与层样式，以及 Rust 核心基础层进展。">
+
+<link rel="alternate" hreflang="en" href="../en/tools.html">
+<link rel="alternate" hreflang="zh-CN" href="../zh/tools.html">
+<link rel="alternate" hreflang="x-default" href="../en/tools.html">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/languages.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="tools">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面"><a href="./">首页</a>
+      <a href="language.html">语言</a>
+      <a href="gallery.html">案例</a>
+      <a class="is-on" aria-current="page" href="tools.html">工具</a>
+      <a href="agents.html">Agent</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a></nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="本页目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <details class="language-menu"><summary class="lang-link" aria-label="选择语言: 简体中文">中文<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav class="language-options" aria-label="选择语言"><a href="../en/tools.html" hreflang="en" lang="en" data-lang-link data-language="en">English<span aria-hidden="true"></span></a><a href="../zh/tools.html" hreflang="zh-CN" lang="zh-CN" data-lang-link data-language="zh" aria-current="true">简体中文<span aria-hidden="true">✓</span></a></nav></details>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<section class="hero tour-hero" id="top" aria-labelledby="tools-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · TOOLS</span><span class="chip chip-warn">尚无正式命令行</span></p>
+      <h1 id="tools-title" class="tour-h1">工具</h1>
+      <p class="lead">仓库现有覆盖 Laylark 0.1 冻结基线的 Python 参考原型、配层样式的 WebGL2 / Canvas 2D 查看器与 Rust 核心基础层；正式解释器、检查器与可安装命令行尚未完成。</p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+<nav id="toc" aria-label="目录">
+  <p class="toc-title">目录</p>
+  <ul>
+    <li><a href="#prototype">Python 原型</a></li>
+    <li><a href="#covers">覆盖范围</a></li>
+    <li><a href="#use">命令行</a></li>
+    <li><a href="#viewer">查看器与样式</a></li>
+    <li><a href="#toolchain">Rust 工具链</a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="prototype" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · Python 原型</p>
+      <h2>Python 参考原型</h2>
+      <p class="lead">逐条对照 0.1 规范的树遍历解释器与检查器，用于核验条文、跑开源工艺案例并与 Rust 正式实现差分对标，求准不求快。</p>
+    </header>
+  <table class="kv">
+    <tr><th>环境</th><td>Python 3.11+，仅标准库</td></tr>
+    <tr><th>数值</th><td>只用 <code>int</code> 与 <code>fractions.Fraction</code>（默认 333 位上限）；测试禁用 <code>float</code>、<code>eval</code>、<code>exec</code></td></tr>
+    <tr><th>执行</th><td><code>ast</code> 解析后逐节点求值，不跑宿主代码</td></tr>
+    <tr><th>核验</th><td>1680+ 单元测试、1330+ <code>.lyk</code> 一致性用例（含 144 组多层级检查器用例）、SKY130 / GF180MCU / OTA2 回归集，以及 KLayout 独立 XOR 与记录核对</td></tr>
+    <tr><th>状态</th><td>完整覆盖 0.1 冻结基线，私有库未公开</td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="covers" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · 覆盖范围</p>
+      <h2>覆盖范围</h2>
+    </header>
+  <div class="split">
+    <div class="card is"><h3>已实现（0.1 冻结基线全量）</h3><ul>
+      <li>语言核心：<code>laylark_0_1</code> 标记、语法白名单、<code>int</code>/<code>num</code> 真分立、<code>trunc</code> 与 <code>fixed_num_str</code>、可选运行时类型与调用点容器标签传播、<code>@abstract</code>/<code>ABSTRACT</code>、类内 <code>@cell</code>、覆盖签名核对、<code>tech()</code> 守门与 <code>stdlib/geometry</code></li>
+      <li>精确几何：布尔运算、按矩形扩缩、连通块、规范轮廓、正交变换、<code>set_bbox()</code> 与 <code>Path</code>/<code>Polygon.points</code></li>
+      <li>放置、负片裁剪、网格判定、<code>AREF</code> 阵列、回读、回读再放置与 <code>flatten=True</code> 摊平</li>
+      <li>GDSII 读写、结构命名（<code>name_num</code>、<code>name_layer</code>、<code>arg_hash</code>）、等价合并与带层映射的外部 GDS</li>
+      <li>SPICE/CDL 与 Spectre 网表读取、<code>device()</code>/<code>netmap</code>/<code>devmap</code> 绑定、纯点引脚，以及含 <code>stop</code>/<code>within</code>/<code>pin_map</code> 的连通提取</li>
+      <li>全部 10 类规范性内置断言、<code>sel.*</code>（含 <code>sel.own</code>）、豁免、<code>@cell(..., check_flatten=True)</code>、统一 <code>--check-level 0|&lt;k&gt;|auto|full</code>（默认 <code>auto</code>），以及基于 GDS 与证据包的离线 <code>laylark check</code></li>
+    </ul></div>
+    <div class="card isnt"><h3>原型未覆盖范围</h3><ul>
+      <li>cell 缓存与宽松模式（原型每次冷求值，只跑默认保守模式）</li>
+      <li>单 cell 测试入口（<code>cell</code> 子命令）暂不支持网表声明</li>
+      <li>透过非 90° 旋转引用回读的少数边界情形</li>
+    </ul></div>
+  </div>
+  </div>
+</section>
+
+<section id="use" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">03 · 命令行</p>
+      <h2>命令行</h2>
+      <p class="lead">在 <code>prototype/</code> 下，<code>run</code> 求值入口出 GDS；<code>check</code> 按 <code>--check-level 0|&lt;k&gt;|auto|full</code>（默认 <code>auto</code>）或离线 GDS+证据跑断言检查；<code>cell</code> 用显式 <code>--dbu</code>、<code>--grid</code> 单测一个 cell。</p>
+    </header>
+  <figure class="code"><figcaption>命令</figcaption><pre><code><span class="ln"><span class="tx">python -m laylark run top.lyk --path stdlib --path pkgs -o top.gds</span></span><span class="ln"><span class="tx">python -m laylark check --check-level full ota2_top.lyk --entry sky_ota2 --path stdlib --path pkgs --gds-out ota2.gds --evidence ev.json --check-report rep.json</span></span><span class="ln"><span class="tx">python -m laylark check --gds ota2.gds --input-evidence ev.json --check-level full</span></span><span class="ln"><span class="tx">python -m laylark cell lib.lyk CELL --tech pdk.tech_impl --dbu 0.001 --grid 0.005 --args "[2]"</span></span></code></pre></figure>
+  <table class="kv">
+    <tr><th>退出码</th><td>0 成功 · 1 基本错误 · 2 资源中止 · 3 未实现 · 4 参数或宿主错误</td></tr>
+    <tr><th>诊断</th><td>错误码、行列、替代提示、非阻断告警（<code>warning:int-from-num</code>、<code>warning:bbox-redefined</code>）、调用栈与放置路径（<a href="agents.html#errors">示例</a>）</td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="viewer" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">04 · 查看器与样式</p>
+      <h2>版图查看器与层样式</h2>
+      <p class="lead">零第三方依赖的 WebGL2 / Canvas 2D 查看器（<code>viewer/</code>），支持 <code>laylark-layer-styles/1</code> 层样式、原位层次下钻、只读 <code>.spi</code> 网表、本地编辑重算与静态导出（已嵌入<a href="gallery.html#viewer">案例页</a>）。</p>
+    </header>
+  <ul class="prose">
+    <li><b>渲染。</b>WebGL2 几何纹理实例化渲染，无 WebGL2 时退回逐像素参考实现的 Canvas 2D；无需 npm 包或前端构建。</li>
+    <li><b>层样式。</b><code>laylark-layer-styles/1</code> 支持按 <code>tool_config["viewer"]</code> 自动发现、KLayout <code>.lyp</code> 双向转换（<code>viewer/styles/convert/lyp.py</code>）与 Virtuoso DRF/技术文件/层映射导入（<code>viewer/styles/convert/virtuoso.py</code>）。</li>
+    <li><b>本机与静态模式。</b><code>python viewer/local/serve.py</code> 在回环地址提供编辑重算；<code>python viewer/local/export_static.py</code> 生成可供任意静态 HTTP 服务托管的目录。底层正从原型 <code>laylark-scene/1</code> 向 <code>laylark-record/1</code> 求值记录架构演进。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="toolchain" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">05 · Rust 工具链</p>
+      <h2>正式 Rust 工具链（<code>impl/</code>）</h2>
+    </header>
+  <div class="note"><p><strong>核心基础层已就绪；正式解释器、检查器与可安装命令行尚未发布。</strong>核心纯 crate 全部强制 <code>#![forbid(unsafe_code)]</code>、禁用浮点与非确定性哈希表。</p></div>
+  <ul class="prose">
+    <li><b>7 份冻结内部接口。</b>诊断、宿主接口、精确数值、GDS、几何内核（v0）、检查证据辅助与语法。</li>
+    <li><b>已实现基础 crate。</b><code>laylark-diag</code>、<code>laylark-host</code>、<code>laylark-num</code>、<code>laylark-geom</code>（v0）、<code>laylark-gds</code>、<code>laylark-evidence</code>、<code>laylark-compare</code>（经 KLayout 交叉核验）与 <code>laylark-syntax</code>，由 <code>cargo xtask ci</code> 验证原生与 <code>wasm32-wasip1</code> 输出逐字节一致；求值记录 <code>laylark-record</code> 正在推进。</li>
+    <li><b>后续待建。</b>Rust 版图模型（<code>laylark-layout</code>）、自写解释器（<code>laylark-eval</code>）、网表适配器（<code>laylark-netlist</code>）、独立检查器（<code>laylark-check</code>）、格式化/LSP 与命令行（<code>laylark-cli</code>）尚待实现并与 Python 原型差分核对。</li>
+  </ul>
+  </div>
+</section>
+
+</main>
+</div>
+
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>另见</h4>
+      <ul>
+        <li><a href="timeline.html">完整进度</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li><a href="https://github.com/layout-lark/laylark">GitHub</a></li>
+        <li>代码与站点 MIT · 规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/languages.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

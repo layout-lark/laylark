@@ -1,0 +1,96 @@
+# Laylark
+
+> Laylark describes how analog and mixed-signal layout is made. Python-syntax `.lyk` files (a modified Starlark dialect) run in Laylark's own interpreter (declared inputs only; no network or host calls) to emit uncompressed GDSII, check evidence, and an assertion report. Coordinates are exact rationals; evaluation is deterministic; process data, nets, pins, and assertions are optional.
+
+Status: Laylark 0.1 frozen specification baseline (Chinese working text; all 10 assertions normative; read-only built-in stub at `docs/spec/laylark_builtins.pyi`), official brand logo (`brand/laylark-logo.lyk`), and static site. License: MIT (code and site), CC-BY-4.0 (language specification). The initial public release covers the specification, official logo, and site; the stdlib-only Python prototype (covering the full 0.1 baseline, SPICE/CDL/Spectre netlists, connectivity, 10 assertions, `@cell(..., check_flatten=True)`, unified `--check-level 0|<k>|auto|full`, offline `laylark check`), WebGL2/Canvas 2D viewer with `laylark-layer-styles/1`, and Rust `impl/` core foundation layer (7 frozen internal interfaces) remain private and no production CLI or agent skill package is released yet.
+
+## Rules for .lyk files
+
+- `.lyk` extension; first statement `from __future__ import laylark_0_1` (only comments and a docstring before it).
+- Top-level `@cell(...)` sets `tech=Interface` (read via `tech()`) or `tech=BaseTech`. Inside a `BaseTech` subclass, define `@cell` or `@cell(name="...")` methods directly with `self` and no `tech=`. Simple passive/bridge cells (vias, guard rings, MIMs) may declare `check_flatten=True` for zero-depth-cost check expansion without changing `own` boundaries.
+- `@entry(tech=Impl, dbu=Impl.dbu, grid=Impl.grid)`: `dbu=` and `grid=` are required. `DBU` is the GDS database unit; `GRID`, an integer multiple of it, is the grid placed coordinates must lie on. Entries call `place(structure)` for output roots; no shapes in entries.
+- Mark abstract process interfaces with `@abstract` and `ABSTRACT` (never removed `REQUIRED`); concrete subclasses define `dbu` and `grid` in um. Class bodies allow only single-name assignments, methods, a docstring, and `pass`.
+- `DBU`, `GRID`, and `ABSTRACT` are the three system constants: never bind these names (`E3-12`). Read `DBU` and `GRID` only in cells and entries, not at load time.
+- Construct layers with `layer(L, D)` (never removed `gds`). Declare explicit semantic bounds inside an active `@cell` with `set_bbox(box)` (never removed `BOUNDARY` or `BaseTech.boundary_output`): rounds outward to `GRID`, shapes may protrude, not inherited by `flatten=True`, repeated calls emit `warning:bbox-redefined` with the last box winning. Place physical boundary layers like `prBoundary` explicitly.
+- `int` and exact rational `num` are distinct runtime types (no `float`; `um = 1`, `nm = 1/1000`, `mm = 1000`; default 333-bit cap via `--max-number-bits`). `int` promotes implicitly to `num`; `num` never implicitly converts to `int` (`E2-2`).
+- `floor`, `ceil`, `round`, `trunc` (toward zero), `sqrt_floor`, and `sqrt_ceil` return `int` when `grid` is omitted and `num` when `grid` is given. `fixed_num_str(x, digits)` formats exact decimal fixed-point strings (`0..1000` digits, half-toward-+∞, never `-0.00`). `int(num)` warns (`warning:int-from-num`) on integer rationals and fails on fractions (`E2-3`); use `num(x)` for explicit conversion. Placements off `GRID` fail, `AREF` origins and steps included.
+- Optional runtime type annotations (`x: T = expr`, parameters, `-> T`) use predeclared types (including abstract parent `Shape` for `Box`, `Polygon`, `Path`, `Text`, `Region`) with no `import typing`. Bare `x: T` without a value is a syntax error (`E1-5`). Single-value positions allow `|` unions; `list[T]`, `dict[K, V]`, and `set[T]` forbid unions in element slots and check mutations in O(1). Direct `list`/`dict` literals and comprehensions inherit target tags in annotated bindings and call arguments; convert existing variables explicitly with `list[T](raw)`.
+- Only `place()` writes: `layer=L` for shapes, `layer=L.neg` to cut, `x, y, orient` or `cols, rows, col_step, row_step` for structures. `anchor(name, target)` accepts a 2D point or any `Shape`; `Path.points` and `Polygon.points` expose read-only vertex tuples `tuple[tuple[num, num], ...]`.
+- `grow(dx, dy=None)` and `shrink(dx, dy=None)` scale by rectangles; a `Box` stays a `Box`, and shrinking one to nothing fails (`E6-8`): write `region(b).shrink(...)` when the result may be empty.
+- `region(L)` reads back only prior placements in this cell (subcells included).
+- `place(s, ..., flatten=True)` copies the elements of `s`, one level deep, into the current cell: they become its own shapes, cut by its negatives and seen by its readback. References inside `s` stay references. Pins, anchors, nets, `set_bbox()`, and pin labels stay behind; it returns `None`; a structure only flattened is not written to GDS. Flatten only inside a PDK's device pcells; above them, place by reference.
+- Globals freeze after load; cells see only parameters, frozen globals, and locals, rejecting functions, placement handles, built-in type objects, or `sel` (`E5-1`).
+- Name structures by template: `name_num(x)` makes a number name-safe (`1.5` -> `1p5`), `name_layer(L)` makes a layer name-safe (`layer(68, 20)` -> `L68_20`), and `@cell(name="mos_{arg_hash()}")` hashes bound arguments (encoding `int`/`num` kinds and container tags). Call `arg_hash()` only inside that template.
+- Subclass method and `@cell` overrides must match ancestor parameter names, order, required/optional status, and compatible types (`E3-13`), allowing optional trailing parameters with defaults; do not override ancestor methods by assigning a top-level `@cell`. Calls through `tech()` enforce the declared interface signature (`E3-8`) and block implementation-private tail parameters.
+- Device cells belong to each PDK: shared code gets them from `tech()`, reads pins and outlines, and places them by reference. Interfaces may export DRC constants for shared wells and implants.
+- Netlists and connectivity: entries declare `netlists=...` (SPICE/CDL or Spectre); `netlist()` yields `num` parameters (`.params`) and `int` parallel counts (`.count`). Pure-point `pin` (`label_pos` only, `shape=None`) attaches on the closed set of each conductor island without bridging. `connectivity(..., stop=..., pin_map=...)` and `connect(..., stop=..., within=...)` declare blockers, conditional vias, and explicit pin-layer mappings.
+- All 10 assertions are normative and predeclared in 0.1: `assert_keepout` (`scope="own"|"self"|"outside"|"global"`), `assert_width`, `assert_space`, `assert_enclosure`, `assert_symmetric`, `assert_inside_ring`, `assert_isolated`, `assert_connected` (net name or same-net pin selection), `assert_param_match`, and `assert_count`, paired with `sel.*` (including `sel.own`) and downward-only `waiver`. `laylark check` takes `--check-level 0|<k>|auto|full` (default `auto` is implementation-defined and disclosed in the report; `full` is full-tree reference; all shallower levels preserve strict soundness).
+- Exact-version `use("pkg", version="1.2.0")` across packages (including official `stdlib/geometry` via `use("geometry", version="0.1.0")`), `load` inside, `d["k"]` for dicts; no `import`, `try`, `with`, or `global`. `print()` logs only; abort via `fail("...")`.
+
+## Common errors
+
+- `E1-5`: bare type annotation `x: T` without `= ...`. Write `x: T = ABSTRACT` in an `@abstract` class or supply an initial value.
+- `E1-6`: several names assigned in one class-body statement. Assign one name per statement.
+- `E2-2`: `num` passed where `int` is required, or untagged variable passed to a typed container parameter. Round explicitly (`floor`/`ceil`/`round`) or wrap with `list[T](raw)`.
+- `E2-8`: calling `float()`. Use exact decimal literals or exact division `/`.
+- `E2-12`: concrete class leaves an `ABSTRACT` attribute or method unimplemented, or `ABSTRACT` appears outside an `@abstract` class.
+- `E3-1`: removed names: `gds()` -> `layer()`, `REQUIRED` -> `ABSTRACT`, `BOUNDARY` -> `set_bbox()`, `assert_short` -> `assert_isolated`, `assert_open`/`assert_same_net` -> `assert_connected`.
+- `E3-8`: calling an implementation-private tail parameter through a narrower `tech()` interface view, or bad call arguments.
+- `E3-12`: binding a system constant (`ABSTRACT`, `DBU`, `GRID`). Choose another name.
+- `E3-13`: subclass method or `@cell` override breaks ancestor parameter signature, or overrides an ancestor method with a top-level `@cell`.
+- `E5-4`: `@entry` without `dbu=` or `grid=`. Write `dbu=Impl.dbu, grid=Impl.grid`.
+- `E5-5`: placing a shape in `@entry`. Entries place structures only.
+- `E6-8`: a `Box` shrunk to nothing. Write `region(b).shrink(...)` to allow an empty result.
+- `E8-1`: a coordinate, `AREF` origin, or step off `GRID`. Round with `floor`, `ceil`, or `round(x, GRID)` before placing.
+- `E8-10`: array parameters (`cols`, `rows`, `col_step`, `row_step`) with `flatten=True`. Flatten in a loop instead.
+- `E9-5`: `flatten=True` on an external GDS structure. Read back its layers and place them instead.
+- `E11-8`: `arg_hash()` called outside a `@cell` name template, e.g. in an explicit `name=` at the call site.
+- `E16-2`: `assert_connected(pin_sel)` selects pins from more than one effective net.
+- `E18-7`: top-level `@cell` without `tech=`. Cells needing no process data declare `tech=BaseTech`.
+- Not an error, but a mistake: `flatten=True` in arrays, routing, or modules. Place subcells by reference there.
+
+## Complete example
+
+    from __future__ import laylark_0_1
+
+    M1, VIA = layer(31, 0), layer(41, 0)    # invented layers
+    M2, RING = layer(32, 0), layer(60, 0)
+
+    class Demo(BaseTech):                   # invented process
+        dbu = 5 * nm
+        grid = 5 * nm
+
+    @cell(name="finger_h{floor(h * 1000)}nm", tech=BaseTech)
+    def FINGER(h):
+        place(box((0, 0), (0.4, h)), layer=M1)
+        place(box((0.1, h - 0.3), (0.3, h - 0.1)), layer=VIA)
+
+    @cell(name="comb_n{n}", tech=BaseTech)
+    def COMB(n, h=3, pitch=0.9):
+        f = FINGER(h)                       # generate once
+        for i in range(n):
+            place(f, x=i * pitch)           # place n references
+        bb = region(M1).bbox()              # read back placed M1
+        x0, x1 = bb.lower_left[0], bb.upper_right[0]
+        place(box((x0, h - 0.4), (x1, h)), layer=M2)
+        keep = bb.grow(0.6)
+        # ring: region with a hole
+        place(keep.grow(0.5) - keep, layer=RING)
+
+    @entry(libname="comb_demo", tech=Demo,
+           dbu=Demo.dbu, grid=Demo.grid)
+    def main():
+        place(COMB(n=6))                    # write output root
+
+## Pages
+
+- [Home](https://layout-lark.github.io/laylark/en/index.html): overview, interactive example, scope, status
+- [Language](https://layout-lark.github.io/laylark/en/language.html): semantics and 0.1 spec chapters
+- [0.1 Specification (Chinese working text)](https://layout-lark.github.io/laylark/spec/index.html): all 31 official chapters, 128 error codes, and prelude MD5
+- [Built-in type stub](https://layout-lark.github.io/laylark/spec/laylark_builtins.pyi): read-only declaration stub for LSP and agents
+- [Cases](https://layout-lark.github.io/laylark/en/gallery.html): open-PDK and scenario cases with WebGL2/Canvas 2D viewer
+- [Tools](https://layout-lark.github.io/laylark/en/tools.html): Python prototype, viewer and styles, Rust toolchain foundation
+- [For agents](https://layout-lark.github.io/laylark/en/agents.html): HTML guide and error diagnostics
+- [Progress](https://layout-lark.github.io/laylark/en/timeline.html): milestones and next steps
+
+Chinese pages: `https://layout-lark.github.io/laylark/zh/`.

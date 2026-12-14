@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 8 章 放置、网格与负片 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 8 章：放置、网格与负片（Placement, grid and negative layers）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a class="here" href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（6 节）</summary><ul><li class="lv2"><a href="#s-8-1">8.1 放置：唯一的写出动作</a></li>
+    <li class="lv2"><a href="#s-8-2">8.2 网格与两个判定时刻</a></li>
+    <li class="lv2"><a href="#s-8-3">8.3 负片层语义与逐个放置裁剪</a></li>
+    <li class="lv2"><a href="#s-8-4">8.4 引脚渲染输出与负片的关系</a></li>
+    <li class="lv2"><a href="#s-8-5">8.5 外框的定义与查询</a></li>
+    <li class="lv2"><a href="#s-8-6">8.6 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 8 章</span><span class="chip">正文</span></p><h1>第 8 章　放置、网格与负片</h1><p class="spec-en-sub">Placement, grid and negative layers · <code>docs/spec/08-placement.md</code></p></header>
+<p>本章规定 Laylark 产生输出的唯一动作——放置（几何值放置、结构放置（含阵列放置）与引脚放置）、放置句柄的只读查询、网格 <code>GRID</code> 及其两个判定时刻、宽松模式下的网格舍入、负片层裁剪语义（含文字标签按注册点删除）、引脚渲染输出与负片的关系，以及结构外框的定义与查询规则。</p>
+<h2 id="s-8-1">8.1 放置：唯一的写出动作<a class="h-anchor" href="#s-8-1" aria-label="#">#</a></h2>
+<p>8.1.1 <strong>放置是唯一的写出动作（内置函数 <code>place(...)</code>）</strong>：Laylark 中不存在除放置以外任何向输出结构写入图形或引用的途径。在活动 <code>@cell</code> 上下文（第 3 章 3.5.2）中，程序通过内置函数 <strong><code>place(...)</code></strong> 向当前正在生成的结构追加一条图形或引用元素，或放置一个 pin 对象（由工艺实现渲染为普通图形与标签放置，第 13 章 13.4.2），cell 执行结束时该结构封口成为不可变结构；在 <code>@entry</code> 定义体（无活动 <code>@cell</code> 时），无放置参数的入口级 <code>place(s)</code> 用于将结构写出为输出根（见第 5 章 5.6.3）。</p>
+<p>8.1.2 <strong>内置函数 <code>place(...)</code> 的正式签名与三类 cell 内调用形式</strong>：<code>place(...)</code> 按所处上下文与首参类别分为活动 <code>@cell</code> 内的几何值放置、结构放置、引脚放置以及 <code>@entry</code> 内的输出根写出四种形式。各形式的首参统一命名为 <code>obj</code>，其正式签名如下：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 1. 活动 @cell 内 — 几何值放置（返回 None）</span>
+<span class="c-bi">place</span>(
+    obj,                       <span class="c-com"># 几何值</span>
+    *,
+    <span class="c-bi">layer</span>,
+    x=<span class="c-num">0</span>, y=<span class="c-num">0</span>,
+    orient=<span class="c-str">"R0"</span>,
+    props=<span class="c-const">None</span>,
+    net=<span class="c-const">None</span>,
+)
+
+<span class="c-com"># 2. 活动 @cell 内 — 结构放置 SREF / AREF（返回不可变 placement 放置句柄；flatten=True 时摊平，返回 None）</span>
+<span class="c-bi">place</span>(
+    obj,                       <span class="c-com"># 结构</span>
+    *,
+    x=<span class="c-num">0</span>, y=<span class="c-num">0</span>,
+    orient=<span class="c-const">None</span>,               <span class="c-com"># 未给 orient 且未给任一原生变换字段时默认 "R0"；给出非 None 值时与下列五项互斥（E8-10）</span>
+    reflect=<span class="c-const">False</span>, abs_mag=<span class="c-const">False</span>, abs_angle=<span class="c-const">False</span>, mag=<span class="c-num">1</span>, angle=<span class="c-num">0</span>,
+    cols=<span class="c-const">None</span>, rows=<span class="c-const">None</span>, col_step=<span class="c-const">None</span>, row_step=<span class="c-const">None</span>,  <span class="c-com"># AREF 四项按非 None 计，须同时给出或同时省略（部分提供报 E8-10）</span>
+    elflags=<span class="c-const">None</span>, plex=<span class="c-const">None</span>, props=<span class="c-const">None</span>,
+    inst=<span class="c-const">None</span>, netmap=<span class="c-const">None</span>, devmap=<span class="c-const">None</span>,
+    flatten=<span class="c-const">False</span>,             <span class="c-com"># True 时摊平放置（第 9 章 9.4）</span>
+)
+
+<span class="c-com"># 3. 活动 @cell 内 — 引脚放置（返回 None，第 13 章 13.4.2）</span>
+<span class="c-bi">place</span>(obj)                     <span class="c-com"># pin 对象</span>
+
+<span class="c-com"># 4. @entry 定义体（无活动 @cell 时）— 写出输出根并可选绑定顶层网表（返回 None，禁止一切几何放置参数，第 5 章 5.6.3、第 14 章 14.6.2）</span>
+<span class="c-bi">place</span>(obj, *, subckt=<span class="c-const">None</span>, netmap=<span class="c-const">None</span>, devmap=<span class="c-const">None</span>)</code></pre></figure>
+<p><code>place(...)</code> 按 Starlark 规则绑定实参（第 3 章）：首参 <code>obj</code> 是普通形参，可以按位置传入，也可以按名传入（<code>place(s, x=1)</code> 与 <code>place(obj=s, x=1)</code> 等价）；<code>*</code> 之后的全部选项只能按名传入。所选形式签名中缺省为 <code>None</code> 的参数，显式传 <code>None</code> 与省略相同（附录 A 的记法约定：没有方括号的参数），本章所说某参数“给出”“同时给出或同时省略”都按非 <code>None</code> 计，例如 <code>cols=None</code> 不算给出阵列参数，<code>orient=None</code> 不与原生变换字段互斥。只属于其他形式的关键字不在所选形式的签名里，传入就是错误，不论取值，<code>None</code>、<code>False</code> 也算。解释器先绑定 <code>obj</code>，按其类别和所处上下文选定上述一种形式，再按该形式绑定其余实参。在活动 <code>@cell</code> 内调用时，缺少 <code>obj</code>、传入多余位置实参、传入任何形式都没有的关键字或缺少几何放置必选关键字 <code>layer</code> 报 <code>E3-8</code>；<code>obj</code> 既非几何值、结构也非 pin 对象报 <code>E2-2</code>；传入只属于其他形式的关键字参数（如对几何值传 <code>cols</code>/<code>mag</code>/<code>inst</code>/<code>flatten</code>，包括 <code>flatten=False</code>，对结构传 <code>layer</code>/<code>net</code>，对 pin 对象传任何关键字；只属于入口形式的 <code>subckt</code> 同样算，例如在 cell 内对几何值或结构传 <code>subckt</code>）或违反互斥/组合约束报 <code>E8-10</code>。在 <code>@entry</code> 定义体（无活动 <code>@cell</code> 时）传入非结构值（含 pin 对象）或任何几何/实例放置参数（除 <code>subckt</code>/<code>netmap</code>/<code>devmap</code> 外）按第 5 章 5.6.3 报 <code>E5-5</code>，<code>subckt</code>/<code>netmap</code>/<code>devmap</code> 取值或组合非法按第 14 章 14.6.2 报 <code>E14-4</code>；其他无活动 <code>@cell</code> 的上下文中调用 <code>place(...)</code> 报 <code>E3-6</code>。活动 <code>@cell</code> 内三类调用的具体语义如下：</p>
+<ol>
+<li><strong>几何值放置（<code>place(obj, *, layer, ...)</code>）</strong>：将几何值 <code>obj</code>（基本图形、区域或记录级构造，第 6 章）放置到当前 cell 的指定层（必须显式给出 <code>layer</code>），可选地给出平移 <code>(x, y)</code> 与正交姿态 <code>orient</code>（语义严格等价于先施加第 6 章 6.4.2–6.4.4 的保型刚体变换 <code>obj.oriented(orient).moved(x, y)</code> 再放置，保留基本图形原生类型与字段；当 <code>orient == &quot;R0&quot;</code> 含纯平移时，<code>text_rec</code> 的原生 <code>angle</code>/标志位及省略状态逐字段保留而不取模，6.4.3），以及可选的 GDS 属性（<code>props</code>）与网络声明（<code>net</code>，第 13 章 13.2.1），返回 <code>None</code>。放置后在当前结构内写出图形拷贝；原变量仍持有放置前的几何值，已写出的 GDS 图形不能修改、移动、删除或直接访问；
+</li><li><strong>结构放置（<code>place(obj, *, ...)</code>）</strong>：将已生成的结构 <code>obj</code>（第 5 章）或外部 GDS 结构（第 12 章）放置到当前 cell 中，给出位置与姿态变换（或阵列参数、透传变换）、可选的 GDS 记录字段（<code>elflags</code>、<code>plex</code>、<code>props</code>）以及网表对应声明（<code>inst</code>、<code>netmap</code>、<code>devmap</code>，第 13 章 13.2.3、13.3.4），写出一条 GDS <code>SREF</code> 或 <code>AREF</code> 引用。结构放置<strong>不带名字</strong>，<strong>不能</strong>修改被放置结构的参数；同一结构可以被放置任意多次，每次放置返回一个不可变的<strong>放置句柄</strong>（第 0 章 0.6.16，用于原点、锚点、引脚与外框查询以及回读，8.1.7，第 9、13 章）。给 <code>flatten=True</code> 时不写出引用，改为把结构的元素逐个拷进当前 cell（摊平放置，第 9 章 9.4），返回 <code>None</code>；摊平只接受有效正交单位缩放的姿态与平移，其余参数的限制见 9.4.4；
+</li><li><strong>引脚放置（<code>place(obj)</code>）</strong>：<code>obj</code> 为 pin 对象（第 13 章 13.4.1）。该调用把 <code>obj</code> 登记为当前 cell 的一个对外引脚接入点，并由所绑定实现的 <code>render_pin</code> 把它渲染为当前 cell 内的普通图形与标签放置（实现未覆盖时用 <code>BaseTech</code> 的缺省画法，第 13 章 13.4.2、附录 I I.3）；pin 对象的坐标直接按当前 cell 的局部坐标使用，不再施加任何变换。渲染产生的每一次放置都按本章照常判网格、受同层负片裁剪（8.2、8.3、8.4 节）。返回 <code>None</code>。
+</li></ol>
+<p><strong>属性来源冲突与合法性校验</strong>：在 <code>place(..., props=...)</code> 中传入的 <code>props</code> 为 <code>(attr, val)</code> 有序序列，必须满足 <code>attr</code> 为 16 位无符号整数 <code>0..65535</code> 且<strong>同一元素内属性号唯一</strong>、<code>val</code> 为无 NUL 的 <code>string</code> 或合法原始 <code>bytes</code>（遵循第 10 章 10.4.3 的尾零可逆规则），单条 <code>PROPVALUE</code> 偶数填充后不超过单条 GDS 记录载荷上限 <code>65530</code> 字节（按第 10 章 10.6.3 放宽至记录上限，不设 128/512 字节元素总量限制），否则报 <code>E8-10</code>。若记录级图形在构造时（第 6 章 6.2.7）已携带 <code>props</code>，对其调用 <code>place(...)</code> 时<strong>不得</strong>再次传入 <code>props</code>（避免覆盖/合并歧义，重复提供两份 <code>props</code> 报 <code>E8-10</code>）。</p>
+<p>8.1.3 <strong>普通几何值放置的变换范围</strong>：普通几何值（<code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code>、<code>Region</code>）的放置变换仅限于精确有理平移 <code>(x, y)</code> 与第 6 章 6.4.3 规定的 8 种正交姿态 <code>orient</code>（默认 <code>x=0, y=0, orient=&quot;R0&quot;</code>），按 6.4.2–6.4.4 保型变换执行，<strong>不接受</strong>任意非正交角度 <code>angle</code> 或非单位缩放 <code>mag</code>（须对文字写出任意 <code>STRANS</code>/<code>MAG</code>/<code>ANGLE</code> 时，应使用记录级构造 <code>text_rec</code>，其自身变换与放置姿态 <code>orient</code> 的复合次序见第 6 章 6.4.3，字段规范见第 10 章 10.3.5）。</p>
+<p>8.1.4 <strong>阵列放置（<code>AREF</code>）与下标协议</strong>：结构放置允许同时指定正整数行列数 <code>cols</code>、<code>rows</code>（范围 <code>1..32767</code>，第 10 章 10.3.7：运行时类型不是 <code>int</code>——含传入任意 <code>num</code> 如 <code>2.0</code>、<code>3 / 2</code>——一律报 <code>E2-2</code>，<code>int</code> 越界报 <code>E10-5</code>）以及按<strong>父坐标系</strong>定义的两个精确有理步距向量 <code>col_step = (cx, cy)</code> 与 <code>row_step = (rx, ry)</code>（分量接受 <code>int</code> 或 <code>num</code> 并存为 <code>num</code>；四项按非 <code>None</code> 计，须全部给出或全部省略，仅给出其中部分项报 <code>E8-10</code>；8.1.2），写出为 GDS 原生 <code>AREF</code> 记录，其三个原生点为：</p>
+<ul>
+<li>原点 <span class="math">P<sub>0</sub> = (x, y)</span>；
+</li><li>列端点 <span class="math">P<sub>1</sub> = (x + <span class="m-txt">cols</span> · c<sub>x</sub>,  y + <span class="m-txt">cols</span> · c<sub>y</sub>)</span>；
+</li><li>行端点 <span class="math">P<sub>2</sub> = (x + <span class="m-txt">rows</span> · r<sub>x</sub>,  y + <span class="m-txt">rows</span> · r<sub>y</sub>)</span>。
+</li></ul>
+<p>原点 <span class="math">P<sub>0</sub></span> 与两个步距向量的四个分量 <span class="math">c<sub>x</sub></span>、<span class="math">c<sub>y</sub></span>、<span class="math">r<sub>x</sub></span>、<span class="math">r<sub>y</sub></span> 都必须在网格 <code>GRID</code> 上（8.2.2），因此每个展开元素的原点都在网格上，<span class="math">P<sub>1</sub></span>、<span class="math">P<sub>2</sub></span> 随之也在网格上。阵列放置返回的放置句柄支持<strong>零基二维下标 <code>arr[col, row]</code></strong> 查询单个展开元素的虚拟放置句柄（位置为 <span class="math">P<sub>0</sub> + <span class="m-txt">col</span> · <span class="m-txt">col_step</span> + <span class="m-txt">row</span> · <span class="m-txt">row_step</span></span>，共享原阵列变换，可查询原点、锚点、引脚与外框，8.1.7）：<code>col</code>、<code>row</code> 的运行时类型均须为离散整数 <strong><code>int</code></strong>（传入 <code>num</code>——含 <code>1.0</code>——或其他非 <code>int</code> 类型报 <code>E2-2</code>）且满足 <code>0 &lt;= col &lt; cols</code>、<code>0 &lt;= row &lt; rows</code>（不接受负索引，负索引或越界一律报 <code>E2-7</code>）；0.1 不另设 <code>.at()</code> 方法。</p>
+<p>8.1.5 <strong>结构放置的完整字段与按有效变换分类</strong>：结构放置（<code>SREF</code> 与 <code>AREF</code>）除简写 <code>orient</code> 外，亦允许直接指定完整的 GDS 记录级变换与通用字段：<code>reflect</code>（布尔，对应 <code>STRANS</code> 掩码 <code>0x8000</code>）、<code>abs_mag</code>（布尔，<code>STRANS</code> 掩码 <code>0x0004</code>，默认 <code>False</code>）、<code>abs_angle</code>（布尔，<code>STRANS</code> 掩码 <code>0x0002</code>，默认 <code>False</code>）、<code>mag</code>（正有理数，默认 <code>1</code>）、<code>angle</code>（度，默认 <code>0</code>）、<code>elflags</code>（有效掩码 <code>0x0003</code>：<code>0x0001</code> 模板、<code>0x0002</code> 外部，保留位 <code>0xFFFC</code> 须为 0）、<code>plex</code>（32 位有符号整数）与 <code>props</code>（第 10 章 10.4.3）；其中 <code>mag</code> 必须为正，<code>mag</code> 与 <code>angle</code> 必须为正规 GDS <code>REAL8</code> 可精确表示的有理数；<code>mag &lt;= 0</code> 与不能精确表示都报 <code>E10-3</code>（第 10 章 10.3.8）。同一次 <code>place(...)</code> 调用<strong>不得</strong>同时传入 <code>orient</code> 与任一原生变换字段（<code>reflect</code>/<code>abs_mag</code>/<code>abs_angle</code>/<code>mag</code>/<code>angle</code>），混用报 <code>E8-10</code>。结构放置是否支持回读、摊平、外框查询与完整断言检查，一律按其<strong>有效变换</strong>而非参数拼写分类（同时保留全部原生记录字段供 GDS 无损往返）：</p>
+<ul>
+<li><strong>有效正交单位缩放放置</strong>：当且仅当有效字段满足 <code>mag == 1</code>、<code>abs_mag == False</code>、<code>abs_angle == False</code> 且 <code>angle % 90 == 0</code>（对应第 6 章 6.4.3 八种正交姿态之一）。例如 <code>orient=&quot;R90&quot;</code> 与显式 <code>angle=90, mag=1</code> 产生同一有效变换，二者在回读、摊平、外框查询与检查上能力完全一致；
+</li><li><strong>透传放置（非正交、非单位缩放或带绝对变换位）</strong>：凡 <code>mag != 1</code>、<code>angle % 90 != 0</code>、<code>abs_mag == True</code> 或 <code>abs_angle == True</code> 的 <code>SREF</code>/<code>AREF</code>，均原样透传写出其 <code>STRANS</code>/<code>MAG</code>/<code>ANGLE</code> 字段；这样的有效变换不能用于摊平放置（第 9 章 9.4.4，<code>E8-10</code>）。穿透它的回读按第 9 章 9.3.2–9.3.3 精确计算：结果能精确表示时照常返回，不能精确表示时保守模式报 <code>E9-1</code>、宽松模式按配置取整（第 0 章 0.4.3）；经它查询锚点与引脚同样按 8.1.7 精确换算。外框分两种查询（8.5.3）：查询这类放置句柄自身的外框 <code>p.bbox()</code> 时，有效变换只是 90° 整数倍旋转（含镜像）加正有理放大、且被放置结构的外框可计算，则精确换算后返回，否则报 <code>E8-9</code>；查询放置所在 cell（调用这次 <code>place</code> 的父 cell）的结构外框时，若该 cell 未通过 <code>set_bbox(box)</code> 声明显式外框，而这类放置的有效变换含非 90° 整数倍角度、带 <code>abs_mag</code>/<code>abs_angle</code> 位或被放置结构的外框不可计算，报 <code>E8-9</code>；带断言标注的子结构经此类放置时其实例报“未检查”（第 16 章）。
+</li></ul>
+<p>8.1.6 放置在普通层上的几何图形参与本 cell 的负片裁剪与最终 GDS 写出；放置在负片层上的几何图形仅用于裁剪本 cell 同编号普通层的正片，不写出；放置在非输出特殊层（<code>L &lt;= -1</code>，如阻挡层或辅助标记层）上的几何图形不写进 GDS，仅保留供回读与检查器使用（第 7、9、15–17 章）。结构的显式代表外框由内置声明函数 <code>set_bbox(box)</code> 独立指定，不占用任何层（8.5.1）。</p>
+<p>8.1.7 <strong>放置句柄的只读查询</strong>：结构放置返回的放置句柄 <code>p</code>（含整个阵列句柄 <code>arr</code> 与元素句柄 <code>arr[col, row]</code>）提供下列只读查询，坐标一律采用当前（父）cell 坐标系：</p>
+<ul>
+<li><strong>放置原点 <code>p.pos</code>、<code>p.x</code>、<code>p.y</code></strong>：<code>p.pos</code> 返回放置原点的精确有理坐标 <code>(x, y)</code>（运行时类型恒为 <strong><code>(num, num)</code></strong>），<code>p.x</code>、<code>p.y</code> 分别返回其横、纵分量（运行时类型恒为 <strong><code>num</code></strong>，即使放置时传入 <code>int</code> 如 <code>x=100, y=20</code>，内部存储与读出亦统一提升为 <code>num</code>）；整个阵列句柄的 <code>.pos</code> 为阵列原点 <span class="math">P<sub>0</sub></span>；元素句柄 <code>arr[col, row].pos</code> 为该元素的原点 <span class="math">P<sub>0</sub> + <span class="m-txt">col</span> · <span class="m-txt">col_step</span> + <span class="m-txt">row</span> · <span class="m-txt">row_step</span></span>（8.1.4）；
+</li><li><strong>锚点 <code>p.anchors[name]</code></strong>：被放置结构用 <code>anchor(...)</code> 公开的锚点（第 13 章 13.6.2）经本次放置变换后的二维点 <code>(num, num)</code> 或 <code>Shape</code>（<code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code>、<code>Region</code>）；
+</li><li><strong>引脚 <code>p.pins[name]</code></strong>：被放置结构中名为 <code>name</code> 的 pin 对象元组，每个元素的 <code>shape</code> 与 <code>label_pos</code> 均已经本次放置变换（第 13 章 13.4.6）；
+</li><li><strong>外框 <code>p.bbox()</code></strong> 见 8.5 节（透传放置句柄见 8.5.3 末段）；<strong>回读 <code>p.region(...)</code>、<code>p.texts(...)</code></strong> 见第 9 章。
+</li></ul>
+<p>锚点与引脚按放置的有效变换（8.1.5）精确换算。有效正交单位缩放放置的换算结果总是精确有理值；透传放置的换算结果同样精确计算，能精确表示时照常返回，不能精确表示时按第 9 章 9.3.3 处理（保守模式报 <code>E9-1</code>，宽松模式按配置取整）。<code>.anchors</code> 与 <code>.pins</code> 只能在单个放置句柄（<code>SREF</code> 句柄或阵列元素句柄 <code>arr[col, row]</code>）上查询，对整个阵列句柄 <code>arr</code> 查询报 <code>E13-5</code>。</p>
+<h2 id="s-8-2">8.2 网格与两个判定时刻<a class="h-anchor" href="#s-8-2" aria-label="#">#</a></h2>
+<p>8.2.1 <strong>在网格上的精确定义</strong>：设本次求值的网格为 <span class="math"><span class="m-txt">GRID</span></span>、数据库单位为 <span class="math"><span class="m-txt">DBU</span></span>，两者都是正精确有理数（单位 μm），取自所选入口的 <code>grid</code>、<code>dbu</code>，且 <span class="math"><span class="m-txt">GRID</span> / <span class="m-txt">DBU</span></span> 是正整数（第 3 章 3.1.9，第 5 章 5.6.2、5.7.1）。一个精确有理标量坐标或尺寸 <span class="math">c</span>（单位 μm）称为<strong>在网格上</strong>，当且仅当 <span class="math">c / <span class="m-txt">GRID</span> ∈ <span class="m-bb">ℤ</span></span>。在网格上的值必然是 <span class="math"><span class="m-txt">DBU</span></span> 的整数倍，写进 GDS 时编码为整数 <span class="math">c / <span class="m-txt">DBU</span></span>；该整数必须落在 32 位有符号整数范围 <span class="math">[−2<sup>31</sup>, 2<sup>31</sup> − 1]</span> 内（越界报基本错误 <code>E8-2</code> / <code>E10-1</code>）。一个点 <span class="math">(x, y)</span> 在网格上，当且仅当 <span class="math">x</span> 与 <span class="math">y</span> 均在网格上。离网判定只按 <code>GRID</code>，整数编码与 32 位范围只按 <code>DBU</code>。</p>
+<p>8.2.2 <strong>第一判定时刻——放置时判网格</strong>：在保守模式下（默认，第 0 章 0.4.3），<strong>每一次放置在其执行的那一刻立即判定网格，放置到负片层与特殊层（<code>L &lt;= -1</code>）的几何值同样在放置时判网格</strong>（显式外框声明 <code>set_bbox(box)</code> 不是放置动作，按 8.5.1 向外取整到 <code>GRID</code>，不在调用时按 <code>E8-1</code> 拒绝）。先放置含离网坐标的图形或区域、再试图用负片切去离网部分的写法，在放置那一刻即报基本错误（<code>E8-1</code>）。放置时判定的对象为该次放置（经放置变换后）对应写入 GDS 的原生字段：</p>
+<ul>
+<li><strong>矩形（<code>Box</code>）</strong>：四条边界坐标（等价于四个角点）；
+</li><li><strong>多边形（<code>Polygon</code>）</strong>：构造顶点序列中的<strong>全部顶点</strong>（包括边上的共线顶点；若先转为 <code>Region</code> 去除共线顶点，再放置则只判规范轮廓顶点）；
+</li><li><strong>路径（<code>Path</code>）</strong>：写进 GDS 的原生字段——中心线全部顶点、宽度 <code>width</code>，以及 <code>pathtype == 4</code> 时的两端延伸 <code>bgnext</code> 与 <code>endext</code>（<strong>不判</strong>外轮廓角点，因此宽度为 <code>GRID</code> 奇数倍的路径可以在放置时合法写出）；
+</li><li><strong>文字（<code>Text</code>）</strong>：位置点 <code>(x, y)</code>（记录级 <code>text_rec</code> 若显式给出 <code>width</code> 则同时判 <code>width</code>）；
+</li><li><strong>记录级构造（<code>boundary_rec</code>、<code>box_rec</code>、<code>node_rec</code>、<code>path_rec</code>）</strong>：其 <code>XY</code> 全部顶点及路径的 <code>width</code>/<code>bgnext</code>/<code>endext</code>；
+</li><li><strong>区域（<code>Region</code>）</strong>：规范轮廓（第 6 章 6.3.4）的<strong>全部顶点</strong>；
+</li><li><strong>单个结构放置（<code>SREF</code>）</strong>：引用原点 <span class="math">P<sub>0</sub> = (x, y)</span>（包括经外框或锚点对齐算出的平移量，统一按 8.2.1 判定 <span class="math">x / <span class="m-txt">GRID</span>,  y / <span class="m-txt">GRID</span> ∈ <span class="m-bb">ℤ</span></span>，且 <span class="math">x / <span class="m-txt">DBU</span></span>、<span class="math">y / <span class="m-txt">DBU</span></span> 不越 32 位有符号整数界；例如 <code>DBU = 0.001</code>、<code>GRID = 0.005</code>（μm）时 <code>0.010</code> 在网格上，编码为 <code>10</code>，<code>0.003</code> 能按 <code>DBU</code> 编码但不在网格上；离网报 <code>E8-1</code>，越界报 <code>E8-2</code>）；
+</li><li><strong>阵列结构放置（<code>AREF</code>）</strong>：原点 <span class="math">P<sub>0</sub></span> 与两个步距向量的四个分量 <span class="math">c<sub>x</sub></span>、<span class="math">c<sub>y</sub></span>、<span class="math">r<sub>x</sub></span>、<span class="math">r<sub>y</sub></span> 按 8.2.1 判离网（8.1.4），写进 GDS 的三个原生点 <span class="math">P<sub>0</sub></span>、<span class="math">P<sub>1</sub> = P<sub>0</sub> + <span class="m-txt">cols</span> · <span class="m-txt">col_step</span></span>、<span class="math">P<sub>2</sub> = P<sub>0</sub> + <span class="m-txt">rows</span> · <span class="m-txt">row_step</span></span> 按 8.2.1 判整数越界；步距分量本身不另判 32 位范围。离网诊断按 8.2.5 的排序键 <code>(精确数值, 字段名, 顶点序号)</code> 取最小项。
+</li><li><strong>摊平放置（<code>flatten=True</code>）</strong>：不判引用原点；拷进当前 cell 的每个元素按上列各自的类型判定（第 9 章 9.4.5）。
+</li></ul>
+<p>结构放置只判引用本身写进 GDS 的字段，不按 <code>GRID</code> 重判被引用结构的内容：被引用结构是语言生成的，其内容已在生成时判过；外部 GDS 结构内部的坐标不是语言放的，只要求能按 <code>DBU</code> 精确换算（第 12 章 12.5.1），引用它的那次放置照常判原点与步距。有效正交单位缩放放置（8.1.5）把网格上的内容仍映射到网格上；透传放置（<code>mag != 1</code> 或非 90° 整数倍角度等）可能使被引用内容在展开后不在网格上，语言不检查，也不报告，由设计者负责。</p>
+<p>8.2.3 <strong>第二判定时刻——cell 结束时判网格</strong>：cell 定义体执行完毕并对本 cell 各普通层执行负片裁剪（8.3 节）后，对所有被同层负片实际切到的放置，必须对切后结果区域 <span class="math">R<sub><span class="m-txt">out</span></sub></span> 规范轮廓的<strong>全部顶点</strong>重新判定网格（既包括负片切出的新交点，也包括被切路径展开成区域后的外轮廓角点）。只要任一剩余规范顶点不在网格上（且处于保守模式），即为基本错误（<code>E8-3</code>）。</p>
+<p>8.2.4 <strong>奇数宽路径被负片切后的成败判据</strong>：依据 8.2.3，成败取决于切后<strong>剩余区域</strong>的规范轮廓顶点：若一条宽度为 <code>GRID</code> 奇数倍的轴对齐路径被同层负片切后，剩余轮廓仍保留半格边（如 <code>GRID = 1</code> 时 <code>y = ±3/2</code>），则在 cell 结束时报 <code>E8-3</code>；若两侧半格边均已被整数负片裁去、剩余规范轮廓的全部顶点均落在网格上（例如被裁为全整点矩形），或被整块擦除为空（且不带声明），则合法写出。</p>
+<p>8.2.5 <strong>离网诊断计数、排序键与错误优先级</strong>：每次在活动 <code>@cell</code> 内执行放置时，解释器按实际执行次序为其分配严格递增的<strong>动态放置序号</strong>（<code>0, 1, 2, ...</code>）。同一次生成里的全部 <code>place(...)</code> 调用共用这一个计数，循环里的每次调用各有一个号；工艺实现的 <code>render_pin</code>（第 13 章 13.4.2、第 18 章 18.1.7）在当前活动生成中调用的 <code>place(...)</code> 同样按实际执行次序占用序号，与普通 <code>place(...)</code> 共用这个计数；第 9 章 9.2.4 的层次路径、第 16 章 16.1.3 的放置段与附录 E 的 <code>place_seq</code> 都用这个序号。发生放置期或 cell 结束期错误时，诊断信息必须满足下列确定规则：</p>
+<ul>
+<li><strong>基本图形与结构引用的离网字段枚举、计数与排序键（<code>E8-1</code>）</strong>：对下述精确枚举的标量字段逐项计数（不去重），按排序键 <code>(精确数值, 字段名, 顶点序号)</code> 升序选取最小项，报告该最小离网项及离网字段总数：
+<ul>
+<li><code>Box</code>：枚举 4 个边界标量 <code>(xmin, &quot;xmin&quot;, 0)</code>、<code>(ymin, &quot;ymin&quot;, 0)</code>、<code>(xmax, &quot;xmax&quot;, 0)</code>、<code>(ymax, &quot;ymax&quot;, 0)</code>（不展开为 4 角或 5 点；例如 <code>GRID = 1</code> 下 <code>box((1/2, 0), (3/2, 2))</code> 有 2 个离网标量，最小为 <code>(1/2, &quot;xmin&quot;, 0)</code>、总数 <code>2</code>）；
+</li><li>普通 <code>Polygon</code>：枚举剥去闭合哨兵（6.2.2）后的开放顶点序列各顶点 <code>i</code> 的 <code>(x_i, &quot;x&quot;, i)</code> 与 <code>(y_i, &quot;y&quot;, i)</code>（不重复计闭合哨兵；例如 <code>GRID = 1</code> 下三角形 <code>(5/2, 0), (1/2, 1), (5/2, 3)</code> 报告最小项 <code>(1/2, &quot;x&quot;, 1)</code> 与总数 <code>3</code>）；
+</li><li>记录级 <code>boundary_rec</code>、<code>box_rec</code>：枚举显式闭合 <code>XY</code> 全部顶点（含末尾闭合点）的 <code>(x_i, &quot;x&quot;, i)</code> 与 <code>(y_i, &quot;y&quot;, i)</code>；
+</li><li><code>Path</code> / <code>path_rec</code>：枚举中心线全部顶点 <code>i</code> 的 <code>(&quot;x&quot;, i)</code>、<code>(&quot;y&quot;, i)</code>，加显式给定的 <code>(width, &quot;width&quot;, 0)</code>，及 <code>pathtype == 4</code> 时显式给定的 <code>(bgnext, &quot;bgnext&quot;, 0)</code>、<code>(endext, &quot;endext&quot;, 0)</code>；
+</li><li><code>Text</code> / <code>text_rec</code>：枚举 <code>(x, &quot;x&quot;, 0)</code>、<code>(y, &quot;y&quot;, 0)</code>（<code>text_rec</code> 显式给定 <code>width</code> 时加 <code>(width, &quot;width&quot;, 0)</code>）；<code>node_rec</code> 枚举 <code>XY</code> 各点；<code>SREF</code> 枚举原点 <code>(&quot;x&quot;, 0)</code>、<code>(&quot;y&quot;, 0)</code>；<code>AREF</code> 枚举原点 <code>(&quot;x&quot;, 0)</code>、<code>(&quot;y&quot;, 0)</code> 与步距分量 <code>(c_x, &quot;col_step_x&quot;, 0)</code>、<code>(c_y, &quot;col_step_y&quot;, 0)</code>、<code>(r_x, &quot;row_step_x&quot;, 0)</code>、<code>(r_y, &quot;row_step_y&quot;, 0)</code>；
+</li></ul>
+</li><li><strong>区域与负片切后结果的离网计数与排序键（<code>E8-1</code>、<code>E8-3</code>）</strong>：对规范轮廓（6.3.4）上的去重离网顶点集合计数，按 <code>(x, y)</code> 字典序选取最小项，报告该最小离网顶点及离网顶点数；
+</li><li><strong>检测阶段与单次放置多错误优先级</strong>：放置即时错误在执行该放置语句时立即中止（同一次放置的优先级为：参数/属性非法 <code>E8-10</code> → 负片层非法几何 <code>E8-7</code> → 离网 <code>E8-1</code> → 32 位整数越界 <code>E8-2</code>；摊平放置为 <code>E8-10</code> → <code>E9-5</code> → <code>E8-1</code> → <code>E8-2</code>，其拷贝的诊断与检测次序见第 9 章 9.4.5）；cell 结束期错误在定义体执行完毕后严格按<strong>动态放置序号升序</strong>（而非函数源码定义次序）依次检测各次正片放置，对同一次正片放置的优先级为：保守拒绝/无理路径遇负片 <code>E8-4</code>/<code>E8-5</code> → 带电气声明放置被减空 <code>E8-6</code>（引脚渲染输出被减空按 8.3.8、8.4.1 正常处理、不报 <code>E8-6</code>） → 切后规范顶点离网 <code>E8-3</code> → 切后 32 位整数越界 <code>E8-2</code>（原 <code>E8-8</code> 已作废；<code>E8-2</code> 对应求值期坐标越界，<code>E10-1</code> 对应最终 GDS 写出期 32 位整数越界检查）；
+</li><li><strong>诊断位置上下文</strong>：一律给出产生该放置的源码文件、行、列，并按第 3 章 3.6.3 依所处上下文报告对应调用栈（尚未建立放置实例时明示“放置路径不适用”）或所属输出根与放置路径。
+</li></ul>
+<p>8.2.6 <strong>宽松模式下的网格舍入（原“强制舍入模式”）</strong>：放置时与负片切后的离网坐标舍入到网格，是第 0 章 0.4.3 宽松模式放宽的情形之一；本章不另设模式开关：</p>
+<ul>
+<li>保守模式（默认）下，任何离网坐标按 8.2.2 与 8.2.3 报基本错误（<code>E8-1</code> / <code>E8-3</code>），绝不允许静默隐式舍入；
+</li><li>宽松模式下，实现在放置时刻与 cell 结束时刻将离网坐标舍入到网格 <code>GRID</code> 并继续求值，且<strong>必须</strong>将每一次舍入（位置、原值、舍入后值及所属放置）记入求值报告（第 17 章）；
+</li><li>舍入方向<strong>由实现定义</strong>（须写进报告；例如 <code>floor(x / GRID + 1/2) * GRID</code>）；逐顶点舍入可能使区域自相交或改变拓扑，本规范<strong>未规定</strong>此情形的行为；
+</li><li>宽松模式产生的输出<strong>不在</strong>实现间几何等价要求之内（第 0 章 0.4.3、第 19 章）。
+</li></ul>
+<p>示例：放置时判网格与奇数宽路径（假设入口写 <code>dbu=1 * nm, grid=1 * nm</code>，虚构层号 <code>M1 = layer(10, 0)</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>p = <span class="c-bi">path</span>([(<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0.006</span>, <span class="c-num">0</span>)], width=<span class="c-num">0.003</span>)         <span class="c-com"># 宽 3 nm，中心线与宽度均在 1 nm 网格上</span>
+<span class="c-bi">place</span>(p, <span class="c-bi">layer</span>=M1)                                  <span class="c-com"># 放置时成功（不判外轮廓 y = ±1.5 nm）</span>
+<span class="c-com"># place(box((0, 0), (0.0025, 0.001)), layer=M1.neg) # 错误 E8-1：负片层在放置时也判网格</span></code></pre></figure>
+<h2 id="s-8-3">8.3 负片层语义与逐个放置裁剪<a class="h-anchor" href="#s-8-3" aria-label="#">#</a></h2>
+<p>8.3.1 <strong>负片层的运行时掩膜定义</strong>：在运行时负片裁剪阶段，对任一普通层编号 <span class="math">N = (L, D)</span>（<span class="math">0 ≤ L, D ≤ 65535</span>），本 cell 在该运行时普通层上经裁剪留存的面积点集，等于本 cell 放置到运行时编号 <span class="math">N</span> 上的全部可裁剪面积图形之并，减去本 cell 放置到对应负片层 <span class="math">(L, ∼ D)</span> 上的全部图形之并；负片层本身不写进输出 GDS。</p>
+<p>8.3.2 <strong>与书写顺序无关</strong>：在同一 cell 内，无论负片放置在正片之前还是之后，最终输出的裁剪结果完全相同。（本 cell 执行中途执行回读时，仅看到截至当前语句已放置的正片与负片，见第 9 章。）</p>
+<p>8.3.3 <strong>作用域仅限本 cell</strong>：负片只切本 cell 自己放置的几何图形，<strong>绝不切</strong>本 cell 放置进来的子结构或外部 GDS 结构内部的图形。若需用本 cell 的负片切子结构几何，可以把子结构摊平放置为本 cell 自己的元素（<code>flatten=True</code>，第 9 章 9.4），或按层回读后作为本 cell 的几何值放置（回读再放置，9.4.7），或把负片参数传入子 cell 由其自身放置负片。</p>
+<p>8.3.4 <strong>按 GDS 编号作用（含别名）</strong>：负片按底层 <code>(L, D)</code> 编号匹配（第 7 章 7.3.2）：放置在 <code>L.neg</code> 上的图形会切去本 cell 放在所有与 <code>L</code> 同编号层（含一切别名层）上的正片图形。特殊层（<code>L &lt;= -1</code>）没有负片层（第 7 章 7.2.2）。</p>
+<p>8.3.5 <strong>负片层上的合法几何值（放置时即时检查）</strong>：放置到负片层上的几何值必须能够按第 6 章 6.2 节（路径按 6.2.5 统一分类表 P1–P7）转换为精确有理区域；该合法性在<strong>执行负片放置的那一刻</strong>立即检查。向负片层放置 <code>Text</code>、<code>text_rec</code>、<code>node_rec</code>、<code>box_rec</code>、6.2.5 中属 P1/P2/P6/P7 的路径，或自相交多边形（含自相交 <code>boundary_rec</code>），一律在放置时报基本错误（<code>E8-7</code>）；6.2.5 中属 P3/P4/P5 的路径（含零宽、无段与负延伸耗尽单段路径）可转为精确区域（退化情形得 <code>∅</code>），允许放置在负片层。</p>
+<p>8.3.6 <strong>逐个放置切（保证成败与实现合并策略无关）</strong>：对本 cell 的每个负片层 <span class="math">(L, ∼ D)</span>，分别记录两项状态：（a）<strong>是否放置过该层负片</strong>（只要本 cell 执行过至少一次目标层为 <span class="math">(L, ∼ D)</span> 的合法放置即为真，<strong>与所放负片区域是否为空无关</strong>，例如放置空区域 <code>b - b</code> 或退化 P3/P4 路径亦置为真）；（b）<strong>负片区域并集 <span class="math">N<sub><span class="m-txt">neg</span></sub></span></strong>（本 cell 放在 <span class="math">(L, ∼ D)</span> 上全部合法负片图形转为区域后之并）。在 cell 结束时，对本 cell 放在运行时普通层编号 <span class="math">(L, D)</span> 上的<strong>每一次正片放置 <span class="math">p</span></strong> 按元素类型（路径按 6.2.5 统一分类表 P1–P7）执行下列唯一、互不冲突的规则（“相交”均指第 6 章 6.5.2 定义的<strong>内部相交</strong>，仅共边或仅共点不算相交）：</p>
+<ol>
+<li><strong>文字标签（<code>Text</code>、<code>text_rec</code>）按注册点删除</strong>：文字不被几何裁剪。所有文字——包括 <code>text(...)</code>、<code>text_rec(...)</code> 放置的文字，以及引脚渲染（第 13 章 13.4.2）放置的标签——都是其实际放置层上的普通标签：若文字的注册点（位置点 <code>(x, y)</code>）落在 <span class="math">N<sub><span class="m-txt">neg</span></sub></span> 的<strong>内部</strong> <span class="math"><span class="m-op">int</span>(N<sub><span class="m-txt">neg</span></sub>)</span>，该文字在 cell 结束时从本 cell 删除，不写进 GDS；否则原样写出为 <code>TEXT</code>。判定只看注册点，不看显示字形所占范围；注册点恰在负片边界上不算被切，文字保留。负片按底层编号匹配（8.3.4），因此若工艺把标签写在独立编号的标签层，绘图层（如 M1）的负片切不到它，文字保留。被删除的文字也不出现在本结构此后的文字回读中（第 9 章 9.2.1）；
+<br><strong><code>node_rec</code>、<code>box_rec</code></strong>：<strong>完全不受同层负片影响</strong>（不论同层是否放置过负片、相接或重叠），原样透传写出为对应的 <code>NODE</code> 或 <code>BOX</code>（与第 6 章 6.2.7 同步）；
+</li><li><strong>保守拒绝类——路径类别 P1（绝对负宽 <code>path_rec</code>）、P2（非负宽圆端路径）、P7（合并同向共线后多段非轴向方端路径）以及自相交多边形（含自相交 <code>boundary_rec</code>）</strong>：只要本 cell <strong>放置过</strong> <span class="math">(L, ∼ D)</span> 负片（不论 <span class="math">N<sub><span class="m-txt">neg</span></sub></span> 是否为空、也不论几何上是否相交），即报基本错误（<code>E8-4</code>）；本 cell 从未在 <span class="math">(L, ∼ D)</span> 放置负片时原样写出；
+</li><li><strong>精确分离轴类——路径类别 P6（方端单段无理斜向且未耗尽路径，含 <code>path</code> 与 <code>path_rec</code>）</strong>：精确判定其真实轮廓矩形与 <span class="math">N<sub><span class="m-txt">neg</span></sub></span> 是否内部相交（基于精确二次根式分离轴，<strong>不得</strong>用轴对齐外接矩形近似）；不内部相交（含 <span class="math">N<sub><span class="m-txt">neg</span></sub> = ∅</span> 或仅接触）时原样写出为 <code>PATH</code>，内部相交时报基本错误（<code>E8-5</code>）；
+</li><li><strong>可精确区域化的普通基本图形（<code>Box</code>、非自相交 <code>Polygon</code>、路径类别 P3/P4/P5 的普通 <code>Path</code>）</strong>：按第 6 章 6.2.1–6.2.5 转为区域 <span class="math">R<sub>p</sub></span> 后（P3/P4 得 <code>∅</code>），若 <code>not R_p.intersects(N_neg)</code>（含仅共边、共点或 <span class="math">R<sub>p</sub> = ∅</span>），原样写出为对应的原生 GDS 元素（保留 <code>PATH</code> 记录类型以及多边形/退化路径的原始顶点序列）；若 <code>R_p.intersects(N_neg)</code>，输出裁剪后区域 <span class="math">R<sub><span class="m-txt">out</span></sub> = R<sub>p</sub> − N<sub><span class="m-txt">neg</span></sub></span>，在 cell 结束时对 <span class="math">R<sub><span class="m-txt">out</span></sub></span> 全部规范顶点判网格（8.2.3），并按第 6 章 6.7 节不变式写出为 <code>BOUNDARY</code>；
+</li><li><strong>可精确区域化的记录级面积构造（非自相交 <code>boundary_rec</code>、路径类别 P3/P4/P5 的 <code>path_rec</code>）</strong>：按 6.2.2–6.2.5 转为区域 <span class="math">R<sub>p</sub></span> 后，若 <code>not R_p.intersects(N_neg)</code>（含同层有远处负片、仅共边/共点或 <span class="math">R<sub>p</sub> = ∅</span>），<strong>原样无损写出</strong>该单条记录（完整保留 <code>XY</code> 起点、绕向与 <code>ELFLAGS</code>/<code>PLEX</code>/<code>props</code>）；若 <code>R_p.intersects(N_neg)</code>，因记录级构造承诺单记录保真而不可拆改为普通 <code>BOUNDARY</code>，报基本错误（<code>E8-4</code>）；
+</li><li><strong>区域放置（<code>Region</code>）</strong>：<strong>必须以该次区域放置的整个值 <span class="math">R<sub>p</sub></span> 为单位</strong>整体计算点集差 <span class="math">R<sub><span class="m-txt">out</span></sub> = R<sub>p</sub> − N<sub><span class="m-txt">neg</span></sub></span>，严禁先按实现内部切分再逐片减负片（否则内部切缝交点会引起离网分歧）。若 <code>R_p.intersects(N_neg)</code>，在 cell 结束时对 <span class="math">R<sub><span class="m-txt">out</span></sub></span> 全部规范顶点判网格（8.2.3），并按第 6 章 6.7 节不变式写出。
+</li></ol>
+<p>8.3.7 <strong>切后元素的属性与声明继承</strong>：带 GDS 属性（<code>props</code>）或电气声明（如网络声明）的面积元素经负片裁剪产出区域 <span class="math">R<sub><span class="m-txt">out</span></sub></span> 并写出为一个或多个 <code>BOUNDARY</code> 元素时：</p>
+<ul>
+<li><strong>GDS 属性</strong>：切出的每一片 <code>BOUNDARY</code> 均完整携带原放置的全部 GDS <code>props</code>（保持原有 <code>(attr, val)</code> 顺序与键值），使按 <code>(层, datatype, 属性集)</code> 分组比较几何等价时（第 19 章）与切分方式无关；
+</li><li><strong>电气声明</strong>：网络、器件关联等电气声明保存在标注中（第 13、17 章），关联切后的结果几何并<strong>保持唯一一次原始逻辑放置身份</strong>，既不因多边形切分而倍增逻辑声明条数，也不得将电气声明写入 GDS <code>PROPATTR</code>；
+</li><li><strong>引脚渲染输出</strong>：<code>place(p)</code> 渲染出的图形被切开后，剩余各块仍归属 <code>p</code> 所登记的同一逻辑端口；逻辑 pin 本身保留声明值，不记录切后形状（8.4、第 13 章 13.4.4）。
+</li></ul>
+<p>8.3.8 <strong>带电气声明的放置被减空</strong>：若附带电气声明（如网络声明、器件关联等）的一次放置（对区域放置按该次放置的整个值计）经同层负片裁剪后结果区域 <span class="math">R<sub><span class="m-txt">out</span></sub></span> 为空集 <code>∅</code>，是基本错误（<code>E8-6</code>），诊断须定位到该原始放置语句。不带声明的放置，以及<strong>引脚渲染输出</strong>——即 <code>place(p)</code> 调用所绑定实现的 <code>render_pin</code>（含 <code>BaseTech</code> 的缺省画法）渲染 pin 对象期间产生的全部放置，不论其是否附带 <code>net</code> 等参数——被负片减空时<strong>不</strong>触发 <code>E8-6</code>、不写出对应面积元素；逻辑 pin 照常保留其声明，解释器照常输出版图（8.4.1）。摊平放置拷进当前 cell 的元素不因为在源结构里是引脚渲染输出而算作当前 cell 的引脚渲染输出（第 9 章 9.4.2 第 4 项）。</p>
+<p>示例：宽金属开槽（顺序无关，虚构层号 <code>M1 = layer(10, 0)</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>plate = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">10</span>, <span class="c-num">4</span>))
+<span class="c-bi">place</span>(plate, <span class="c-bi">layer</span>=M1, net=<span class="c-str">"VDD"</span>)
+<span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-bi">range</span>(<span class="c-num">3</span>):
+    slot = <span class="c-bi">box</span>((<span class="c-num">1</span> + i * <span class="c-num">3</span>, <span class="c-num">1</span>), (<span class="c-num">2</span> + i * <span class="c-num">3</span>, <span class="c-num">3</span>))
+    <span class="c-bi">place</span>(slot, <span class="c-bi">layer</span>=M1.neg)      <span class="c-com"># 本结构输出 M1 为宽金属减去三条槽，仍带 net="VDD"</span></code></pre></figure>
+<h2 id="s-8-4">8.4 引脚渲染输出与负片的关系<a class="h-anchor" href="#s-8-4" aria-label="#">#</a></h2>
+<p>8.4.1 <strong>负片只切渲染输出</strong>：<code>place(p)</code> 渲染出的引脚图形与标签都是本 cell 的普通放置（第 13 章 13.4.2），照常受本 cell 同编号负片裁剪：图形按 8.3.6 切去被负片覆盖的部分，标签按 8.3.6 第 1 项在注册点被切时删除。切割渲染输出<strong>不</strong>是基本错误（原 <code>E8-8</code> 作废），渲染图形被整块切空也<strong>不</strong>触发 <code>E8-6</code>（8.3.8）。被切开的渲染图形若成为 <span class="math">N</span> 块互不连通的分离图形，这 <span class="math">N</span> 块仍归属同一逻辑端口。</p>
+<p>8.4.2 <strong>逻辑 pin 保留声明，物理连通按最终几何</strong>：负片只作用于实际放置层上的渲染结果，不改变 pin 对象。被 <code>place(p)</code> 登记的逻辑引脚保留构造时的全部声明值（<code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code>），不记录切后形状或标签是否被删除；上层经放置句柄读到的 pin 仍是完整声明形状经放置变换后的结果（第 13 章 13.4.4、13.4.6）。物理连通性按最终版图几何判断：渲染图形被切成几块、标签被删除，本身都不是错误；需要连通或需要标签时，由相应层级的断言检查（第 13 章 13.4.3，第 16 章）。需要切后的实际图形时，按渲染层回读版图（第 9 章）。</p>
+<p>8.4.3 <strong>警告与使用建议</strong>：解释器宜在负片实际切到引脚渲染图形（包括整块切空）或实际删除标签（含引脚标签与普通文字）时给出非阻断警告（warning），指出引脚名或文字内容、实际层与所在 cell；警告不改变求值结果，记入求值报告（第 17 章）。强烈建议避免用负片裁切 pin 渲染出的图形：父层读到的 pin 可能覆盖子层 GDS 中已被挖空的区域，若上层直接继承该 pin 的形状再次放置，工艺实现会按完整声明重新渲染（第 13 章 13.4.4）。</p>
+<h2 id="s-8-5">8.5 外框的定义与查询<a class="h-anchor" href="#s-8-5" aria-label="#">#</a></h2>
+<p>8.5.1 <strong>显式外框声明 <code>set_bbox(box)</code>、重复告警 <code>warning:bbox-redefined</code>、统一向外取整到 <code>GRID</code> 与边界三分</strong>：对结构或放置句柄查询外框（<code>s.bbox()</code> 或在父坐标系下的 <code>p.bbox()</code>），若外框非空则<strong>返回轴对齐的 <code>Box</code> 几何值</strong> <code>box((xmin, ymin), (xmax, ymax))</code>（具备第 6 章 6.2.1 的全部只读字段 <code>.x0</code>/<code>.y0</code>/<code>.x1</code>/<code>.y1</code>/<code>.lower_left</code>/<code>.upper_right</code>/<code>.width</code>/<code>.height</code>/<code>.cx</code>/<code>.cy</code>/<code>.center</code>，且可直接传入 <code>place(...)</code> 或参与几何运算）。结构的外框（不论 8.5.1 的显式外框还是 8.5.2 的隐式外框，也不论结构由语言生成还是读自外部 GDS（第 12 章 12.5.1））统一先求实数外接矩形 <span class="math">(<span class="m-txt">xmin</span><sub><span class="m-bb">ℝ</span></sub>, <span class="m-txt">ymin</span><sub><span class="m-bb">ℝ</span></sub>, <span class="m-txt">xmax</span><sub><span class="m-bb">ℝ</span></sub>, <span class="m-txt">ymax</span><sub><span class="m-bb">ℝ</span></sub>)</span>，再<strong>一律向外取整到网格 <code>GRID</code></strong>：</p>
+<div class="math-block"><span class="m-txt">xmin</span> = ⌊ <span class="m-txt">xmin</span><sub><span class="m-bb">ℝ</span></sub> / <span class="m-txt">GRID</span> ⌋ · <span class="m-txt">GRID</span>,  <span class="m-txt">ymin</span> = ⌊ <span class="m-txt">ymin</span><sub><span class="m-bb">ℝ</span></sub> / <span class="m-txt">GRID</span> ⌋ · <span class="m-txt">GRID</span>,</div>
+<div class="math-block"><span class="m-txt">xmax</span> = ⌈ <span class="m-txt">xmax</span><sub><span class="m-bb">ℝ</span></sub> / <span class="m-txt">GRID</span> ⌉ · <span class="m-txt">GRID</span>,  <span class="m-txt">ymax</span> = ⌈ <span class="m-txt">ymax</span><sub><span class="m-bb">ℝ</span></sub> / <span class="m-txt">GRID</span> ⌉ · <span class="m-txt">GRID</span></div>
+<p>本来就在网格上的边保持不变，不在网格上的边向外扩至最近网格线（每侧外扩严格小于一个 <code>GRID</code>，各实现结果完全相同，所得 <code>Box</code> 可直接用于对齐放置与几何运算）。</p>
+<p>在活动 <code>@cell</code> 上下文中（且不处于默认参数、cell 名模板或断言/豁免实参求值期，违者报 <strong><code>E3-6</code></strong>，第 3 章 3.5.2），程序可调用预声明内置函数 <strong><code>set_bbox(box)</code></strong> 显式声明本结构的外框，返回 <code>None</code>（第 13 章 13.6.1）：</p>
+<ul>
+<li><strong>参数校验</strong>：单个必选普通形参 <code>box</code>（缺参、多参或未知关键字报 <code>E3-8</code>），其值必须为<strong>正面积非退化 <code>Box</code></strong>（<code>type(box) == &quot;box&quot;</code> 且 <code>box.width &gt; 0</code>、<code>box.height &gt; 0</code>）；传入非 <code>Box</code> 或零面积退化 <code>Box</code> 立即报 <strong><code>E13-2</code></strong>；
+</li><li><strong>多次有效调用的后写生效与 <code>warning:bbox-redefined</code></strong>：同一 <code>@cell</code> 逻辑生成内第 1 次有效 <code>set_bbox(b1)</code> 登记 <code>(b1, loc1)</code>；同一生成内第 <span class="math">k</span> 次（<span class="math">k ≥ 2</span>）有效 <code>set_bbox(b_k)</code> <strong>覆盖前值，使 <code>b_k</code> 成为新的当前生效声明</strong>，并当场产生一条非阻断运行期警告 <strong><code>warning:bbox-redefined</code></strong>（默认按全局动态发生顺序输出至 <code>stderr</code> 并记入求值报告 <code>warnings.bbox_redefined</code>，保留本次 <code>loc</code>、紧邻前次 <code>previous_loc</code> 及两点原始框 <code>previous_bbox</code>/<code>new_bbox</code>，第 17 章 17.2.7；中途因 <code>E13-2</code> 失败的调用直接报错中止，不更新生效框亦不发告警）；
+</li><li><strong>向外取整、允许超框与边界三分</strong>：结构封口后，若执行过有效 <code>set_bbox</code>，<code>s.bbox()</code> 取最后一次有效声明 <code>b_last</code> 按上式向外取整到 <code>GRID</code> 的 <code>Box</code>（覆盖 8.5.2 隐式外框，压制本结构内部不可计算元素引发的 <code>E8-9</code>，且不向 GDS 写出任何记录）。普通层与特殊层上的物理图形<strong>允许伸出 <code>set_bbox</code> 声明框之外</strong>（如共享电源轨与邻接阱）。<strong>结构外框 <code>s.bbox()</code></strong>（用于对齐排布、同名合并 11.4.1、<code>chip_bounds()</code> 及 LEF <code>SIZE</code>）、<strong>实际图形空间包络 <code>content_envelope</code></strong>（用于查看器视口裁剪、空间索引与检查器分层初筛，严禁用 <code>set_bbox</code> 裁剪图形渲染或空间查询）与<strong>物理 GDS 边界层</strong>（如标准单元显式 <code>place(outline, layer=self.l_prbndry)</code>）三者严格分离，互不隐式混同。
+</li></ul>
+<p>8.5.2 <strong>隐式外框</strong>：若本 cell 未调用 <code>set_bbox(box)</code> 声明显式外框，则其隐式外框取下列两项贡献之并的精确实数外接矩形，再按 8.5.1 统一公式<strong>向外取整到网格 <code>GRID</code></strong>并返回 <code>Box</code> 几何值：</p>
+<ol>
+<li><strong>本 cell 自身普通层图形（经本 cell 负片裁剪后）</strong>：计入所有经 8.3 节裁剪后留存的非空面积图形（<code>Box</code>、非自相交 <code>Polygon</code>、<code>Region</code>、<code>boundary_rec</code>、<code>box_rec</code>（外部 GDS 中的 <code>BOX</code> 同样计入）；其中 <code>Polygon</code> 与 <code>boundary_rec</code> 取其区域的外框，零宽尖刺不计入）以及 6.2.5 类别 <strong>P2、P5、P6</strong> 路径的精确外框；<strong>排除</strong>文字（<code>Text</code>/<code>text_rec</code>）、<code>NODE</code>、负片层、非输出特殊层（如阻挡层）、零面积/空图形以及 6.2.5 类别 <strong>P3、P4</strong> 退化路径；
+</li><li><strong>本 cell 全部可精确换算外框的结构放置（8.1.5）的外框贡献</strong>：可精确换算的放置包括有效正交单位缩放放置，以及有效变换只是 90° 整数倍旋转（含镜像）加正有理放大、不带 <code>abs_mag</code>/<code>abs_angle</code> 位的透传放置；对每个子结构外框非空的 <code>SREF</code>，取其子外框 <code>Box</code> 经放置变换后的矩形；对 <code>AREF</code>，取其四个角实例 <code>(0, 0)</code>、<code>(cols - 1, 0)</code>、<code>(0, rows - 1)</code>、<code>(cols - 1, rows - 1)</code> 对应子外框之并的精确外接矩形，随整块隐式外框一并向外取整到网格 <code>GRID</code>。
+</li></ol>
+<p>若上述两项贡献全部为空（包括仅含零面积图形、P3/P4 退化路径、文字、<code>NODE</code> 或空子外框的结构），则外框为空（<code>None</code>）。</p>
+<p>8.5.3 <strong>不可计算外框的报错条件</strong>：若本 cell 未通过 <code>set_bbox(box)</code> 声明 8.5.1 的显式外框，且包含下列任一不可计算轮廓元素——（a）有效变换含非 90° 整数倍角度（<code>angle % 90 != 0</code>）、带 <code>abs_mag</code> 或 <code>abs_angle</code> 位，或被放置结构自身外框不可计算的透传 <code>SREF</code>/<code>AREF</code>（8.1.5；非 90° 整数倍角度无法执行精确三角取整；带绝对位的引用在本结构今后被放大或旋转时实际变换随之改变，外框不能逐级复合）；只是 90° 整数倍旋转（含镜像）加正有理放大的透传放置按 8.5.2 第 2 项计入；或（b）普通层上的 6.2.5 类别 <strong>P1（绝对负宽 <code>path_rec</code>）、P7（合并同向共线后多段非轴向方端路径）</strong> 或自相交多边形（含自相交 <code>boundary_rec</code>）——则对该结构查询外框（或将其用于外框对齐放置）是基本错误（<code>E8-9</code>）。若已调用 <code>set_bbox(box)</code> 声明显式外框，则显式外框优先（8.5.1），不报 <code>E8-9</code>。</p>
+<p><strong>放置句柄的外框</strong>：放置句柄的 <code>p.bbox()</code> 取放置所在父 cell 的坐标系，由被放置结构的外框 <code>s.bbox()</code>（8.5.1–8.5.3）经该次放置的有效变换精确换算，再按 8.5.1 向外取整到网格 <code>GRID</code>；<code>s.bbox()</code> 为 <code>None</code> 时返回 <code>None</code>。整个阵列句柄取四个角元素之并（同 8.5.2 第 2 项），元素句柄取该元素。有效正交单位缩放放置总能换算。透传放置的有效变换按第 9 章 9.3.2 第 1 项以父 cell 为层次根计算：只是 90° 整数倍旋转（含镜像）加正有理放大时同样精确换算，例如被放置结构的外框为 <code>box((0, 0), (1, 1))</code>、放置于 <code>(31, 0)</code> 且 <code>mag=2</code> 时，<code>p.bbox()</code> 为 <code>box((31, 0), (33, 2))</code>；有效变换含非 90° 整数倍角度，或被放置结构的外框不可计算时，报 <code>E8-9</code>。这与第 9 章 9.3.2 的回读和第 15、16 章检查器对这类引用的口径一致。</p>
+<p>注：8.5.1–8.5.2 统一向外取整到网格 <code>GRID</code> 的规则仅针对<strong>结构的外框</strong>（返回已取整的 <code>Box</code>，用于对齐放置、LEF 抽象、合并比较与 <code>E8-9</code> 等）；几何值自身的 <code>bbox()</code> 查询按第 6 章 6.5.1 返回精确有理 <code>Box</code>（仅在精确外框含无理坐标时按 6.2.5 向外取整到网格 <code>GRID</code>），第 9 章面积回读返回精确区域（对不可区域化路径与透传引用的回读限制见第 9 章）。</p>
+<p>8.5.4 <strong>按外框或锚点对齐放置</strong>：程序可以用结构自身的外框 <code>s.bbox()</code> 或锚点 <code>s.anchors[name]</code>（结构局部坐标）与已有放置句柄的外框 <code>p.bbox()</code>、锚点 <code>p.anchors[name]</code> 或原点 <code>p.pos</code>（父 cell 坐标，8.1.7）计算新放置的平移量；语言不另设对齐参数。据此计算出的最终引用原点仍必须在放置时刻按 8.2.1–8.2.2 判定网格（即 <span class="math">x / <span class="m-txt">GRID</span>,  y / <span class="m-txt">GRID</span> ∈ <span class="m-bb">ℤ</span></span>，且换算为 <code>DBU</code> 整数后不越 32 位有符号整数界；保守模式下离网报 <code>E8-1</code>，越界报 <code>E8-2</code>）。</p>
+<p>示例：按锚点对齐（纯数；<code>AMP</code> 在其 cell 体中写了 <code>anchor(&quot;out&quot;, (4, 0))</code>，<code>BUF</code> 写了 <code>anchor(&quot;in&quot;, (0, 1))</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>a = <span class="c-bi">place</span>(AMP(), x=<span class="c-num">100</span>, y=<span class="c-num">20</span>)        <span class="c-com"># a.pos == (100, 20)；a.anchors["out"] == (104, 20)</span>
+b_s = BUF()
+ox, oy = a.anchors[<span class="c-str">"out"</span>]
+ix, iy = b_s.anchors[<span class="c-str">"in"</span>]           <span class="c-com"># 结构局部坐标 (0, 1)</span>
+<span class="c-bi">place</span>(b_s, x=ox - ix, y=oy - iy)     <span class="c-com"># BUF 的 "in" 落在 (104, 20)</span></code></pre></figure>
+<h2 id="s-8-6">8.6 本章基本错误<a class="h-anchor" href="#s-8-6" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E8-1（放置时坐标离网）</strong>：保守模式下，放置的几何值（含负片层与特殊层 <code>L &lt;= -1</code>，以及引脚渲染产生的图形与标签）、结构引用原点或阵列引用的原点与步距分量存在不是 <code>GRID</code> 整数倍的坐标（8.1.4、8.2.2、8.5.4）。省略 <code>label_pos</code> 的 pin 不放置标签，不为此选点，也不因此触发本错误（第 13 章 13.4.1）。
+</li><li><strong>E8-2（坐标越出 32 位整数范围）</strong>：放置或负片切后的坐标、路径宽度或延伸换算为 <code>DBU</code> 整数后超出 <span class="math">[−2<sup>31</sup>, 2<sup>31</sup> − 1]</span>（8.2.1、8.2.5）；按触发阶段分码，写出期的同类越界报 <code>E10-1</code>，外部 GDS 读入换算后越界亦报 <code>E10-1</code>。
+</li><li><strong>E8-3（负片切后顶点离网）</strong>：保守模式下，cell 结束执行负片裁剪后，某次被切放置结果区域的规范轮廓存在不在网格上的顶点（8.2.3、8.2.4）。
+</li><li><strong>E8-4（保守拒绝或单记录保真图形遇同层负片）</strong>：6.2.5 类别 P1/P2/P7 路径或自相交多边形所在的普通层在本 cell 中放置过同层负片（与负片区域是否为空无关），或记录级 <code>boundary_rec</code>/P5 <code>path_rec</code> 与同层负片内部相交（8.3.6）。
+</li><li><strong>E8-5（无理轮廓斜向路径被负片切）</strong>：6.2.5 类别 P6 路径（未耗尽的单段斜向无理长路径）真实轮廓与本 cell 同层负片内部相交（8.3.6）。
+</li><li><strong>E8-6（带电气声明的放置被负片减空）</strong>：附带电气声明（如网络声明、器件关联）的图形或区域放置经本 cell 同层负片裁剪后为空集；引脚渲染输出（<code>place(p)</code> 渲染期间产生的放置）被整块切空时不触发本错误，逻辑 pin 保留声明，照常输出（8.3.8、8.4.1）。
+</li><li><strong>E8-7（向负片层放置非法几何）</strong>：向负片层放置 <code>Text</code>/<code>text_rec</code>、<code>node_rec</code>、<code>box_rec</code>、6.2.5 类别 P1/P2/P6/P7 路径或自相交多边形（8.3.5，放置时即时报错）。
+</li><li><strong>E8-8（［已作废］原“受保护引脚几何与同层负片相交”）</strong>：保留编号以便历史对照，不再触发；负片可以切引脚渲染输出，剩余各块仍归属同一逻辑端口，逻辑 pin 保留声明（8.4.1–8.4.2）。
+</li><li><strong>E8-9（无 <code>set_bbox</code> 显式外框且含不可计算元素时查询外框）</strong>：未调用 <code>set_bbox(box)</code> 声明显式外框的结构包含不能精确换算外框的透传 <code>SREF</code>/<code>AREF</code>（有效变换含非 90° 整数倍角度、带 <code>abs_mag</code>/<code>abs_angle</code> 位或被放置结构外框不可计算）、6.2.5 类别 P1/P7 路径或自相交多边形，却对其查询外框；或对有效变换含非 90° 整数倍角度、或被放置结构外框不可计算的透传放置句柄查询外框（8.1.5、8.5.1、8.5.3）。
+</li><li><strong>E8-10（放置参数或属性冲突/非法）</strong>：活动 <code>@cell</code> 内 <code>place(...)</code> 传入只属于其他调用形式的关键字参数（如对几何值传 <code>cols</code>/<code>mag</code>/<code>inst</code>/<code>flatten</code>，对结构传 <code>layer</code>/<code>net</code>，对几何值或结构传入口专用的 <code>subckt</code>，或对 pin 对象传任何关键字），或摊平放置的有效变换不是有效正交单位缩放、传入阵列参数、<code>elflags</code>、<code>plex</code>、<code>props</code> 或网表对应参数（第 9 章 9.4.4），或混用 <code>orient</code> 与原生变换字段（<code>reflect</code>/<code>abs_mag</code>/<code>abs_angle</code>/<code>mag</code>/<code>angle</code>），或仅提供 <code>AREF</code> 四元组（<code>cols</code>/<code>rows</code>/<code>col_step</code>/<code>row_step</code>）中的部分项，或对构造时已携带 <code>props</code> 的记录级图形在 <code>place(...)</code> 时重复传入 <code>props</code>，或 <code>elflags</code> 置位保留位，或 <code>props</code> 存在重复/越界属性号（<code>0..65535</code> 外）或超长/非法 <code>PROPVALUE</code>（8.1.2、8.1.4、8.1.5）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="07-layers.html"><span class="sp-dir">← 上一章</span><b>第 7 章 · 层：GDS 编号、别名与系统层</b></a><a class="sp-next" href="09-readback.html"><span class="sp-dir">下一章 →</span><b>第 9 章 · 回读与摊平</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-8-1">8.1 放置：唯一的写出动作</a></li>
+    <li class="lv2"><a href="#s-8-2">8.2 网格与两个判定时刻</a></li>
+    <li class="lv2"><a href="#s-8-3">8.3 负片层语义与逐个放置裁剪</a></li>
+    <li class="lv2"><a href="#s-8-4">8.4 引脚渲染输出与负片的关系</a></li>
+    <li class="lv2"><a href="#s-8-5">8.5 外框的定义与查询</a></li>
+    <li class="lv2"><a href="#s-8-6">8.6 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

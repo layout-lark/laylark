@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 1 章 文件标记、词法与语法 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 1 章：文件标记、词法与语法（File marker, lexis and syntax）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a class="here" href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（6 节）</summary><ul><li class="lv2"><a href="#s-1-1">1.1 源文件、文件标记与包声明位置</a></li>
+    <li class="lv2"><a href="#s-1-2">1.2 词法要素与精确数值字面量</a></li>
+    <li class="lv2"><a href="#s-1-3">1.3 相对 Starlark 的语法差别</a></li>
+    <li class="lv2"><a href="#s-1-4">1.4 越界写法与替代提示</a></li>
+    <li class="lv2"><a href="#s-1-5">1.5 语言版本混用</a></li>
+    <li class="lv2"><a href="#s-1-6">1.6 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 1 章</span><span class="chip">正文</span></p><h1>第 1 章　文件标记、词法与语法</h1><p class="spec-en-sub">File marker, lexis and syntax · <code>docs/spec/01-syntax.md</code></p></header>
+<p>本章规定 Laylark 源码文件的扩展名与编码、强制文件标记、包声明的位置与语法、词法要素（含精确小数与指数字面量及基本 f-string）、相对 Starlark 规范（第 0 章 0.3.1）的语法差别、语法分析阶段拒绝的越界写法与替代提示，以及语言版本混用规则。格式化工具的要求与推荐书写风格见附录 C（C.1 规范性，其余资料性），不在本章规定。</p>
+<h2 id="s-1-1">1.1 源文件、文件标记与包声明位置<a class="h-anchor" href="#s-1-1" aria-label="#">#</a></h2>
+<p>1.1.1 <strong>源文件扩展名与编码</strong>：Laylark 源码文件的标准扩展名为 <code>.lyk</code>（不得使用 <code>.py</code>，以避免被当作普通 Python 直接执行）。源文件必须采用合法的 UTF-8 编码，换行符支持 <code>\n</code>、<code>\r\n</code> 与 <code>\r</code>（规范化规则引用 Starlark 规范，第 0 章 0.3.1）；含非法 UTF-8 字节序列的文件在词法阶段即报基本错误（<code>E1-2</code>）。</p>
+<p>1.1.2 <strong>强制文件标记</strong>：每个 <code>.lyk</code> 源码文件在可选的空白行、注释（<code>#</code>）与至多一条可选模块文档字符串（单独一条普通 <code>string</code> 字面量表达式语句，不含 f-string、<code>bytes</code> 字面量、拼接或括号包裹）之后，<strong>第一条语句必须</strong>是文件标记语句，其精确文法为：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>FileMarker     = &#x27;from&#x27; &#x27;__future__&#x27; &#x27;import&#x27; VersionFeature NEWLINE
+VersionFeature = &#x27;laylark_&#x27; DecNoLeadZero &#x27;_&#x27; DecNoLeadZero
+DecNoLeadZero  = &#x27;0&#x27; | [1-9] [0-9]*</code></pre></figure>
+<p>对于 Laylark 0.1，该语句写作 <code>from __future__ import laylark_0_1</code>（对应的语言版本二元组为 <code>(0, 1)</code>；仅支持 Laylark 0.1 的解释器遇到历史工作草案标记或未支持版本如 <code>(1, 0)</code> 时，按版本不支持报 <code>E1-1</code>）。文件标记不得带 <code>as</code> 别名、圆括号或逗号分隔的多项名称。缺少该标记、将其置于任意其他语句之后，或所声明的语言版本不被当前解释器支持，均必须在求值开始前报基本错误（<code>E1-1</code>）。文件中任意其他位置出现 <code>from</code> 语句（包括第二次出现 <code>from __future__ import ...</code>）均为静态语法错误（<code>E1-5</code>）。</p>
+<p>注：<code>from __future__ import laylark_0_1</code> 本身属于合法 Python 语法，通用编辑器与解析器可直接工作；CPython 在编译期拒绝未知的 future 特性，原版 Starlark 不认 <code>from</code> 语句，从而在工具层防止 <code>.lyk</code> 文件被误用真 Python 或原版 Starlark 执行。</p>
+<p>1.1.3 <strong>包声明的位置与语法</strong>：紧接在文件标记语句之后（即文件标记之后的<strong>第一条语句</strong>），<code>.lyk</code> 文件可以包含至多一条包声明语句，用于定义一个 Laylark 包（完整语义与字段含义见第 4 章 4.1 节）：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>PackageStmt = &#x27;package&#x27; &#x27;(&#x27; PackageArg (&#x27;,&#x27; PackageArg)* [&#x27;,&#x27;] &#x27;)&#x27; NEWLINE
+PackageArg  = IDENT &#x27;=&#x27; Expr</code></pre></figure>
+<p>包声明语句的参数形式与取值由第 4 章 4.1.2 规定（全部按关键字传入、静态字面量、至少提供 <code>name=...</code> 与 <code>version=...</code>；违者报 <code>E4-6</code>）；本章只规定它的位置。在模块顶层（含顶层控制流块内），独立语句形式的 <code>package(...)</code> 一律按包声明解析：若 <code>package(...)</code> 出现在文件标记之前，优先按 1.1.2 报文件标记缺失或错位（<code>E1-1</code>）；通过文件标记检查后，在文件标记后其他任意语句（含 <code>load</code>、<code>use</code>、赋值、<code>def</code>、控制流）之后、在控制流块内出现 <code>package(...)</code>，或在同一文件内出现多条包声明，均为静态语法错误（<code>E1-4</code>；源码不得在定义名为 <code>package</code> 的函数后以顶层独立语句形式调用它）。</p>
+<p>示例：合法的包文件与设计文件开头（扩展名 <code>.lyk</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-str">"""Analog building blocks library."""</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(name=<span class="c-str">"analog_lib"</span>, version=<span class="c-str">"1.2.0"</span>)
+
+<span class="c-kw">load</span>(<span class="c-str">"./nmos.lyk"</span>, _NMOS=<span class="c-str">"NMOS"</span>)
+NMOS = _NMOS</code></pre></figure>
+<h2 id="s-1-2">1.2 词法要素与精确数值字面量<a class="h-anchor" href="#s-1-2" aria-label="#">#</a></h2>
+<p>1.2.1 <strong>基础词法继承</strong>：Laylark 的注释、缩进（<code>INDENT</code>/<code>DEDENT</code>）、续行、标识符、字符串字面量（单/双/三引号及 <code>r</code> 原始字符串）、字节串字面量（<code>b</code>、<code>rb</code>/<code>br</code>，第 2 章 2.1.2）以及通用分隔符规范性引用 Starlark 规范（第 0 章 0.3.1）。字符串字面量中出现非法转义序列，或 <code>\u</code>/<code>\U</code> 转义编码了代理码点（<code>U+D800</code>–<code>U+DFFF</code>）或大于 <code>U+10FFFF</code> 的码点，均为词法阶段基本错误（<code>E1-2</code>，第 2 章 2.3.1）。字节串字面量中的 <code>\u</code>/<code>\U</code> 转义沿用 Starlark，表示该码点的 UTF-8 编码字节，例如 <code>b&quot;\u00e9&quot;</code> 等于 <code>b&quot;\xc3\xa9&quot;</code>。</p>
+<p>1.2.2 <strong>精确数值字面量</strong>：Laylark 没有 IEEE-754 浮点字面量，全部数值字面量按拼写形式直接解释为离散精确整数（<code>int</code>）或连续精确有理数（<code>num</code>）（第 2 章 2.2.1、2.2.4）：</p>
+<ul>
+<li><strong>整数字面量（运行时类型 <code>int</code>）</strong>：沿用 Starlark 规范（0.3.1），支持十进制（<code>0</code> 或 <code>[1-9][0-9]*</code>，非零十进制不得带前导零）、十六进制（<code>0x</code>/<code>0X</code>）与八进制（<code>0o</code>/<code>0O</code>），不支持数字下划线分隔符；<strong>不提供二进制字面量 <code>0b</code>/<code>0B</code></strong>，源码中出现 <code>0b</code>/<code>0B</code> 前缀整数字面量报词法错误（<code>E1-2</code>），诊断应提示改用 <code>int(&quot;...&quot;, 2)</code> 或 <code>int(&quot;0b...&quot;, 0)</code>；数值字面量后紧跟字母（如 <code>6burgle</code>）同样是非法数值字面量，报 <code>E1-2</code>；
+</li><li><strong>小数与指数字面量（运行时类型 <code>num</code>）</strong>：沿用 Starlark 浮点的词法拼写形式，但在词法分析阶段<strong>必须保留原始十进制文本</strong>并直接按十进制精确构造 <code>num</code> 有理数 <span class="math">d × 10<sup>k</sup></span>（即使约分后分母为 1，如 <code>1.0</code>、<code>2.5e6</code>，其运行时类型仍为 <code>num</code> 而非 <code>int</code>），严禁经由宿主二进制浮点数（IEEE-754）中转：
+</li></ul>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>DecimalLit = DecDigits &#x27;.&#x27; [DecDigits] [Exponent]
+           | &#x27;.&#x27; DecDigits [Exponent]
+           | DecDigits Exponent
+DecDigits  = [0-9]+
+Exponent   = (&#x27;e&#x27; | &#x27;E&#x27;) [&#x27;+&#x27; | &#x27;-&#x27;] DecDigits</code></pre></figure>
+<p>合规实现必须满足下列精确数值、指数、负号与取整组合的最小一致性恒等式：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>表达式</th><th>必须成立的精确结果</th></tr></thead><tbody><tr><td><code>0.1 == 1 / 10</code></td><td><code>True</code></td></tr><tr><td><code>0.1 != 0.10000000000000001</code></td><td><code>True</code></td></tr><tr><td><code>0.1 * 10 == 1</code></td><td><code>True</code></td></tr><tr><td><code>1e-3 == 1 / 1000</code></td><td><code>True</code></td></tr><tr><td><code>2.5e6 == 2500000</code></td><td><code>True</code></td></tr><tr><td><code>-2 ** 2 == -4</code></td><td><code>True</code></td></tr><tr><td><code>(-2) ** 2 == 4</code></td><td><code>True</code></td></tr><tr><td><code>2 ** -3 == 1 / 8</code></td><td><code>True</code></td></tr><tr><td><code>2 ** 3 ** 2 == 512</code></td><td><code>True</code></td></tr><tr><td><code>floor(-1.5) == -2</code></td><td><code>True</code></td></tr><tr><td><code>ceil(-1.5) == -1</code></td><td><code>True</code></td></tr><tr><td><code>(-3) // 2 == -2</code> 且 <code>(-3) % 2 == 1</code></td><td><code>True</code></td></tr><tr><td><code>floor(-1e-1) == -1</code></td><td><code>True</code></td></tr></tbody></table></div>
+<p>1.2.3 <strong>关键字与保留记号</strong>：</p>
+<ul>
+<li><strong>有效关键字</strong>：<code>and</code>、<code>break</code>、<code>class</code>（仅用于 1.3.6 模块顶层类定义）、<code>continue</code>、<code>def</code>、<code>elif</code>、<code>else</code>、<code>for</code>、<code>from</code>（仅用于 1.1.2 文件标记）、<code>if</code>、<code>import</code>（仅用于 1.1.2 文件标记）、<code>in</code>、<code>is</code>（仅用于 1.3.3 空值测试）、<code>lambda</code>、<code>load</code>、<code>not</code>、<code>or</code>、<code>pass</code>、<code>return</code>、<code>while</code>；
+</li><li><strong>保留拒收关键字</strong>（不得用作标识符；作语句使用时按 1.4.1 报 <code>E1-5</code> 并给替代提示，作标识符使用时报 <code>E1-3</code>）：<code>as</code>、<code>assert</code>、<code>async</code>、<code>await</code>、<code>del</code>、<code>except</code>、<code>finally</code>、<code>global</code>、<code>nonlocal</code>、<code>raise</code>、<code>try</code>、<code>with</code>、<code>yield</code>；
+</li><li><strong>上下文专用名</strong>：<code>package</code>、<code>use</code>、<code>cell</code>、<code>entry</code>、<code>abstract</code> 不是词法关键字（保持与 Python 语法兼容，例如允许 <code>use</code> 作关键字参数名、属性名或局部形参/变量名，如 <code>def helper(use): return use</code>），仅在 1.1.3 包声明、1.3.1 顶层函数装饰器、1.3.6 类定义与类内 <code>@cell</code> 方法装饰器及第 4 章 4.3.1/4.3.3 顶层包导入中具有特定语法角色（其中 <code>use</code> 的遮蔽严格按第 3 章 3.1.8 词法块判定，内层函数/推导式/类体局部绑定绝不禁用外层模块顶层的 <code>ident = use(...)</code> 包导入，见第 4 章 4.3.1）；
+</li><li><strong>运算符与分隔符</strong>：在 Starlark 规范（0.3.1）运算符与分隔符表的基础上新增 <code>**</code> 与 <code>**=</code>（1.3.4）、装饰器前缀 <code>@</code>（1.3.1、1.3.6；二元矩阵乘 <code>@</code> 与 <code>@=</code> 按 1.4.1 报 <code>E1-5</code>）、返回类型箭头 <code>-&gt;</code> 以及仅用于变长同构元组类型标注 <code>tuple[T, ...]</code> 的省略号 <code>...</code>（1.3.7）。
+</li></ul>
+<p>1.2.4 <strong>基本 f-string 词法与语法</strong>：Laylark 支持基本 f-string 字面量，以 <code>f</code> 或 <code>F</code> 前缀配单引号、双引号或三引号（<code>f&quot;...&quot;</code>、<code>f&#x27;...&#x27;</code>、<code>f&quot;&quot;&quot;...&quot;&quot;&quot;</code>、<code>f&#x27;&#x27;&#x27;...&#x27;&#x27;&#x27;</code>）。字面文本中的 <code>{{</code> 与 <code>}}</code> 分别转义为单个字面字符 <code>{</code> 与 <code>}</code>；单层花括号 <code>{ Expr }</code> 内包含一个非空 Laylark 表达式，按书写顺序从左到右求值并按第 2 章 2.3.2–2.3.4 的 <code>str()</code> 规则转为字符串再拼接。在 0.1 中，基本 f-string 不支持格式说明符（<code>{expr:spec}</code>）、转换标志（<code>{expr!r}</code>/<code>{expr!s}</code>）、调试等号（<code>{expr=}</code>）、原始前缀（<code>rf</code>/<code>fr</code>）、花括号内直接出现反斜杠、花括号内复用与外层相同的引号界定符，或嵌套 f-string；出现上述写法、未配对 <code>{</code>/<code>}</code> 或空 <code>{}</code>，一律报基本错误 <code>E1-2</code>；替换字段内的表达式按一般规则检查，表达式本身的错误按所违反的规则报 <code>E1-3</code> 或 <code>E1-5</code>，例如替换字段中写集合字面量报 <code>E1-3</code>。</p>
+<h2 id="s-1-3">1.3 相对 Starlark 的语法差别<a class="h-anchor" href="#s-1-3" aria-label="#">#</a></h2>
+<p>本节列出 Laylark 相对 Starlark 规范（0.3.1）的全部语法扩充与改动（其余未改动文法规范性引用 Starlark 规范；完整差别清单汇总于第 21 章）。</p>
+<p>1.3.1 <strong>模块顶层装饰器 <code>@cell</code> 与 <code>@entry</code></strong>：Laylark 允许在模块顶层的 <code>def</code> 定义语句之前附加 <code>@cell</code> 或 <code>@entry</code> 装饰器（类定义上的 <code>@abstract</code> 与继承 <code>BaseTech</code> 类体内的 <code>@cell</code> 方法装饰器见 1.3.6）：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>DecoratedDef = &#x27;@&#x27; (&#x27;cell&#x27; | &#x27;entry&#x27;) [&#x27;(&#x27; [Arguments] &#x27;)&#x27;] NEWLINE DefStmt</code></pre></figure>
+<p>模块顶层的 <code>@cell</code> 与 <code>@entry</code> 必须直接位于模块顶层（禁止出现在函数、<code>@cell</code>、<code>@entry</code>、<code>if</code>、<code>for</code>、<code>while</code> 内部；<code>@entry</code> 亦禁止出现在 <code>class</code> 体内）；同一 <code>def</code> 只能带一个装饰器，不得叠加多个装饰器，也不得使用 <code>@cell</code> 与 <code>@entry</code> 之外的其他函数装饰器名（违反任一项报 <code>E1-4</code>；类与类方法上的非法装饰器按 1.3.6 报 <code>E1-6</code>）。模块顶层的 <code>@cell</code> 与 <code>@entry</code> 都必须写出 <code>tech=</code> 关键字参数，声明所需的工艺类或所绑定的工艺实现（第 5 章 5.2.6、5.6.2，第 18 章 18.4）；缺少时报 <code>E18-7</code>。</p>
+<p>1.3.2 <strong>模块顶层控制流与重新赋值</strong>：与 Starlark 规范（0.3.1）不同，Laylark 允许在模块顶层直接书写 <code>if</code>、<code>for</code>、<code>while</code> 语句（可任意嵌套），并允许在模块加载期间对顶层普通变量执行重新赋值与增量赋值（第 3 章 3.1.7、3.2.2–3.2.3）。但是，导入语句 <code>load(...)</code> 与 <code>ident = use(...)</code> 仍须直接位于模块顶层语句序列中，不得置于 <code>if</code>、<code>for</code>、<code>while</code> 或函数体内（第 4 章 4.3 节）。</p>
+<p>1.3.3 <strong>受限空值测试 <code>x is None</code> 与 <code>x is not None</code></strong>：相对 Starlark 禁用 <code>is</code>，Laylark 在比较表达式文法中<strong>仅开放右侧为裸字面量标识符 <code>None</code> 的两种非链式空值测试形式</strong>（与 Starlark 规范 <code>c0af0ea</code> 第 0 章 0.3.1 运算符优先级表中的其余比较运算保持同优先级；下式中的 <code>HigherExpr</code> 表示 Starlark <code>c0af0ea</code> 优先级表中高于比较级的表达式层级，即按位或 <code>|</code> 及其以上全部一元/二元运算与 <code>PrimaryExpr</code>）：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>NullCheck  = HigherExpr &#x27;is&#x27; [&#x27;not&#x27;] &#x27;None&#x27;</code></pre></figure>
+<p>凡不匹配上述两式的任何 <code>is</code> 或 <code>is not</code> 写法——包括 <code>None is x</code>、<code>None is not x</code>、<code>a is b</code>、<code>x is (None)</code>，以及与其他比较串联的链式写法（如 <code>a == b is None</code> 或 <code>x is None is None</code>）——即使位于永不执行的分支内，也<strong>必须在语法分析阶段报静态语法错误（<code>E1-3</code>）</strong>。右侧的 <code>None</code> 是直接判定 <code>None</code> 单例的语法字面量，不经由变量作用域查找（即使某块中遮蔽了预声明名 <code>None</code>，<code>x is None</code> 仍判定 <code>x</code> 是否为真正的 <code>None</code> 单例，与第 2 章 2.5.2 一致）。</p>
+<p>1.3.4 <strong>整数指数幂运算 <code>**</code> 与 <code>**=</code></strong>：Laylark 在 Starlark 规范 <code>c0af0ea</code> 的表达式与增量赋值文法中纳入幂运算符 <code>**</code> 与 <code>**=</code>（紧高于乘除级，高于左侧一元运算符 <code>+</code>、<code>-</code>、<code>~</code>，采用<strong>右结合</strong>，且允许右侧操作数带一元运算符，与 Python 一致；下式引用 Starlark <code>c0af0ea</code> 的 <code>PrimaryExpr</code>）：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>Factor     = (&#x27;+&#x27; | &#x27;-&#x27; | &#x27;~&#x27;) Factor | Power
+Power      = PrimaryExpr [&#x27;**&#x27; Factor]
+AugAssign  = &#x27;+=&#x27; | &#x27;-=&#x27; | &#x27;*=&#x27; | &#x27;/=&#x27; | &#x27;//=&#x27; | &#x27;%=&#x27; | &#x27;**=&#x27;
+           | &#x27;&amp;=&#x27; | &#x27;|=&#x27; | &#x27;^=&#x27; | &#x27;&lt;&lt;=&#x27; | &#x27;&gt;&gt;=&#x27;</code></pre></figure>
+<p>精确语义与整数指数限制见第 2 章 2.2.5 与第 3 章 3.2.6。</p>
+<p>1.3.5 <strong>点访问与 f-string</strong>：成员点访问 <code>PrimaryExpr &#x27;.&#x27; IDENT</code>（沿用 Starlark 规范 <code>c0af0ea</code> <code>DotSuffix</code> 文法）用于内置类型方法、领域值（几何值、结构、放置句柄、网表视图、工艺接口）属性与方法以及 <code>use()</code> 返回的包命名空间成员（第 2 章 2.4.3；字典不提供点访问，须用 <code>d[&quot;k&quot;]</code>）以及类属性与方法（1.3.6）。基本 f-string 见 1.2.4。</p>
+<p>1.3.6 <strong>模块顶层类定义 <code>class</code>、<code>@abstract</code> 与类内 <code>@cell</code> 方法</strong>：Starlark 没有 <code>class</code>。Laylark 允许在模块顶层用 <code>class</code> 语句定义类（可选附加无参装饰器 <code>@abstract</code> 标记抽象类），供普通包与工艺包共用（工艺接口与工艺实现即是类，第 18 章）；在继承 <code>BaseTech</code> 的类体内还允许对方法附加 <code>@cell</code> 或 <code>@cell(name=&quot;...&quot;)</code> 定义类内 <code>@cell</code> 方法。类的值语义与求值规则见第 3 章 3.7：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>ClassDef   = [&#x27;@&#x27; &#x27;abstract&#x27; NEWLINE] &#x27;class&#x27; IDENT [&#x27;(&#x27; [Bases] &#x27;)&#x27;] &#x27;:&#x27; ClassSuite
+Bases      = Test (&#x27;,&#x27; Test)* [&#x27;,&#x27;]
+ClassSuite = NEWLINE INDENT ClassStmt+ DEDENT
+ClassStmt  = DocString NEWLINE                                     # 仅允许作类体第一条语句
+           | IDENT [&#x27;:&#x27; TypeExpr] &#x27;=&#x27; Test NEWLINE                 # 类属性；@abstract 类内 Test 可为 ABSTRACT（3.7.6）
+           | [&#x27;@&#x27; &#x27;cell&#x27; [&#x27;(&#x27; [Arguments] &#x27;)&#x27;] NEWLINE] DefStmt    # 方法或类内 @cell 方法
+           | &#x27;pass&#x27; NEWLINE</code></pre></figure>
+<p><code>class</code> 语句必须直接位于模块顶层（禁止出现在函数、<code>@cell</code>、<code>@entry</code>、<code>if</code>、<code>for</code>、<code>while</code> 或另一个类体内部），类体只能包含上式所列语句；类至多只能带一个无括号的 <code>@abstract</code> 装饰器（<code>@abstract(...)</code> 带括号、叠加装饰器或使用其他类装饰器名报 <code>E1-6</code>）；类方法至多只能带一个 <code>@cell</code> 或 <code>@cell(...)</code> 装饰器（带 <code>@entry</code>、<code>@abstract</code> 或其他方法装饰器，或叠加装饰器报 <code>E1-6</code>）。形参句法约束按定义种类区分如下（保持与既有规则兼容）：</p>
+<ol>
+<li><strong>同名初始化方法（<code>def Cls(self):</code>，方法名与所属类名相同）</strong>：不得附加 <code>@cell</code>，形参表必须<strong>恰好包含一个无默认值的普通形参</strong>（习惯写为 <code>self</code>，语法不限字面拼写；零形参、多于一个形参、带默认值，或含 <code>*args</code>/<code>**kwargs</code>/仅限关键字形参，均在语法分析阶段报 <code>E1-6</code>；第 3 章 3.7.5）；
+</li><li><strong>类内 <code>@cell</code> 方法（带 <code>@cell</code> 或 <code>@cell(...)</code> 的类方法）</strong>：非同名初始化方法，形参表<strong>首个形参必须是无默认值的普通形参</strong>，作为隐式接收者槽位（习惯命名为 <code>self</code>，语法不强制字面拼写为 <code>&quot;self&quot;</code>，但与所有 <code>@cell</code> 一样不得声明名为 <code>name</code> 的形参，否则静态报 <code>E5-3</code>；零普通形参、首个形参带默认值或无普通形参仅有 <code>*args</code>/<code>**kwargs</code>/仅限关键字形参，均在语法分析阶段报 <code>E1-6</code>）；首个形参之后为调用方传入的用户形参；
+</li><li><strong>普通类方法（不带装饰器的非初始化 <code>def</code>）</strong>：沿用既有语法规则，语法阶段不限制形参个数、首个形参名拼写或默认值（例如 <code>def f(*args):</code> 在语法上合法；零参 <code>def f():</code> 在经类读取调用传入隐式接收者时按第 3 章 3.4.3 报实参绑定错误 <code>E3-8</code>，覆盖祖先方法时按 3.7.5 第 3 步检查签名兼容 <code>E3-13</code>）。
+</li></ol>
+<p><strong>顶层与类内 <code>@cell</code> 省写 <code>tech=</code> 的阶段界线</strong>：模块顶层裸写无括号的 <code>@cell</code> 或 <code>@entry</code> 保持既有语法校验阶段即报 <strong><code>E18-7</code></strong>；模块顶层带括号 <code>@cell(...)</code> / <code>@entry(...)</code> 先在模块加载执行装饰器时校验实参形状（<code>@cell</code> 位置实参、未知关键字或重复关键字报 <code>E3-8</code>，<code>@entry</code> 报 <code>E5-4</code>），再核对缺失或非法的 <code>tech=</code> 报 <strong><code>E18-7</code></strong> 及 <code>check_flatten=</code> 布尔类型报 <strong><code>E2-2</code></strong>（第 5 章 5.2.6、5.6.2）。<strong>仅类体内的 <code>@cell</code> 方法允许无括号裸写 <code>@cell</code> 或省略 <code>tech=</code> 写作 <code>@cell(name=&quot;...&quot;, check_flatten=...)</code></strong>；类内 <code>@cell(...)</code> 出现位置实参、<code>name</code>/<code>tech</code>/<code>check_flatten</code> 以外关键字或重复关键字在类体加载执行时报 <code>E3-8</code>，显式传入 <code>tech=</code> 或所属类不继承 <code>BaseTech</code> 在类体加载执行时报 <strong><code>E18-7</code></strong>，<code>check_flatten</code> 非布尔值报 <strong><code>E2-2</code></strong>。</p>
+<p>违反上述类位置或类体句法任一项报 <code>E1-6</code>；但类体中的裸类型标注 <code>x: T</code>（无 <code>= Test</code>）按 1.3.7 报 <code>E1-5</code>，类体中的 <code>load(...)</code> 或 <code>p = use(...)</code> 按导入语句位置错误报 <code>E4-1</code>（第 4 章 4.3.1）。</p>
+<p>1.3.7 <strong>可选动态运行时类型标注语法</strong>：Laylark 支持在变量赋值（顶层与局部）、类体属性赋值以及 <code>def</code>（普通函数、模块顶层 <code>@cell</code>、类方法与类内 <code>@cell</code> 方法；不含 <code>lambda</code>）的形参与返回值上书写可选类型标注，省略时保持动态类型（运行时检查语义见第 2 章 2.1、2.4.6 与第 3 章 3.1.10、3.2.5、3.4.3）：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>ebnf</figcaption><pre><code>AnnAssign  = IDENT &#x27;:&#x27; TypeExpr &#x27;=&#x27; Test NEWLINE
+DefStmt    = &#x27;def&#x27; IDENT &#x27;(&#x27; [TypedParams] &#x27;)&#x27; [&#x27;-&gt;&#x27; TypeExpr] &#x27;:&#x27; Suite
+TypedParam = IDENT [&#x27;:&#x27; TypeExpr] [&#x27;=&#x27; Test]
+           | &#x27;*&#x27; [IDENT [&#x27;:&#x27; TypeExpr]]
+           | &#x27;**&#x27; IDENT [&#x27;:&#x27; TypeExpr]
+TypeExpr   = TypeTerm (&#x27;|&#x27; TypeTerm)*
+TypeTerm   = IDENT &#x27;[&#x27; TypeSub &#x27;]&#x27; | TypeAtom
+TypeAtom   = &#x27;None&#x27; | IDENT (&#x27;.&#x27; IDENT)*
+TypeSub    = &#x27;(&#x27; &#x27;)&#x27;                             # 仅用于空元组 tuple[()]
+           | TypeTerm &#x27;,&#x27; &#x27;...&#x27;                  # 仅用于同构变长元组 tuple[T, ...]
+           | TypeTerm (&#x27;,&#x27; TypeTerm)* [&#x27;,&#x27;]</code></pre></figure>
+<p>语法分析阶段强制执行下列四条约束，违反者均按越界 Python 语法构造报 <strong><code>E1-5</code></strong> 并附具体替代提示（1.4.1）：</p>
+<ol>
+<li><strong>严禁只标类型不赋值</strong>：无论在模块顶层、函数/cell 局部块还是 <code>class</code> 类体中，裸写 <code>IDENT &#x27;:&#x27; TypeExpr NEWLINE</code>（缺少 <code>&#x27;=&#x27; Test</code>）一律报 <strong><code>E1-5</code></strong>，诊断必须提示改写为 <code>x: T = ABSTRACT</code>（抽象类属性）或赋具体初值（如 <code>x: T | None = None</code>），杜绝未初始化变量与抽象属性歧义；
+</li><li><strong>仅限单标识符绑定标类型</strong>：对下标、属性或解包目标附加类型标注（如 <code>a[0]: int = 1</code>、<code>C.x: int = 1</code>、<code>(a, b): tuple = t</code>）一律报 <strong><code>E1-5</code></strong>；
+</li><li><strong>省略号 <code>...</code> 仅限 <code>tuple[T, ...]</code></strong>：在 <code>tuple[T, ...]</code> 第二下标槽位之外的任何位置书写 <code>...</code>（包括 Python 中常见的空函数体 <code>def f(): ...</code>）一律报 <strong><code>E1-5</code></strong>，提示抽象方法体请写 <code>ABSTRACT</code>（且类须标 <code>@abstract</code>），空具体函数体请写 <code>pass</code>；
+</li><li><strong>类型下标仅限裸标识符基底</strong>：Laylark 0.1 不提供用户自定义泛型类或 <code>typing.List[...]</code> 等限定泛型拼写，带下标的参数化类型形式仅允许裸标识符基底 <code>IDENT &#x27;[&#x27; TypeSub &#x27;]&#x27;</code>（求值期核对为第 2 章 2.4.6 的四种内置容器类型）；对点访问路径、<code>None</code> 或其他非裸标识符基底附加类型下标（如 <code>pkg.T[int]</code>、<code>Known.T[int]</code>）在语法分析阶段直接报 <strong><code>E1-5</code></strong>（即使位于未执行分支内，亦先于第 3 章 3.1.10 的静态根名解析）。
+</li></ol>
+<h2 id="s-1-4">1.4 越界写法与替代提示<a class="h-anchor" href="#s-1-4" aria-label="#">#</a></h2>
+<p>1.4.1 <strong>语法分析阶段拒绝与替代提示</strong>：文件标记检查（1.1.2、<code>E1-1</code>）优先于首条语句的越界判定（若文件首条非文档字符串语句直接写作 <code>import ...</code> 或非 <code>__future__</code> 的 <code>from ...</code>，先报缺少文件标记 <code>E1-1</code> 并可附带导入替代提示）。通过文件标记检查后，Python 中存在、但 Laylark 不允许的语法构造，解释器必须在语法分析阶段立即报错（<code>E1-5</code>），不得推迟到运行期，且诊断消息必须给出具体的替代写法。下列越界写法及其必备提示要求逐项规定如下：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>越界写法</th><th>诊断必须给出的替代提示方向</th></tr></thead><tbody><tr><td><code>import ...</code> 或非 1.1.2 文件标记的 <code>from ... import ...</code></td><td>提示语言内置词汇（几何、取整、单位常数等）无需导入；包内其他 <code>.lyk</code> 文件请用 <code>load(&quot;rel.lyk&quot;, ...)</code>；跨包请用 <code>pkg = use(&quot;pkg&quot;, version=&quot;x.y.z&quot;)</code></td></tr><tr><td><code>try</code> / <code>except</code> / <code>finally</code> / <code>raise</code></td><td>提示 Laylark 无异常捕获机制；前置校验请用条件分支 <code>if</code>，显式报错请用 <code>fail(...)</code></td></tr><tr><td><code>with</code></td><td>提示 Laylark 能力封闭、无 I/O 或上下文管理器；请用普通语句或辅助函数</td></tr><tr><td><code>global</code> / <code>nonlocal</code></td><td>提示函数不能重绑全局或外层变量；请返回新值，或就地修改外层未冻结的可变容器</td></tr><tr><td><code>yield</code> / <code>yield from</code></td><td>提示无生成器语法；请构造并返回 <code>list</code></td></tr><tr><td><code>async</code> / <code>await</code></td><td>提示求值严格同步确定；请使用普通 <code>def</code> 与 <code>@cell</code></td></tr><tr><td><code>del</code> 或列表切片赋值 <code>a[i:j] = ...</code></td><td>提示可变容器请用 <code>.pop()</code>/<code>.remove()</code>/<code>.clear()</code>；已放置的 GDS 图形不可删除，请改上游语句或使用负片层 <code>.neg</code></td></tr><tr><td><code>assert</code> 关键字语句</td><td>提示版图检查请调用 Laylark 断言函数（第 16 章），立即中止请调用 <code>fail(...)</code></td></tr><tr><td><code>match</code> / <code>case</code>、海象运算符 <code>:=</code>、二元 <code>@</code> / <code>@=</code></td><td>提示改用 <code>if</code>/<code>elif</code>/<code>else</code> 或独立赋值语句</td></tr><tr><td>裸类型标注 <code>x: T</code>（无 <code>= Expr</code>）、非单标识符类型标注（如 <code>a[0]: T = 1</code>、<code>C.x: T = 1</code>）</td><td>提示 Laylark 禁止只标类型不赋值；抽象类属性请写 <code>x: T = ABSTRACT</code>，普通变量或可选属性请赋具体初值（如 <code>x: T | None = None</code>），且仅对单标识符变量/属性绑定标类型（1.3.7）</td></tr><tr><td><code>tuple[T, ...]</code> 之外的省略号 <code>...</code>（如 <code>def f(): ...</code>）</td><td>提示抽象方法体请写 <code>ABSTRACT</code>（所属类加 <code>@abstract</code>），空具体体请写 <code>pass</code>（1.3.7）</td></tr></tbody></table></div>
+<p>1.4.2 <strong>已移除内置名的静态名字解析与遮蔽衔接</strong>：四个已移除的 Starlark 内置名（<code>float</code>、<code>dir</code>、<code>getattr</code>、<code>hasattr</code>，第 2 章 2.7.3；<code>print</code> 已恢复为仅写诊断日志的标准内置函数）在预声明块中作为<strong>已移除内置哨兵条目</strong>登记，与第 3 章 3.1.4 静态名字解析及 3.1.8 遮蔽规则按下列唯一次序衔接：</p>
+<ol>
+<li><strong>用户同名绑定优先（允许正常遮蔽）</strong>：若源码在局部块、外层函数/推导式块或模块顶层显式绑定了上述名字（如 <code>def dir(): ...</code> 或局部 <code>float = 1</code>），静态解析按 3.1.4/3.1.8 绑定到该用户定义，正常求值、不触发 <code>E2-8</code>；
+</li><li><strong>未遮蔽的静态引用或调用（含未执行分支与类型标注位置）</strong>：若任意词法位置（含类型标注根名位置，第 3 章 3.1.10）引用或调用上述四个名字且对应可见外层用户块均未绑定它，则静态解析在该名字出现处命中预声明块中的已移除内置哨兵，<strong>必须在求值开始前对该名字报基本错误 <code>E2-8</code></strong>（而非把该名字本身当作未定义名报 <code>E3-1</code>），且诊断必须给出替代建议（例如改用精确有理数、显式字典键或 <code>fail(...)</code>）。<strong>源码顺序优先级边界</strong>：本条“<code>E2-8</code> 取代 <code>E3-1</code>”<strong>仅限对同一个名字自身的归类判定</strong>，绝不把源码中后出现的已移除内置名全局提级到先出现的其他静态名字错误之前（在 3.1.9 <code>E3-12</code> 全模块预扫描与 3.1.7 <code>E3-3</code> 之后，静态名字检查按源码出现顺序逐个名字判定：例如 <code>def f(x=float, y: Missing = 1): pass</code> 先报 <code>float</code> 的 <strong><code>E2-8</code></strong>，而反向 <code>def f(x=Missing, y: float = 1): pass</code> 先报 <code>Missing</code> 的 <strong><code>E3-1</code></strong>）。
+</li></ol>
+<p>1.4.3 <strong>上游文法不含、报语法错误的写法</strong>：下列写法不在 Starlark <code>c0af0ea</code> 的文法（第 0 章 0.3.1）之内，也不在 1.4.1 的替代提示表中，在语法分析阶段报 <code>E1-3</code>：</p>
+<ul>
+<li><code>u&quot;...&quot;</code> 等 Starlark 没有规定的字符串前缀；
+</li><li>链式比较，例如 <code>a &lt; b &lt; c</code>、<code>a == b != c</code>（比较运算不可结合；<code>is</code> 的链式写法见 1.3.3，同样报 <code>E1-3</code>）；
+</li><li>同一个 <code>def</code> 或 <code>lambda</code> 的形参列表中出现重复的形参名，例如 <code>def f(x, x):</code>。
+</li></ul>
+<p><strong>文法取交集</strong>：Laylark 的文法取上游 <code>c0af0ea</code> 文法与 Python 文法的交集，保证 <code>.lyk</code> 文件能被 Python 工具解析。上游允许而 Python 不允许的写法在语法分析阶段报 <code>E1-3</code>，例如推导式条件中不加括号的 <code>lambda</code>：<code>[x for x in y if lambda: None]</code>（第 21 章 21.2 第 13 项）。</p>
+<h2 id="s-1-5">1.5 语言版本混用<a class="h-anchor" href="#s-1-5" aria-label="#">#</a></h2>
+<p>1.5.1 <strong>允许同一次求值混用不同版本的文件</strong>：Laylark 标准允许在同一次求值中同时加载文件标记（1.1.2）声明了不同语言版本的 <code>.lyk</code> 源码文件（例如入口文件声明 <code>laylark_0_1</code>，所导入的某库包文件声明另一受支持版本）。每个 <code>.lyk</code> 文件必须各自按照其文件标记所声明的语言版本执行词法分析、语法分析与求值语义。</p>
+<p>1.5.2 <strong>支持版本集合由实现定义</strong>：某个具体解释器支持哪些语言版本属于<strong>由实现定义（implementation-defined）</strong>项（第 0 章 0.2.2），解释器<strong>必须在本次求值报告中写明</strong>其支持的语言版本集合以及本次求值实际加载的各文件语言版本（第 17 章；仅实现 Laylark 0.1 冻结基线的解释器仅支持 <code>(0, 1)</code>）。凡遇到任意加载文件（含导入包内的文件）声明了当前解释器不支持的语言版本，解释器必须报基本错误（<code>E1-1</code>），不得静默降级按其他版本解析。模块的生效语言版本计入 <code>@cell</code> 复用缓存键（第 5 章 5.4.2）。</p>
+<p>1.5.3 <strong>跨版本文件之间传值的规则</strong>：当解释器同时支持同一主版本系列内的多个语言版本（例如 <code>0.1</code> 与未来的 <code>0.y</code>）并加载了对应文件时，跨版本传值遵守下列唯一规则（不同主版本间的混用规则留待未来主版本规范定义）：</p>
+<ol>
+<li><strong>装载与共用值</strong>：同一主版本系列内全部受支持文件均可正常加载并共享统一的值空间；所有共用核心类型与领域值直接传递、不作隐式转换；调用跨版本定义的函数或 <code>@cell</code> 时，被调体严格按其定义文件自身声明的语言版本求值；
+</li><li><strong>高次版本新增值的不透明透传</strong>：若高次版本文件构造了较低版本文件未定义的新值类型并将其传入较低版本文件，较低版本文件<strong>允许</strong>在装载期与运行期不透明地接收、存入局部变量/容器并转发该值，不得在跨模块边界提前拒绝；
+</li><li><strong>首次未定义操作与 <code>@cell</code> 绑定</strong>：仅当较低版本文件实际执行了该版本对该值类型未定义的运算、属性访问或字符串格式化时，在执行该操作的时刻报类型错误（<code>E2-2</code>）；若该值属于第 5 章 5.2.2 禁止传入 <code>@cell</code> 的类别，则在 <code>@cell</code> 参数完整绑定检查阶段报 <code>E5-1</code>。
+</li></ol>
+<h2 id="s-1-6">1.6 本章基本错误<a class="h-anchor" href="#s-1-6" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E1-1（文件标记缺失、非法或语言版本不支持）</strong>：<code>.lyk</code> 文件缺少强制首条语句 <code>from __future__ import laylark_&lt;major&gt;_&lt;minor&gt;</code>、标记位置或格式不合法（含 <code>package(...)</code> 出现在文件标记之前），或所声明的语言版本不被当前解释器支持（1.1.2、1.1.3、1.5.2）。
+</li><li><strong>E1-2（词法错误）</strong>：源文件含非法 UTF-8 字节、非法缩进、非法数值字面量（含 <code>0b</code>/<code>0B</code> 二进制前缀与数字后紧跟字母，如 <code>6burgle</code>）、非法字符串或字节串转义（含越界或代理 Unicode 码点），或基本 f-string 写法本身的违规（含不支持的写法、未配对花括号与空 <code>{}</code>；替换字段内表达式本身的错误按一般规则报 <code>E1-3</code> 或 <code>E1-5</code>）（1.1.1、1.2.1、1.2.2、1.2.4）。
+</li><li><strong>E1-3（语法错误）</strong>：违反 Laylark 文法的句法错误，包括使用保留关键字作标识符，不匹配 <code>x is None</code> 或 <code>x is not None</code> 的一切 <code>is</code>/<code>is not</code> 写法（如 <code>a is b</code>），以及 1.4.3 所列的 <code>u&quot;...&quot;</code> 等未规定的字符串前缀、链式比较、重复形参名与上游文法允许而 Python 文法不允许的写法（1.2.3、1.3.3、1.4.3）。
+</li><li><strong>E1-4（非法的顶层函数装饰器或包声明位置）</strong>：在模块顶层之外的函数上使用 <code>@cell</code>/<code>@entry</code>（继承 <code>BaseTech</code> 的类方法上的 <code>@cell</code> 除外，1.3.6）、在顶层 <code>def</code> 上叠加多个装饰器或使用 <code>@cell</code>/<code>@entry</code> 之外的装饰器名，或 <code>package(...)</code> 声明未紧跟在文件标记之后第一句（文件标记之后另见其他语句或位于控制流块内）或在同文件重复出现（1.1.3、1.3.1）；参数形式与取值错误报 <code>E4-6</code>（第 4 章 4.1.2）。
+</li><li><strong>E1-5（越界 Python 语法构造）</strong>：在语法分析阶段检测到 <code>import</code>、非文件标记的 <code>from</code>、<code>try</code>/<code>except</code>/<code>finally</code>/<code>raise</code>、<code>with</code>、<code>global</code>、<code>nonlocal</code>、<code>yield</code>、<code>async</code>/<code>await</code>、<code>del</code>、切片赋值、<code>assert</code> 语句、<code>match</code>/<code>case</code>、<code>:=</code>、二元 <code>@</code>/<code>@=</code>、无赋值的裸类型标注 <code>x: T</code>、非单标识符目标的类型标注，或 <code>tuple[T, ...]</code> 之外的省略号 <code>...</code>（如 <code>def f(): ...</code>）等越界构造，诊断须给出替代写法（1.1.2、1.3.7、1.4.1）。
+</li><li><strong>E1-6（非法的类定义位置、类装饰器或类体语句）</strong>：<code>class</code> 语句不在模块顶层（位于函数、<code>@cell</code>、<code>@entry</code>、控制流块或另一类体内），类带 <code>@abstract</code> 以外的装饰器、<code>@abstract(...)</code> 带括号或叠加类装饰器，类方法带 <code>@cell</code> 以外的装饰器或叠加装饰器，类内 <code>@cell</code> 方法缺少首个无默认值的普通接收者形参，类体含 1.3.6 所列之外的语句，或与类同名的初始化方法附加了 <code>@cell</code>、形参不是恰好一个无默认值的普通形参（1.3.6；第 3 章 3.7.5）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="00-scope.html"><span class="sp-dir">← 上一章</span><b>第 0 章 · 范围、用语与一致性</b></a><a class="sp-next" href="02-values.html"><span class="sp-dir">下一章 →</span><b>第 2 章 · 值与类型</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-1-1">1.1 源文件、文件标记与包声明位置</a></li>
+    <li class="lv2"><a href="#s-1-2">1.2 词法要素与精确数值字面量</a></li>
+    <li class="lv2"><a href="#s-1-3">1.3 相对 Starlark 的语法差别</a></li>
+    <li class="lv2"><a href="#s-1-4">1.4 越界写法与替代提示</a></li>
+    <li class="lv2"><a href="#s-1-5">1.5 语言版本混用</a></li>
+    <li class="lv2"><a href="#s-1-6">1.6 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

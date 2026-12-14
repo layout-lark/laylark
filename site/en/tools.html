@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" data-locale="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tools · Laylark</title>
+<meta name="description" content="Scope and CLI usage of the Python reference prototype, the WebGL2 / Canvas 2D viewer and layer styles, and the Rust core toolchain foundation.">
+
+<link rel="alternate" hreflang="en" href="../en/tools.html">
+<link rel="alternate" hreflang="zh-CN" href="../zh/tools.html">
+<link rel="alternate" hreflang="x-default" href="../en/tools.html">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/languages.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="tools">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Pages" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="Pages"><a href="./">Home</a>
+      <a href="language.html">Language</a>
+      <a href="gallery.html">Cases</a>
+      <a class="is-on" aria-current="page" href="tools.html">Tools</a>
+      <a href="agents.html">Agents</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a></nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="On this page" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <details class="language-menu"><summary class="lang-link" aria-label="Choose language: English">EN<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav class="language-options" aria-label="Choose language"><a href="../en/tools.html" hreflang="en" lang="en" data-lang-link data-language="en" aria-current="true">English<span aria-hidden="true">✓</span></a><a href="../zh/tools.html" hreflang="zh-CN" lang="zh-CN" data-lang-link data-language="zh">简体中文<span aria-hidden="true"></span></a></nav></details>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch color theme"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<section class="hero tour-hero" id="top" aria-labelledby="tools-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · TOOLS</span><span class="chip chip-warn">No production CLI yet</span></p>
+      <h1 id="tools-title" class="tour-h1">Tools</h1>
+      <p class="lead">Today the repository holds a Python reference prototype covering the full 0.1 frozen baseline, a WebGL2 / Canvas 2D layout viewer with layer styles, and the Rust core foundation layer; the production interpreter, checker, and installable CLI are not yet built.</p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+<nav id="toc" aria-label="Contents">
+  <p class="toc-title">Contents</p>
+  <ul>
+    <li><a href="#prototype">Python prototype</a></li>
+    <li><a href="#covers">Coverage</a></li>
+    <li><a href="#use">CLI usage</a></li>
+    <li><a href="#viewer">Viewer and styles</a></li>
+    <li><a href="#toolchain">Rust toolchain</a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="prototype" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · Python prototype</p>
+      <h2>Python reference prototype</h2>
+      <p class="lead">A clause-by-clause tree-walking interpreter and checker built for specification validation, open-PDK cases, and differential testing against the Rust implementation—prioritizing fidelity over speed.</p>
+    </header>
+  <table class="kv">
+    <tr><th>Runtime</th><td>Python 3.11+, standard library only</td></tr>
+    <tr><th>Numbers</th><td><code>int</code> and <code>fractions.Fraction</code> only (default 333-bit cap); tests ban <code>float</code>, <code>eval</code>, and <code>exec</code></td></tr>
+    <tr><th>Execution</th><td>Parsed via <code>ast</code> and evaluated node by node without running host code</td></tr>
+    <tr><th>Verification</th><td>1,680+ unit tests, 1,330+ <code>.lyk</code> conformance cases (including 144 multi-level checker cases), SKY130 / GF180MCU / OTA2 regression suites, and independent KLayout XOR and record checks</td></tr>
+    <tr><th>Status</th><td>Full 0.1 frozen baseline, private repository</td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="covers" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · Coverage</p>
+      <h2>Prototype coverage</h2>
+    </header>
+  <div class="split">
+    <div class="card is"><h3>Implemented (full 0.1 baseline)</h3><ul>
+      <li>Language core: <code>laylark_0_1</code> marker, syntax whitelist, distinct <code>int</code>/<code>num</code>, <code>trunc</code> and <code>fixed_num_str</code>, optional runtime types and call-site container tag propagation, <code>@abstract</code>/<code>ABSTRACT</code>, in-class <code>@cell</code>, override signature checks, <code>tech()</code> gating, and <code>stdlib/geometry</code></li>
+      <li>Exact regions: Booleans, rectangular grow/shrink, components, canonical contours, orthogonal transforms, <code>set_bbox()</code>, and <code>Path</code>/<code>Polygon.points</code></li>
+      <li>Placement, negative-layer cutting, grid checks, <code>AREF</code> arrays, readback, re-placing, and <code>flatten=True</code></li>
+      <li>GDSII stream I/O, structure naming (<code>name_num</code>, <code>name_layer</code>, <code>arg_hash</code>), equivalence merging, and external GDS with layer maps</li>
+      <li>SPICE/CDL and Spectre netlist reading, <code>device()</code>/<code>netmap</code>/<code>devmap</code> bindings, pure-point pins, and connectivity extraction with <code>stop</code>/<code>within</code>/<code>pin_map</code></li>
+      <li>All 10 normative built-in assertions, <code>sel.*</code> (including <code>sel.own</code>), waivers, <code>@cell(..., check_flatten=True)</code>, unified <code>--check-level 0|&lt;k&gt;|auto|full</code> (default <code>auto</code>), plus offline <code>laylark check</code> from GDS + check evidence</li>
+    </ul></div>
+    <div class="card isnt"><h3>Outside prototype scope</h3><ul>
+      <li>Cell caching and lenient mode (every run evaluates cold in the default conservative mode)</li>
+      <li>Netlist declarations in single-cell test entries (<code>cell</code> subcommand)</li>
+      <li>A few edge cases of readback through references rotated off 90°</li>
+    </ul></div>
+  </div>
+  </div>
+</section>
+
+<section id="use" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">03 · CLI usage</p>
+      <h2>CLI usage</h2>
+      <p class="lead">From <code>prototype/</code>, <code>run</code> evaluates an entry to GDS; <code>check</code> runs assertions at <code>--check-level 0|&lt;k&gt;|auto|full</code> (default <code>auto</code>) or offline from GDS and evidence; <code>cell</code> tests a single cell with explicit <code>--dbu</code> and <code>--grid</code>.</p>
+    </header>
+  <figure class="code"><figcaption>Command line</figcaption><pre><code><span class="ln"><span class="tx">python -m laylark run top.lyk --path stdlib --path pkgs -o top.gds</span></span><span class="ln"><span class="tx">python -m laylark check --check-level full ota2_top.lyk --entry sky_ota2 --path stdlib --path pkgs --gds-out ota2.gds --evidence ev.json --check-report rep.json</span></span><span class="ln"><span class="tx">python -m laylark check --gds ota2.gds --input-evidence ev.json --check-level full</span></span><span class="ln"><span class="tx">python -m laylark cell lib.lyk CELL --tech pdk.tech_impl --dbu 0.001 --grid 0.005 --args "[2]"</span></span></code></pre></figure>
+  <table class="kv">
+    <tr><th>Exit codes</th><td>0 ok · 1 basic error · 2 resource abort · 3 unimplemented · 4 CLI/host error</td></tr>
+    <tr><th>Diagnostics</th><td>Error code, file:line:col, replacement hint, non-blocking warnings (<code>warning:int-from-num</code>, <code>warning:bbox-redefined</code>), call stack, and placement path (<a href="agents.html#errors">examples</a>)</td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="viewer" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">04 · Viewer and styles</p>
+      <h2>Layout viewer and layer styles</h2>
+      <p class="lead">A zero-dependency WebGL2 / Canvas 2D viewer (<code>viewer/</code>) with <code>laylark-layer-styles/1</code> palettes, in-place hierarchy drill-down, read-only <code>.spi</code> netlists, local edit-and-rebuild, and static export (<a href="gallery.html#viewer">embedded on the cases page</a>).</p>
+    </header>
+  <ul class="prose">
+    <li><b>Rendering.</b> Instanced WebGL2 geometry textures with a pixel-exact Canvas 2D fallback; no npm packages or frontend build step.</li>
+    <li><b>Layer styles.</b> <code>laylark-layer-styles/1</code> supports auto-discovery via <code>tool_config["viewer"]</code>, KLayout <code>.lyp</code> two-way conversion (<code>viewer/styles/convert/lyp.py</code>), and Virtuoso DRF/techfile/layermap import (<code>viewer/styles/convert/virtuoso.py</code>).</li>
+    <li><b>Local &amp; static modes.</b> <code>python viewer/local/serve.py</code> serves live editing and re-evaluation on loopback; <code>python viewer/local/export_static.py</code> writes a static folder for any HTTP server. The viewer is evolving from prototype <code>laylark-scene/1</code> scenes toward the <code>laylark-record/1</code> evaluation-record architecture.</li>
+  </ul>
+  </div>
+</section>
+
+<section id="toolchain" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">05 · Rust toolchain</p>
+      <h2>Production Rust toolchain (<code>impl/</code>)</h2>
+    </header>
+  <div class="note"><p><strong>Core foundation ready; interpreter, checker, and installable CLI not yet released.</strong> All pure core crates enforce <code>#![forbid(unsafe_code)]</code>, ban floating-point arithmetic, and ban non-deterministic hash maps.</p></div>
+  <ul class="prose">
+    <li><b>Frozen internal interfaces (7).</b> Diagnostics, host, exact numbers, GDS, geometry (v0), check-evidence helpers, and syntax.</li>
+    <li><b>Implemented foundation crates.</b> <code>laylark-diag</code>, <code>laylark-host</code>, <code>laylark-num</code>, <code>laylark-geom</code> (v0), <code>laylark-gds</code>, <code>laylark-evidence</code>, <code>laylark-compare</code> (cross-checked against KLayout), and <code>laylark-syntax</code>—verified byte-identical between native and <code>wasm32-wasip1</code> builds via <code>cargo xtask ci</code>; <code>laylark-record</code> (evaluation records) is in progress.</li>
+    <li><b>Still ahead.</b> The Rust layout model (<code>laylark-layout</code>), custom Starlark-derived interpreter (<code>laylark-eval</code>), netlist adapter (<code>laylark-netlist</code>), independent checker (<code>laylark-check</code>), formatter/LSP, and CLI (<code>laylark-cli</code>) remain to be built and differentially verified against the Python prototype.</li>
+  </ul>
+  </div>
+</section>
+
+</main>
+</div>
+
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 frozen specification baseline (Chinese working text; English becomes normative at formal release). Code and site under MIT; language specification under CC-BY-4.0. The first public release publishes the specification, official logo, and site; no production CLI is released yet. Minimal examples use invented layers; open-PDK cases use SKY130 and GF180MCU.</p>
+    </div>
+    <div>
+      <h4>See also</h4>
+      <ul>
+        <li><a href="timeline.html">Full timeline</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li><a href="https://github.com/layout-lark/laylark">GitHub</a></li>
+        <li>Code &amp; site MIT · spec CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/languages.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

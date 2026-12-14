@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>附录 B 内置断言类别目录 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 附录 B：内置断言类别目录（Catalogue of assertion kinds）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a class="here" href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（5 节）</summary><ul><li class="lv2"><a href="#s-b-1">B.1 共同约定与总览表</a></li>
+    <li class="lv2"><a href="#s-b-2">B.2 几何类断言</a></li>
+    <li class="lv2"><a href="#s-b-3">B.3 连通类断言</a></li>
+    <li class="lv2"><a href="#s-b-4">B.4 无位置断言与通用预期个数</a></li>
+    <li class="lv2"><a href="#s-b-5">B.5 0.1 明确不收录的候选类别说明（资料性）</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>附录 B</span><span class="chip">规范性</span></p><h1>附录 B　内置断言类别目录（规范性）</h1><p class="spec-en-sub">Catalogue of assertion kinds · <code>docs/spec/appendix-b-assertions.md</code></p></header>
+<p>本附录为 Laylark 0.1 的<strong>规范性附录</strong>。除第 16 章 16.4.5 已完整规定的区域避让断言 <code>assert_keepout</code> 外，本附录逐类规定其余 <strong>9 个标准内置原子断言类别</strong>（连同 <code>assert_keepout</code> 共 <strong>10 个规范性内置断言</strong>，全部预声明于 0.1 预声明名字块中）。</p>
+<p>本附录遵循内置断言设计准则（内置断言只是少量原子检查，不放工艺专用的组合规则；宁愿漏报，不要误报；宽度、间距保持纯几何早筛，工艺接口仅导出保守下界），逐类规定调用签名、选择范围、选到对象数 <code>selected</code> 的唯一计数口径、违例点集、违例计数口径、证据窗口与“未检查”依赖边界，以及已知误报与漏报边界。0.1 明确不收录的候选类别说明见 B.5 节（资料性）。</p>
+<h2 id="s-b-1">B.1 共同约定与总览表<a class="h-anchor" href="#s-b-1" aria-label="#">#</a></h2>
+<p>B.1.1 <strong>原子类别边界与公共参数</strong>：Laylark 0.1 共内置 <strong>10 个规范性原子断言类别</strong>：几何类 6 个（第 16 章 16.4.5 的 <code>keepout</code>，以及本附录 B.2 的 <code>width</code>、<code>space</code>、<code>enclosure</code>、<code>symmetric</code>、<code>inside_ring</code>）、连通类 2 个（B.3 的 <code>isolated</code>、<code>connected</code>；分别取代早期草案名 <code>short</code> 与合一后的 <code>open</code>/<code>same_net</code>）、无位置参数与基数类 2 个（B.4 的 <code>param_match</code>、<code>count</code>）。除不带 <code>expect</code> 的 <code>assert_keepout</code> 与将 <code>expect</code> 作为必填核心参数的 <code>assert_count</code> 外，其余 8 类均支持第 16 章 16.2.3 的可选关键字修饰 <code>expect: int | None = None</code>，全部 10 类均支持 16.2.4 的可选仅限关键字参数 <code>name: str | None = None</code>，登记成功后均返回 <code>None</code>（16.1.1、16.2.1）。检查器在统一检查层级 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>）及 <code>@cell(..., check_flatten=False)</code> 逐边展开语义（第 16 章 16.5.1）下按第 16 章 16.4 节统一执行违例闭点集计数、四种结果优先次序、双图依赖型“未检查”与深度截断稳定性判定。</p>
+<p>B.1.2 <strong>10 个规范性内置断言类别总览</strong>：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>序号</th><th>类别名（<code>cls</code>）</th><th>调用函数名</th><th>分组</th><th>核心参数</th><th>违例单元形式</th><th>违例计数口径</th><th>选到对象数 <code>selected</code> 口径</th><th>定义条号</th></tr></thead><tbody><tr><td>1</td><td><code>keepout</code></td><td><code>assert_keepout</code></td><td>几何</td><td><code>layer</code>, <code>region</code>, <code>scope</code>（<code>&quot;own&quot;</code>/<code>&quot;self&quot;</code>/<code>&quot;outside&quot;</code>/<code>&quot;global&quot;</code>）</td><td>闭点集（来源图形与禁布区的正则交）</td><td>违例单元数（16.4.1）</td><td><code>region</code> 几何连通块数（恒精确）</td><td>16.4.5</td></tr><tr><td>2</td><td><code>width</code></td><td><code>assert_width</code></td><td>几何</td><td><code>target</code>（或 <code>layer</code>, <code>window</code>）, <code>d</code></td><td>闭点集（凸包/线段并）</td><td>违例单元数（16.4.1）</td><td>目标区域几何连通块数</td><td>B.2.1</td></tr><tr><td>3</td><td><code>space</code></td><td><code>assert_space</code></td><td>几何</td><td><code>target</code>（或 <code>layer</code>, <code>window</code>；或 <code>target_a</code>, <code>target_b</code>）, <code>d</code></td><td>闭点集（凸包/线段并）</td><td>违例单元数（16.4.1）</td><td>目标区域几何连通块数（双选集为两块数之和）</td><td>B.2.2</td></tr><tr><td>4</td><td><code>enclosure</code></td><td><code>assert_enclosure</code></td><td>几何</td><td><code>outer</code>, <code>inner</code>, <code>d</code></td><td>闭点集（违例确定内块并）</td><td>违例单元数（16.4.1）</td><td><code>inner</code> 几何连通块数</td><td>B.2.3</td></tr><tr><td>5</td><td><code>symmetric</code></td><td><code>assert_symmetric</code></td><td>几何</td><td><code>target</code>, <code>axis</code></td><td>闭点集（对称差）</td><td>违例单元数（16.4.1）</td><td><code>target</code> 几何连通块数</td><td>B.2.4</td></tr><tr><td>6</td><td><code>inside_ring</code></td><td><code>assert_inside_ring</code></td><td>几何</td><td><code>devices</code>, <code>ring</code></td><td>闭点集（溢出环填充区）</td><td>违例单元数（16.4.1）</td><td>选到的器件实例数</td><td>B.2.5</td></tr><tr><td>7</td><td><code>isolated</code></td><td><code>assert_isolated</code></td><td>连通</td><td><code>nets=None</code>（默认子树全有效网）</td><td>闭点集（已知短路连通块二维投影并）</td><td>违例单元数（16.4.1）</td><td>所选网络声明触及的电气连通块数（受不确定影响时未知）</td><td>B.3.1</td></tr><tr><td>8</td><td><code>connected</code></td><td><code>assert_connected</code></td><td>连通</td><td><code>target: str</code>（网名）或 <code>target: Selection</code>（<code>pin</code> 选集）</td><td>逐确定连通块二维投影与确认悬空声明/引脚</td><td>全确定时为断块与确认悬空总数（受不确定影响时整条 <code>unchecked</code>；确定混网报检查期 <code>E16-2</code>）</td><td><strong>网名形式</strong>：所附着电气连通块数 <span class="math">k</span>；<strong><code>pin</code> 选集形式</strong>：选集命中的引脚接入点数 <code>len(S)</code></td><td>B.3.2</td></tr><tr><td>9</td><td><code>param_match</code></td><td><code>assert_param_match</code></td><td>无位置</td><td><code>(param_name, actual, expected)</code> 或 <code>(device_name, param_name=None, *, target_netlist_dev=None)</code></td><td>无位置违例（带 <code>(器件, 参数键)</code> 身份）</td><td><code>1</code>（每项不符计 <code>1</code>）</td><td>核对的参数项数（直接值形式恒为 <code>1</code>）</td><td>B.4.1</td></tr><tr><td>10</td><td><code>count</code></td><td><code>assert_count</code></td><td>无位置</td><td><code>selection</code>, <code>expect</code></td><td>无位置违例</td><td><code>1</code>（不符计 <code>1</code>；几何块数受不确定影响时 <code>unchecked</code>，对象集按区间判定）</td><td><code>selection</code> 选到的对象数或几何连通块数</td><td>B.4.2</td></tr></tbody></table></div>
+<p>注：<code>width</code>、<code>space</code>、<code>enclosure</code>、<code>symmetric</code>、<code>inside_ring</code> 接受第 16 章 16.3 节构造的选择条件 <code>Selection</code>（含仅取本结构直接放置图形的 <code>sel.own(layer, window=None)</code>），同时允许按各类简写直接传入层值 <code>Layer</code>（此时按各类规定的默认范围构造成对应选择条件）；<code>assert_keepout</code> 不接受 <code>Selection</code>，直接通过 <code>scope</code>（<code>&quot;own&quot;</code>/<code>&quot;self&quot;</code>/<code>&quot;outside&quot;</code>/<code>&quot;global&quot;</code>）指定来源归属（第 16 章 16.4.5）。</p>
+<h2 id="s-b-2">B.2 几何类断言<a class="h-anchor" href="#s-b-2" aria-label="#">#</a></h2>
+<p>B.2.1 <strong><code>width</code>（最小宽度早筛）</strong>：</p>
+<ul>
+<li><strong>参数</strong>：<code>target</code>（<code>geometry</code> 选择条件；简写 <code>assert_width(layer, d, window=None)</code> 时，<code>window is None</code> 等价于 <code>sel.self(layer)</code>，给出 <code>window</code> 时按下方窗口防误切规则检查最终版图 <span class="math">F</span> 的 <code>layer</code>）、阈值 <code>d</code>（正精确有理数 <code>d &gt; 0</code>，单位 μm；<code>d &lt;= 0</code> 在登记期报 <code>E16-2</code>）；
+</li><li><strong>选择范围</strong>：按 <code>target</code> 决定（简写无窗取 <code>self</code>，简写带窗取 <code>final</code> 真实边并按窗口筛标记）；
+</li><li><strong><code>selected</code> 计数</strong>：目标选择条件求得区域的几何连通块数（简写带窗时为与 <code>window</code> 内部相交的 <code>F_layer</code> 完整几何连通块数；若受不确定区影响，按第 16 章 16.4.4(2) 与第 17 章 17.3.3 标为 <code>unknown</code>，不给出上下界，带 <code>expect</code> 时该计数项报 <code>unchecked</code>）；
+</li><li><strong>违例点集（含跨空隙过滤、非平行边与窗口边界过滤）</strong>：
+<ul>
+<li><strong>窗口简写防误切规则</strong>：当以简写 <code>assert_width(layer, d, window=W)</code>（给出正面积窗口 <code>W</code>）调用时，检查器<strong>不得</strong>直接对截断后的 <code>F_layer &amp; W</code> 的人工窗口裁切边计算宽度（否则宽 10 的整片金属被宽 1 的窄窗截出宽 1 条带会误报窄线），而应在扩展求值域 <span class="math">W<sub><span class="m-txt">eval</span></sub> = W.<span class="m-txt">grow</span>(d)</span> 上读取 <span class="math">F<sub><span class="m-txt">layer</span></sub></span> 真实图形，<strong>排除完全落于外扩边界 <span class="math">∂ W<sub><span class="m-txt">eval</span></sub></span> 上的人工裁切边</strong>，对留存的真实边对生成并过滤标记，最后仅保留与用户窗口 <code>W</code> 闭集相交（<span class="math">M ∩ W ≠ ∅</span>）的违例标记；若调用方显式传入自定义组合 <code>geometry</code> 选择条件，则直接对其求值结果区域 <span class="math">R</span> 执行下方边对规则；
+</li><li>设参与检查的规范轮廓有向边（内部在左侧）集合为 <span class="math">E</span>。按第 6 章 6.5.5 枚举全部<strong>内侧相向</strong>边对 <span class="math">(e<sub>1</sub>, e<sub>2</sub>)</span>（方向点积 <span class="math"><span class="m-vec">u</span><sub>1</sub> · <span class="m-vec">u</span><sub>2</sub> &lt; 0</span>，两边界彼此有端点严格位于对方左侧），并<strong>排除在同一轮廓环上共享公共端点的相邻边对</strong>（避免锐角顶点处零距离误报）。对每一对满足 <span class="math">d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>) &lt; d<sup>2</sup></span> 的候选边对：
+<ol>
+<li><strong>平行边对（<span class="math"><span class="m-vec">u</span><sub>1</sub> × <span class="m-vec">u</span><sub>2</sub> = 0</span>）</strong>：若两平行边沿其公共方向的正交投影区间非空重叠，取重叠投影段端点的闭合凸包 <span class="math">M</span>，随后将落入凸包内的空隙区域 <span class="math">M ∖ R</span> 沿该公共方向正交投影并从重叠区间精确扣除，仅保留连线全程落于实心区域 <span class="math">R</span> 内的子区间凸包；若投影不重叠，取唯一最短欧氏距离闭线段 <span class="math">M = <span class="m-over">p<sup>*</sup> q<sup>*</sup></span></span>，仅当闭线段完全落于闭集 <span class="math">R</span> 内（<span class="math">M ⊆ R</span>，不穿过开空隙 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup> ∖ R</span>）时保留；
+</li><li><strong>非平行相向边对（<span class="math"><span class="m-vec">u</span><sub>1</sub> × <span class="m-vec">u</span><sub>2</sub> ≠ 0</span>，如梯形斜边）</strong>：不构造有歧义的二维投影凸包，统一取 <span class="math">e<sub>1</sub></span> 与 <span class="math">e<sub>2</sub></span> 之间实现最短欧氏距离的唯一有理最近点对闭线段 <span class="math">M = <span class="m-over">p<sup>*</sup> q<sup>*</sup></span></span>（两非平行不交闭线段的严格凸平方距离函数有唯一有理极小点对；相交时取交点），随后执行同一精确跨空隙过滤——当且仅当闭线段 <span class="math">M ⊆ R</span>（不穿入开空隙 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup> ∖ R</span>）时保留（例如梯形 <code>(0, 0)-(4, 0)-(4, 2)-(0, 1)</code> 在 <code>d = 1.5</code> 时底边 <code>(0, 0)→(4, 0)</code> 与上边 <code>(4, 2)→(0, 1)</code> 的最近点闭线段 <code>((0, 0), (0, 1))</code> 落于 <span class="math">R</span> 内，准确检出窄端宽 1 违例）；
+</li><li>违例点集为全部留存标记闭点集之并 <span class="math">V</span>；
+</li></ol>
+</li></ul>
+</li><li><strong>违例计数</strong>：<span class="math">V</span> 按第 16 章 16.4.1 拆分的违例单元数；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：按第 16 章 16.3.2 与 16.4.4(2) 沿 <code>target</code> 选择树传播区间 <span class="math">(R<sup>↓</sup>, R<sup>↑</sup>, <span class="m-cal">U</span>)</span>，取不确定邻域 <span class="math">U<sub><span class="m-txt">zone</span></sub> = <span class="m-op">reg</span>(R<sup>↑</sup> ∖ R<sup>↓</sup>).<span class="m-txt">grow</span>(d)</span>（纯不透明层导致 <span class="math">R<sup>↓</sup> = ∅, R<sup>↑</sup> ≠ ∅</span> 时直接依 <span class="math">R<sup>↑</sup></span> 进入 <code>unchecked</code>，不依赖 <span class="math">R<sup>↓</sup>.<span class="m-txt">bbox</span>()</span>）；与 <span class="math">U<sub><span class="m-txt">zone</span></sub></span> 不相交的违例分量为已证实违例，触及部分与受波及区进入未检查范围；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>已通过收窄消除的误报</em>：跨空隙伪宽度、锐角相邻边零距离、窗口简写裁切宽金属产生的人工假边；
+</li><li><em>残留可能误报情形</em>：若某工艺在特定端帽、倒角或局域特殊图形上允许局部宽度小于标称最小宽，使用统一 <code>d</code> 仍可能误报，设计者应将 <code>d</code> 设为该层无条件最小宽度下界或用窗口排除特例区域；显式传入被窄窗截断的复合选择条件（而非窗口简写）时，人工截断边属选集结果边界；
+</li><li><em>接受的漏报</em>：不检查最小面积、随长度/并排关系变化的宽金属或端帽加宽规则，非平行边仅报最短距离线段而不画二维包络，均交官方 DRC。
+</li></ul>
+</li></ul>
+<p>B.2.2 <strong><code>space</code>（最小间距与凹口早筛）</strong>：</p>
+<ul>
+<li><strong>参数</strong>：
+<ul>
+<li>单选集形式（同层间距及同一块内部凹口）：<code>target</code>（<code>geometry</code> 选择条件；简写 <code>assert_space(layer, d, window=None)</code> 同 B.2.1，带 <code>window</code> 时同样排除外扩边界上的人工窗口裁切边并按 <code>W</code> 筛标记）、阈值 <code>d &gt; 0</code>；
+</li><li>双选集形式（跨层或两组图形之间间距）：<code>target_a</code>、<code>target_b</code>（两个 <code>geometry</code> 选择条件）、阈值 <code>d &gt; 0</code>；
+</li></ul>
+</li><li><strong>选择范围</strong>：按 <code>target</code>（或 <code>target_a</code>、<code>target_b</code>）决定；
+</li><li><strong><code>selected</code> 计数</strong>：单选集形式为目标区域几何连通块数；双选集形式为两区域几何连通块数之和（受不确定区影响时标为 <code>unknown</code>、不给上下界，带 <code>expect</code> 时该计数项报 <code>unchecked</code>）；
+</li><li><strong>违例点集（含第三边金属遮挡、非平行边与锐角排除）</strong>：
+<ul>
+<li>单选集形式：对参与检查的规范轮廓有向边集合 <span class="math">E</span>，按第 6 章 6.5.5 枚举全部<strong>外侧相向</strong>边对 <span class="math">(e<sub>1</sub>, e<sub>2</sub>)</span>（方向点积 <span class="math"><span class="m-vec">u</span><sub>1</sub> · <span class="m-vec">u</span><sub>2</sub> &lt; 0</span>，两边界彼此有端点严格位于对方右侧，自然同时覆盖异块间距、同一块内部 U 形凹口 <code>D4</code> 与洞内孤岛 <code>D6</code>），并<strong>排除在同一轮廓环上共享公共端点的相邻边对</strong>（避免锐角凹槽尖端零距离误报）。对满足 <span class="math">d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>) &lt; d<sup>2</sup></span> 的候选边对：
+<ol>
+<li><strong>平行边对（<span class="math"><span class="m-vec">u</span><sub>1</sub> × <span class="m-vec">u</span><sub>2</sub> = 0</span>）</strong>：投影重叠时构造 2D 凸包 <span class="math">M</span>，以金属区域 <span class="math">R</span> 为障碍物将 <span class="math">M ∩ R</span> 沿公共方向正交投影并从重叠区间精确扣除，仅保留视线未被 <span class="math">R</span> 阻断的子区间凸包；投影不重叠时取最短闭线段 <span class="math">M = <span class="m-over">p<sup>*</sup> q<sup>*</sup></span></span>，当且仅当开线段 <span class="math">(p<sup>*</sup>, q<sup>*</sup>)</span> 不穿入 <span class="math"><span class="m-op">int</span>(R)</span>（等价于 <span class="math">M ⊆ <span class="m-over"><span class="m-bb">ℝ</span><sup>2</sup> ∖ R</span></span>）时保留；
+</li><li><strong>非平行相向边对（<span class="math"><span class="m-vec">u</span><sub>1</sub> × <span class="m-vec">u</span><sub>2</sub> ≠ 0</span>）</strong>：统一取唯一有理最近点对闭线段 <span class="math">M = <span class="m-over">p<sup>*</sup> q<sup>*</sup></span></span>，当且仅当开线段 <span class="math">(p<sup>*</sup>, q<sup>*</sup>)</span> 不穿入 <span class="math"><span class="m-op">int</span>(R)</span>（<span class="math">M ⊆ <span class="m-over"><span class="m-bb">ℝ</span><sup>2</sup> ∖ R</span></span>）时保留；
+</li></ol>
+</li><li>双选集形式：在 <span class="math">R<sub>a</sub></span> 与 <span class="math">R<sub>b</sub></span> 间取欧氏间距 <span class="math">&lt; d</span> 的外侧相向边对（若 <code>R_a.intersects(R_b)</code> 则相交区域本身亦计入违例点集，或 <code>touches</code> 时接触闭线段/点计入），以 <span class="math">R<sub>a</sub> ∪ R<sub>b</sub></span> 为障碍物执行同等平行/非平行第三边遮挡；
+</li></ul>
+</li><li><strong>违例计数</strong>：违例点集并集 <span class="math">V</span> 按第 16 章 16.4.1 拆分的违例单元数；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：按第 16 章 16.3.2 与 16.4.4(2) 沿选择树传播 <span class="math">(R<sup>↓</sup>, R<sup>↑</sup>, <span class="m-cal">U</span>)</span> 并取 <span class="math">U<sub><span class="m-txt">zone</span></sub> = Δ R.<span class="m-txt">grow</span>(d)</span> 处理已证实违例与未检查范围并存（纯不透明层 <span class="math">R<sup>↓</sup> = ∅</span> 时仍经 <span class="math">R<sup>↑</sup></span> 保留未检查）；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>已通过收窄消除的误报</em>：平行金属条跨越中间导体的伪间距；窗口简写裁切产生的假边；电位相关间距差异（如某工艺同电位双阱最小距 <code>1.0 μm</code> 小于异电位 <code>1.4 μm</code>）——<strong><code>space</code> 保持纯几何语义，工艺接口仅导出无条件保守下界</strong>，彻底避免同电位误报；
+</li><li><em>残留可能误报情形</em>：若用户自行传入高于工艺无条件最小间距的自定义较大阈值 <code>d</code>，或在双选集形式中两层本允许合法重叠（例如扩散与多晶硅形成栅极）却直接套用 <code>space</code> 而未先做差集排除重叠区；
+</li><li><em>接受的漏报</em>：宽金属分段间距、异电位加严间距、端头/平行长边规则，均交官方 DRC。
+</li></ul>
+</li></ul>
+<p>B.2.3 <strong><code>enclosure</code>（包围量）</strong>：</p>
+<ul>
+<li><strong>参数</strong>：<code>outer</code>（<code>geometry</code> 选择条件，简写给层值时等价于在 <code>inner</code> 选集区间外框扩 <code>d</code> 的范围内取 <code>final</code> 最终版图）、<code>inner</code>（<code>geometry</code> 选择条件，简写给层值时默认取 <code>sel.self(inner_layer)</code>）、阈值 <code>d</code>（非负精确有理数 <code>d &gt;= 0</code>，单位 μm；<code>d &lt; 0</code> 报 <code>E16-2</code>）；
+</li><li><strong>选择范围</strong>：<code>inner</code> 默认 <code>self</code>，<code>outer</code> 默认按 <code>inner</code> 完整区间 <span class="math">(R<sub><span class="m-txt">inner</span></sub><sup>↓</sup>, R<sub><span class="m-txt">inner</span></sub><sup>↑</sup>)</span> 的邻域取 <code>final</code>（若 <span class="math">R<sub><span class="m-txt">inner</span></sub><sup>↓</sup> = R<sub><span class="m-txt">inner</span></sub><sup>↑</sup> = ∅</span> 则 <code>selected = 0</code>、<code>satisfied</code>；若 <span class="math">R<sub><span class="m-txt">inner</span></sub><sup>↓</sup> = ∅</span> 但 <span class="math">R<sub><span class="m-txt">inner</span></sub><sup>↑</sup> ≠ ∅</span> 即 <code>inner</code> 仅有看不透内容，则以 <span class="math">R<sub><span class="m-txt">inner</span></sub><sup>↑</sup></span> 的外框扩 <code>d</code>——若无界则全平面——作为 <code>outer</code> 证据窗口并报 <code>unchecked</code>，绝不因 <code>R_inner^↓.bbox()</code> 为 <code>None</code> 丢失未检查）；
+</li><li><strong><code>selected</code> 计数</strong>：<code>inner</code> 求得区域的几何连通块数（受不确定区影响时标为 <code>unknown</code>、不给上下界，带 <code>expect</code> 时该计数项报 <code>unchecked</code>）；
+</li><li><strong>违例点集</strong>：按第 16 章 16.4.4(2) 单调区间规则：对 <code>R_inner^↓</code> 中不触及 <span class="math">Δ R<sub><span class="m-txt">inner</span></sub></span> 的每个确定内块 <span class="math">c</span>，按第 6 章 6.5.6 检验 <code>encloses(R_outer^↑, c, d)</code>，不满足者并入已证实违例点集 <span class="math">V</span>；仅满足 <code>R_outer^↑</code> 而不满足 <code>R_outer^↓</code> 的内块及受 <span class="math">Δ R<sub><span class="m-txt">inner</span></sub></span> 影响部分进入未检查范围；
+</li><li><strong>违例计数</strong>：<span class="math">V</span> 按第 16 章 16.4.1 拆分的违例单元数；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：沿 <code>outer</code> 与 <code>inner</code> 各自选择树传播真实依赖 <span class="math">(R<sup>↓</sup>, R<sup>↑</sup>, <span class="m-cal">U</span>)</span>（含嵌套的 <code>sel.net</code> 全图连通依赖，16.3.2、16.4.3）；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>可能误报情形</em>：真实工艺中通孔/接触孔常见<strong>非对称包围规则</strong>（例如两端需包围 <span class="math">d<sub><span class="m-txt">end</span></sub></span>、两侧只需 <span class="math">d<sub><span class="m-txt">side</span></sub> &lt; d<sub><span class="m-txt">end</span></sub></span>），或特定尺寸通孔允许单侧零包围；由于原子 <code>enclosure</code> 采用各向同性统一阈值 <code>d</code>，调用方与工艺接口必须仅传入无条件最小下界 <span class="math"><span class="m-op">min</span>(d<sub><span class="m-txt">side</span></sub>, d<sub><span class="m-txt">end</span></sub>)</span> 以防误报；
+</li><li><em>接受的漏报</em>：方向性加严端头包围、多向组合包围规则交官方 DRC。
+</li></ul>
+</li></ul>
+<p>B.2.4 <strong><code>assert_symmetric</code>（轴对称，<code>cls=&quot;symmetric&quot;</code>）</strong>：</p>
+<ul>
+<li><strong>签名与参数</strong>：<code>assert_symmetric(target, axis, *, name=None, expect=None)</code>——<code>target</code> 为 <code>geometry</code> 选择条件（如 <code>sel.own(layer)</code> 或 <code>sel.self(layer)</code>；简写直接传层值 <code>layer</code> 时默认等价于 <code>sel.self(layer)</code>），<code>axis</code> 为本地坐标系中的水平或垂直对称轴，写法为二元组 <code>(&quot;x&quot;, c)</code> 表示竖直轴 <span class="math">x = c</span> 或 <code>(&quot;y&quot;, c)</code> 表示水平轴 <span class="math">y = c</span>，<code>c</code> 为精确有理数（<code>int</code> 或 <code>num</code>）；非法轴参数在登记期报 <code>E16-2</code>；
+</li><li><strong>选择范围</strong>：默认 <code>self</code>，允许任意 <code>geometry</code> 选择条件（例如 <code>sel.own</code>、带窗口的 <code>self</code> 或 <code>final</code>）；
+</li><li><strong><code>selected</code> 计数</strong>：<code>target</code> 求得区域 <span class="math">R</span> 的几何连通块数（受不确定区影响时标为 <code>unknown</code>、不给上下界，带 <code>expect</code> 时该计数项报 <code>unchecked</code>）；
+</li><li><strong>违例点集</strong>：令 <span class="math"><span class="m-op">mirror</span><sub><span class="m-txt">axis</span></sub>(R)</span> 为 <span class="math">R</span> 关于变换后的对称轴作精确有理镜像得到的区域，对称差 <span class="math">V<sub>0</sub> = <span class="m-op">reg</span>((R<sup>↓</sup> ∖ <span class="m-op">mirror</span><sub><span class="m-txt">axis</span></sub>(R<sup>↓</sup>)) ∪ (<span class="m-op">mirror</span><sub><span class="m-txt">axis</span></sub>(R<sup>↓</sup>) ∖ R<sup>↓</sup>))</span>，扣除受不确定影响区 <span class="math">U<sub><span class="m-txt">sym</span></sub> = Δ R ∪ <span class="m-op">mirror</span><sub><span class="m-txt">axis</span></sub>(Δ R)</span> 后得已证实违例 <span class="math">V = <span class="m-op">reg</span>(V<sub>0</sub> ∖ U<sub><span class="m-txt">sym</span></sub>)</span>（第 16 章 16.4.4(2)）；
+</li><li><strong>违例计数</strong>：<span class="math">V</span> 按第 16 章 16.4.1 拆分的违例单元数；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：沿 <code>target</code> 选择树传播 <span class="math">(R<sup>↓</sup>, R<sup>↑</sup>, <span class="m-cal">U</span>)</span> 及其关于对称轴的镜像，仅检查目标依赖上的看不透内容；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>可能误报情形</em>：本断言核对的是严格的纯几何镜像对称；若目标层内混有非对称的 dummy 填充、偏置 tap、单端出线或命名标记金属，会全部报违例——应通过 <code>sel.own</code>、带 <code>window</code> 的 <code>sel.self(layer, window=core_box)</code> 或减去非对称出线区收窄检查对象；
+</li><li><em>接受的漏报</em>：仅检验几何图形对称，不检验金属上的网络归属是否对称互换（电气连通对称另由网络/引脚声明检查）。
+</li></ul>
+</li></ul>
+<p>B.2.5 <strong><code>assert_inside_ring</code>（器件在闭合环内，<code>cls=&quot;inside_ring&quot;</code>）</strong>：</p>
+<ul>
+<li><strong>签名与参数</strong>：<code>assert_inside_ring(devices, ring, *, name=None, expect=None)</code>——<code>devices</code> 为 <code>device</code> 对象选择条件（如 <code>sel.self_devices(cls=&quot;nmos&quot;, body=&quot;vss&quot;)</code>），<code>ring</code> 为 <code>geometry</code> 选择条件（简写仅传环所在层 <code>ring_layer</code> 时，默认取<strong>整张最终版图上的完整环层 <code>sel.final(ring_layer)</code></strong>，<strong>严禁</strong>以当前子结构外框 <code>self_bbox</code> 预先截断环层，以免裁掉完全包住子结构的父层护环）；
+</li><li><strong>选择范围</strong>：<code>devices</code> 取 <code>self</code>（本实例子树声明的器件），<code>ring</code> 默认取整张最终版图 <span class="math">F</span>（允许父层或外部完整闭环包住子结构器件；若调用方显式传入带窗口的 <code>sel.final(ring_layer, window=W)</code>，该显式窗口 <code>W</code> 须足以包住完整闭环，否则先裁剪再填洞会切开环而报违例）；
+</li><li><strong><code>selected</code> 计数</strong>：<code>devices</code> 选到的器件实例总数（配合 <code>expect=N</code> 可防止漏声明器件；若 <code>devices</code> 选择树受不确定几何影响，按 16.4.4(2) 报区间 <span class="math">[|S<sub><span class="m-txt">must</span></sub>|, |S<sub><span class="m-txt">may</span></sub>|]</span>）；
+</li><li><strong>违例点集与单调未检查判定</strong>：在完整环连通块上计算填洞区间 <span class="math">R<sub><span class="m-txt">fill</span></sub><sup>↓</sup> = <span class="m-op">fill_holes</span>(R<sub><span class="m-txt">ring</span></sub><sup>↓</sup>)</span> 与 <span class="math">R<sub><span class="m-txt">fill</span></sub><sup>↑</sup> = <span class="m-op">fill_holes</span>(R<sub><span class="m-txt">ring</span></sub><sup>↑</sup>)</span>，其中 <span class="math"><span class="m-op">fill_holes</span></span> 即第 6 章 6.4.7 公开的 <code>Region.fill_holes()</code>：填充封闭孔洞并返回新的 <code>Region</code>；有缺口的环，其中央与外部连通，不被填上；几段环只在角点相接时围不成洞，同样不被填上（第 6 章 6.3.4“点接触”）。对 <code>devices</code> 区间 <span class="math">(S<sub><span class="m-txt">must</span></sub>, S<sub><span class="m-txt">may</span></sub>)</span> 中的器件 <span class="math">d</span>（代表区域 <span class="math">G<sub>d</sub></span>，第 13 章 13.3.2；若某器件区域未定义/为空且不可算，该器件归入 <code>unchecked</code>）：
+<ul>
+<li>对确定入选器件 <span class="math">d ∈ S<sub><span class="m-txt">must</span></sub></span>：若 <span class="math">G<sub>d</sub> ⊆ R<sub><span class="m-txt">fill</span></sub><sup>↓</sup></span>，因 <code>fill_holes</code> 单调递增，该器件<strong>确定满足</strong>；已证实违例点集并入 <span class="math"><span class="m-op">reg</span>(G<sub>d</sub> ∖ R<sub><span class="m-txt">fill</span></sub><sup>↑</sup>)</span>；未检查范围记入 <span class="math"><span class="m-op">reg</span>(G<sub>d</sub> ∩ (R<sub><span class="m-txt">fill</span></sub><sup>↑</sup> ∖ R<sub><span class="m-txt">fill</span></sub><sup>↓</sup>))</span>；
+</li><li>对仅可能入选器件 <span class="math">d ∈ S<sub><span class="m-txt">may</span></sub> ∖ S<sub><span class="m-txt">must</span></sub></span>：若 <span class="math">G<sub>d</sub> ⊆ R<sub><span class="m-txt">fill</span></sub><sup>↓</sup></span>，则无论入选与否均不构成违例；否则记入未检查范围（不计为已证实违例）；
+</li></ul>
+</li><li><strong>违例计数</strong>：已证实违例点集 <span class="math">V</span> 按第 16 章 16.4.1 拆分的违例单元数；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：沿 <code>ring</code> 与 <code>devices</code> 选择树传播 <span class="math">(R<sup>↓</sup>, R<sup>↑</sup>, <span class="m-cal">U</span>)</span>，并按上述 <code>fill_holes</code> 单调区间消除无关远端看不透图形污染；
+</li><li><strong>验收示例（父层闭环 vs 开口环）</strong>：子结构外框为 <code>[0, 2]^2</code>，器件位于其内；父层在环层上画外边界 <code>[-2, 4]^2</code>、内洞 <code>[-1, 3]^2</code> 的闭合矩形护环（在子结构外框 <code>[0, 2]^2</code> 内无任何环金属）。使用简写 <code>assert_inside_ring(devices=sel.self_devices(), ring=ring_layer)</code> 时，检查器在完整最终版图 <span class="math">F</span> 上填洞得 <span class="math">R<sub><span class="m-txt">fill</span></sub><sup>↓</sup> = [−2, 4]<sup>2</sup> ⊇ [0, 2]<sup>2</sup></span>，判定 <strong><code>satisfied</code></strong>；若对照例在该父层护环右侧故意开缺口（扣除 <code>[3, 4]×[0, 2]</code> 形成 C 形开口环），则完整环无拓扑内部洞，<span class="math">R<sub><span class="m-txt">fill</span></sub><sup>↓</sup> = R<sub><span class="m-txt">ring</span></sub><sup>↓</sup></span> 与 <code>[0, 2]^2</code> 不交，准确判定 <strong><code>violation</code></strong>；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>可能误报情形</em>：（1）<strong>非闭合/带缺口护环</strong>：若护环在目标检查层上因走线让路被故意切开缺口（如 U 形或 C 形环），则环不存在拓扑内部洞，<span class="math">R<sub><span class="m-txt">fill</span></sub> = R<sub><span class="m-txt">ring</span></sub></span>，导致环内全部器件误报违例——本类别仅适用于在检查层上<strong>拓扑闭合</strong>的环，开口金属环应改查连续的底层扩散/注入环或不用本断言；（2）显式传入过小窗口的 <code>sel.final(ring_layer, window=W)</code> 会先裁断闭合环导致误报；（3）器件代表性区域 <code>region</code> 若包含越出护环的引出线（或多器件 cell 省略 <code>region</code> 共用大外框），会产生误报——器件 <code>region</code> 应代表器件本体占地区域；
+</li><li><em>接受的漏报</em>：只检验几何被环包围，不检验护环本身是否经 tap 接到正确电位（环电位归 <code>assert_isolated</code>/<code>assert_connected</code> 检查）。
+</li></ul>
+</li></ul>
+<h2 id="s-b-3">B.3 连通类断言<a class="h-anchor" href="#s-b-3" aria-label="#">#</a></h2>
+<p>所有连通类断言均以整张最终版图 <span class="math">F</span> 按所绑定实现经 <code>tech().connectivity</code> 交付的连通规则表（第 15 章，含表级 <code>stop</code>、表级 <code>pin_map</code> 与每条 <code>connect</code> 规则的 <code>stop</code>/<code>within</code> 局部通孔裁剪；第 16 章 16.1.7）导出的电气连通块（确定图 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 与乐观图 <span class="math">G<sub><span class="m-txt">opt</span></sub></span>，第 16 章 16.4.4）为证据基础；<code>connectivity</code> 为 <code>BaseTech</code> 的缺省值 <code>None</code>（实现未覆盖，附录 I）时一律报 <code>unchecked</code>。只在一点相接的导体不连通（第 6 章 6.3.4“点接触”、第 15 章 15.3.2）；纯点 <code>label_pos</code> 引脚按闭集点包含附着承载导体但不桥接不同导体块（第 15 章 15.5.2）。</p>
+<p><strong>引脚与连通要求</strong>：同一 pin 的几块图形、同一 cell 内同名 pin 的各次放置，可以互不连通；仅凭共用 pin 名不会产生连通性错误，也不触发本节任何断言。需要连通时，由使用者在相应层级显式调用 <code>assert_connected</code>：要求在子单元内部连通，就在子单元写断言（在完整复核 <code>--check-level full</code> 下检查集成状态，或以子单元自身为检查顶层检查孤立状态，第 16 章 16.1.2、16.5.1）；要求集成后连通，就在父层写断言。</p>
+<p><strong>体端</strong>：器件的体端 <code>b</code> 是普通 pin，上层用 <code>inst.pins[&quot;b&quot;][0]</code> 读取。同一阱或衬底上的体端在跨实例间是否导通，由 PDK 的连通规则表（含 <code>stop</code> 隔离阻断与 <code>pin_map</code> 承载覆盖）与最终版图几何决定；例如单阱 CMOS 工艺可在检查顶层用 <code>chip_bounds() - NWELL</code> 派生衬底并列入连通规则表，使位于同一衬底连通块上的体端能相互追踪（第 15 章）。语言不规定专用体端层。</p>
+<p>B.3.1 <strong><code>assert_isolated</code>（网络电气隔离 / 禁短接，<code>cls=&quot;isolated&quot;</code>，取代原草案 <code>short</code>）</strong>：</p>
+<ul>
+<li><strong>签名与参数</strong>：<code>assert_isolated(nets=None, *, name=None, expect=None)</code>——可选过滤条件 <code>nets</code> 接受 <code>None</code>（默认取本实例子树内全部有效电气网络——含 <code>place(..., net=...)</code> 网络声明、带面积 <code>shape</code> 的 <code>pin</code> <strong>以及纯点 <code>label_pos</code> <code>pin</code></strong> 按第 15 章 15.5.2 附着的有效网络；注意该默认电气附着目录宽于仅选面积网络声明的 <code>sel.self_nets()</code>）、单个非空本地网络名 <code>str</code>、非空本地网络名列表 <code>list[str]</code> 或 <code>net</code> 子类别 <code>Selection</code>（传入空串、含非非空串元素的列表或其他类型在登记期报 <code>E16-2</code>）；
+</li><li><strong>选择范围</strong>：义务对象取本实例子树对应的目标有效网络集合（<code>self</code>；<code>nets=None</code> 或按网名给出时包含子树纯点 <code>label_pos</code> 引脚附着的网络，显式传入 <code>nets=sel.self_nets(...)</code> 时按 16.3.3 仅选含面积声明的网络），连通证据固定取整张最终版图 <span class="math">F</span>（整张 <span class="math">F</span> 上其他实例的纯点 <code>pin</code> 同样按第 15 章 15.5.2 参与连通块网络附着，例如非正交透传子实例的纯点 <code>pin</code> 按闭集位置包络进入 <span class="math">G<sub><span class="m-txt">opt</span></sub></span>）；
+</li><li><strong><code>selected</code> 计数与 <code>expect</code> 边界（区分“所选网自身不确定 / 块合并”与“未选网可能接入”，对齐 16.4.4(1)–(2)）</strong>：记所选目标网络集合为 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span>，<code>selected</code> 始终统计<strong>触及本子树 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 的互异电气连通块数量</strong>（绝不按 <code>pin</code> 个数计）：
+<ol>
+<li><strong>精确已知（<code>selected_exact</code> 为非负整数）</strong>：当且仅当 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 集合自身确定、<strong>本实例子树内属于 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 的全部声明与 <code>pin</code> 均为确定附着</strong>，且 <strong><span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 命中的全部连通块均为第 16 章 16.4.4(1) 的确定块（<span class="math">K<sup>↑</sup> = K</span>）</strong>（注意：子图形乐观包络若完全包含在已知无阻断同层导体块内部、未伸出边界亦未桥接他块，则 <span class="math">K<sup>↑</sup> = K</span> 依然成立；离线检查在执行任意 <code>check_level</code> 前均须按第 17 章 17.5.1/17.7.1 在逻辑生成 DAG 上自底向上校验必填 <code>content_envelope</code> 完整性，不再交付 <code>interface_summary</code>，缺失或漏包失配立即报 <code>invalid_evidence</code> 退出码 <code>4</code> 拒绝；非 <code>&quot;full&quot;</code> 检查层级下合法 <code>content_envelope</code> 为 <code>&quot;unknown&quot;</code> 或不足以排除扩张/切割/合并时保守标 <code>selected_exact = &quot;unknown&quot;</code>）时，<code>selected_exact</code> 为在 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 中至少附着了一条来自本子树 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 声明/<code>pin</code> 的互异电气连通块数量。此时即使有<strong>未选网 <span class="math">n&#x27; ∉ <span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span></strong> 在 <span class="math">G<sub><span class="m-txt">opt</span></sub></span> 中可能乐观接入 <span class="math">K</span>（使隔离判定进入 <code>unchecked</code>），<code>selected_exact</code> 仍保持精确整数；若同时给出了 <code>expect=N</code> 且 <code>selected_exact != N</code>，按第 16 章 16.2.3 附加 1 个已证实无位置 <code>expect</code> 违例（未豁免时按 16.4.2 主状态为 <code>violation</code> 并保留短路风险 <code>unchecked_scope</code>）；
+</li><li><strong>未知（<code>selected_exact = &quot;unknown&quot;</code>，不另产生无位置 <code>expect</code> 违例）</strong>：只要 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 集合自身不确定、<strong>本子树内属于 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 的声明/<code>pin</code> 存在任意非确定附着</strong>（0.1 收窄口径，如仅选 <code>&quot;B&quot;</code>、默认 <code>nets=None</code> 含 <code>&quot;B&quot;</code> 或显式列表 <code>[&quot;A&quot;, &quot;B&quot;]</code> 含 45° 透传纯点 <code>&quot;B&quot;</code> 时统一标 <code>unknown</code>，不做跨网并集部分消解），<strong>或 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 命中的任一连通块满足 <span class="math">K<sup>↑</sup> ≠ K</span></strong>（含乐观包络伸出原块边界造成实际几何扩张或跨块合并，或非 <code>&quot;full&quot;</code> 检查层级下合法 <code>content_envelope</code> 为 <code>&quot;unknown&quot;</code> / 粒度不足而无法排除扩张、切割与合并），<code>selected_exact</code> 一律标为 <code>unknown</code>（无论是否给出 <code>expect</code>，且给出任何 <code>expect=N</code> 均不产生无位置违例，16.4.4 例 8）；
+</li></ol>
+</li><li><strong>违例点集与已知轮廓豁免并存</strong>：在 <code>check_level = &quot;full&quot;</code> 下（或在非 <code>&quot;full&quot;</code> 检查层级下且已证实违例单元满足第 16 章 16.5.1(4) 深度截断稳定性条件、不会被未展开子结构的隐藏内容合并或改变轮廓/豁免配额时），对 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 中每一个触及了本实例子树至少一条目标网络声明或 <code>pin</code> 的电气连通块 <span class="math">K</span>，若 <span class="math">K</span> 上（含来自整张 <span class="math">F</span> 中任何其他实例的网络声明与面积/纯点 <code>pin</code>）共附着了<strong>两个或两个以上不同的</strong>（经路径换名后的有效顶层）网络名，则任何相容物理实现均无法拆开该短路，将 <span class="math">K</span> 全部导体层在 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 中的已知二维几何并集 <span class="math">⋃<sub>(C, r) ∈ K</sub> r</span> 并入已证实违例点集 <span class="math">V</span>；
+</li><li><strong>违例计数</strong>：<span class="math">V</span> 按第 16 章 16.4.1 拆分的已证实违例单元数（每个单元保留贡献电气块的规范签名供 16.6.3 第 4 级排序）；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：严格遵守第 16 章 16.4.3–16.4.4(1) 与 16.5.1(4) 判定：仅考察连通相关层 <span class="math"><span class="m-cal">L</span><sub><span class="m-txt">conn</span></sub></span> 上的看不透图形、非正交透传引用或未展开子结构截断边界。<strong>无论是否指定了 <code>expect</code></strong>，凡某已知短路块<strong>或本实例所选目标网络 <span class="math"><span class="m-cal">N</span><sub><span class="m-txt">sel</span></sub></span> 触及的任一连通块</strong>满足 <span class="math">K<sup>↑</sup> ≠ K</span>（含同一所选网络的另一分离岛经远端已知通孔伸入异层未知区导致 <span class="math">K<sup>↑</sup> ⊊ K</span>，依赖必须从 <span class="math">G<sub><span class="m-txt">opt</span></sub></span> 中 <span class="math">K<sup>↑</sup> ∖ K</span> 的真实连通扩张边追踪，严禁仅按已知块二维投影邻域查找而漏掉远端通孔或误拉入无通孔相连的异层重叠未知图形！），或在 <span class="math">G<sub><span class="m-txt">opt</span></sub></span> 中存在两个不同有效顶层网络（至少一方属本实例目标网络，含非正交透传纯点 <code>pin</code> 闭集包络乐观附着）在 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 未同块却汇入同一乐观分量，均必须同时将涉事看不透或未展开子结构来源列入 <code>unchecked_scope</code>。此时 <code>waiver(...)</code>（含带 <code>region=...</code> 的区域豁免）照常按稳定已证实违例单元在 <strong><span class="math">G<sub><span class="m-txt">known</span></sub></span> 中的已知轮廓</strong>匹配压制；若全部已证实违例均被豁免压制而 <code>unchecked_scope</code> 仍非空（例如一岛已知短路被豁免压制、同一所选网另一岛存在远端乐观扩张 <span class="math">K<sup>↑</sup> ≠ K</span>），按 16.4.2 优先次序实例主状态为 <strong><code>unchecked</code></strong>（绝不降为 <code>waived</code>）；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>可能误报情形</em>：（1）在单点开尔文连接或星形接地（如 <code>AGND</code> 与 <code>DGND</code> 在专用 <code>net_tie</code> 处物理短接）场景下，若两网仍保留不同顶层网络名且连通规则未在 <code>net_tie</code> 阻断层设置 <code>stop</code>，会触发 <code>assert_isolated</code>——应配置 <code>stop</code>、在 <code>net_tie</code> 处合网或编写精确限域豁免；（2）多个子结构本意共享同一父网络却漏写 <code>netmap</code>，因未映射本地网络按实例独立（第 13 章 13.2.3），连到一起时会报违例（此为真实声明缺失提示）；
+</li><li><em>接受的漏报</em>：未附带任何网络声明的金属（例如无声明的外部 GDS 内部走线或漏写 <code>net=</code> 的手工走线）发生物理碰连时，因缺少冲突网络声明而不会报 <code>assert_isolated</code>（由官方 DRC/LVS 兜底）。
+</li></ul>
+</li></ul>
+<p>B.3.2 <strong><code>assert_connected</code>（网络或同网引脚选集单块连通，<code>cls=&quot;connected&quot;</code>，合一取代原草案 <code>open</code> 与 <code>same_net</code>）</strong>：</p>
+<ul>
+<li><strong>签名与双形态分派</strong>：
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-bi">assert_connected</span>(target, *, name=<span class="c-const">None</span>, expect=<span class="c-const">None</span>)</code></pre></figure>
+<br>按首参 <code>target</code> 的类型唯一分派为两种形态（传入空串，或既非 <code>str</code> 亦非 <code>pin</code> 子类别 <code>Selection</code>——例如误传 <code>geometry</code>/<code>device</code>/<code>net</code> 子类别 <code>Selection</code>——在登记期报 <strong><code>E16-2</code></strong>）：
+<ol>
+<li><strong>字符串网名形式（<code>target: str</code>）</strong>：将非空本地网络名 <code>target</code> 沿放置路径 <span class="math">π</span> 换名为顶层网络名 <span class="math">n<sub>T</sub></span>，义务对象为本实例子树中经换名后等于 <span class="math">n<sub>T</sub></span> 的<strong>全部有效网络声明与全部已放置 <code>pin</code></strong>（同时包含带面积 <code>shape</code> 的引脚与<strong>纯点 <code>label_pos</code> 引脚</strong>，共 <span class="math">D<sub><span class="m-txt">tot</span></sub></span> 条，按第 15 章 15.5.1–15.5.2 附着承载导体；注意纯点引脚参与本电气连通附着目录，只是不计入 16.3.3 的 <code>sel.self_nets()</code> 对象选择器）；
+</li><li><strong>引脚选择条件形式（<code>target: Selection</code>，子类别为 <code>pin</code>）</strong>：义务对象为 <code>target</code> 在本检查上下文中选出的已放置 <code>pin</code> 接入点集合（同时支持带面积 <code>shape</code> 的引脚与纯点 <code>label_pos</code> 引脚，第 15 章 15.5.2、第 16 章 16.3.3–16.3.4）。
+</li></ol>
+</li><li><strong><code>pin</code> 选集形式的同网前置约束与检查期混网 <code>E16-2</code></strong>：
+<ul>
+<li>在<strong>全部 <code>check_level</code>（<code>0</code>、<code>&lt;k&gt;</code>、<code>&quot;auto&quot;</code>、<code>&quot;full&quot;</code>）</strong>下，均<strong>必须先</strong>基于完整引脚声明与 <code>netmap</code> 层次（含 <code>AREF</code> 逐元素绑定及未展开子树已登记的 <code>pin</code>）对 <code>target</code> 求得引脚区间 <span class="math">(S<sub><span class="m-txt">must</span></sub>, S<sub><span class="m-txt">may</span></sub>, <span class="m-cal">U</span>)</span> 并对确定下界 <span class="math">S<sub><span class="m-txt">must</span></sub></span> 执行同网校验（严禁在非 <code>&quot;full&quot;</code> 检查层级下因存在未被 <code>target</code> 选中的无关子结构引脚、因 <code>AREF</code> 阵列或因深度截断而跳过对 <span class="math">S<sub><span class="m-txt">must</span></sub></span> 的混网检查！）；每个已放置 <code>pin</code> 的本地引脚名 <code>p.name</code> 沿其所属实例放置路径换名为唯一有效顶层网络名，记 <span class="math">N<sub><span class="m-txt">must</span></sub> = {<span class="m-op">net</span><sub>T</sub>(p) ∣ p ∈ S<sub><span class="m-txt">must</span></sub>}</span>、<span class="math">N<sub><span class="m-txt">may</span></sub> = {<span class="m-op">net</span><sub>T</sub>(p) ∣ p ∈ S<sub><span class="m-txt">may</span></sub>}</span>；
+</li><li>若 <span class="math">|N<sub><span class="m-txt">must</span></sub>| ≥ 2</span>（<strong>确定混网</strong>：选集下界已包含至少两个不同有效顶层网络的引脚，例如把未映射的左管栅与右管栅选入同一 <code>assert_connected</code>），属于错误的断言写法，在检查期立即报基本错误 <strong><code>E16-2</code></strong>（主位置指向该 <code>assert_connected</code> 调用表达式起点；命令行退出码 <code>1</code>；保留已成功生成的有效输出 GDS、结构清单、检查证据与求值报告；仅将当前检查顶层置 <code>completed = False</code>、四态计数各置 <code>0</code>，第 17 章 17.3.1 第 3 项）；
+</li><li>若 <span class="math">|N<sub><span class="m-txt">must</span></sub>| ≤ 1</span> 且 <span class="math">|N<sub><span class="m-txt">may</span></sub>| ≥ 2</span>（仅乐观上界可能选入异网引脚），不报 <code>E16-2</code>，本实例判为 <strong><code>unchecked</code></strong> 并列出 <span class="math"><span class="m-cal">U</span></span>（同时若 <span class="math">|S<sub><span class="m-txt">must</span></sub>| &lt; |S<sub><span class="m-txt">may</span></sub>|</span> 保留 <code>selected_interval = [|S_must|, |S_may|]</code>）。
+</li></ul>
+</li><li><strong>两种形态的 <code>selected</code> 计数与 <code>expect</code> 单位区隔</strong>：
+<ul>
+<li><strong>字符串网名形式</strong>：全确定条件下，<code>selected_exact</code> 为本子树目标网有效声明与 <code>pin</code>（含纯点 <code>pin</code>）在 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 中附着的<strong>互异电气连通块数 <span class="math">k</span></strong>（<span class="math">D<sub><span class="m-txt">tot</span></sub> == 0</span> 时 <code>selected_exact = 0</code> 并标“空选集 — 无声明”；<span class="math">D<sub><span class="m-txt">tot</span></sub> &gt; 0</span> 且 <span class="math">k == 0</span> 时 <code>selected_exact = 0</code> 并另列确认悬空声明/引脚数 <code>dangling_declarations = d_dang</code>），<code>expect=N</code> 比对连通块数 <span class="math">k</span>；当存在任何非确定附着或非确定块（<span class="math">K<sup>↑</sup> ≠ K</span>）时，<code>selected_exact</code> 标为 <code>unknown</code>、整条实例报 <code>unchecked</code>（不另加无位置 <code>expect</code> 违例）；
+</li><li><strong><code>pin</code> 选集形式</strong>：当引脚选集本身未受不确定几何影响（<span class="math">S<sub><span class="m-txt">must</span></sub> = S<sub><span class="m-txt">may</span></sub> = S</span>）时，<code>selected_exact</code> 恒为<strong>选集命中的引脚接入点个数 <code>len(S)</code></strong>（<code>len(S) == 0</code> 时标“空选集”），全确定下 <code>expect=N</code> 比对引脚接入点数 <code>len(S)</code>（例如检查差分对共源极的 2 个源端 pin 已连通写作 <code>assert_connected(sel.self_pins(name=&quot;s&quot;), expect=2)</code>）；若引脚选集本身受不确定几何影响（<span class="math">|S<sub><span class="m-txt">must</span></sub>| &lt; |S<sub><span class="m-txt">may</span></sub>|</span>），<code>selected_exact</code> 标为 <code>unknown</code> 且<strong>必须同时输出有限集合区间 <code>selected_interval = [|S_must|, |S_may|]</code></strong>（与 <code>assert_count</code> 同口径，不得丢失区间）；若引脚选集精确已知（<span class="math">S<sub><span class="m-txt">must</span></sub> = S<sub><span class="m-txt">may</span></sub> = S</span>）但存在非确定附着或所附着连通块满足 <span class="math">K<sup>↑</sup> ≠ K</span>，整条实例按下方第 1 项报 <strong><code>unchecked</code></strong>，<strong>保留已知精确引脚数 <code>selected_exact = len(S)</code>，且即使给了 <code>expect != len(S)</code> 亦严禁在整条连通判定为 <code>unchecked</code> 时另行叠加无位置 <code>expect</code> 违例</strong>（<code>confirmed_violation_count = 0</code>，<code>unwaived_violation_count = 0</code>）。
+</li></ul>
+</li><li><strong>双图确定块收窄判据、状态分支与违例单元身份（衔接 16.4.4(1)、16.6.3(4)）</strong>：
+<ol>
+<li><strong>存在选集不确定、非确定附着或非确定连通块（<span class="math">K<sup>↑</sup> ≠ K</span>，含远端已知通孔经异层未知区桥接，16.4.4 例 2、例 4–7，或非 <code>&quot;full&quot;</code> 检查层级下命中未展开子结构未知连通边界）</strong>：<strong>整条实例报 <code>unchecked</code></strong>（不产出部分已证实违例单元，不消耗豁免配额，不产生混合结果），在未检查依赖中写出涉事看不透来源或未展开子结构放置边界；
+</li><li><strong>选集确定且全部目标声明 / 所选引脚接入点均为确定附着（且所附着块均满足 <span class="math">K<sup>↑</sup> = K</span>，在 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 上精确判定）</strong>：设目标对象集合（<span class="math">D<sub><span class="m-txt">tot</span></sub></span> 条有效声明，或 <span class="math">|S|</span> 个所选引脚接入点）在 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 中共附着于 <span class="math">k</span> 个互异确定电气连通块 <span class="math">K<sub>1</sub>, …, K<sub>k</sub></span>，另有 <span class="math">d<sub><span class="m-txt">dang</span></sub></span> 个目标对象确定悬空（不附着任何有效导体块；纯点 <code>label_pos</code> 引脚按第 15 章 15.5.2 显式 <code>pin_map</code> 优先、回退 <span class="math"><span class="m-op">pos_src</span>(C)</span> 的闭集点包含判定附着）：
+<ul>
+<li>若目标对象总数为 <code>0</code>：主体连通满足（标“空选集”；若同时给了 <code>expect=N</code> 且 <span class="math">N ≠ 0</span>，按 16.2.3 产生 1 个无位置 <code>expect</code> 违例）；
+</li><li>若 <span class="math">d<sub><span class="m-txt">dang</span></sub> = 0</span> 且 <span class="math">k ≤ 1</span>：主体连通满足（再核对可选 <code>expect=N</code>）；
+</li><li>若 <span class="math">k &gt; 1</span> 或 <span class="math">d<sub><span class="m-txt">dang</span></sub> ≥ 1</span>：主体判为 <strong><code>violation</code></strong>。每个确定连通块 <span class="math">K<sub>j</sub></span>（几何为跨层二维并 <span class="math">⋃<sub>(C, r) ∈ K<sub>j</sub></sub> r</span>，按 16.6.3(4) 规范层-块 <code>unit_key</code> 排序）与每个确认悬空声明/悬空引脚接入点（面积对象几何为其顶层变换区域，纯点引脚几何为零维孤立点 <code>{&quot;kind&quot;: &quot;point&quot;, &quot;p&quot;: label_pos}</code>，按 16.6.3(4) 悬空键排序；零维点违例仅当严格位于豁免 <code>region</code> 内部 <span class="math">p ∈ <span class="m-op">int</span>(R<sub>w</sub>)</span> 时才被区域豁免命中，16.6.2）各自构成 <strong>1 个已证实有位置违例单元</strong>（主体有位置违例单元数为 <span class="math">k + d<sub><span class="m-txt">dang</span></sub></span>）。
+</li></ul>
+</li></ol>
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>已知误报情形</em>：（1）抽象硬 IP 多同名电源引脚无内部电源网格时，应把连通断言写在负责桥接的父层或配置注明原因的豁免（16.6.4）；（2）单衬底工艺若未在 <code>connectivity</code> 中派生衬底，跨实例体端 <code>b</code> 彼此孤立会报断路，应由工艺包补齐衬底与 <code>stop</code>/<code>pin_map</code> 规则；（3）在有界深度检查层级（如 <code>check_level = 0</code> 或未展开该子结构的 <code>&quot;auto&quot;</code>）下，跨层走线若经过未标记 <code>check_flatten=True</code> 的普通通孔子结构，因不展开其内部几何会保守报 <code>unchecked</code>——可将轻量通孔阵列/连接辅助单元声明为 <code>@cell(..., check_flatten=True)</code>（16.5.1），或提高 <code>--check-level</code> / 以 <code>--check-level full</code> 运行；
+</li><li><em>接受的漏报</em>：仅有一处附着在有效导体上的孤立网络（<span class="math">k = 1, d<sub><span class="m-txt">dang</span></sub> = 0</span>，如漏放 tap 的单块浮空阱）不触发 <code>assert_connected</code>，交由官方 DRC/LVS 签核；pin 渲染图形被负片部分切开但留存导体仍连通时不报断路，由 <code>warning:pin-render-cut</code> 提示。
+</li></ul>
+</li></ul>
+<h2 id="s-b-4">B.4 无位置断言与通用预期个数<a class="h-anchor" href="#s-b-4" aria-label="#">#</a></h2>
+<p>B.4.1 <strong><code>param_match</code>（参数相符）</strong>：</p>
+<ul>
+<li><strong>参数（支持两种原子形式）</strong>：
+<ol>
+<li><strong>直接值比对形式</strong>：<code>assert_param_match(param_name, actual, expected)</code>——<code>param_name</code> 为说明用非空 <code>string</code>，<code>actual</code> 与 <code>expected</code> 为登记时按第 16 章 16.2.2 取快照的精确值（支持精确有理数、<code>string</code>、<code>bool</code>、<code>None</code>、元组/列表/字典，禁止含函数/闭包或不可比较的 <code>structure</code>/<code>selection</code>，否则登记期报 <code>E16-2</code>）；
+</li><li><strong>器件与网表实例参数比对形式</strong>：<code>assert_param_match(device_name, param_name=None, *, target_netlist_dev=None, name=None, expect=None)</code>——将当前结构中 <code>device(device_name, ..., params=...)</code> 登记的生成期参数快照，与沿放置路径 <span class="math">π</span> 按第 13 章 13.3.4 优先级（<strong>外层最近显式 <code>place(..., devmap=...)</code> 优先 → 入口根绑定 <code>devmap</code> / 器件 <code>netlist_dev</code> → 叶放置 <code>place(..., inst=...)</code></strong>）唯一解析出的目标网表器件有效参数（第 14 章；网表参数按 <code>.params[...]</code> 惰性读取被比对键，运行时类型为 <code>num</code>，与快照中的 <code>int</code>/<code>num</code> 按第 2 章 2.5.3 跨类型数学值判等 <code>==</code> 比较；并联份数按 <code>.count</code> 读取）逐项比较（指定 <code>param_name</code> 时仅比该项，省略时比对 <code>params</code> 快照中的全部键）：
+<ul>
+<li><strong>一对一关联</strong>：直接逐键比对；若放置路径未给出网表对应或网表实例不含对应参数，报 <code>unchecked</code> 并附诊断；
+</li><li><strong>多对一关联（如 4 个单管并联单元共指网表中 <code>.count</code> 为 4 的器件，13.3.4）</strong>：单单元内调用器件比对形式时，直接将本放置的 <code>params</code> 快照与该网表器件有效参数逐键比对（不猜测隐式聚合）；跨单元的归约参数（如并联总数或总宽）必须在父层改用形式 1 显式写出归约后的期望比对，并联总数取 <code>.count</code>，跨层级的整路总数由调用方显式相乘，例如 <code>X1.count * X1.devices[&quot;C0&quot;].count</code>；
+</li><li><strong>一对多关联（单个 <code>device</code> 关联多个网表器件，13.3.4）</strong>：必须通过可选参数 <code>target_netlist_dev</code> 指定本次比对的唯一目标网表器件；若关联目标数 <span class="math">&gt; 1</span> 且省略 <code>target_netlist_dev</code>，因无唯一期望值而在检查期报 <strong><code>unchecked</code></strong>（诊断“一对多器件关联缺少明确比对目标”，绝不猜测配对）；
+</li></ul>
+</li></ol>
+</li><li><strong>选择范围</strong>：<code>self</code>（直接值形式仅依赖登记快照；器件比对形式结合放置路径上的网表对应）；
+</li><li><strong><code>selected</code> 计数</strong>：直接值形式恒为 <code>1</code>；器件比对形式为实际参与核对的参数键数（缺网表对应或一对多未指定目标时按第 17 章 17.3.3 标为未知并进 <code>unchecked</code>）；
+</li><li><strong>违例点集与计数</strong>：无位置违例（无几何点集，不可被带 <code>region</code> 的豁免命中）；每有一项参数不满足精确相等 <code>actual == expected</code>，产生 <code>1</code> 个无位置违例单元，并按第 16 章 16.6.3 第 4 级赋予唯一判别键 <code>(器件规范身份, 参数键名)</code>（确保同一器件的 <code>w</code>、<code>l</code> 同时不符时全序唯一，绝不平局）；
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：不依赖掩膜几何与连通图（除非路径经过透传放置，按 16.1.4 报 <code>unchecked</code>，或缺少唯一网表对应）；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>可能误报情形</em>：（1）黑盒自定义参数的单位——适配器已把已知几何参数统一换算为 μm（长度）、μm²（面积），计数保持原值，因此已知的 <code>w</code>、<code>l</code> 可直接与版图尺寸比对；但黑盒自定义参数默认保留网表求值后的数值，只有模型接口明确说明单位时才换算，不按参数名猜测，直接与 μm 尺寸比对可能因单位不同而报告；（2）工艺离散网格取整——若设计有意将网表连续值经 <code>ceil(x, grid)</code> 离散到工艺网格后再生成器件，直接比对取整后尺寸与未取整网表值会报误报，调用方应比对规划的设计原值或显式传入取整后的期望值；（3）多对一并联单元把局部单管的参数与网表器件的原始倍率参数（<code>.params[&quot;m&quot;]</code>）或并联份数（<code>.count</code>）直接比对必报不符，应仅在单元内比对单管一致参数、在父层用形式 1 显式核对并联总数；
+</li><li><em>接受的漏报</em>：仅核对显式声明的参数项，不保证未列出的寄生或工艺默认模型参数一致（全局器件参数比对交官方 LVS）。
+</li></ul>
+</li></ul>
+<p>B.4.2 <strong><code>assert_count</code>（选择条件预期个数）与通用 <code>expect=N</code> 修饰</strong>：</p>
+<ul>
+<li><strong>参数</strong>：<code>selection</code>（任意第 16 章 16.3 节合法选择条件表达式，可为 <code>geometry</code>、<code>device</code>、<code>pin</code> 或 <code>net</code> 任一子类别）、<code>expect</code>（非负离散整数 <code>int</code> 且 <code>expect &gt;= 0</code>，传入负数或非 <code>int</code> 类型如 <code>2.0</code> 在登记期报 <code>E16-2</code>）、可选仅限关键字 <code>name=None</code>；
+</li><li><strong>选择范围</strong>：由 <code>selection</code> 内部各叶节点的 <code>own</code>/<code>self</code>/<code>final</code> 范围决定，按第 16 章 16.3.2 沿选择树传播全部依赖；
+</li><li><strong><code>selected</code> 计数</strong>：
+<ul>
+<li>当选集未受看不透内容影响时，给出精确数量 <code>selected_exact</code>：对象子类别（<code>device</code>/<code>pin</code>/<code>net</code>）等于对象集合元素个数，几何子类别（<code>geometry</code>）等于正则区域 <span class="math">R</span> 的几何连通块数 <code>len(R.components())</code>；
+</li><li>当选集受看不透内容影响时：（a）有限对象集合（<code>device</code>/<code>pin</code>/<code>net</code>）给出精确区间 <span class="math">[|S<sub><span class="m-txt">must</span></sub>|, |S<sub><span class="m-txt">may</span></sub>|]</span>；（b）<strong>几何连通块数或电气连通块数</strong>只要受不确定区影响即标为 <code>unknown</code>，<strong>不给出上下界</strong>，绝不用 <code>0</code> 冒充未知；
+</li></ul>
+</li><li><strong>违例点集与计数（0.1 收窄判据）</strong>：无位置违例；未受不确定影响时，当且仅当 <code>selected_exact != N</code> 产生 <code>1</code> 个无位置违例；受不确定影响时：
+<ul>
+<li><strong>有限对象集合（<code>device</code>/<code>pin</code>/<code>net</code>）</strong>：仅当 <span class="math">N &lt; |S<sub><span class="m-txt">must</span></sub>|</span> 或 <span class="math">N &gt; |S<sub><span class="m-txt">may</span></sub>|</span> 时产生已证实无位置违例（同时列出未检查范围），当 <span class="math">|S<sub><span class="m-txt">must</span></sub>| ≤ N ≤ |S<sub><span class="m-txt">may</span></sub>|</span> 且 <span class="math">|S<sub><span class="m-txt">must</span></sub>| &lt; |S<sub><span class="m-txt">may</span></sub>|</span> 时报 <code>unchecked</code>；
+</li><li><strong>几何连通块数与电气连通块数</strong>：只要选集受不确定区影响，<strong>直接报 <code>unchecked</code>，不给出上下界，也不据此判定 <code>expect</code> 违例</strong>（验收反例见第 16 章 16.4.4 例 3、例 4）。通用 <code>expect=N</code> 修饰套用于 B.2–B.4 任意其他类别时适用同一规则；
+</li></ul>
+</li><li><strong>证据窗口与“未检查”依赖边界</strong>：随 <code>selection</code> 内部各节点按 16.3.2、16.4.3–16.4.4 传播（含窗口外连通桥接对 <code>sel.net</code> 的依赖）；
+</li><li><strong>已知误报与漏报边界</strong>：
+<ul>
+<li><em>可能误报情形</em>：对 <code>geometry</code> 选择条件使用 <code>expect=N</code> 时，若两块原本分开画的图形在最终版图中发生相邻共边或重叠合并，区域合并后几何连通块数会从 <code>2</code> 降为 <code>1</code>，导致 <code>expect=2</code> 误报！统计逻辑实体数量（晶体管个数、引脚个数、网络个数）应一律使用对象选择条件（<code>sel.self_devices</code>、<code>sel.self_pins</code>、<code>sel.self_nets</code>），而非几何选择条件；
+</li><li><em>接受的漏报</em>：仅核对基数相等，不校验被选对象的具体位置或顺序（漏掉 A 却多出 B 时总数仍为 <code>N</code>）；几何与连通计数受不确定区影响时直接报 <code>unchecked</code>（0.1 不做基数界部分证明）。
+</li></ul>
+</li></ul>
+<h2 id="s-b-5">B.5 0.1 明确不收录的候选类别说明（资料性）<a class="h-anchor" href="#s-b-5" aria-label="#">#</a></h2>
+<p>基于原子检查、不纳入工艺专用组合规则与宁愿漏报而不误报的设计边界，以下候选断言类别<strong>不收录</strong>为 Laylark 0.1 内置断言类别：</p>
+<ol>
+<li><strong><code>body_net</code>（同阱体端同网）与 <code>well_tap</code>（阱必须接 tap）</strong>：阱与衬底（例如由 <code>chip_bounds() - NWELL</code> 派生的衬底，第 15 章）由 PDK 列入连通规则表，器件生成器用普通 pin 放置体端 <code>b</code>后，“同阱两体网冲突”已由原子断言 <code>assert_isolated</code> 完全覆盖（实测证实零误报全检出）；而孤立无他处声明的浮空阱漏 tap属工艺专用规则，明确交由官方 DRC/LVS 签核，不再单设专用类别。
+</li><li><strong><code>port_label</code>（基于 GDS <code>TEXT</code> 文字的端口标签断言及其 R/F/G 候选）</strong>：放置 pin 时由工艺实现渲染图形与标签，本语言不检查 GDS 标签能否被特定外部 LVS 工具认出；端口三态健康检查属可选资料性草案（第 13 章 13.5、第 17 章 17.4）。
+</li><li><strong><code>pin_covered</code>（作为独立内置断言类别）</strong>：要求引脚声明区域 100% 被金属覆盖的独立类别 <code>pin_covered</code> 不予收录：由于本规范确立了“允许负片切割引脚、切后留存图形仍算引脚、仅切掉注册点算端口丢失”的语义，若对所有引脚强制施加 100% 全覆盖断言会在合法的负片修边引脚上制造直接误报，且引脚接入点的有效导体附着已由 <code>assert_connected(sel.self_pins(...))</code> 覆盖。因此本附录不将 <code>pin_covered</code> 单列为独立内置断言类别。
+</li><li><strong><code>wide_space</code>（宽金属分段间距）与电位相关间距变体</strong>：分段宽度表、端头/平行长边与同/异电位差异间距均属工艺专用组合规则，不进原子内置集合；早筛仅用无条件保守下界，余交官方 DRC。
+</li><li><strong>抽象硬 IP 内部连接声明与排除指定实例的专用 <code>keepout</code></strong>：抽象硬 IP 不增设专门语言机制；已知误报以 <code>assert_keepout</code> 的 <code>scope</code>（第 16 章 16.4.5）、精确区域差（禁布区减去接入区）或注明原因的普通豁免（第 16 章 16.6.4）处理。
+</li><li><strong>网表器件全部被关联的完整性断言</strong>：属全局电路拓扑与 LVS 完整比对职责，在局部模块或纯版图单元上易误报，0.1 不内置（可由工具级覆盖统计或最终官方 LVS 核对）。
+</li></ol>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="appendix-a-builtins.html"><span class="sp-dir">← 上一章</span><b>附录 A · 内置函数、常数与类型方法清单</b></a><a class="sp-next" href="appendix-c-format.html"><span class="sp-dir">下一章 →</span><b>附录 C · 格式化</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-b-1">B.1 共同约定与总览表</a></li>
+    <li class="lv2"><a href="#s-b-2">B.2 几何类断言</a></li>
+    <li class="lv2"><a href="#s-b-3">B.3 连通类断言</a></li>
+    <li class="lv2"><a href="#s-b-4">B.4 无位置断言与通用预期个数</a></li>
+    <li class="lv2"><a href="#s-b-5">B.5 0.1 明确不收录的候选类别说明（资料性）</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "format": "laylark-layer-styles/1",
+  "title": "Laylark Official Logo — Warm Blueprint",
+  "base": "light",
+  "layers": [
+    {"source": {"ld": [31, 0]}, "name": "M1 Body", "fill": "#c2410c", "frame": "#9a3412", "opacity": 0.94, "width": 1, "cross": false, "pattern": "solid"},
+    {"source": {"ld": [32, 0]}, "name": "M2 Wing", "fill": "#0f766e", "frame": "#115e59", "opacity": 0.84, "width": 1, "cross": false, "pattern": "solid"},
+    {"source": {"ld": [41, 0]}, "name": "VIA",     "fill": "#be123c", "frame": "#fffaf2", "opacity": 1.0,  "width": 1, "cross": true,  "pattern": "solid"}
+  ],
+  "variants": {
+    "dark": {
+      "layers": {
+        "31/0": {"fill": "#fb923c", "frame": "#fdba74"},
+        "32/0": {"fill": "#2dd4bf", "frame": "#99f6e4"},
+        "41/0": {"fill": "#fb7185", "frame": "#131417"}
+      }
+    }
+  }
+}

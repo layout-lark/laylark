@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Laylark：描述版图怎样产生的语言</title>
+<meta name="description" content="面向模拟与混合信号版图的封闭确定性语言：Python 语法、精确 int/num 有理数、零求解器、按需叠加网表与断言。现有 Laylark 0.1 规范冻结基线、完整 Python 原型、WebGL2 查看器与 Rust 核心基础层。">
+
+<link rel="alternate" hreflang="en" href="../en/">
+<link rel="alternate" hreflang="zh-CN" href="../zh/">
+<link rel="alternate" hreflang="x-default" href="../en/">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/languages.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="index">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面"><a class="is-on" aria-current="page" href="./">首页</a>
+      <a href="language.html">语言</a>
+      <a href="gallery.html">案例</a>
+      <a href="tools.html">工具</a>
+      <a href="agents.html">Agent</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a></nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="本页目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <details class="language-menu"><summary class="lang-link" aria-label="选择语言: 简体中文">中文<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav class="language-options" aria-label="选择语言"><a href="../en/" hreflang="en" lang="en" data-lang-link data-language="en">English<span aria-hidden="true"></span></a><a href="../zh/" hreflang="zh-CN" lang="zh-CN" data-lang-link data-language="zh" aria-current="true">简体中文<span aria-hidden="true">✓</span></a></nav></details>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><span>LAYLARK</span><span class="chip">0.1 冻结基线</span><span class="chip">Python 原型</span><span class="chip chip-warn">尚无正式命令行</span></p>
+        <div id="hero-brand" class="hero-brand">
+          <h1 id="hero-title"><button id="hero-logo" type="button" class="hero-logo hero-logo-btn" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel" aria-label="查看标志的 Laylark 源码" title="查看标志的 Laylark 源码"><svg class="mark" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z M6.2 -15.9 L6.75 -16.45 L8.9 -14.3 L8.35 -13.75Z M7 -18 L7.55 -18.55 L10.05 -16.05 L9.5 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></button><span class="wordmark">Lay<span>lark</span></span></h1>
+          <div class="logo-egg-bar">
+            <button type="button" class="logo-egg-hint" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel"><code>brand/laylark-logo.lyk</code> · 查看标志源码</button>
+          </div>
+          <div id="hero-logo-panel" class="hero-logo-panel panel" role="region" aria-labelledby="hero-logo-panel-title" hidden>
+            <div class="hero-logo-head">
+              <div>
+                <p id="hero-logo-panel-title" class="hero-logo-title">这个标志本身就是 Laylark 0.1 源码</p>
+                <p class="hero-logo-sub">同一份 <code>.lyk</code> 源码在 22.5 × 22.5 μm 正方形画布上生成 4 个已验证入口——本站在构建期实时求值渲染。</p>
+              </div>
+              <button id="hero-logo-close" type="button" class="icon-btn" aria-label="关闭" title="关闭"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg></button>
+            </div>
+            <ul class="logo-entries">
+              <li><code>official_logo</code><span>主标志（≥ 36 px）：M1 + M2 + 回读自动居中单大 VIA + CMP 羽槽与尾槽（5/5 断言通过）</span></li>
+              <li><code>official_small</code><span>小尺寸版（≤ 32 px）：去掉翅膀开槽，顶栏 24 px 与 Favicon 16 px 锐利不糊（5/5 断言通过）</span></li>
+              <li><code>tapeout_dual</code><span>双层流片版：过孔位改为顶层金属 M2.neg 挖空方窗，透出底层铜色 M1（2/2 断言通过）</span></li>
+              <li><code>mono_single</code><span>黑白单色与单层顶金属版：纯 M1 配合翼根 L.neg 隔槽与 2.2 μm 翼孔（2/2 断言通过）</span></li>
+            </ul>
+            <div class="hero-logo-src">
+              <figure class="code"><figcaption><code>brand/laylark-logo.lyk</code></figcaption><pre><code><span class="ln"><span class="no">1</span><span class="tx"><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1</span></span><span class="ln"><span class="no">2</span><span class="tx"> </span></span><span class="ln"><span class="no">3</span><span class="tx">M1, M2 = <span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>), <span class="c-bi">layer</span>(<span class="c-num">32</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">4</span><span class="tx">VIA = <span class="c-bi">layer</span>(<span class="c-num">41</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">5</span><span class="tx"> </span></span><span class="ln"><span class="no">6</span><span class="tx"><span class="c-com"># Official Laylark master geometry (45-deg rising lark contours &amp; eye, optically centered in 22.5 x 22.5 um)</span></span></span><span class="ln"><span class="no">7</span><span class="tx">BODY_PTS = [</span></span><span class="ln"><span class="no">8</span><span class="tx">    (<span class="c-num">4</span>, <span class="c-num">6</span>), (<span class="c-num">7</span>, <span class="c-num">3</span>), (<span class="c-num">12</span>, <span class="c-num">8</span>), (<span class="c-num">16</span>, <span class="c-num">8</span>), (<span class="c-num">19</span>, <span class="c-num">11</span>), (<span class="c-num">19</span>, <span class="c-num">16</span>),</span></span><span class="ln"><span class="no">9</span><span class="tx">    (<span class="c-num">22</span>, <span class="c-num">16</span>), (<span class="c-num">22</span>, <span class="c-num">17.5</span>), (<span class="c-num">20.5</span>, <span class="c-num">19</span>), (<span class="c-num">16</span>, <span class="c-num">19</span>), (<span class="c-num">14</span>, <span class="c-num">21</span>), (<span class="c-num">13</span>, <span class="c-num">21</span>), (<span class="c-num">13</span>, <span class="c-num">15</span>),</span></span><span class="ln"><span class="no">10</span><span class="tx">]</span></span><span class="ln"><span class="no">11</span><span class="tx">WING_PTS = [</span></span><span class="ln"><span class="no">12</span><span class="tx">    (<span class="c-num">10</span>, <span class="c-num">6</span>), (<span class="c-num">16</span>, <span class="c-num">12</span>), (<span class="c-num">5.5</span>, <span class="c-num">22.5</span>), (<span class="c-num">3.5</span>, <span class="c-num">20.5</span>), (<span class="c-num">5.5</span>, <span class="c-num">18.5</span>),</span></span><span class="ln"><span class="no">13</span><span class="tx">    (<span class="c-num">3.5</span>, <span class="c-num">16.5</span>), (<span class="c-num">5.5</span>, <span class="c-num">14.5</span>), (<span class="c-num">3.5</span>, <span class="c-num">12.5</span>),</span></span><span class="ln"><span class="no">14</span><span class="tx">]</span></span><span class="ln"><span class="no">15</span><span class="tx">EYE_BOX = <span class="c-bi">box</span>((<span class="c-num">15</span>, <span class="c-num">15.5</span>), (<span class="c-num">17</span>, <span class="c-num">17.5</span>))</span></span><span class="ln"><span class="no">16</span><span class="tx">CANVAS = <span class="c-bi">box</span>((<span class="c-num">1.5</span>, <span class="c-num">1.5</span>), (<span class="c-num">24</span>, <span class="c-num">24</span>))</span></span><span class="ln"><span class="no">17</span><span class="tx"> </span></span><span class="ln"><span class="no">18</span><span class="tx"> </span></span><span class="ln"><span class="no">19</span><span class="tx"><span class="c-dec">@abstract</span></span></span><span class="ln"><span class="no">20</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">LarkSpec</span>(<span class="c-bi">BaseTech</span>):</span></span><span class="ln"><span class="no">21</span><span class="tx">    m_body: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">22</span><span class="tx">    m_wing: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">23</span><span class="tx">    via: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">24</span><span class="tx">    wing_hole: <span class="c-bi">str</span> = <span class="c-const">ABSTRACT</span>      <span class="c-com"># "via" | "m2_cut" | "hole_wide"</span></span></span><span class="ln"><span class="no">25</span><span class="tx">    wing_slotted: <span class="c-bi">bool</span> = <span class="c-const">ABSTRACT</span>  <span class="c-com"># CMP feather slots on wing via L.neg</span></span></span><span class="ln"><span class="no">26</span><span class="tx">    tail_slotted: <span class="c-bi">bool</span> = <span class="c-const">ABSTRACT</span>  <span class="c-com"># CMP stress slot on tail via L.neg</span></span></span><span class="ln"><span class="no">27</span><span class="tx">    via_w: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">28</span><span class="tx">    via_enc: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">29</span><span class="tx">    cut_gap: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">30</span><span class="tx">    min_w: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">31</span><span class="tx">    min_s: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">32</span><span class="tx"> </span></span><span class="ln"><span class="no">33</span><span class="tx"> </span></span><span class="ln"><span class="no">34</span><span class="tx"><span class="c-dec">@abstract</span></span></span><span class="ln"><span class="no">35</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">_DualBase</span>(LarkSpec):</span></span><span class="ln"><span class="no">36</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">37</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">38</span><span class="tx">    m_body = M1</span></span><span class="ln"><span class="no">39</span><span class="tx">    m_wing = M2</span></span><span class="ln"><span class="no">40</span><span class="tx">    via = VIA</span></span><span class="ln"><span class="no">41</span><span class="tx">    wing_slotted = <span class="c-const">True</span></span></span><span class="ln"><span class="no">42</span><span class="tx">    tail_slotted = <span class="c-const">True</span></span></span><span class="ln"><span class="no">43</span><span class="tx">    via_w = <span class="c-num">1.8</span></span></span><span class="ln"><span class="no">44</span><span class="tx">    via_enc = <span class="c-num">0.6</span></span></span><span class="ln"><span class="no">45</span><span class="tx">    cut_gap = <span class="c-num">0.65</span></span></span><span class="ln"><span class="no">46</span><span class="tx">    min_w = <span class="c-num">0.8</span></span></span><span class="ln"><span class="no">47</span><span class="tx">    min_s = <span class="c-num">0.7</span></span></span><span class="ln"><span class="no">48</span><span class="tx">    <span class="c-bi">connectivity</span> = <span class="c-bi">connectivity</span>(conductors=[M1, M2], <span class="c-bi">connect</span>=[<span class="c-bi">connect</span>(VIA, M1, M2)])</span></span><span class="ln"><span class="no">49</span><span class="tx"> </span></span><span class="ln"><span class="no">50</span><span class="tx"> </span></span><span class="ln"><span class="no">51</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">OfficialLogo</span>(_DualBase):</span></span><span class="ln"><span class="no">52</span><span class="tx">    <span class="c-str">"""Official brand logo (&gt;= 36 px): dual-layer + CMP slots + single 1.8 um VIA."""</span></span></span><span class="ln"><span class="no">53</span><span class="tx">    wing_hole = <span class="c-str">"via"</span></span></span><span class="ln"><span class="no">54</span><span class="tx"> </span></span><span class="ln"><span class="no">55</span><span class="tx"> </span></span><span class="ln"><span class="no">56</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">OfficialSmall</span>(_DualBase):</span></span><span class="ln"><span class="no">57</span><span class="tx">    <span class="c-str">"""Small-size edition (&lt;= 32 px): removes wing slots for crisp rendering at 32/24/16 px."""</span></span></span><span class="ln"><span class="no">58</span><span class="tx">    wing_hole = <span class="c-str">"via"</span></span></span><span class="ln"><span class="no">59</span><span class="tx">    wing_slotted = <span class="c-const">False</span></span></span><span class="ln"><span class="no">60</span><span class="tx"> </span></span><span class="ln"><span class="no">61</span><span class="tx"> </span></span><span class="ln"><span class="no">62</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">TapeoutDual</span>(_DualBase):</span></span><span class="ln"><span class="no">63</span><span class="tx">    <span class="c-str">"""Dual-layer silicon tape-out: VIA replaced by top-metal M2.neg window exposing copper M1."""</span></span></span><span class="ln"><span class="no">64</span><span class="tx">    wing_hole = <span class="c-str">"m2_cut"</span></span></span><span class="ln"><span class="no">65</span><span class="tx">    min_w = <span class="c-num">0.75</span></span></span><span class="ln"><span class="no">66</span><span class="tx"> </span></span><span class="ln"><span class="no">67</span><span class="tx"> </span></span><span class="ln"><span class="no">68</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">MonoSingle</span>(LarkSpec):</span></span><span class="ln"><span class="no">69</span><span class="tx">    <span class="c-str">"""Official monochrome B&amp;W &amp; single-layer top-metal edition (wing moat + 2.2 um wing window)."""</span></span></span><span class="ln"><span class="no">70</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">71</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">72</span><span class="tx">    m_body = M1</span></span><span class="ln"><span class="no">73</span><span class="tx">    m_wing = M1</span></span><span class="ln"><span class="no">74</span><span class="tx">    via = VIA</span></span><span class="ln"><span class="no">75</span><span class="tx">    wing_hole = <span class="c-str">"hole_wide"</span></span></span><span class="ln"><span class="no">76</span><span class="tx">    wing_slotted = <span class="c-const">False</span></span></span><span class="ln"><span class="no">77</span><span class="tx">    tail_slotted = <span class="c-const">False</span></span></span><span class="ln"><span class="no">78</span><span class="tx">    via_w = <span class="c-num">2.2</span></span></span><span class="ln"><span class="no">79</span><span class="tx">    via_enc = <span class="c-num">0.6</span></span></span><span class="ln"><span class="no">80</span><span class="tx">    cut_gap = <span class="c-num">0.65</span></span></span><span class="ln"><span class="no">81</span><span class="tx">    min_w = <span class="c-num">0.75</span></span></span><span class="ln"><span class="no">82</span><span class="tx">    min_s = <span class="c-num">0.65</span></span></span><span class="ln"><span class="no">83</span><span class="tx"> </span></span><span class="ln"><span class="no">84</span><span class="tx"> </span></span><span class="ln"><span class="no">85</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"via_cut"</span>, <span class="c-bi">tech</span>=LarkSpec)</span></span><span class="ln"><span class="no">86</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">VIA_CUT</span>():</span></span><span class="ln"><span class="no">87</span><span class="tx">    t: LarkSpec = <span class="c-bi">tech</span>()</span></span><span class="ln"><span class="no">88</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (t.via_w, t.via_w)), <span class="c-bi">layer</span>=t.via)</span></span><span class="ln"><span class="no">89</span><span class="tx"> </span></span><span class="ln"><span class="no">90</span><span class="tx"> </span></span><span class="ln"><span class="no">91</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"lark_body"</span>, <span class="c-bi">tech</span>=LarkSpec)</span></span><span class="ln"><span class="no">92</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">BODY</span>():</span></span><span class="ln"><span class="no">93</span><span class="tx">    t: LarkSpec = <span class="c-bi">tech</span>()</span></span><span class="ln"><span class="no">94</span><span class="tx">    <span class="c-bi">place</span>(EYE_BOX, <span class="c-bi">layer</span>=t.m_body.neg)</span></span><span class="ln"><span class="no">95</span><span class="tx">    <span class="c-kw">if</span> t.tail_slotted:</span></span><span class="ln"><span class="no">96</span><span class="tx">        <span class="c-bi">place</span>(<span class="c-bi">polygon</span>([(<span class="c-num">6.0</span>, <span class="c-num">5.5</span>), (<span class="c-num">7.0</span>, <span class="c-num">4.5</span>), (<span class="c-num">9.5</span>, <span class="c-num">7.0</span>), (<span class="c-num">8.5</span>, <span class="c-num">8.0</span>)]), <span class="c-bi">layer</span>=t.m_body.neg)</span></span><span class="ln"><span class="no">97</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">polygon</span>(BODY_PTS), <span class="c-bi">layer</span>=t.m_body, net=<span class="c-str">"LARK"</span>)</span></span><span class="ln"><span class="no">98</span><span class="tx"> </span></span><span class="ln"><span class="no">99</span><span class="tx"> </span></span><span class="ln"><span class="no">100</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"lark_wing"</span>, <span class="c-bi">tech</span>=LarkSpec)</span></span><span class="ln"><span class="no">101</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">WING</span>():</span></span><span class="ln"><span class="no">102</span><span class="tx">    t: LarkSpec = <span class="c-bi">tech</span>()</span></span><span class="ln"><span class="no">103</span><span class="tx">    <span class="c-kw">if</span> t.wing_slotted:</span></span><span class="ln"><span class="no">104</span><span class="tx">        <span class="c-com"># Two longitudinal 45-deg CMP feather slots via L.neg</span></span></span><span class="ln"><span class="no">105</span><span class="tx">        <span class="c-bi">place</span>(<span class="c-bi">polygon</span>([(<span class="c-num">9.5</span>, <span class="c-num">15.5</span>), (<span class="c-num">10.05</span>, <span class="c-num">16.05</span>), (<span class="c-num">7.55</span>, <span class="c-num">18.55</span>), (<span class="c-num">7.0</span>, <span class="c-num">18.0</span>)]), <span class="c-bi">layer</span>=t.m_wing.neg)</span></span><span class="ln"><span class="no">106</span><span class="tx">        <span class="c-bi">place</span>(<span class="c-bi">polygon</span>([(<span class="c-num">8.35</span>, <span class="c-num">13.75</span>), (<span class="c-num">8.9</span>, <span class="c-num">14.3</span>), (<span class="c-num">6.75</span>, <span class="c-num">16.45</span>), (<span class="c-num">6.2</span>, <span class="c-num">15.9</span>)]), <span class="c-bi">layer</span>=t.m_wing.neg)</span></span><span class="ln"><span class="no">107</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">polygon</span>(WING_PTS), <span class="c-bi">layer</span>=t.m_wing, net=<span class="c-str">"LARK"</span>)</span></span><span class="ln"><span class="no">108</span><span class="tx"> </span></span><span class="ln"><span class="no">109</span><span class="tx"> </span></span><span class="ln"><span class="no">110</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">_wing_window</span>(t: LarkSpec) -&gt; <span class="c-bi">Box</span>:</span></span><span class="ln"><span class="no">111</span><span class="tx">    <span class="c-str">"""Square window derived from body-wing overlap; wide cutout shifts inward for even walls."""</span></span></span><span class="ln"><span class="no">112</span><span class="tx">    overlap = (<span class="c-bi">polygon</span>(BODY_PTS) &amp; <span class="c-bi">polygon</span>(WING_PTS)).shrink(t.via_enc)</span></span><span class="ln"><span class="no">113</span><span class="tx">    bb = overlap.bbox()</span></span><span class="ln"><span class="no">114</span><span class="tx">    shift = <span class="c-num">0.25</span> <span class="c-kw">if</span> t.wing_hole == <span class="c-str">"hole_wide"</span> <span class="c-kw">else</span> <span class="c-num">0</span></span></span><span class="ln"><span class="no">115</span><span class="tx">    ox = <span class="c-bi">round</span>(bb.cx - t.via_w / <span class="c-num">2</span> - shift, <span class="c-const">GRID</span>)</span></span><span class="ln"><span class="no">116</span><span class="tx">    oy = <span class="c-bi">round</span>(bb.cy - t.via_w / <span class="c-num">2</span> + shift, <span class="c-const">GRID</span>)</span></span><span class="ln"><span class="no">117</span><span class="tx">    <span class="c-kw">return</span> <span class="c-bi">box</span>((ox, oy), (ox + t.via_w, oy + t.via_w))</span></span><span class="ln"><span class="no">118</span><span class="tx"> </span></span><span class="ln"><span class="no">119</span><span class="tx"> </span></span><span class="ln"><span class="no">120</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"laylark_logo"</span>, <span class="c-bi">tech</span>=LarkSpec)</span></span><span class="ln"><span class="no">121</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">LARK</span>():</span></span><span class="ln"><span class="no">122</span><span class="tx">    t: LarkSpec = <span class="c-bi">tech</span>()</span></span><span class="ln"><span class="no">123</span><span class="tx">    <span class="c-bi">set_bbox</span>(CANVAS)</span></span><span class="ln"><span class="no">124</span><span class="tx">    single_layer = (t.m_body == t.m_wing)</span></span><span class="ln"><span class="no">125</span><span class="tx"> </span></span><span class="ln"><span class="no">126</span><span class="tx">    <span class="c-kw">if</span> single_layer:</span></span><span class="ln"><span class="no">127</span><span class="tx">        <span class="c-com"># Single-layer / B&amp;W (wing moat + 2.2 um wing hole): wing unbroken, body parted by exact L.neg moat</span></span></span><span class="ln"><span class="no">128</span><span class="tx">        <span class="c-bi">place</span>(BODY(), flatten=<span class="c-const">True</span>)</span></span><span class="ln"><span class="no">129</span><span class="tx">        wing_poly = <span class="c-bi">polygon</span>(WING_PTS)</span></span><span class="ln"><span class="no">130</span><span class="tx">        <span class="c-bi">place</span>(wing_poly.grow(t.cut_gap) - wing_poly, <span class="c-bi">layer</span>=t.m_body.neg)</span></span><span class="ln"><span class="no">131</span><span class="tx">        <span class="c-bi">place</span>(WING(), flatten=<span class="c-const">True</span>)</span></span><span class="ln"><span class="no">132</span><span class="tx">        <span class="c-bi">place</span>(_wing_window(t), <span class="c-bi">layer</span>=t.m_body.neg)</span></span><span class="ln"><span class="no">133</span><span class="tx">    <span class="c-kw">else</span>:</span></span><span class="ln"><span class="no">134</span><span class="tx">        <span class="c-bi">place</span>(BODY(), netmap={<span class="c-str">"LARK"</span>: <span class="c-str">"LARK"</span>})</span></span><span class="ln"><span class="no">135</span><span class="tx">        <span class="c-kw">if</span> t.wing_hole == <span class="c-str">"m2_cut"</span>:</span></span><span class="ln"><span class="no">136</span><span class="tx">            <span class="c-com"># Dual-layer tape-out: punch top-metal M2 window to expose copper M1 beneath</span></span></span><span class="ln"><span class="no">137</span><span class="tx">            <span class="c-bi">place</span>(WING(), flatten=<span class="c-const">True</span>)</span></span><span class="ln"><span class="no">138</span><span class="tx">            <span class="c-bi">place</span>(_wing_window(t), <span class="c-bi">layer</span>=t.m_wing.neg)</span></span><span class="ln"><span class="no">139</span><span class="tx">        <span class="c-kw">else</span>:</span></span><span class="ln"><span class="no">140</span><span class="tx">            <span class="c-com"># Official brand / small logo: readback-centered single VIA joining M1 &amp; M2</span></span></span><span class="ln"><span class="no">141</span><span class="tx">            <span class="c-bi">place</span>(WING(), netmap={<span class="c-str">"LARK"</span>: <span class="c-str">"LARK"</span>})</span></span><span class="ln"><span class="no">142</span><span class="tx">            safe = (<span class="c-bi">region</span>(t.m_body) &amp; <span class="c-bi">region</span>(t.m_wing)).shrink(t.via_enc)</span></span><span class="ln"><span class="no">143</span><span class="tx">            bb = safe.bbox()</span></span><span class="ln"><span class="no">144</span><span class="tx">            ox = <span class="c-bi">round</span>(bb.cx - t.via_w / <span class="c-num">2</span>, <span class="c-const">GRID</span>)</span></span><span class="ln"><span class="no">145</span><span class="tx">            oy = <span class="c-bi">round</span>(bb.cy - t.via_w / <span class="c-num">2</span>, <span class="c-const">GRID</span>)</span></span><span class="ln"><span class="no">146</span><span class="tx">            <span class="c-bi">place</span>(VIA_CUT(), x=ox, y=oy)</span></span><span class="ln"><span class="no">147</span><span class="tx">            <span class="c-bi">assert_enclosure</span>(t.m_body, t.via, t.via_enc, name=<span class="c-str">"body_via_enc"</span>)</span></span><span class="ln"><span class="no">148</span><span class="tx">            <span class="c-bi">assert_enclosure</span>(t.m_wing, t.via, t.via_enc, name=<span class="c-str">"wing_via_enc"</span>)</span></span><span class="ln"><span class="no">149</span><span class="tx">            <span class="c-bi">assert_connected</span>(<span class="c-str">"LARK"</span>, expect=<span class="c-num">1</span>, name=<span class="c-str">"wing_joined_to_body"</span>)</span></span><span class="ln"><span class="no">150</span><span class="tx"> </span></span><span class="ln"><span class="no">151</span><span class="tx">    <span class="c-bi">assert_width</span>(t.m_body, t.min_w, name=<span class="c-str">"body_min_w"</span>)</span></span><span class="ln"><span class="no">152</span><span class="tx">    <span class="c-kw">if</span> <span class="c-kw">not</span> single_layer:</span></span><span class="ln"><span class="no">153</span><span class="tx">        <span class="c-bi">assert_width</span>(t.m_wing, t.min_w, name=<span class="c-str">"wing_min_w"</span>)</span></span><span class="ln"><span class="no">154</span><span class="tx">    <span class="c-kw">else</span>:</span></span><span class="ln"><span class="no">155</span><span class="tx">        <span class="c-bi">assert_space</span>(t.m_body, t.min_s, name=<span class="c-str">"single_min_s"</span>)</span></span><span class="ln"><span class="no">156</span><span class="tx"> </span></span><span class="ln"><span class="no">157</span><span class="tx"> </span></span><span class="ln"><span class="no">158</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"laylark_official"</span>, <span class="c-bi">tech</span>=OfficialLogo, dbu=OfficialLogo.dbu, grid=OfficialLogo.grid)</span></span><span class="ln"><span class="no">159</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">official_logo</span>():</span></span><span class="ln"><span class="no">160</span><span class="tx">    <span class="c-bi">place</span>(LARK())</span></span><span class="ln"><span class="no">161</span><span class="tx"> </span></span><span class="ln"><span class="no">162</span><span class="tx"> </span></span><span class="ln"><span class="no">163</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"laylark_small"</span>, <span class="c-bi">tech</span>=OfficialSmall, dbu=OfficialSmall.dbu, grid=OfficialSmall.grid)</span></span><span class="ln"><span class="no">164</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">official_small</span>():</span></span><span class="ln"><span class="no">165</span><span class="tx">    <span class="c-bi">place</span>(LARK())</span></span><span class="ln"><span class="no">166</span><span class="tx"> </span></span><span class="ln"><span class="no">167</span><span class="tx"> </span></span><span class="ln"><span class="no">168</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"laylark_tapeout_dual"</span>, <span class="c-bi">tech</span>=TapeoutDual, dbu=TapeoutDual.dbu, grid=TapeoutDual.grid)</span></span><span class="ln"><span class="no">169</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">tapeout_dual</span>():</span></span><span class="ln"><span class="no">170</span><span class="tx">    <span class="c-bi">place</span>(LARK())</span></span><span class="ln"><span class="no">171</span><span class="tx"> </span></span><span class="ln"><span class="no">172</span><span class="tx"> </span></span><span class="ln"><span class="no">173</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"laylark_mono_single"</span>, <span class="c-bi">tech</span>=MonoSingle, dbu=MonoSingle.dbu, grid=MonoSingle.grid)</span></span><span class="ln"><span class="no">174</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">mono_single</span>():</span></span><span class="ln"><span class="no">175</span><span class="tx">    <span class="c-bi">place</span>(LARK())</span></span></code></pre></figure>
+            </div>
+          </div>
+        </div>
+        <p class="thesis">面向模拟与混合信号版图的封闭确定性语言</p>
+        <p class="lead">Python 语法，自有封闭解释器：精确有理数、无宿主调用、无求解器。纯图形零负担起手，工艺接口、网表与断言按需叠加——同一份 <a href="gallery.html#opdk-ota2-sky"><code>OTA2</code></a> 源码已直出 SKY130 与 GF180MCU 并通过 25 条断言。</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="#example">看代码 <svg class="ico"><use href="#i-down"/></svg></a>
+          <a class="btn" href="gallery.html">案例 <svg class="ico"><use href="#i-arrow"/></svg></a>
+          <a class="btn" href="language.html">语言 <svg class="ico"><use href="#i-arrow"/></svg></a>
+        </div>
+      </div>
+      <dl class="titleblock" aria-label="项目概况">
+        <div class="tb-main"><dt>项目</dt><dd>Laylark</dd></div>
+        <div><dt>源码</dt><dd><code>.lyk</code>，封闭 Python 语法</dd></div>
+        <div><dt>数值</dt><dd>精确 <code>int</code> / 有理数 <code>num</code>（μm）</dd></div>
+        <div><dt>输出</dt><dd>GDSII、溯源与断言报告</dd></div>
+        <div><dt>现状</dt><dd>0.1 基线 · Python · Rust 核心</dd></div>
+        <div><dt>许可证</dt><dd>代码与站点 MIT · 规范 CC-BY-4.0</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+<nav id="toc" aria-label="目录">
+  <p class="toc-title">目录</p>
+  <ul>
+    <li><a href="#example">示例</a></li>
+    <li><a href="#advantages">优势</a></li>
+    <li><a href="#compare">对照</a></li>
+    <li><a href="#what">边界</a></li>
+    <li><a href="#status">现状</a></li>
+    <li><a href="#more">深入</a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+
+<section id="example" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · 示例</p>
+      <h2>代码与版图</h2>
+      <p class="lead"><code>COMB</code> 放 6 次 <code>FINGER</code>，回读 M1 画 M2 横条，区域相减成环。</p>
+    </header>
+  <div class="demo" data-demo><div class="demo-code"><figure class="code"><figcaption><code>hero.lyk</code></figcaption><pre><code><span class="ln"><span class="no">1</span><span class="tx"><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1</span></span><span class="ln"><span class="no">2</span><span class="tx"> </span></span><span class="ln"><span class="no">3</span><span class="tx">M1, VIA = <span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>), <span class="c-bi">layer</span>(<span class="c-num">41</span>, <span class="c-num">0</span>)    <span class="c-com"># 虚构层号</span></span></span><span class="ln"><span class="no">4</span><span class="tx">M2, RING = <span class="c-bi">layer</span>(<span class="c-num">32</span>, <span class="c-num">0</span>), <span class="c-bi">layer</span>(<span class="c-num">60</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">5</span><span class="tx"> </span></span><span class="ln"><span class="no">6</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">Demo</span>(<span class="c-bi">BaseTech</span>):                   <span class="c-com"># 虚构工艺</span></span></span><span class="ln"><span class="no">7</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">8</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">9</span><span class="tx"> </span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"finger_h{floor(h * 1000)}nm"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">11</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">FINGER</span>(h):</span></span><span class="ln" data-l="12" tabindex="0"><span class="no">12</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0.4</span>, h)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln" data-l="13" tabindex="0"><span class="no">13</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0.1</span>, h - <span class="c-num">0.3</span>), (<span class="c-num">0.3</span>, h - <span class="c-num">0.1</span>)), <span class="c-bi">layer</span>=VIA)</span></span><span class="ln"><span class="no">14</span><span class="tx"> </span></span><span class="ln"><span class="no">15</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"comb_n{n}"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">16</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">COMB</span>(n, h=<span class="c-num">3</span>, pitch=<span class="c-num">0.9</span>):</span></span><span class="ln"><span class="no">17</span><span class="tx">    f = FINGER(h)                       <span class="c-com"># 生成一次</span></span></span><span class="ln"><span class="no">18</span><span class="tx">    <span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-bi">range</span>(n):</span></span><span class="ln" data-l="19" tabindex="0"><span class="no">19</span><span class="tx">        <span class="c-bi">place</span>(f, x=i * pitch)           <span class="c-com"># 放置 n 次引用</span></span></span><span class="ln"><span class="no">20</span><span class="tx">    bb = <span class="c-bi">region</span>(M1).bbox()              <span class="c-com"># 回读已放置的 M1</span></span></span><span class="ln"><span class="no">21</span><span class="tx">    x0, x1 = bb.lower_left[<span class="c-num">0</span>], bb.upper_right[<span class="c-num">0</span>]</span></span><span class="ln" data-l="22" tabindex="0"><span class="no">22</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((x0, h - <span class="c-num">0.4</span>), (x1, h)), <span class="c-bi">layer</span>=M2)</span></span><span class="ln"><span class="no">23</span><span class="tx">    keep = bb.grow(<span class="c-num">0.6</span>)</span></span><span class="ln"><span class="no">24</span><span class="tx">    <span class="c-com"># 闭合环：带洞区域</span></span></span><span class="ln" data-l="25" tabindex="0"><span class="no">25</span><span class="tx">    <span class="c-bi">place</span>(keep.grow(<span class="c-num">0.5</span>) - keep, <span class="c-bi">layer</span>=RING)</span></span><span class="ln"><span class="no">26</span><span class="tx"> </span></span><span class="ln"><span class="no">27</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"comb_demo"</span>, <span class="c-bi">tech</span>=Demo,</span></span><span class="ln"><span class="no">28</span><span class="tx">       dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">29</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">30</span><span class="tx">    <span class="c-bi">place</span>(COMB(n=<span class="c-num">6</span>))                    <span class="c-com"># 写出输出根</span></span></span></code></pre></figure></div><div class="demo-lay"><div class="lay-frame"><svg class="lay live" viewBox="-1.526 -4.526 7.952 6.7549" role="img" aria-label="示例版图" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f10-h0" class="ly0" width="0.1278" height="0.1278" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.1278" height="0.1278"/><path class="hl" d="M0.0639 0V0.1278" stroke-width="0.0141"/></pattern><pattern id="f10-h1" class="ly1" width="0.1278" height="0.1278" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="hb" width="0.1278" height="0.1278"/><path class="hl" d="M0.0639 0V0.1278" stroke-width="0.0141"/></pattern><pattern id="f10-h2" class="ly2" width="0.1278" height="0.1278" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect class="hb" width="0.1278" height="0.1278"/><path class="hl" d="M0 0L0.1278 0.1278M0.1278 0L0 0.1278" stroke-width="0.0141"/></pattern><pattern id="f10-h3" class="ly3" width="0.1278" height="0.1278" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect class="hb" width="0.1278" height="0.1278"/><path class="hl" d="M0.0639 0V0.1278" stroke-width="0.0141"/></pattern></defs><path class="s ly0" fill="url(#f10-h0)" d="M0 0 L0.4 0 L0.4 -3 L0 -3Z" data-l="12 19"><title>31/0</title></path><path class="s ly0" fill="url(#f10-h0)" d="M0.9 0 L1.3 0 L1.3 -3 L0.9 -3Z" data-l="12 19"><title>31/0</title></path><path class="s ly0" fill="url(#f10-h0)" d="M1.8 0 L2.2 0 L2.2 -3 L1.8 -3Z" data-l="12 19"><title>31/0</title></path><path class="s ly0" fill="url(#f10-h0)" d="M2.7 0 L3.1 0 L3.1 -3 L2.7 -3Z" data-l="12 19"><title>31/0</title></path><path class="s ly0" fill="url(#f10-h0)" d="M3.6 0 L4 0 L4 -3 L3.6 -3Z" data-l="12 19"><title>31/0</title></path><path class="s ly0" fill="url(#f10-h0)" d="M4.5 0 L4.9 0 L4.9 -3 L4.5 -3Z" data-l="12 19"><title>31/0</title></path><path class="s ly1" fill="url(#f10-h1)" d="M0 -2.6 L4.9 -2.6 L4.9 -3 L0 -3Z" data-l="22"><title>32/0</title></path><path class="s ly2" fill="url(#f10-h2)" d="M0.1 -2.7 L0.3 -2.7 L0.3 -2.9 L0.1 -2.9Z" data-l="13 19"><title>41/0</title></path><path class="s ly2" fill="url(#f10-h2)" d="M1 -2.7 L1.2 -2.7 L1.2 -2.9 L1 -2.9Z" data-l="13 19"><title>41/0</title></path><path class="s ly2" fill="url(#f10-h2)" d="M1.9 -2.7 L2.1 -2.7 L2.1 -2.9 L1.9 -2.9Z" data-l="13 19"><title>41/0</title></path><path class="s ly2" fill="url(#f10-h2)" d="M2.8 -2.7 L3 -2.7 L3 -2.9 L2.8 -2.9Z" data-l="13 19"><title>41/0</title></path><path class="s ly2" fill="url(#f10-h2)" d="M3.7 -2.7 L3.9 -2.7 L3.9 -2.9 L3.7 -2.9Z" data-l="13 19"><title>41/0</title></path><path class="s ly2" fill="url(#f10-h2)" d="M4.6 -2.7 L4.8 -2.7 L4.8 -2.9 L4.6 -2.9Z" data-l="13 19"><title>41/0</title></path><path class="s ly3" fill="url(#f10-h3)" d="M-1.1 1.1 L6 1.1 L6 -4.1 L-1.1 -4.1Z M-0.6 0.6 L-0.6 -3.6 L5.5 -3.6 L5.5 0.6Z" data-l="25"><title>60/0</title></path><g class="scale"><path d="M-1.1 1.9733h2"/><text x="1.0278" y="2.0851" font-size="0.3195">2 µm</text></g></svg></div><p class="hint">指向或点击代码行与图形可双向高亮。</p><p class="cap">原型输出：2 个结构，根 <code>comb_n6</code>。层号与尺寸均为虚构。</p></div></div>
+  <h3>要点</h3>
+  <ul class="prose">
+    <li><b>值与放置分开。</b><code>box()</code> 只算值，<code>place()</code> 才写 GDS。</li>
+    <li><b>生成一次。</b><code>FINGER(h)</code> 建一个结构，按引用放 6 次。</li>
+    <li><b>回读。</b><code>region(M1)</code> 读已放 M1（含子结构）。</li>
+    <li><b>精确区域。</b><code>keep.grow(0.5) - keep</code> 得带洞环，切分进 GDS 覆盖区不变。</li>
+    <li><b>严格判网。</b>离 <code>GRID</code> 坐标在 <code>place()</code> 报错，不舍入。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="advantages" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · 优势</p>
+      <h2>六项语言保证，逐项直观对照</h2>
+      <p class="lead">切换标签逐项对比常见脚本与 Laylark——零求解器，纯图形仍可零负担起手。</p>
+    </header>
+
+    <div class="tabs" role="tablist" id="adv-tabs" aria-label="核心优势">
+      <button type="button" role="tab" id="t-num" aria-controls="adv-num" aria-selected="true"><i>01</i>精确数值与判网</button>
+      <button type="button" role="tab" id="t-neg" aria-controls="adv-neg" aria-selected="false"><i>02</i>只写与本层负片</button>
+      <button type="button" role="tab" id="t-sandbox" aria-controls="adv-sandbox" aria-selected="false"><i>03</i>封闭沙箱与零求解</button>
+      <button type="button" role="tab" id="t-pdk" aria-controls="adv-pdk" aria-selected="false"><i>04</i>契约式跨工艺</button>
+      <button type="button" role="tab" id="t-checks" aria-controls="adv-checks" aria-selected="false"><i>05</i>四态断言与豁免</button>
+      <button type="button" role="tab" id="t-trace" aria-controls="adv-trace" aria-selected="false"><i>06</i>溯源与外部 GDS</button>
+    </div>
+
+    <!-- 01 Exact numbers & grid -->
+    <div role="tabpanel" id="adv-num" aria-labelledby="t-num">
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg>常见做法</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="在 5 nm 网格上三等分 25 nm 时的浮点漂移与即时吸附示意">
+              <text class="d-lbl" x="20" y="16">25 nm 三等分 · GRID = 5 nm</text>
+              <g class="d-grid">
+                <line x1="20" y1="26" x2="20" y2="152"/><line x1="60" y1="26" x2="60" y2="152"/>
+                <line x1="100" y1="26" x2="100" y2="152"/><line x1="140" y1="26" x2="140" y2="152"/>
+                <line x1="180" y1="26" x2="180" y2="152"/><line x1="260" y1="26" x2="260" y2="152"/>
+              </g>
+              <line class="d-target" x1="220" y1="26" x2="220" y2="154"/>
+              <text class="d-sub" x="20" y="37">浮点：8.333… nm（落点离网）</text>
+              <rect class="d-box" x="20" y="43" width="66.7" height="22" rx="2"/>
+              <rect class="d-box" x="86.7" y="43" width="66.7" height="22" rx="2"/>
+              <rect class="d-box" x="153.3" y="43" width="66.7" height="22" rx="2"/>
+              <text class="d-sub dm" x="53" y="58" text-anchor="middle">8.33…</text>
+              <text class="d-sub dm" x="120" y="58" text-anchor="middle">8.33…</text>
+              <text class="d-sub dm" x="187" y="58" text-anchor="middle">8.33…</text>
+              <line x1="86.7" y1="40" x2="86.7" y2="69" stroke="var(--err)" stroke-width="1.5"/>
+              <line x1="153.3" y1="40" x2="153.3" y2="69" stroke="var(--err)" stroke-width="1.5"/>
+              <text class="d-tag d-err" x="230" y="58">1-DBU 微缝</text>
+
+              <text class="d-sub" x="20" y="92">即时吸附到 5 nm：10 + 10 + 10</text>
+              <rect class="d-box" x="20" y="98" width="80" height="24" rx="2"/>
+              <rect class="d-box" x="100" y="98" width="80" height="24" rx="2"/>
+              <rect class="d-box" x="180" y="98" width="40" height="24"/>
+              <rect class="d-cut" x="220" y="98" width="40" height="24" rx="2"/>
+              <text class="d-sub dm" x="60" y="114" text-anchor="middle">10</text>
+              <text class="d-sub dm" x="140" y="114" text-anchor="middle">10</text>
+              <text class="d-sub dm d-halo" x="220" y="114" text-anchor="middle">10</text>
+              <text class="d-tag d-err" x="268" y="114">错位 +5 nm</text>
+
+              <text class="d-sub dm" x="20" y="166" text-anchor="middle">0</text>
+              <text class="d-sub dm" x="60" y="166" text-anchor="middle">5</text>
+              <text class="d-sub dm" x="100" y="166" text-anchor="middle">10</text>
+              <text class="d-sub dm" x="140" y="166" text-anchor="middle">15</text>
+              <text class="d-sub dm" x="180" y="166" text-anchor="middle">20</text>
+              <text class="d-tag d-ok" x="220" y="166" text-anchor="middle">25</text>
+              <text class="d-tag d-err" x="260" y="166" text-anchor="middle">30 nm</text>
+              <text class="d-sub" x="20" y="184">静默吸附把总宽从 25 nm 悄悄拉成 30 nm</text>
+            </svg>
+          </div>
+          <p class="vs-text">浮点除法易致跨工具偏差，创建即吸附则把三段 25/3 nm 静默撑成 30 nm。</p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>用 Laylark</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 124" role="img" aria-label="Laylark 中精确有理数 25/3 nm 计算与显式 GRID 取整示意">
+              <g class="d-grid">
+                <line x1="20" y1="20" x2="20" y2="106"/><line x1="60" y1="20" x2="60" y2="106"/>
+                <line x1="100" y1="20" x2="100" y2="106"/><line x1="140" y1="20" x2="140" y2="106"/>
+                <line x1="180" y1="20" x2="180" y2="106"/>
+              </g>
+              <line class="d-target" x1="220" y1="20" x2="220" y2="108"/>
+              <text class="d-sub" x="20" y="14">计算期：精确有理数（3 × 25/3 == 25 nm）</text>
+              <rect class="d-m2" x="20" y="21" width="66.7" height="22" rx="2"/>
+              <rect class="d-m2" x="86.7" y="21" width="66.7" height="22" rx="2"/>
+              <rect class="d-m2" x="153.3" y="21" width="66.7" height="22" rx="2"/>
+              <text class="d-tag" x="53" y="36" text-anchor="middle">25/3</text>
+              <text class="d-tag" x="120" y="36" text-anchor="middle">25/3</text>
+              <text class="d-tag" x="187" y="36" text-anchor="middle">25/3</text>
+              <text class="d-tag d-ok" x="230" y="36">严格闭合</text>
+
+              <text class="d-sub" x="20" y="64">显式 round(..., GRID)：10 + 5 + 10</text>
+              <rect class="d-m1" x="20" y="71" width="80" height="22" rx="2"/>
+              <rect class="d-m1" x="100" y="71" width="40" height="22" rx="2"/>
+              <rect class="d-m1" x="140" y="71" width="80" height="22" rx="2"/>
+              <text class="d-tag" x="60" y="86" text-anchor="middle">10</text>
+              <text class="d-tag" x="120" y="86" text-anchor="middle">5</text>
+              <text class="d-tag" x="180" y="86" text-anchor="middle">10</text>
+              <text class="d-tag d-ok" x="230" y="86">整齐落网 ✓</text>
+
+              <text class="d-sub dm" x="20" y="119" text-anchor="middle">0</text>
+              <text class="d-sub dm" x="60" y="119" text-anchor="middle">5</text>
+              <text class="d-sub dm" x="100" y="119" text-anchor="middle">10</text>
+              <text class="d-sub dm" x="140" y="119" text-anchor="middle">15</text>
+              <text class="d-sub dm" x="180" y="119" text-anchor="middle">20</text>
+              <text class="d-tag d-ok" x="220" y="119" text-anchor="middle">25 nm</text>
+            </svg>
+            <div class="vs-code err"><span class="em-dim">place(box((0, 0), (25 * nm / 3, 1)), layer=M1)</span>
+<span class="em-err">E8-1</span>: xmax = 25/3 nm 不是整数倍： GRID 5 nm</div>
+          </div>
+          <p class="vs-text">计算全程保持精确 <code>int</code> 与有理数 <code>num</code>；离 <code>GRID</code> 放置直接报 <code>E8-1</code> 拦截，显式取整后落网。</p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>无浮点漂移、无静默吸附，各合规实现写出的 GDS 逐层 XOR 为空。</p>
+    </div>
+
+    <!-- 02 Immutable shapes & L.neg -->
+    <div role="tabpanel" id="adv-neg" aria-labelledby="t-neg" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg>常见做法</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="可变画布中顺序相关擦除与误切子单元示意">
+              <rect class="d-box" x="6" y="8" width="168" height="174" rx="8"/>
+              <text class="d-lbl" x="90" y="27" text-anchor="middle">改顺序结果就变</text>
+              <rect class="d-m1" x="24" y="38" width="132" height="26" rx="2"/>
+              <text class="d-sub dm" x="90" y="77" text-anchor="middle">erase(); paint()</text>
+              <text class="d-err" x="90" y="102" text-anchor="middle" font-size="17" font-weight="700">≠</text>
+              <rect class="d-m1" x="24" y="112" width="54" height="26" rx="2"/>
+              <rect class="d-m1" x="102" y="112" width="54" height="26" rx="2"/>
+              <rect class="d-cut" x="78" y="112" width="24" height="26"/>
+              <text class="d-sub dm" x="90" y="152" text-anchor="middle">paint(); erase()</text>
+              <text class="d-tag d-err" x="90" y="171" text-anchor="middle">次序敏感易出错</text>
+
+              <rect class="d-box" x="186" y="8" width="168" height="174" rx="8"/>
+              <text class="d-lbl" x="270" y="27" text-anchor="middle">误切子单元内部</text>
+              <rect class="d-box-dash" x="208" y="48" width="124" height="90" rx="6"/>
+              <text class="d-sub dm" x="216" y="63">SUB</text>
+              <rect class="d-m2" x="220" y="82" width="100" height="24" rx="2"/>
+              <rect class="d-cut" x="256" y="40" width="28" height="106" rx="2"/>
+              <text class="d-err" x="270" y="99" text-anchor="middle" font-size="14" font-weight="700">✕</text>
+              <text class="d-tag d-err" x="270" y="171" text-anchor="middle">子单元金属受损</text>
+            </svg>
+          </div>
+          <p class="vs-text">可变画布上的原地擦除依赖语句先后，全局布尔还可能一刀切穿子单元内部图形。</p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>用 Laylark</div>
+          <div class="vs-fig">
+            <div class="vs-mini-lay"><svg class="lay " viewBox="-0.6 -6.6 11.2 8.19" role="img" aria-label="原型版图：negative" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f11-h0" class="ly0" width="0.18" height="0.18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.18" height="0.18"/><path class="hl" d="M0.09 0V0.18" stroke-width="0.0198"/></pattern></defs><path class="s ly0" fill="url(#f11-h0)" d="M0 0 L10 0 L10 -6 L0 -6Z M1.75 -1 L1.75 -5 L2.25 -5 L2.25 -1Z M3.75 -1 L3.75 -5 L4.25 -5 L4.25 -1Z M5.75 -1 L5.75 -5 L6.25 -5 L6.25 -1Z M7.75 -1 L7.75 -5 L8.25 -5 L8.25 -1Z"><title>31/0</title></path><g class="scale"><path d="M0 1.23h2"/><text x="2.18" y="1.3875" font-size="0.45">2 µm</text></g></svg></div>
+            <div class="vs-code">place(slot,  layer=M1.neg)  <span class="em-dim"># 先写槽再画板</span>
+place(plate, layer=M1)      <span class="em-ok"># 顺序无关 · 仅切本层</span></div>
+          </div>
+          <p class="vs-text">已放图形不可变；<code>M1.neg</code> 只切本 cell 自身的 M1，先写槽再画板结果等价（<code>negative.lyk</code> 实跑图），绝不伤及子结构。</p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>局部推理始终成立：子单元一旦生成，无论放进哪里都不会被上层改坏。</p>
+    </div>
+
+    <!-- 03 Closed sandbox & zero solver -->
+    <div role="tabpanel" id="adv-sandbox" aria-labelledby="t-sandbox" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg>常见做法</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="开放宿主脚本暴露于全局 PDK 状态、系统 I/O 与黑盒求解器示意">
+              <rect class="d-box-err" x="10" y="14" width="106" height="34" rx="6"/>
+              <text class="d-tag d-err" x="63" y="35" text-anchor="middle">PDK.activate()</text>
+              <rect class="d-box-err" x="127" y="14" width="106" height="34" rx="6"/>
+              <text class="d-tag d-err" x="180" y="35" text-anchor="middle">系统 / 网络 / 时钟</text>
+              <rect class="d-box-err" x="244" y="14" width="106" height="34" rx="6"/>
+              <text class="d-tag d-err" x="297" y="35" text-anchor="middle">黑盒求解器</text>
+
+              <path class="d-arr d-arr-err" d="M63 48v18l55 16M180 48v34M297 48v18l-80 16"/>
+              <rect class="d-box-dash" x="68" y="84" width="164" height="48" rx="8"/>
+              <text class="d-lbl" x="150" y="105" text-anchor="middle">开放宿主脚本</text>
+              <text class="d-sub dm" x="150" y="122" text-anchor="middle">Python / SKILL</text>
+
+              <path class="d-arr" d="M232 108h24m-5-4 5 4-5 4"/>
+              <rect class="d-box-warn" x="260" y="84" width="90" height="48" rx="8"/>
+              <text class="d-lbl d-warn" x="305" y="105" text-anchor="middle">GDS ?</text>
+              <text class="d-sub" x="305" y="122" text-anchor="middle">易随环境波动</text>
+
+              <text class="d-sub" x="180" y="166" text-anchor="middle">全局状态、系统 I/O 或求解器版本变动均可改变结果</text>
+            </svg>
+          </div>
+          <p class="vs-text">开放宿主允许全局可变状态、系统 I/O 与黑盒求解，同一份脚本可能随环境或求解器抖动。</p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>用 Laylark</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="Laylark 封闭沙箱冻结全局量并执行生成—查询—放置流向图">
+              <rect class="d-frame" x="8" y="24" width="344" height="132" rx="10"/>
+              <rect class="d-box-lay" x="64" y="11" width="232" height="22" rx="11"/>
+              <text class="d-tag d-lay" x="180" y="26" text-anchor="middle">封闭 .lyk 沙箱 · 无 I/O · 零求解器</text>
+
+              <rect class="d-box" x="20" y="44" width="96" height="38" rx="6"/>
+              <text class="d-tag" x="68" y="60" text-anchor="middle">.lyk</text>
+              <text class="d-sub" x="68" y="75" text-anchor="middle">显式声明输入</text>
+
+              <path class="d-arr d-arr-lay" d="M116 63h18m-5-4 5 4-5 4"/>
+              <rect class="d-box-lay" x="136" y="44" width="98" height="38" rx="6"/>
+              <text class="d-lbl d-lay" x="185" y="67" text-anchor="middle">加载后全局冻结</text>
+
+              <path class="d-arr d-arr-lay" d="M185 82v18m-4-5 4 5 4-5"/>
+              <rect class="d-box" x="20" y="104" width="84" height="36" rx="6"/>
+              <text class="d-tag" x="62" y="126" text-anchor="middle">s = CELL()</text>
+              <path class="d-arr" d="M104 122h16m-5-4 5 4-5 4"/>
+              <rect class="d-box" x="122" y="104" width="76" height="36" rx="6"/>
+              <text class="d-tag" x="160" y="126" text-anchor="middle">s.bbox()</text>
+              <path class="d-arr d-arr-lay" d="M198 122h16m-5-4 5 4-5 4"/>
+              <rect class="d-box-lay" x="216" y="104" width="122" height="36" rx="6"/>
+              <text class="d-tag d-lay" x="277" y="126" text-anchor="middle">place(s, x, y)</text>
+
+              <path class="d-arr d-arr-ok" d="M294 104V85m-4 5 4-5 4 5"/>
+              <rect class="d-box-ok" x="250" y="44" width="88" height="38" rx="6"/>
+              <text class="d-lbl d-ok" x="294" y="61" text-anchor="middle">GDS ✓</text>
+              <text class="d-sub" x="294" y="76" text-anchor="middle">结果唯一确定</text>
+
+              <text class="d-sub" x="180" y="177" text-anchor="middle">显式生成—查询—放置 · 适于 CI 与 AI Agent 复现</text>
+            </svg>
+          </div>
+          <p class="vs-text">加载后全局递归冻结、无宿主调用，拼装全靠显式生成—查询—放置，天然适于审阅与 AI Agent。</p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>相同源码与声明输入必得唯一几何，没有任何隐藏状态或黑盒决策。</p>
+    </div>
+
+    <!-- 04 Contract-based cross-PDK -->
+    <div role="tabpanel" id="adv-pdk" aria-labelledby="t-pdk" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg>常见做法</div>
+          <div class="vs-fig">
+            <div class="vs-code"><span class="em-dim"># 写死单一工艺</span>
+M1 = (68, 20)
+draw_pdk_a_nmos(w=2.0, l=0.15)
+place(box((0, 0), (2, 0.4)), layer=M1)</div>
+            <svg class="diag" viewBox="0 0 360 72" role="img" aria-label="硬编码层号与器件在迁移到另一工艺时失效示意">
+              <rect class="d-box" x="12" y="14" width="102" height="44" rx="7"/>
+              <text class="d-lbl" x="63" y="34" text-anchor="middle">PDK A</text>
+              <text class="d-tag d-ok" x="63" y="49" text-anchor="middle">OK ✓</text>
+              <path class="d-arr d-arr-err" d="M114 36h60m-5-4 5 4-5 4"/>
+              <text class="d-err" x="144" y="28" text-anchor="middle" font-size="14" font-weight="700">✕</text>
+              <rect class="d-box-err" x="178" y="14" width="170" height="44" rx="7"/>
+              <text class="d-lbl d-err" x="263" y="33" text-anchor="middle">PDK B</text>
+              <text class="d-sub" x="263" y="49" text-anchor="middle">须重写层号与器件</text>
+            </svg>
+          </div>
+          <p class="vs-text">层号与器件细节写死在上层模块里，每次换工艺都要重写模块代码。</p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>用 Laylark</div>
+          <div class="vs-fig">
+            <div class="vs-code">@cell(tech=HasMim)
+def OTA2(): ...  <span class="em-ok"># 仅换 @entry(tech=...)</span></div>
+            <div class="vs-pdk-pair">
+              <a class="vs-pdk-card" href="gallery.html#opdk-ota2-sky"><svg class="lay thumb" viewBox="0 0 240 175" role="img" aria-label="opdk-ota2 (sky_ota2)" preserveAspectRatio="xMidYMid meet"><path class="pdk" style="--cl:#00954b;--cd:#00cc66" d="M34 8h112v42h-112zM42 16h98v26h-98z"/><path class="pdk" style="--cl:#009d00;--cd:#00ff00" d="M42 124h96v22h-96zM62 92h58v22h-58zM62 60h58v22h-58zM42 18h96v22h-96z"/><path class="pdk" style="--cl:#7f7700;--cd:#d9cc00" d="M36 152h110v2h-110zM36 54h2v98h-2zM144 54h2v98h-2zM36 52h110v2h-110zM36 46h110v4h-110zM36 12h2v34h-2zM144 12h2v34h-2zM36 10h110v2h-110z"/><path class="pdk" style="--cl:#9900e6;--cd:#9900e6" d="M36 152h110v4h-110zM36 54h4v98h-4zM142 54h4v98h-4zM36 50h110v4h-110zM42 18h98v24h-98z"/><path class="pdk" style="--cl:#e61f0d;--cd:#e61f0d" d="M60 82h62v8h-62zM36 46h110v4h-110zM36 12h4v34h-4zM142 12h4v34h-4zM36 8h110v4h-110zM42 122h98v24h-98zM60 90h62v24h-62zM60 58h62v24h-62z"/><path class="pdk" style="--cl:#ff0000;--cd:#ff0000" d="M44 120h8v2h-8zM44 122h8v24h-8zM54 146h8v2h-8zM54 122h8v24h-8zM64 146h6v2h-6zM64 122h6v24h-6zM72 146h8v2h-8zM72 122h8v24h-8zM82 146h8v2h-8zM82 122h8v24h-8zM92 146h8v2h-8zM92 122h8v24h-8zM102 146h6v2h-6zM102 122h6v24h-6zM110 146h8v2h-8zM110 122h8v24h-8zM120 146h8v2h-8zM120 122h8v24h-8zM130 120h8v2h-8zM130 122h8v24h-8zM62 114h4v4h-4zM62 90h4v24h-4zM68 88h4v2h-4zM68 90h4v24h-4zM74 88h4v2h-4zM74 90h4v24h-4zM80 114h4v4h-4zM80 90h4v24h-4zM86 114h4v4h-4zM86 90h4v24h-4zM92 114h4v4h-4zM92 90h4v24h-4zM98 114h4v4h-4zM98 90h4v24h-4zM104 88h4v2h-4zM104 90h4v24h-4zM110 88h2v2h-2zM110 90h2v24h-2zM114 114h4v4h-4zM114 90h4v24h-4zM62 56h4v4h-4zM62 60h4v22h-4zM68 82h4v4h-4zM68 58h4v24h-4zM74 82h4v4h-4zM74 58h4v24h-4zM80 56h4v4h-4zM80 60h4v22h-4zM86 56h4v4h-4zM86 60h4v22h-4zM92 56h4v4h-4zM92 60h4v22h-4zM98 56h4v4h-4zM98 60h4v22h-4zM104 82h4v4h-4zM104 58h4v24h-4zM110 82h2v4h-2zM110 58h2v24h-2zM114 56h4v4h-4zM114 60h4v22h-4zM44 14h8v2h-8zM44 16h8v26h-8zM54 42h8v2h-8zM54 18h8v24h-8zM64 42h6v2h-6zM64 18h6v24h-6zM72 42h8v2h-8zM72 18h8v24h-8zM82 42h8v2h-8zM82 18h8v24h-8zM92 42h8v2h-8zM92 18h8v24h-8zM102 42h6v2h-6zM102 18h6v24h-6zM110 42h8v2h-8zM110 18h8v24h-8zM120 42h8v2h-8zM120 18h8v24h-8zM130 14h8v2h-8zM130 16h8v26h-8z"/><path class="pdk" style="--cl:#72725b;--cd:#ffffcc" d="M38 152h2v2h-2zM42 152h2v2h-2zM44 152h2v2h-2zM46 152h2v2h-2zM48 152h2v2h-2zM52 152h2v2h-2zM54 152h2v2h-2zM56 152h2v2h-2zM58 152h2v2h-2zM62 152h2v2h-2zM64 152h2v2h-2zM66 152h2v2h-2zM68 152h2v2h-2zM72 152h2v2h-2zM74 152h2v2h-2zM76 152h2v2h-2zM78 152h2v2h-2zM82 152h2v2h-2zM84 152h2v2h-2zM86 152h2v2h-2zM88 152h2v2h-2zM92 152h2v2h-2zM94 152h2v2h-2zM96 152h2v2h-2zM98 152h2v2h-2zM102 152h2v2h-2zM104 152h2v2h-2zM106 152h2v2h-2zM108 152h2v2h-2zM112 152h2v2h-2zM114 152h2v2h-2zM116 152h2v2h-2zM120 152h2v2h-2zM122 152h2v2h-2zM124 152h2v2h-2zM126 152h2v2h-2zM130 152h2v2h-2zM132 152h2v2h-2zM134 152h2v2h-2zM136 152h2v2h-2zM140 152h2v2h-2zM142 152h2v2h-2zM144 150h2v2h-2zM144 148h2v2h-2zM144 144h2v2h-2zM144 142h2v2h-2zM144 140h2v2h-2zM144 138h2v2h-2zM144 134h2v2h-2zM144 132h2v2h-2zM144 130h2v2h-2zM144 128h2v2h-2zM144 124h2v2h-2zM144 122h2v2h-2zM144 120h2v2h-2zM144 118h2v2h-2zM144 114h2v2h-2zM144 112h2v2h-2zM144 110h2v2h-2zM144 108h2v2h-2zM144 104h2v2h-2zM144 102h2v2h-2zM144 100h2v2h-2zM144 98h2v2h-2zM144 94h2v2h-2zM144 92h2v2h-2zM144 90h2v2h-2zM144 88h2v2h-2zM144 84h2v2h-2zM144 82h2v2h-2zM144 80h2v2h-2zM144 76h2v2h-2zM144 74h2v2h-2zM144 72h2v2h-2zM144 70h2v2h-2zM144 66h2v2h-2zM144 64h2v2h-2zM144 62h2v2h-2zM144 60h2v2h-2zM144 56h2v2h-2zM144 54h2v2h-2zM38 52h2v2h-2zM42 52h2v2h-2zM44 52h2v2h-2zM46 52h2v2h-2zM48 52h2v2h-2zM52 52h2v2h-2zM54 52h2v2h-2zM56 52h2v2h-2zM58 52h2v2h-2zM62 52h2v2h-2zM64 52h2v2h-2zM66 52h2v2h-2zM68 52h2v2h-2zM72 52h2v2h-2zM74 52h2v2h-2zM76 52h2v2h-2zM78 52h2v2h-2zM82 52h2v2h-2zM84 52h2v2h-2zM86 52h2v2h-2zM88 52h2v2h-2zM92 52h2v2h-2zM94 52h2v2h-2zM96 52h2v2h-2zM98 52h2v2h-2zM102 52h2v2h-2zM104 52h2v2h-2zM106 52h2v2h-2zM108 52h2v2h-2zM112 52h2v2h-2zM114 52h2v2h-2zM116 52h2v2h-2zM120 52h2v2h-2zM122 52h2v2h-2zM124 52h2v2h-2zM126 52h2v2h-2zM130 52h2v2h-2zM132 52h2v2h-2zM134 52h2v2h-2zM136 52h2v2h-2zM140 52h2v2h-2zM142 52h2v2h-2zM36 150h2v2h-2zM36 148h2v2h-2zM36 144h2v2h-2zM36 142h2v2h-2zM36 140h2v2h-2zM36 138h2v2h-2zM36 134h2v2h-2zM36 132h2v2h-2zM36 130h2v2h-2zM36 128h2v2h-2zM36 124h2v2h-2zM36 122h2v2h-2zM36 120h2v2h-2zM36 118h2v2h-2zM36 114h2v2h-2zM36 112h2v2h-2zM36 110h2v2h-2zM36 108h2v2h-2zM36 104h2v2h-2zM36 102h2v2h-2zM36 100h2v2h-2zM36 98h2v2h-2zM36 94h2v2h-2zM36 92h2v2h-2zM36 90h2v2h-2zM36 88h2v2h-2zM36 84h2v2h-2zM36 82h2v2h-2zM36 80h2v2h-2zM36 76h2v2h-2zM36 74h2v2h-2zM36 72h2v2h-2zM36 70h2v2h-2zM36 66h2v2h-2zM36 64h2v2h-2zM36 62h2v2h-2zM36 60h2v2h-2zM36 56h2v2h-2zM36 54h2v2h-2zM38 48h2v2h-2zM42 48h2v2h-2zM44 48h2v2h-2zM46 48h2v2h-2zM48 48h2v2h-2zM52 48h2v2h-2zM54 48h2v2h-2zM56 48h2v2h-2zM58 48h2v2h-2zM62 48h2v2h-2zM64 48h2v2h-2zM66 48h2v2h-2zM68 48h2v2h-2zM72 48h2v2h-2zM74 48h2v2h-2zM76 48h2v2h-2zM78 48h2v2h-2zM82 48h2v2h-2zM84 48h2v2h-2zM86 48h2v2h-2zM88 48h2v2h-2zM92 48h2v2h-2zM94 48h2v2h-2zM96 48h2v2h-2zM98 48h2v2h-2zM102 48h2v2h-2zM104 48h2v2h-2zM106 48h2v2h-2zM108 48h2v2h-2zM112 48h2v2h-2zM114 48h2v2h-2zM116 48h2v2h-2zM120 48h2v2h-2zM122 48h2v2h-2zM124 48h2v2h-2zM126 48h2v2h-2zM130 48h2v2h-2zM132 48h2v2h-2zM134 48h2v2h-2zM136 48h2v2h-2zM140 48h2v2h-2zM142 48h2v2h-2zM144 44h2v2h-2zM144 42h2v2h-2zM144 38h2v2h-2zM144 36h2v2h-2zM144 34h2v2h-2zM144 32h2v2h-2zM144 28h2v2h-2zM144 26h2v2h-2zM144 24h2v2h-2zM144 22h2v2h-2zM144 18h2v2h-2zM144 16h2v2h-2zM144 14h2v2h-2zM38 10h2v2h-2zM42 10h2v2h-2zM44 10h2v2h-2zM46 10h2v2h-2zM48 10h2v2h-2zM52 10h2v2h-2zM54 10h2v2h-2zM56 10h2v2h-2zM58 10h2v2h-2zM62 10h2v2h-2zM64 10h2v2h-2zM66 10h2v2h-2zM68 10h2v2h-2zM72 10h2v2h-2zM74 10h2v2h-2zM76 10h2v2h-2zM78 10h2v2h-2zM82 10h2v2h-2zM84 10h2v2h-2zM86 10h2v2h-2zM88 10h2v2h-2zM92 10h2v2h-2zM94 10h2v2h-2zM96 10h2v2h-2zM98 10h2v2h-2zM102 10h2v2h-2zM104 10h2v2h-2zM106 10h2v2h-2zM108 10h2v2h-2zM112 10h2v2h-2zM114 10h2v2h-2zM116 10h2v2h-2zM120 10h2v2h-2zM122 10h2v2h-2zM124 10h2v2h-2zM126 10h2v2h-2zM130 10h2v2h-2zM132 10h2v2h-2zM134 10h2v2h-2zM136 10h2v2h-2zM140 10h2v2h-2zM142 10h2v2h-2zM36 44h2v2h-2zM36 42h2v2h-2zM36 38h2v2h-2zM36 36h2v2h-2zM36 34h2v2h-2zM36 32h2v2h-2zM36 28h2v2h-2zM36 26h2v2h-2zM36 24h2v2h-2zM36 22h2v2h-2zM36 18h2v2h-2zM36 16h2v2h-2zM36 14h2v2h-2zM42 142h2v2h-2zM42 140h2v2h-2zM42 138h2v2h-2zM42 136h2v2h-2zM42 132h2v2h-2zM42 130h2v2h-2zM42 128h2v2h-2zM42 126h2v2h-2zM52 142h2v2h-2zM52 140h2v2h-2zM52 138h2v2h-2zM52 136h2v2h-2zM52 132h2v2h-2zM52 130h2v2h-2zM52 128h2v2h-2zM52 126h2v2h-2zM62 142h2v2h-2zM62 140h2v2h-2zM62 138h2v2h-2zM62 136h2v2h-2zM62 132h2v2h-2zM62 130h2v2h-2zM62 128h2v2h-2zM62 126h2v2h-2zM72 142h2v2h-2zM72 140h2v2h-2zM72 138h2v2h-2zM72 136h2v2h-2zM72 132h2v2h-2zM72 130h2v2h-2zM72 128h2v2h-2zM72 126h2v2h-2zM80 142h2v2h-2zM80 140h2v2h-2zM80 138h2v2h-2zM80 136h2v2h-2zM80 132h2v2h-2zM80 130h2v2h-2zM80 128h2v2h-2zM80 126h2v2h-2zM90 142h2v2h-2zM90 140h2v2h-2zM90 138h2v2h-2zM90 136h2v2h-2zM90 132h2v2h-2zM90 130h2v2h-2zM90 128h2v2h-2zM90 126h2v2h-2zM100 142h2v2h-2zM100 140h2v2h-2zM100 138h2v2h-2zM100 136h2v2h-2zM100 132h2v2h-2zM100 130h2v2h-2zM100 128h2v2h-2zM100 126h2v2h-2zM110 142h2v2h-2zM110 140h2v2h-2zM110 138h2v2h-2zM110 136h2v2h-2zM110 132h2v2h-2zM110 130h2v2h-2zM110 128h2v2h-2zM110 126h2v2h-2zM118 142h2v2h-2zM118 140h2v2h-2zM118 138h2v2h-2zM118 136h2v2h-2zM118 132h2v2h-2zM118 130h2v2h-2zM118 128h2v2h-2zM118 126h2v2h-2zM128 142h2v2h-2zM128 140h2v2h-2zM128 138h2v2h-2zM128 136h2v2h-2zM128 132h2v2h-2zM128 130h2v2h-2zM128 128h2v2h-2zM128 126h2v2h-2zM138 142h2v2h-2zM138 140h2v2h-2zM138 138h2v2h-2zM138 136h2v2h-2zM138 132h2v2h-2zM138 130h2v2h-2zM138 128h2v2h-2zM138 126h2v2h-2zM48 120h2v2h-2zM58 148h2v2h-2zM66 148h2v2h-2zM76 148h2v2h-2zM86 148h2v2h-2zM94 148h2v2h-2zM104 148h2v2h-2zM114 148h2v2h-2zM124 148h2v2h-2zM132 120h2v2h-2zM62 110h2v2h-2zM62 108h2v2h-2zM62 106h2v2h-2zM62 104h2v2h-2zM62 100h2v2h-2zM62 98h2v2h-2zM62 96h2v2h-2zM62 94h2v2h-2zM68 110h2v2h-2zM68 108h2v2h-2zM68 106h2v2h-2zM68 104h2v2h-2zM68 100h2v2h-2zM68 98h2v2h-2zM68 96h2v2h-2zM68 94h2v2h-2zM72 110h2v2h-2zM72 108h2v2h-2zM72 106h2v2h-2zM72 104h2v2h-2zM72 100h2v2h-2zM72 98h2v2h-2zM72 96h2v2h-2zM72 94h2v2h-2zM78 110h2v2h-2zM78 108h2v2h-2zM78 106h2v2h-2zM78 104h2v2h-2zM78 100h2v2h-2zM78 98h2v2h-2zM78 96h2v2h-2zM78 94h2v2h-2zM84 110h2v2h-2zM84 108h2v2h-2zM84 106h2v2h-2zM84 104h2v2h-2zM84 100h2v2h-2zM84 98h2v2h-2zM84 96h2v2h-2zM84 94h2v2h-2zM90 110h2v2h-2zM90 108h2v2h-2zM90 106h2v2h-2zM90 104h2v2h-2zM90 100h2v2h-2zM90 98h2v2h-2zM90 96h2v2h-2zM90 94h2v2h-2zM96 110h2v2h-2zM96 108h2v2h-2zM96 106h2v2h-2zM96 104h2v2h-2zM96 100h2v2h-2zM96 98h2v2h-2zM96 96h2v2h-2zM96 94h2v2h-2zM102 110h2v2h-2zM102 108h2v2h-2zM102 106h2v2h-2zM102 104h2v2h-2zM102 100h2v2h-2zM102 98h2v2h-2zM102 96h2v2h-2zM102 94h2v2h-2zM108 110h2v2h-2zM108 108h2v2h-2zM108 106h2v2h-2zM108 104h2v2h-2zM108 100h2v2h-2zM108 98h2v2h-2zM108 96h2v2h-2zM108 94h2v2h-2zM114 110h2v2h-2zM114 108h2v2h-2zM114 106h2v2h-2zM114 104h2v2h-2zM114 100h2v2h-2zM114 98h2v2h-2zM114 96h2v2h-2zM114 94h2v2h-2zM118 110h2v2h-2zM118 108h2v2h-2zM118 106h2v2h-2zM118 104h2v2h-2zM118 100h2v2h-2zM118 98h2v2h-2zM118 96h2v2h-2zM118 94h2v2h-2zM64 116h2v2h-2zM70 88h2v2h-2zM76 88h2v2h-2zM82 116h2v2h-2zM88 116h2v2h-2zM94 116h2v2h-2zM98 116h2v2h-2zM104 88h2v2h-2zM110 88h2v2h-2zM116 116h2v2h-2zM62 80h2v2h-2zM62 76h2v2h-2zM62 74h2v2h-2zM62 72h2v2h-2zM62 70h2v2h-2zM62 66h2v2h-2zM62 64h2v2h-2zM62 62h2v2h-2zM68 80h2v2h-2zM68 76h2v2h-2zM68 74h2v2h-2zM68 72h2v2h-2zM68 70h2v2h-2zM68 66h2v2h-2zM68 64h2v2h-2zM68 62h2v2h-2zM72 80h2v2h-2zM72 76h2v2h-2zM72 74h2v2h-2zM72 72h2v2h-2zM72 70h2v2h-2zM72 66h2v2h-2zM72 64h2v2h-2zM72 62h2v2h-2zM78 80h2v2h-2zM78 76h2v2h-2zM78 74h2v2h-2zM78 72h2v2h-2zM78 70h2v2h-2zM78 66h2v2h-2zM78 64h2v2h-2zM78 62h2v2h-2zM84 80h2v2h-2zM84 76h2v2h-2zM84 74h2v2h-2zM84 72h2v2h-2zM84 70h2v2h-2zM84 66h2v2h-2zM84 64h2v2h-2zM84 62h2v2h-2zM90 80h2v2h-2zM90 76h2v2h-2zM90 74h2v2h-2zM90 72h2v2h-2zM90 70h2v2h-2zM90 66h2v2h-2zM90 64h2v2h-2zM90 62h2v2h-2zM96 80h2v2h-2zM96 76h2v2h-2zM96 74h2v2h-2zM96 72h2v2h-2zM96 70h2v2h-2zM96 66h2v2h-2zM96 64h2v2h-2zM96 62h2v2h-2zM102 80h2v2h-2zM102 76h2v2h-2zM102 74h2v2h-2zM102 72h2v2h-2zM102 70h2v2h-2zM102 66h2v2h-2zM102 64h2v2h-2zM102 62h2v2h-2zM108 80h2v2h-2zM108 76h2v2h-2zM108 74h2v2h-2zM108 72h2v2h-2zM108 70h2v2h-2zM108 66h2v2h-2zM108 64h2v2h-2zM108 62h2v2h-2zM114 80h2v2h-2zM114 76h2v2h-2zM114 74h2v2h-2zM114 72h2v2h-2zM114 70h2v2h-2zM114 66h2v2h-2zM114 64h2v2h-2zM114 62h2v2h-2zM118 80h2v2h-2zM118 76h2v2h-2zM118 74h2v2h-2zM118 72h2v2h-2zM118 70h2v2h-2zM118 66h2v2h-2zM118 64h2v2h-2zM118 62h2v2h-2zM64 58h2v2h-2zM70 84h2v2h-2zM76 84h2v2h-2zM82 58h2v2h-2zM88 58h2v2h-2zM94 58h2v2h-2zM98 58h2v2h-2zM104 84h2v2h-2zM110 84h2v2h-2zM116 58h2v2h-2zM42 38h2v2h-2zM42 34h2v2h-2zM42 32h2v2h-2zM42 30h2v2h-2zM42 28h2v2h-2zM42 24h2v2h-2zM42 22h2v2h-2zM42 20h2v2h-2zM52 38h2v2h-2zM52 34h2v2h-2zM52 32h2v2h-2zM52 30h2v2h-2zM52 28h2v2h-2zM52 24h2v2h-2zM52 22h2v2h-2zM52 20h2v2h-2zM62 38h2v2h-2zM62 34h2v2h-2zM62 32h2v2h-2zM62 30h2v2h-2zM62 28h2v2h-2zM62 24h2v2h-2zM62 22h2v2h-2zM62 20h2v2h-2zM72 38h2v2h-2zM72 34h2v2h-2zM72 32h2v2h-2zM72 30h2v2h-2zM72 28h2v2h-2zM72 24h2v2h-2zM72 22h2v2h-2zM72 20h2v2h-2zM80 38h2v2h-2zM80 34h2v2h-2zM80 32h2v2h-2zM80 30h2v2h-2zM80 28h2v2h-2zM80 24h2v2h-2zM80 22h2v2h-2zM80 20h2v2h-2zM90 38h2v2h-2zM90 34h2v2h-2zM90 32h2v2h-2zM90 30h2v2h-2zM90 28h2v2h-2zM90 24h2v2h-2zM90 22h2v2h-2zM90 20h2v2h-2zM100 38h2v2h-2zM100 34h2v2h-2zM100 32h2v2h-2zM100 30h2v2h-2zM100 28h2v2h-2zM100 24h2v2h-2zM100 22h2v2h-2zM100 20h2v2h-2zM110 38h2v2h-2zM110 34h2v2h-2zM110 32h2v2h-2zM110 30h2v2h-2zM110 28h2v2h-2zM110 24h2v2h-2zM110 22h2v2h-2zM110 20h2v2h-2zM118 38h2v2h-2zM118 34h2v2h-2zM118 32h2v2h-2zM118 30h2v2h-2zM118 28h2v2h-2zM118 24h2v2h-2zM118 22h2v2h-2zM118 20h2v2h-2zM128 38h2v2h-2zM128 34h2v2h-2zM128 32h2v2h-2zM128 30h2v2h-2zM128 28h2v2h-2zM128 24h2v2h-2zM128 22h2v2h-2zM128 20h2v2h-2zM138 38h2v2h-2zM138 34h2v2h-2zM138 32h2v2h-2zM138 30h2v2h-2zM138 28h2v2h-2zM138 24h2v2h-2zM138 22h2v2h-2zM138 20h2v2h-2zM48 16h2v2h-2zM58 42h2v2h-2zM66 42h2v2h-2zM76 42h2v2h-2zM86 42h2v2h-2zM94 42h2v2h-2zM104 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM132 16h2v2h-2z"/><path class="pdk pdk-line" style="--cl:#bf4026;--cd:#bf4026" d="M46 120h88v2h-88zM56 146h70v4h-70zM70 88h42v2h-42zM64 114h54v4h-54zM64 56h54v4h-54zM70 82h42v4h-42zM46 14h88v4h-88zM56 42h70v2h-70z"/><path class="pdk" style="--cl:#7b6f5c;--cd:#ffe6bf" d="M36 152h108v2h-108zM36 54h2v98h-2zM144 54h2v98h-2zM36 52h108v2h-108zM36 48h108v2h-108zM36 12h2v36h-2zM144 12h2v36h-2zM36 10h108v2h-108zM42 124h2v20h-2zM52 124h2v20h-2zM62 124h2v20h-2zM72 124h2v20h-2zM80 124h2v20h-2zM90 124h2v20h-2zM100 124h2v20h-2zM110 124h2v20h-2zM118 124h2v20h-2zM128 124h2v20h-2zM138 124h2v20h-2zM48 120h2v2h-2zM58 146h2v2h-2zM66 146h2v2h-2zM76 146h2v2h-2zM86 146h2v2h-2zM94 146h2v2h-2zM104 146h2v2h-2zM114 146h2v2h-2zM124 146h2v2h-2zM132 120h2v2h-2zM62 92h2v20h-2zM68 92h2v20h-2zM72 92h2v20h-2zM78 92h2v20h-2zM84 92h2v20h-2zM90 92h2v20h-2zM96 92h2v20h-2zM102 92h2v20h-2zM108 92h2v20h-2zM114 92h2v20h-2zM118 92h2v20h-2zM64 114h2v4h-2zM70 88h2v2h-2zM76 88h2v2h-2zM82 114h2v4h-2zM88 114h2v4h-2zM94 114h2v4h-2zM98 114h2v4h-2zM104 88h2v2h-2zM110 88h2v2h-2zM116 114h2v4h-2zM62 60h2v20h-2zM68 60h2v20h-2zM72 60h2v20h-2zM78 60h2v20h-2zM84 60h2v20h-2zM90 60h2v20h-2zM96 60h2v20h-2zM102 60h2v20h-2zM108 60h2v20h-2zM114 60h2v20h-2zM118 60h2v20h-2zM64 56h2v4h-2zM70 82h2v4h-2zM76 82h2v4h-2zM82 56h2v4h-2zM88 56h2v4h-2zM94 56h2v4h-2zM98 56h2v4h-2zM104 82h2v4h-2zM110 82h2v4h-2zM116 56h2v4h-2zM42 20h2v20h-2zM52 20h2v20h-2zM62 20h2v20h-2zM72 20h2v20h-2zM80 20h2v20h-2zM90 20h2v20h-2zM100 20h2v20h-2zM110 20h2v20h-2zM118 20h2v20h-2zM128 20h2v20h-2zM138 20h2v20h-2zM48 14h2v2h-2zM58 42h2v2h-2zM66 42h2v2h-2zM76 42h2v2h-2zM86 42h2v2h-2zM94 42h2v2h-2zM104 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM132 14h2v2h-2z"/><path class="pdk" style="--cl:#565a6c;--cd:#ccccd9" d="M38 152h2v2h-2zM40 152h2v2h-2zM44 152h2v2h-2zM46 152h2v2h-2zM48 152h2v2h-2zM52 152h2v2h-2zM54 152h2v2h-2zM56 152h2v2h-2zM60 152h2v2h-2zM62 152h2v2h-2zM64 152h2v2h-2zM68 152h2v2h-2zM70 152h2v2h-2zM72 152h2v2h-2zM76 152h2v2h-2zM78 152h2v2h-2zM80 152h2v2h-2zM84 152h2v2h-2zM86 152h2v2h-2zM88 152h2v2h-2zM92 152h2v2h-2zM94 152h2v2h-2zM96 152h2v2h-2zM100 152h2v2h-2zM102 152h2v2h-2zM104 152h2v2h-2zM108 152h2v2h-2zM110 152h2v2h-2zM112 152h2v2h-2zM116 152h2v2h-2zM118 152h2v2h-2zM120 152h2v2h-2zM124 152h2v2h-2zM126 152h2v2h-2zM128 152h2v2h-2zM132 152h2v2h-2zM134 152h2v2h-2zM136 152h2v2h-2zM140 152h2v2h-2zM142 152h2v2h-2zM144 148h2v2h-2zM144 146h2v2h-2zM144 144h2v2h-2zM144 140h2v2h-2zM144 138h2v2h-2zM144 136h2v2h-2zM144 132h2v2h-2zM144 130h2v2h-2zM144 128h2v2h-2zM144 124h2v2h-2zM144 122h2v2h-2zM144 120h2v2h-2zM144 116h2v2h-2zM144 114h2v2h-2zM144 112h2v2h-2zM144 108h2v2h-2zM144 106h2v2h-2zM144 104h2v2h-2zM144 100h2v2h-2zM144 98h2v2h-2zM144 96h2v2h-2zM144 92h2v2h-2zM144 90h2v2h-2zM144 88h2v2h-2zM144 84h2v2h-2zM144 82h2v2h-2zM144 80h2v2h-2zM144 76h2v2h-2zM144 74h2v2h-2zM144 72h2v2h-2zM144 68h2v2h-2zM144 66h2v2h-2zM144 64h2v2h-2zM144 60h2v2h-2zM144 58h2v2h-2zM144 56h2v2h-2zM38 52h2v2h-2zM40 52h2v2h-2zM44 52h2v2h-2zM46 52h2v2h-2zM48 52h2v2h-2zM52 52h2v2h-2zM54 52h2v2h-2zM56 52h2v2h-2zM60 52h2v2h-2zM62 52h2v2h-2zM64 52h2v2h-2zM68 52h2v2h-2zM70 52h2v2h-2zM72 52h2v2h-2zM76 52h2v2h-2zM78 52h2v2h-2zM80 52h2v2h-2zM84 52h2v2h-2zM86 52h2v2h-2zM88 52h2v2h-2zM92 52h2v2h-2zM94 52h2v2h-2zM96 52h2v2h-2zM100 52h2v2h-2zM102 52h2v2h-2zM104 52h2v2h-2zM108 52h2v2h-2zM110 52h2v2h-2zM112 52h2v2h-2zM116 52h2v2h-2zM118 52h2v2h-2zM120 52h2v2h-2zM124 52h2v2h-2zM126 52h2v2h-2zM128 52h2v2h-2zM132 52h2v2h-2zM134 52h2v2h-2zM136 52h2v2h-2zM140 52h2v2h-2zM142 52h2v2h-2zM36 148h2v2h-2zM36 146h2v2h-2zM36 144h2v2h-2zM36 140h2v2h-2zM36 138h2v2h-2zM36 136h2v2h-2zM36 132h2v2h-2zM36 130h2v2h-2zM36 128h2v2h-2zM36 124h2v2h-2zM36 122h2v2h-2zM36 120h2v2h-2zM36 116h2v2h-2zM36 114h2v2h-2zM36 112h2v2h-2zM36 108h2v2h-2zM36 106h2v2h-2zM36 104h2v2h-2zM36 100h2v2h-2zM36 98h2v2h-2zM36 96h2v2h-2zM36 92h2v2h-2zM36 90h2v2h-2zM36 88h2v2h-2zM36 84h2v2h-2zM36 82h2v2h-2zM36 80h2v2h-2zM36 76h2v2h-2zM36 74h2v2h-2zM36 72h2v2h-2zM36 68h2v2h-2zM36 66h2v2h-2zM36 64h2v2h-2zM36 60h2v2h-2zM36 58h2v2h-2zM36 56h2v2h-2zM38 48h2v2h-2zM40 48h2v2h-2zM44 48h2v2h-2zM46 48h2v2h-2zM48 48h2v2h-2zM52 48h2v2h-2zM54 48h2v2h-2zM56 48h2v2h-2zM60 48h2v2h-2zM62 48h2v2h-2zM64 48h2v2h-2zM68 48h2v2h-2zM70 48h2v2h-2zM72 48h2v2h-2zM76 48h2v2h-2zM78 48h2v2h-2zM80 48h2v2h-2zM84 48h2v2h-2zM86 48h2v2h-2zM88 48h2v2h-2zM92 48h2v2h-2zM94 48h2v2h-2zM96 48h2v2h-2zM100 48h2v2h-2zM102 48h2v2h-2zM104 48h2v2h-2zM108 48h2v2h-2zM110 48h2v2h-2zM112 48h2v2h-2zM116 48h2v2h-2zM118 48h2v2h-2zM120 48h2v2h-2zM124 48h2v2h-2zM126 48h2v2h-2zM128 48h2v2h-2zM132 48h2v2h-2zM134 48h2v2h-2zM136 48h2v2h-2zM140 48h2v2h-2zM142 48h2v2h-2zM144 44h2v2h-2zM144 42h2v2h-2zM144 40h2v2h-2zM144 36h2v2h-2zM144 34h2v2h-2zM144 32h2v2h-2zM144 28h2v2h-2zM144 26h2v2h-2zM144 24h2v2h-2zM144 20h2v2h-2zM144 18h2v2h-2zM144 16h2v2h-2zM144 12h2v2h-2zM38 10h2v2h-2zM40 10h2v2h-2zM44 10h2v2h-2zM46 10h2v2h-2zM48 10h2v2h-2zM52 10h2v2h-2zM54 10h2v2h-2zM56 10h2v2h-2zM60 10h2v2h-2zM62 10h2v2h-2zM64 10h2v2h-2zM68 10h2v2h-2zM70 10h2v2h-2zM72 10h2v2h-2zM76 10h2v2h-2zM78 10h2v2h-2zM80 10h2v2h-2zM84 10h2v2h-2zM86 10h2v2h-2zM88 10h2v2h-2zM92 10h2v2h-2zM94 10h2v2h-2zM96 10h2v2h-2zM100 10h2v2h-2zM102 10h2v2h-2zM104 10h2v2h-2zM108 10h2v2h-2zM110 10h2v2h-2zM112 10h2v2h-2zM116 10h2v2h-2zM118 10h2v2h-2zM120 10h2v2h-2zM124 10h2v2h-2zM126 10h2v2h-2zM128 10h2v2h-2zM132 10h2v2h-2zM134 10h2v2h-2zM136 10h2v2h-2zM140 10h2v2h-2zM142 10h2v2h-2zM36 44h2v2h-2zM36 42h2v2h-2zM36 40h2v2h-2zM36 36h2v2h-2zM36 34h2v2h-2zM36 32h2v2h-2zM36 28h2v2h-2zM36 26h2v2h-2zM36 24h2v2h-2zM36 20h2v2h-2zM36 18h2v2h-2zM36 16h2v2h-2zM36 12h2v2h-2zM42 144h2v2h-2zM42 140h2v2h-2zM42 138h2v2h-2zM42 136h2v2h-2zM42 132h2v2h-2zM42 130h2v2h-2zM42 128h2v2h-2zM42 124h2v2h-2zM52 144h2v2h-2zM52 140h2v2h-2zM52 138h2v2h-2zM52 136h2v2h-2zM52 132h2v2h-2zM52 130h2v2h-2zM52 128h2v2h-2zM52 124h2v2h-2zM62 144h2v2h-2zM62 140h2v2h-2zM62 138h2v2h-2zM62 136h2v2h-2zM62 132h2v2h-2zM62 130h2v2h-2zM62 128h2v2h-2zM62 124h2v2h-2zM72 144h2v2h-2zM72 140h2v2h-2zM72 138h2v2h-2zM72 136h2v2h-2zM72 132h2v2h-2zM72 130h2v2h-2zM72 128h2v2h-2zM72 124h2v2h-2zM80 144h2v2h-2zM80 140h2v2h-2zM80 138h2v2h-2zM80 136h2v2h-2zM80 132h2v2h-2zM80 130h2v2h-2zM80 128h2v2h-2zM80 124h2v2h-2zM90 144h2v2h-2zM90 140h2v2h-2zM90 138h2v2h-2zM90 136h2v2h-2zM90 132h2v2h-2zM90 130h2v2h-2zM90 128h2v2h-2zM90 124h2v2h-2zM100 144h2v2h-2zM100 140h2v2h-2zM100 138h2v2h-2zM100 136h2v2h-2zM100 132h2v2h-2zM100 130h2v2h-2zM100 128h2v2h-2zM100 124h2v2h-2zM110 144h2v2h-2zM110 140h2v2h-2zM110 138h2v2h-2zM110 136h2v2h-2zM110 132h2v2h-2zM110 130h2v2h-2zM110 128h2v2h-2zM110 124h2v2h-2zM118 144h2v2h-2zM118 140h2v2h-2zM118 138h2v2h-2zM118 136h2v2h-2zM118 132h2v2h-2zM118 130h2v2h-2zM118 128h2v2h-2zM118 124h2v2h-2zM128 144h2v2h-2zM128 140h2v2h-2zM128 138h2v2h-2zM128 136h2v2h-2zM128 132h2v2h-2zM128 130h2v2h-2zM128 128h2v2h-2zM128 124h2v2h-2zM138 144h2v2h-2zM138 140h2v2h-2zM138 138h2v2h-2zM138 136h2v2h-2zM138 132h2v2h-2zM138 130h2v2h-2zM138 128h2v2h-2zM138 124h2v2h-2zM48 120h2v2h-2zM58 148h2v2h-2zM66 148h2v2h-2zM76 148h2v2h-2zM86 148h2v2h-2zM94 148h2v2h-2zM104 148h2v2h-2zM114 148h2v2h-2zM124 148h2v2h-2zM132 120h2v2h-2zM62 112h2v2h-2zM62 108h2v2h-2zM62 106h2v2h-2zM62 104h2v2h-2zM62 100h2v2h-2zM62 98h2v2h-2zM62 96h2v2h-2zM62 92h2v2h-2zM68 112h2v2h-2zM68 108h2v2h-2zM68 106h2v2h-2zM68 104h2v2h-2zM68 100h2v2h-2zM68 98h2v2h-2zM68 96h2v2h-2zM68 92h2v2h-2zM72 112h2v2h-2zM72 108h2v2h-2zM72 106h2v2h-2zM72 104h2v2h-2zM72 100h2v2h-2zM72 98h2v2h-2zM72 96h2v2h-2zM72 92h2v2h-2zM78 112h2v2h-2zM78 108h2v2h-2zM78 106h2v2h-2zM78 104h2v2h-2zM78 100h2v2h-2zM78 98h2v2h-2zM78 96h2v2h-2zM78 92h2v2h-2zM84 112h2v2h-2zM84 108h2v2h-2zM84 106h2v2h-2zM84 104h2v2h-2zM84 100h2v2h-2zM84 98h2v2h-2zM84 96h2v2h-2zM84 92h2v2h-2zM90 112h2v2h-2zM90 108h2v2h-2zM90 106h2v2h-2zM90 104h2v2h-2zM90 100h2v2h-2zM90 98h2v2h-2zM90 96h2v2h-2zM90 92h2v2h-2zM96 112h2v2h-2zM96 108h2v2h-2zM96 106h2v2h-2zM96 104h2v2h-2zM96 100h2v2h-2zM96 98h2v2h-2zM96 96h2v2h-2zM96 92h2v2h-2zM102 112h2v2h-2zM102 108h2v2h-2zM102 106h2v2h-2zM102 104h2v2h-2zM102 100h2v2h-2zM102 98h2v2h-2zM102 96h2v2h-2zM102 92h2v2h-2zM108 112h2v2h-2zM108 108h2v2h-2zM108 106h2v2h-2zM108 104h2v2h-2zM108 100h2v2h-2zM108 98h2v2h-2zM108 96h2v2h-2zM108 92h2v2h-2zM114 112h2v2h-2zM114 108h2v2h-2zM114 106h2v2h-2zM114 104h2v2h-2zM114 100h2v2h-2zM114 98h2v2h-2zM114 96h2v2h-2zM114 92h2v2h-2zM118 112h2v2h-2zM118 108h2v2h-2zM118 106h2v2h-2zM118 104h2v2h-2zM118 100h2v2h-2zM118 98h2v2h-2zM118 96h2v2h-2zM118 92h2v2h-2zM64 116h2v2h-2zM70 88h2v2h-2zM76 88h2v2h-2zM82 116h2v2h-2zM88 116h2v2h-2zM94 116h2v2h-2zM98 116h2v2h-2zM104 88h2v2h-2zM110 88h2v2h-2zM116 116h2v2h-2zM62 80h2v2h-2zM62 76h2v2h-2zM62 74h2v2h-2zM62 72h2v2h-2zM62 68h2v2h-2zM62 66h2v2h-2zM62 64h2v2h-2zM62 62h2v2h-2zM68 80h2v2h-2zM68 76h2v2h-2zM68 74h2v2h-2zM68 72h2v2h-2zM68 68h2v2h-2zM68 66h2v2h-2zM68 64h2v2h-2zM68 62h2v2h-2zM72 80h2v2h-2zM72 76h2v2h-2zM72 74h2v2h-2zM72 72h2v2h-2zM72 68h2v2h-2zM72 66h2v2h-2zM72 64h2v2h-2zM72 62h2v2h-2zM78 80h2v2h-2zM78 76h2v2h-2zM78 74h2v2h-2zM78 72h2v2h-2zM78 68h2v2h-2zM78 66h2v2h-2zM78 64h2v2h-2zM78 62h2v2h-2zM84 80h2v2h-2zM84 76h2v2h-2zM84 74h2v2h-2zM84 72h2v2h-2zM84 68h2v2h-2zM84 66h2v2h-2zM84 64h2v2h-2zM84 62h2v2h-2zM90 80h2v2h-2zM90 76h2v2h-2zM90 74h2v2h-2zM90 72h2v2h-2zM90 68h2v2h-2zM90 66h2v2h-2zM90 64h2v2h-2zM90 62h2v2h-2zM96 80h2v2h-2zM96 76h2v2h-2zM96 74h2v2h-2zM96 72h2v2h-2zM96 68h2v2h-2zM96 66h2v2h-2zM96 64h2v2h-2zM96 62h2v2h-2zM102 80h2v2h-2zM102 76h2v2h-2zM102 74h2v2h-2zM102 72h2v2h-2zM102 68h2v2h-2zM102 66h2v2h-2zM102 64h2v2h-2zM102 62h2v2h-2zM108 80h2v2h-2zM108 76h2v2h-2zM108 74h2v2h-2zM108 72h2v2h-2zM108 68h2v2h-2zM108 66h2v2h-2zM108 64h2v2h-2zM108 62h2v2h-2zM114 80h2v2h-2zM114 76h2v2h-2zM114 74h2v2h-2zM114 72h2v2h-2zM114 68h2v2h-2zM114 66h2v2h-2zM114 64h2v2h-2zM114 62h2v2h-2zM118 80h2v2h-2zM118 76h2v2h-2zM118 74h2v2h-2zM118 72h2v2h-2zM118 68h2v2h-2zM118 66h2v2h-2zM118 64h2v2h-2zM118 62h2v2h-2zM64 58h2v2h-2zM70 84h2v2h-2zM76 84h2v2h-2zM82 58h2v2h-2zM88 58h2v2h-2zM94 58h2v2h-2zM98 58h2v2h-2zM104 84h2v2h-2zM110 84h2v2h-2zM116 58h2v2h-2zM42 38h2v2h-2zM42 36h2v2h-2zM42 32h2v2h-2zM42 30h2v2h-2zM42 28h2v2h-2zM42 24h2v2h-2zM42 22h2v2h-2zM42 20h2v2h-2zM52 38h2v2h-2zM52 36h2v2h-2zM52 32h2v2h-2zM52 30h2v2h-2zM52 28h2v2h-2zM52 24h2v2h-2zM52 22h2v2h-2zM52 20h2v2h-2zM62 38h2v2h-2zM62 36h2v2h-2zM62 32h2v2h-2zM62 30h2v2h-2zM62 28h2v2h-2zM62 24h2v2h-2zM62 22h2v2h-2zM62 20h2v2h-2zM72 38h2v2h-2zM72 36h2v2h-2zM72 32h2v2h-2zM72 30h2v2h-2zM72 28h2v2h-2zM72 24h2v2h-2zM72 22h2v2h-2zM72 20h2v2h-2zM80 38h2v2h-2zM80 36h2v2h-2zM80 32h2v2h-2zM80 30h2v2h-2zM80 28h2v2h-2zM80 24h2v2h-2zM80 22h2v2h-2zM80 20h2v2h-2zM90 38h2v2h-2zM90 36h2v2h-2zM90 32h2v2h-2zM90 30h2v2h-2zM90 28h2v2h-2zM90 24h2v2h-2zM90 22h2v2h-2zM90 20h2v2h-2zM100 38h2v2h-2zM100 36h2v2h-2zM100 32h2v2h-2zM100 30h2v2h-2zM100 28h2v2h-2zM100 24h2v2h-2zM100 22h2v2h-2zM100 20h2v2h-2zM110 38h2v2h-2zM110 36h2v2h-2zM110 32h2v2h-2zM110 30h2v2h-2zM110 28h2v2h-2zM110 24h2v2h-2zM110 22h2v2h-2zM110 20h2v2h-2zM118 38h2v2h-2zM118 36h2v2h-2zM118 32h2v2h-2zM118 30h2v2h-2zM118 28h2v2h-2zM118 24h2v2h-2zM118 22h2v2h-2zM118 20h2v2h-2zM128 38h2v2h-2zM128 36h2v2h-2zM128 32h2v2h-2zM128 30h2v2h-2zM128 28h2v2h-2zM128 24h2v2h-2zM128 22h2v2h-2zM128 20h2v2h-2zM138 38h2v2h-2zM138 36h2v2h-2zM138 32h2v2h-2zM138 30h2v2h-2zM138 28h2v2h-2zM138 24h2v2h-2zM138 22h2v2h-2zM138 20h2v2h-2zM48 16h2v2h-2zM58 42h2v2h-2zM66 42h2v2h-2zM76 42h2v2h-2zM86 42h2v2h-2zM94 42h2v2h-2zM104 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM132 16h2v2h-2z"/><path class="pdk" style="--cl:#0000ff;--cd:#0000ff" d="M36 120h12v2h-12zM132 120h12v2h-12zM36 116h30v2h-30zM116 116h28v2h-28zM36 58h30v2h-30zM116 58h28v2h-28zM36 16h12v2h-12zM132 16h12v2h-12zM36 48h110v2h-110zM36 12h2v36h-2zM144 12h2v36h-2zM36 10h110v2h-110zM36 152h110v2h-110zM36 54h2v98h-2zM144 54h2v98h-2zM36 52h110v2h-110zM42 124h2v20h-2zM52 124h2v20h-2zM62 124h2v20h-2zM70 124h2v20h-2zM80 124h2v20h-2zM90 124h2v20h-2zM100 124h2v20h-2zM108 124h2v20h-2zM118 124h2v20h-2zM128 124h2v20h-2zM138 124h2v20h-2zM48 120h2v2h-2zM56 146h2v4h-2zM66 146h2v4h-2zM76 146h2v4h-2zM86 146h2v4h-2zM94 146h2v4h-2zM104 146h2v4h-2zM114 146h2v4h-2zM124 146h2v4h-2zM132 120h2v2h-2zM62 92h2v22h-2zM66 92h2v22h-2zM72 92h2v22h-2zM78 92h2v22h-2zM84 92h2v22h-2zM90 92h2v22h-2zM96 92h2v22h-2zM102 92h2v22h-2zM108 92h2v22h-2zM112 92h2v22h-2zM118 92h2v22h-2zM64 114h2v4h-2zM70 88h2v2h-2zM76 88h2v2h-2zM82 114h2v4h-2zM88 114h2v4h-2zM92 114h2v4h-2zM98 114h2v4h-2zM104 88h2v2h-2zM110 88h2v2h-2zM116 114h2v4h-2zM62 60h2v22h-2zM66 60h2v22h-2zM72 60h2v22h-2zM78 60h2v22h-2zM84 60h2v22h-2zM90 60h2v22h-2zM96 60h2v22h-2zM102 60h2v22h-2zM108 60h2v22h-2zM112 60h2v22h-2zM118 60h2v22h-2zM64 56h2v4h-2zM70 82h2v4h-2zM76 82h2v4h-2zM82 56h2v4h-2zM88 56h2v4h-2zM92 56h2v4h-2zM98 56h2v4h-2zM104 82h2v4h-2zM110 82h2v4h-2zM116 56h2v4h-2zM42 18h2v22h-2zM52 18h2v22h-2zM62 18h2v22h-2zM70 18h2v22h-2zM80 18h2v22h-2zM90 18h2v22h-2zM100 18h2v22h-2zM108 18h2v22h-2zM118 18h2v22h-2zM128 18h2v22h-2zM138 18h2v22h-2zM48 14h2v4h-2zM56 42h2v2h-2zM66 42h2v2h-2zM76 42h2v2h-2zM86 42h2v2h-2zM94 42h2v2h-2zM104 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM132 14h2v4h-2zM42 142h2v2h-2zM52 142h2v2h-2zM70 142h2v2h-2zM90 142h2v2h-2zM108 142h2v2h-2zM128 142h2v2h-2zM138 142h2v2h-2zM62 124h2v2h-2zM80 124h2v2h-2zM100 124h2v2h-2zM118 124h2v2h-2zM60 110h2v4h-2zM66 110h2v4h-2zM78 110h2v4h-2zM90 110h2v4h-2zM102 110h2v4h-2zM112 110h2v4h-2zM118 110h2v4h-2zM72 102h2v2h-2zM108 102h2v2h-2zM84 92h2v2h-2zM96 92h2v2h-2zM60 78h2v4h-2zM66 78h2v4h-2zM78 78h2v4h-2zM90 78h2v4h-2zM102 78h2v4h-2zM112 78h2v4h-2zM118 78h2v4h-2zM84 70h2v2h-2zM96 70h2v2h-2zM72 60h2v2h-2zM108 60h2v2h-2zM62 38h2v2h-2zM118 38h2v2h-2zM80 28h2v2h-2zM100 28h2v2h-2zM42 18h2v4h-2zM52 18h2v4h-2zM70 18h2v4h-2zM90 18h2v4h-2zM108 18h2v4h-2zM128 18h2v4h-2zM138 18h2v4h-2zM56 146h2v2h-2zM66 146h2v2h-2zM76 146h2v2h-2zM84 146h4v2h-4zM94 146h2v2h-2zM104 146h2v2h-2zM114 146h2v2h-2zM122 146h4v2h-4zM80 114h4v2h-4zM86 114h4v2h-4zM92 114h2v2h-2zM98 114h2v2h-2zM80 56h4v2h-4zM86 56h4v2h-4zM92 56h2v2h-2zM98 56h2v2h-2zM70 84h2v2h-2zM76 84h2v2h-2zM104 84h2v2h-2zM110 84h2v2h-2zM122 42h4v2h-4zM84 42h4v2h-4zM36 142h2v2h-2zM36 18h2v4h-2zM144 18h2v4h-2zM144 142h2v2h-2z"/><path class="pdk" style="--cl:#5e00e6;--cd:#5e00e6" d="M36 48h110v2h-110zM36 12h2v36h-2zM144 12h2v36h-2zM36 10h110v2h-110zM36 152h110v2h-110zM36 54h2v98h-2zM144 54h2v98h-2zM36 52h110v2h-110zM48 120h2v2h-2zM56 146h2v4h-2zM66 146h2v4h-2zM76 146h2v4h-2zM86 146h2v4h-2zM94 146h2v4h-2zM104 146h2v4h-2zM114 146h2v4h-2zM124 146h2v4h-2zM132 120h2v2h-2zM42 124h2v20h-2zM52 124h2v20h-2zM62 124h2v20h-2zM70 124h2v20h-2zM80 124h2v20h-2zM90 124h2v20h-2zM100 124h2v20h-2zM108 124h2v20h-2zM118 124h2v20h-2zM128 124h2v20h-2zM138 124h2v20h-2zM64 114h2v4h-2zM70 88h2v2h-2zM76 88h2v2h-2zM82 114h2v4h-2zM88 114h2v4h-2zM92 114h2v4h-2zM98 114h2v4h-2zM104 88h2v2h-2zM110 88h2v2h-2zM116 114h2v4h-2zM62 92h2v22h-2zM66 92h2v22h-2zM72 92h2v22h-2zM78 92h2v22h-2zM84 92h2v22h-2zM90 92h2v22h-2zM96 92h2v22h-2zM102 92h2v22h-2zM108 92h2v22h-2zM112 92h2v22h-2zM118 92h2v22h-2zM64 56h2v4h-2zM70 82h2v4h-2zM76 82h2v4h-2zM82 56h2v4h-2zM88 56h2v4h-2zM92 56h2v4h-2zM98 56h2v4h-2zM104 82h2v4h-2zM110 82h2v4h-2zM116 56h2v4h-2zM62 60h2v22h-2zM66 60h2v22h-2zM72 60h2v22h-2zM78 60h2v22h-2zM84 60h2v22h-2zM90 60h2v22h-2zM96 60h2v22h-2zM102 60h2v22h-2zM108 60h2v22h-2zM112 60h2v22h-2zM118 60h2v22h-2zM48 14h2v4h-2zM56 42h2v2h-2zM66 42h2v2h-2zM76 42h2v2h-2zM86 42h2v2h-2zM94 42h2v2h-2zM104 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM132 14h2v4h-2zM42 18h2v22h-2zM52 18h2v22h-2zM62 18h2v22h-2zM70 18h2v22h-2zM80 18h2v22h-2zM90 18h2v22h-2zM100 18h2v22h-2zM108 18h2v22h-2zM118 18h2v22h-2zM128 18h2v22h-2zM138 18h2v22h-2z"/><path class="pdk" style="--cl:#5e00e6;--cd:#5e00e6" d="M42 144h2v2h-2zM52 144h2v2h-2zM72 144h2v2h-2zM90 144h2v2h-2zM110 144h2v2h-2zM128 144h2v2h-2zM138 144h2v2h-2zM62 124h2v2h-2zM80 124h2v2h-2zM100 124h2v2h-2zM118 124h2v2h-2zM62 112h2v2h-2zM68 112h2v2h-2zM78 112h2v2h-2zM90 112h2v2h-2zM102 112h2v2h-2zM114 112h2v2h-2zM120 112h2v2h-2zM72 102h2v2h-2zM108 102h2v2h-2zM84 92h2v2h-2zM96 92h2v2h-2zM62 80h2v2h-2zM68 80h2v2h-2zM78 80h2v2h-2zM90 80h2v2h-2zM102 80h2v2h-2zM114 80h2v2h-2zM120 80h2v2h-2zM84 70h2v2h-2zM96 70h2v2h-2zM72 62h2v2h-2zM108 62h2v2h-2zM62 38h2v2h-2zM118 38h2v2h-2zM80 28h2v2h-2zM100 28h2v2h-2zM42 20h2v2h-2zM52 20h2v2h-2zM72 20h2v2h-2zM90 20h2v2h-2zM110 20h2v2h-2zM128 20h2v2h-2zM138 20h2v2h-2zM58 148h2v2h-2zM66 148h2v2h-2zM76 148h2v2h-2zM86 148h2v2h-2zM94 148h2v2h-2zM104 148h2v2h-2zM114 148h2v2h-2zM124 148h2v2h-2zM70 90h2v2h-2zM76 90h2v2h-2zM104 90h2v2h-2zM110 90h2v2h-2zM82 116h2v2h-2zM88 116h2v2h-2zM94 116h2v2h-2zM98 116h2v2h-2zM82 58h2v2h-2zM88 58h2v2h-2zM94 58h2v2h-2zM98 58h2v2h-2zM70 84h2v2h-2zM76 84h2v2h-2zM104 84h2v2h-2zM110 84h2v2h-2zM58 42h2v2h-2zM66 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM76 42h2v2h-2zM86 42h2v2h-2zM94 42h2v2h-2zM104 42h2v2h-2zM36 144h2v2h-2zM36 20h2v2h-2zM144 20h2v2h-2zM144 144h2v2h-2z"/><path class="pdk" style="--cl:#ff00ff;--cd:#ff00ff" d="M42 142h98v2h-98zM42 124h98v2h-98zM60 110h60v2h-60zM60 102h60v2h-60zM60 92h60v2h-60zM60 80h60v2h-60zM60 70h60v2h-60zM60 60h60v2h-60zM42 38h98v2h-98zM42 28h98v2h-98zM42 18h98v4h-98zM56 146h70v2h-70zM70 88h42v2h-42zM80 114h20v2h-20zM80 56h20v2h-20zM70 84h42v2h-42zM56 42h70v2h-70zM36 142h110v2h-110zM36 18h110v4h-110zM42 142h2v2h-2zM52 142h2v2h-2zM70 142h4v2h-4zM90 142h2v2h-2zM108 142h2v2h-2zM128 142h2v2h-2zM136 142h4v2h-4zM62 124h2v2h-2zM80 124h2v2h-2zM100 124h2v2h-2zM118 124h2v2h-2zM60 110h4v2h-4zM66 110h2v2h-2zM78 110h2v2h-2zM90 110h2v2h-2zM102 110h2v2h-2zM112 110h4v2h-4zM118 110h2v2h-2zM72 102h2v2h-2zM106 102h4v2h-4zM84 92h2v2h-2zM96 92h2v2h-2zM60 80h4v2h-4zM66 80h2v2h-2zM78 80h2v2h-2zM90 80h2v2h-2zM102 80h2v2h-2zM112 80h4v2h-4zM118 80h2v2h-2zM84 70h2v2h-2zM96 70h2v2h-2zM72 60h2v2h-2zM106 60h4v2h-4zM62 38h2v2h-2zM118 38h2v2h-2zM80 28h2v2h-2zM100 28h2v2h-2zM42 20h2v2h-2zM52 20h2v2h-2zM70 20h4v2h-4zM90 20h2v2h-2zM108 20h2v2h-2zM128 20h2v2h-2zM136 20h4v2h-4zM56 146h2v2h-2zM66 146h2v2h-2zM76 146h2v2h-2zM84 146h4v2h-4zM94 146h2v2h-2zM104 146h2v2h-2zM114 146h2v2h-2zM122 146h4v2h-4zM70 88h2v2h-2zM76 88h2v2h-2zM104 88h2v2h-2zM110 88h2v2h-2zM80 114h4v2h-4zM86 114h4v2h-4zM92 114h2v2h-2zM98 114h2v2h-2zM80 56h4v2h-4zM86 56h4v2h-4zM92 56h2v2h-2zM98 56h2v2h-2zM70 84h2v2h-2zM76 84h2v2h-2zM104 84h2v2h-2zM110 84h2v2h-2zM56 42h2v2h-2zM66 42h2v2h-2zM114 42h2v2h-2zM122 42h4v2h-4zM76 42h2v2h-2zM84 42h4v2h-4zM94 42h2v2h-2zM104 42h2v2h-2zM36 142h2v2h-2zM36 20h2v2h-2zM144 20h2v2h-2zM88 114h2v2h-2zM88 84h2v2h-2zM82 88h4v2h-4zM82 56h4v2h-4zM78 124h2v2h-2zM74 102h2v2h-2zM74 70h2v2h-2zM74 38h2v2h-2zM74 42h2v2h-2zM68 92h4v2h-4zM68 60h4v2h-4zM68 28h4v2h-4zM92 84h2v2h-2zM96 88h4v2h-4zM96 56h4v2h-4zM102 124h2v2h-2zM106 102h2v2h-2zM106 70h2v2h-2zM106 38h2v2h-2zM106 42h2v2h-2zM110 92h4v2h-4zM110 60h4v2h-4zM110 28h4v2h-4zM142 142h4v2h-4z"/><path class="pdk" style="--cl:#ff00ff;--cd:#ff00ff" d="M56 146h70v2h-70z"/><path class="pdk pdk-line" style="--cl:#c46300;--cd:#ff8000" d="M88 116h2v2h-2zM88 84h2v2h-2zM84 88h2v2h-2zM84 58h2v2h-2zM78 124h2v2h-2zM78 112h2v2h-2zM78 80h2v2h-2zM74 102h2v2h-2zM74 70h2v2h-2zM74 38h2v2h-2zM74 42h2v2h-2zM70 92h2v2h-2zM70 62h2v2h-2zM70 28h2v2h-2zM92 116h2v2h-2zM92 84h2v2h-2zM98 88h2v2h-2zM98 58h2v2h-2zM102 124h2v2h-2zM102 112h2v2h-2zM102 80h2v2h-2zM106 102h2v2h-2zM106 70h2v2h-2zM106 38h2v2h-2zM106 42h2v2h-2zM110 92h2v2h-2zM110 62h2v2h-2zM110 28h2v2h-2zM144 142h2v2h-2z"/><path class="pdk" style="--cl:#008e8e;--cd:#00ffff" d="M88 82h2v36h-2zM82 56h2v36h-2zM78 78h2v50h-2zM74 36h2v70h-2zM68 26h4v70h-4zM92 82h2v36h-2zM96 56h2v36h-2zM102 78h2v50h-2zM106 36h2v70h-2zM110 26h2v70h-2zM88 114h2v4h-2zM88 82h2v4h-2zM82 86h2v6h-2zM82 56h2v4h-2zM78 122h2v6h-2zM78 110h2v4h-2zM78 78h2v4h-2zM74 100h2v6h-2zM74 68h2v6h-2zM74 36h2v6h-2zM74 40h2v6h-2zM68 90h4v6h-4zM68 60h4v4h-4zM68 26h4v6h-4zM92 114h2v4h-2zM92 82h2v4h-2zM96 86h2v6h-2zM96 56h2v4h-2zM102 122h2v6h-2zM102 110h2v4h-2zM102 78h2v4h-2zM106 100h2v6h-2zM106 68h2v6h-2zM106 36h2v6h-2zM106 40h2v6h-2zM110 90h2v6h-2zM110 60h2v4h-2zM110 26h2v6h-2zM156 28h50v48h-50zM110 50h2v4h-2zM142 142h6v2h-6z"/><path class="pdk" style="--cl:#008e8e;--cd:#00ffff" d="M82 56h2v36h-2zM96 56h2v36h-2zM88 82h2v36h-2zM92 82h2v36h-2zM110 26h2v70h-2z"/><path class="pdk pdk-line" style="--cl:#258768;--cd:#268c6b" d="M160 70h2v2h-2zM162 70h2v2h-2zM166 70h2v2h-2zM168 70h2v2h-2zM172 70h2v2h-2zM174 70h2v2h-2zM176 70h2v2h-2zM180 70h2v2h-2zM182 70h2v2h-2zM186 70h2v2h-2zM188 70h2v2h-2zM192 70h2v2h-2zM194 70h2v2h-2zM198 70h2v2h-2zM160 68h2v2h-2zM162 68h2v2h-2zM166 68h2v2h-2zM168 68h2v2h-2zM172 68h2v2h-2zM174 68h2v2h-2zM176 68h2v2h-2zM180 68h2v2h-2zM182 68h2v2h-2zM186 68h2v2h-2zM188 68h2v2h-2zM192 68h2v2h-2zM194 68h2v2h-2zM198 68h2v2h-2zM160 64h2v2h-2zM162 64h2v2h-2zM166 64h2v2h-2zM168 64h2v2h-2zM172 64h2v2h-2zM174 64h2v2h-2zM176 64h2v2h-2zM180 64h2v2h-2zM182 64h2v2h-2zM186 64h2v2h-2zM188 64h2v2h-2zM192 64h2v2h-2zM194 64h2v2h-2zM198 64h2v2h-2zM160 62h2v2h-2zM162 62h2v2h-2zM166 62h2v2h-2zM168 62h2v2h-2zM172 62h2v2h-2zM174 62h2v2h-2zM176 62h2v2h-2zM180 62h2v2h-2zM182 62h2v2h-2zM186 62h2v2h-2zM188 62h2v2h-2zM192 62h2v2h-2zM194 62h2v2h-2zM198 62h2v2h-2zM160 58h2v2h-2zM162 58h2v2h-2zM166 58h2v2h-2zM168 58h2v2h-2zM172 58h2v2h-2zM174 58h2v2h-2zM176 58h2v2h-2zM180 58h2v2h-2zM182 58h2v2h-2zM186 58h2v2h-2zM188 58h2v2h-2zM192 58h2v2h-2zM194 58h2v2h-2zM198 58h2v2h-2zM160 56h2v2h-2zM162 56h2v2h-2zM166 56h2v2h-2zM168 56h2v2h-2zM172 56h2v2h-2zM174 56h2v2h-2zM176 56h2v2h-2zM180 56h2v2h-2zM182 56h2v2h-2zM186 56h2v2h-2zM188 56h2v2h-2zM192 56h2v2h-2zM194 56h2v2h-2zM198 56h2v2h-2zM160 52h2v2h-2zM162 52h2v2h-2zM166 52h2v2h-2zM168 52h2v2h-2zM172 52h2v2h-2zM174 52h2v2h-2zM176 52h2v2h-2zM180 52h2v2h-2zM182 52h2v2h-2zM186 52h2v2h-2zM188 52h2v2h-2zM192 52h2v2h-2zM194 52h2v2h-2zM198 52h2v2h-2zM160 50h2v2h-2zM162 50h2v2h-2zM166 50h2v2h-2zM168 50h2v2h-2zM172 50h2v2h-2zM174 50h2v2h-2zM176 50h2v2h-2zM180 50h2v2h-2zM182 50h2v2h-2zM186 50h2v2h-2zM188 50h2v2h-2zM192 50h2v2h-2zM194 50h2v2h-2zM198 50h2v2h-2zM160 48h2v2h-2zM162 48h2v2h-2zM166 48h2v2h-2zM168 48h2v2h-2zM172 48h2v2h-2zM174 48h2v2h-2zM176 48h2v2h-2zM180 48h2v2h-2zM182 48h2v2h-2zM186 48h2v2h-2zM188 48h2v2h-2zM192 48h2v2h-2zM194 48h2v2h-2zM198 48h2v2h-2zM160 44h2v2h-2zM162 44h2v2h-2zM166 44h2v2h-2zM168 44h2v2h-2zM172 44h2v2h-2zM174 44h2v2h-2zM176 44h2v2h-2zM180 44h2v2h-2zM182 44h2v2h-2zM186 44h2v2h-2zM188 44h2v2h-2zM192 44h2v2h-2zM194 44h2v2h-2zM198 44h2v2h-2zM160 42h2v2h-2zM162 42h2v2h-2zM166 42h2v2h-2zM168 42h2v2h-2zM172 42h2v2h-2zM174 42h2v2h-2zM176 42h2v2h-2zM180 42h2v2h-2zM182 42h2v2h-2zM186 42h2v2h-2zM188 42h2v2h-2zM192 42h2v2h-2zM194 42h2v2h-2zM198 42h2v2h-2zM160 38h2v2h-2zM162 38h2v2h-2zM166 38h2v2h-2zM168 38h2v2h-2zM172 38h2v2h-2zM174 38h2v2h-2zM176 38h2v2h-2zM180 38h2v2h-2zM182 38h2v2h-2zM186 38h2v2h-2zM188 38h2v2h-2zM192 38h2v2h-2zM194 38h2v2h-2zM198 38h2v2h-2zM160 36h2v2h-2zM162 36h2v2h-2zM166 36h2v2h-2zM168 36h2v2h-2zM172 36h2v2h-2zM174 36h2v2h-2zM176 36h2v2h-2zM180 36h2v2h-2zM182 36h2v2h-2zM186 36h2v2h-2zM188 36h2v2h-2zM192 36h2v2h-2zM194 36h2v2h-2zM198 36h2v2h-2zM160 32h2v2h-2zM162 32h2v2h-2zM166 32h2v2h-2zM168 32h2v2h-2zM172 32h2v2h-2zM174 32h2v2h-2zM176 32h2v2h-2zM180 32h2v2h-2zM182 32h2v2h-2zM186 32h2v2h-2zM188 32h2v2h-2zM192 32h2v2h-2zM194 32h2v2h-2zM198 32h2v2h-2zM204 72h2v2h-2zM204 70h2v2h-2zM204 66h2v2h-2zM204 64h2v2h-2zM204 60h2v2h-2zM204 58h2v2h-2zM204 54h2v2h-2zM204 52h2v2h-2zM204 48h2v2h-2zM204 46h2v2h-2zM204 42h2v2h-2zM204 40h2v2h-2zM204 36h2v2h-2zM204 34h2v2h-2zM204 30h2v2h-2zM110 52h2v2h-2zM144 142h2v2h-2z"/><path class="pdk" style="--cl:#5e00e6;--cd:#5e00e6" d="M112 50h50v4h-50zM144 142h62v2h-62zM202 50h4v92h-4zM158 32h42v40h-42zM202 30h4v44h-4zM110 50h4v4h-4zM142 142h6v2h-6z"/><path class="pdk" style="--cl:#5e00e6;--cd:#5e00e6" d="M158 32h42v40h-42zM202 30h4v44h-4z"/><path class="pdk" style="--cl:#525a6c;--cd:#c3ccd9" d="M156 30h46v44h-46z"/><g class="scale"><path d="M8 166h37"/><text x="50" y="169.5" font-size="10">5 µm</text></g></svg><span class="vs-pdk-cap"><span>SKY130</span><span class="ok">25/25 ✓</span></span></a>
+              <a class="vs-pdk-card" href="gallery.html#opdk-ota2-gf"><svg class="lay thumb" viewBox="0 0 240 175" role="img" aria-label="opdk-ota2 (gf_ota2)" preserveAspectRatio="xMidYMid meet"><path class="pdk" style="--cl:#01963f;--cd:#01ff6b" d="M22 152h130v2h-130zM22 54h4v98h-4zM150 54h2v98h-2zM22 52h130v2h-130zM22 46h130v4h-130zM22 12h4v34h-4zM150 12h2v34h-2zM22 10h130v2h-130zM32 124h110v20h-110zM50 92h76v22h-76zM50 60h76v22h-76zM32 18h110v22h-110z"/><path class="pdk" style="--cl:#008050;--cd:#008050" d="M22 8h130v42h-130zM28 16h118v28h-118z"/><path class="pdk" style="--cl:#ff0000;--cd:#ff0000" d="M34 120h8v2h-8zM34 122h8v24h-8zM46 146h6v2h-6zM46 122h6v24h-6zM56 146h8v2h-8zM56 122h8v24h-8zM68 146h6v2h-6zM68 122h6v24h-6zM78 146h8v2h-8zM78 122h8v24h-8zM90 146h6v2h-6zM90 122h6v24h-6zM100 146h8v2h-8zM100 122h8v24h-8zM110 146h8v2h-8zM110 122h8v24h-8zM122 146h6v2h-6zM122 122h6v24h-6zM132 120h8v2h-8zM132 122h8v24h-8zM52 114h4v2h-4zM52 90h4v24h-4zM60 88h4v4h-4zM60 92h4v24h-4zM68 88h2v4h-2zM68 92h2v24h-2zM74 114h4v2h-4zM74 90h4v24h-4zM82 114h4v2h-4zM82 90h4v24h-4zM90 114h2v2h-2zM90 90h2v24h-2zM96 114h4v2h-4zM96 90h4v24h-4zM104 88h4v4h-4zM104 92h4v24h-4zM110 88h4v4h-4zM110 92h4v24h-4zM118 114h4v2h-4zM118 90h4v24h-4zM52 58h4v2h-4zM52 60h4v24h-4zM60 84h4v2h-4zM60 60h4v24h-4zM68 84h2v2h-2zM68 60h2v24h-2zM74 58h4v2h-4zM74 60h4v24h-4zM82 58h4v2h-4zM82 60h4v24h-4zM90 58h2v2h-2zM90 60h2v24h-2zM96 58h4v2h-4zM96 60h4v24h-4zM104 84h4v2h-4zM104 60h4v24h-4zM110 84h4v2h-4zM110 60h4v24h-4zM118 58h4v2h-4zM118 60h4v24h-4zM34 16h8v2h-8zM34 18h8v24h-8zM46 40h6v4h-6zM46 16h6v24h-6zM56 40h8v4h-8zM56 16h8v24h-8zM68 40h6v4h-6zM68 16h6v24h-6zM78 40h8v4h-8zM78 16h8v24h-8zM90 40h6v4h-6zM90 16h6v24h-6zM100 40h8v4h-8zM100 16h8v24h-8zM110 40h8v4h-8zM110 16h8v24h-8zM122 40h6v4h-6zM122 16h6v24h-6zM132 16h8v2h-8zM132 18h8v24h-8z"/><path class="pdk" style="--cl:#800000;--cd:#800000" d="M48 84h78v6h-78zM22 46h132v4h-132zM22 12h4v34h-4zM148 12h6v34h-6zM22 8h132v4h-132zM30 122h114v24h-114zM48 90h78v26h-78zM48 60h78v24h-78z"/><path class="pdk" style="--cl:#800080;--cd:#800080" d="M22 150h132v6h-132zM22 56h4v94h-4zM148 56h6v94h-6zM22 50h132v6h-132zM30 16h114v26h-114z"/><path class="pdk pdk-line" style="--cl:#800000;--cd:#800000" d="M24 152h2v2h-2zM28 152h2v2h-2zM32 152h2v2h-2zM34 152h2v2h-2zM38 152h2v2h-2zM42 152h2v2h-2zM44 152h2v2h-2zM48 152h2v2h-2zM52 152h2v2h-2zM54 152h2v2h-2zM58 152h2v2h-2zM62 152h2v2h-2zM64 152h2v2h-2zM68 152h2v2h-2zM72 152h2v2h-2zM74 152h2v2h-2zM78 152h2v2h-2zM82 152h2v2h-2zM84 152h2v2h-2zM88 152h2v2h-2zM92 152h2v2h-2zM94 152h2v2h-2zM98 152h2v2h-2zM102 152h2v2h-2zM104 152h2v2h-2zM108 152h2v2h-2zM112 152h2v2h-2zM116 152h2v2h-2zM118 152h2v2h-2zM122 152h2v2h-2zM126 152h2v2h-2zM128 152h2v2h-2zM132 152h2v2h-2zM136 152h2v2h-2zM138 152h2v2h-2zM142 152h2v2h-2zM146 152h2v2h-2zM148 152h2v2h-2zM150 148h2v2h-2zM150 144h2v2h-2zM150 140h2v2h-2zM150 138h2v2h-2zM150 134h2v2h-2zM150 130h2v2h-2zM150 128h2v2h-2zM150 124h2v2h-2zM150 120h2v2h-2zM150 118h2v2h-2zM150 114h2v2h-2zM150 110h2v2h-2zM150 106h2v2h-2zM150 104h2v2h-2zM150 100h2v2h-2zM150 96h2v2h-2zM150 94h2v2h-2zM150 90h2v2h-2zM150 86h2v2h-2zM150 84h2v2h-2zM150 80h2v2h-2zM150 76h2v2h-2zM150 74h2v2h-2zM150 70h2v2h-2zM150 66h2v2h-2zM150 64h2v2h-2zM150 60h2v2h-2zM150 56h2v2h-2zM24 52h2v2h-2zM28 52h2v2h-2zM32 52h2v2h-2zM34 52h2v2h-2zM38 52h2v2h-2zM42 52h2v2h-2zM44 52h2v2h-2zM48 52h2v2h-2zM52 52h2v2h-2zM54 52h2v2h-2zM58 52h2v2h-2zM62 52h2v2h-2zM64 52h2v2h-2zM68 52h2v2h-2zM72 52h2v2h-2zM74 52h2v2h-2zM78 52h2v2h-2zM82 52h2v2h-2zM84 52h2v2h-2zM88 52h2v2h-2zM92 52h2v2h-2zM94 52h2v2h-2zM98 52h2v2h-2zM102 52h2v2h-2zM104 52h2v2h-2zM108 52h2v2h-2zM112 52h2v2h-2zM116 52h2v2h-2zM118 52h2v2h-2zM122 52h2v2h-2zM126 52h2v2h-2zM128 52h2v2h-2zM132 52h2v2h-2zM136 52h2v2h-2zM138 52h2v2h-2zM142 52h2v2h-2zM146 52h2v2h-2zM148 52h2v2h-2zM24 148h2v2h-2zM24 144h2v2h-2zM24 140h2v2h-2zM24 138h2v2h-2zM24 134h2v2h-2zM24 130h2v2h-2zM24 128h2v2h-2zM24 124h2v2h-2zM24 120h2v2h-2zM24 118h2v2h-2zM24 114h2v2h-2zM24 110h2v2h-2zM24 106h2v2h-2zM24 104h2v2h-2zM24 100h2v2h-2zM24 96h2v2h-2zM24 94h2v2h-2zM24 90h2v2h-2zM24 86h2v2h-2zM24 84h2v2h-2zM24 80h2v2h-2zM24 76h2v2h-2zM24 74h2v2h-2zM24 70h2v2h-2zM24 66h2v2h-2zM24 64h2v2h-2zM24 60h2v2h-2zM24 56h2v2h-2zM24 48h2v2h-2zM28 48h2v2h-2zM32 48h2v2h-2zM34 48h2v2h-2zM38 48h2v2h-2zM42 48h2v2h-2zM44 48h2v2h-2zM48 48h2v2h-2zM52 48h2v2h-2zM54 48h2v2h-2zM58 48h2v2h-2zM62 48h2v2h-2zM64 48h2v2h-2zM68 48h2v2h-2zM72 48h2v2h-2zM74 48h2v2h-2zM78 48h2v2h-2zM82 48h2v2h-2zM84 48h2v2h-2zM88 48h2v2h-2zM92 48h2v2h-2zM94 48h2v2h-2zM98 48h2v2h-2zM102 48h2v2h-2zM104 48h2v2h-2zM108 48h2v2h-2zM112 48h2v2h-2zM116 48h2v2h-2zM118 48h2v2h-2zM122 48h2v2h-2zM126 48h2v2h-2zM128 48h2v2h-2zM132 48h2v2h-2zM136 48h2v2h-2zM138 48h2v2h-2zM142 48h2v2h-2zM146 48h2v2h-2zM148 48h2v2h-2zM150 44h2v2h-2zM150 40h2v2h-2zM150 36h2v2h-2zM150 34h2v2h-2zM150 30h2v2h-2zM150 26h2v2h-2zM150 24h2v2h-2zM150 20h2v2h-2zM150 16h2v2h-2zM150 14h2v2h-2zM24 10h2v2h-2zM28 10h2v2h-2zM32 10h2v2h-2zM34 10h2v2h-2zM38 10h2v2h-2zM42 10h2v2h-2zM44 10h2v2h-2zM48 10h2v2h-2zM52 10h2v2h-2zM54 10h2v2h-2zM58 10h2v2h-2zM62 10h2v2h-2zM64 10h2v2h-2zM68 10h2v2h-2zM72 10h2v2h-2zM74 10h2v2h-2zM78 10h2v2h-2zM82 10h2v2h-2zM84 10h2v2h-2zM88 10h2v2h-2zM92 10h2v2h-2zM94 10h2v2h-2zM98 10h2v2h-2zM102 10h2v2h-2zM104 10h2v2h-2zM108 10h2v2h-2zM112 10h2v2h-2zM116 10h2v2h-2zM118 10h2v2h-2zM122 10h2v2h-2zM126 10h2v2h-2zM128 10h2v2h-2zM132 10h2v2h-2zM136 10h2v2h-2zM138 10h2v2h-2zM142 10h2v2h-2zM146 10h2v2h-2zM148 10h2v2h-2zM24 44h2v2h-2zM24 40h2v2h-2zM24 36h2v2h-2zM24 34h2v2h-2zM24 30h2v2h-2zM24 26h2v2h-2zM24 24h2v2h-2zM24 20h2v2h-2zM24 16h2v2h-2zM24 14h2v2h-2zM32 142h2v2h-2zM32 138h2v2h-2zM32 134h2v2h-2zM32 132h2v2h-2zM32 128h2v2h-2zM32 124h2v2h-2zM42 142h2v2h-2zM42 138h2v2h-2zM42 134h2v2h-2zM42 132h2v2h-2zM42 128h2v2h-2zM42 124h2v2h-2zM54 142h2v2h-2zM54 138h2v2h-2zM54 134h2v2h-2zM54 132h2v2h-2zM54 128h2v2h-2zM54 124h2v2h-2zM64 142h2v2h-2zM64 138h2v2h-2zM64 134h2v2h-2zM64 132h2v2h-2zM64 128h2v2h-2zM64 124h2v2h-2zM76 142h2v2h-2zM76 138h2v2h-2zM76 134h2v2h-2zM76 132h2v2h-2zM76 128h2v2h-2zM76 124h2v2h-2zM86 142h2v2h-2zM86 138h2v2h-2zM86 134h2v2h-2zM86 132h2v2h-2zM86 128h2v2h-2zM86 124h2v2h-2zM98 142h2v2h-2zM98 138h2v2h-2zM98 134h2v2h-2zM98 132h2v2h-2zM98 128h2v2h-2zM98 124h2v2h-2zM108 142h2v2h-2zM108 138h2v2h-2zM108 134h2v2h-2zM108 132h2v2h-2zM108 128h2v2h-2zM108 124h2v2h-2zM120 142h2v2h-2zM120 138h2v2h-2zM120 134h2v2h-2zM120 132h2v2h-2zM120 128h2v2h-2zM120 124h2v2h-2zM130 142h2v2h-2zM130 138h2v2h-2zM130 134h2v2h-2zM130 132h2v2h-2zM130 128h2v2h-2zM130 124h2v2h-2zM140 142h2v2h-2zM140 138h2v2h-2zM140 134h2v2h-2zM140 132h2v2h-2zM140 128h2v2h-2zM140 124h2v2h-2zM38 120h2v2h-2zM48 146h2v2h-2zM60 146h2v2h-2zM70 146h2v2h-2zM82 146h2v2h-2zM92 146h2v2h-2zM102 146h2v2h-2zM114 146h2v2h-2zM124 146h2v2h-2zM136 120h2v2h-2zM50 110h2v2h-2zM50 106h2v2h-2zM50 104h2v2h-2zM50 100h2v2h-2zM50 96h2v2h-2zM50 94h2v2h-2zM58 110h2v2h-2zM58 106h2v2h-2zM58 104h2v2h-2zM58 100h2v2h-2zM58 96h2v2h-2zM58 94h2v2h-2zM64 110h2v2h-2zM64 106h2v2h-2zM64 104h2v2h-2zM64 100h2v2h-2zM64 96h2v2h-2zM64 94h2v2h-2zM72 110h2v2h-2zM72 106h2v2h-2zM72 104h2v2h-2zM72 100h2v2h-2zM72 96h2v2h-2zM72 94h2v2h-2zM80 110h2v2h-2zM80 106h2v2h-2zM80 104h2v2h-2zM80 100h2v2h-2zM80 96h2v2h-2zM80 94h2v2h-2zM86 110h2v2h-2zM86 106h2v2h-2zM86 104h2v2h-2zM86 100h2v2h-2zM86 96h2v2h-2zM86 94h2v2h-2zM94 110h2v2h-2zM94 106h2v2h-2zM94 104h2v2h-2zM94 100h2v2h-2zM94 96h2v2h-2zM94 94h2v2h-2zM102 110h2v2h-2zM102 106h2v2h-2zM102 104h2v2h-2zM102 100h2v2h-2zM102 96h2v2h-2zM102 94h2v2h-2zM108 110h2v2h-2zM108 106h2v2h-2zM108 104h2v2h-2zM108 100h2v2h-2zM108 96h2v2h-2zM108 94h2v2h-2zM116 110h2v2h-2zM116 106h2v2h-2zM116 104h2v2h-2zM116 100h2v2h-2zM116 96h2v2h-2zM116 94h2v2h-2zM122 110h2v2h-2zM122 106h2v2h-2zM122 104h2v2h-2zM122 100h2v2h-2zM122 96h2v2h-2zM122 94h2v2h-2zM54 114h2v2h-2zM60 90h2v2h-2zM68 90h2v2h-2zM76 114h2v2h-2zM82 114h2v2h-2zM90 114h2v2h-2zM98 114h2v2h-2zM104 90h2v2h-2zM112 90h2v2h-2zM120 114h2v2h-2zM50 80h2v2h-2zM50 76h2v2h-2zM50 72h2v2h-2zM50 70h2v2h-2zM50 66h2v2h-2zM50 62h2v2h-2zM58 80h2v2h-2zM58 76h2v2h-2zM58 72h2v2h-2zM58 70h2v2h-2zM58 66h2v2h-2zM58 62h2v2h-2zM64 80h2v2h-2zM64 76h2v2h-2zM64 72h2v2h-2zM64 70h2v2h-2zM64 66h2v2h-2zM64 62h2v2h-2zM72 80h2v2h-2zM72 76h2v2h-2zM72 72h2v2h-2zM72 70h2v2h-2zM72 66h2v2h-2zM72 62h2v2h-2zM80 80h2v2h-2zM80 76h2v2h-2zM80 72h2v2h-2zM80 70h2v2h-2zM80 66h2v2h-2zM80 62h2v2h-2zM86 80h2v2h-2zM86 76h2v2h-2zM86 72h2v2h-2zM86 70h2v2h-2zM86 66h2v2h-2zM86 62h2v2h-2zM94 80h2v2h-2zM94 76h2v2h-2zM94 72h2v2h-2zM94 70h2v2h-2zM94 66h2v2h-2zM94 62h2v2h-2zM102 80h2v2h-2zM102 76h2v2h-2zM102 72h2v2h-2zM102 70h2v2h-2zM102 66h2v2h-2zM102 62h2v2h-2zM108 80h2v2h-2zM108 76h2v2h-2zM108 72h2v2h-2zM108 70h2v2h-2zM108 66h2v2h-2zM108 62h2v2h-2zM116 80h2v2h-2zM116 76h2v2h-2zM116 72h2v2h-2zM116 70h2v2h-2zM116 66h2v2h-2zM116 62h2v2h-2zM122 80h2v2h-2zM122 76h2v2h-2zM122 72h2v2h-2zM122 70h2v2h-2zM122 66h2v2h-2zM122 62h2v2h-2zM54 58h2v2h-2zM60 84h2v2h-2zM68 84h2v2h-2zM76 58h2v2h-2zM82 58h2v2h-2zM90 58h2v2h-2zM98 58h2v2h-2zM104 84h2v2h-2zM112 84h2v2h-2zM120 58h2v2h-2zM32 36h2v2h-2zM32 34h2v2h-2zM32 30h2v2h-2zM32 26h2v2h-2zM32 24h2v2h-2zM32 20h2v2h-2zM42 36h2v2h-2zM42 34h2v2h-2zM42 30h2v2h-2zM42 26h2v2h-2zM42 24h2v2h-2zM42 20h2v2h-2zM54 36h2v2h-2zM54 34h2v2h-2zM54 30h2v2h-2zM54 26h2v2h-2zM54 24h2v2h-2zM54 20h2v2h-2zM64 36h2v2h-2zM64 34h2v2h-2zM64 30h2v2h-2zM64 26h2v2h-2zM64 24h2v2h-2zM64 20h2v2h-2zM76 36h2v2h-2zM76 34h2v2h-2zM76 30h2v2h-2zM76 26h2v2h-2zM76 24h2v2h-2zM76 20h2v2h-2zM86 36h2v2h-2zM86 34h2v2h-2zM86 30h2v2h-2zM86 26h2v2h-2zM86 24h2v2h-2zM86 20h2v2h-2zM98 36h2v2h-2zM98 34h2v2h-2zM98 30h2v2h-2zM98 26h2v2h-2zM98 24h2v2h-2zM98 20h2v2h-2zM108 36h2v2h-2zM108 34h2v2h-2zM108 30h2v2h-2zM108 26h2v2h-2zM108 24h2v2h-2zM108 20h2v2h-2zM120 36h2v2h-2zM120 34h2v2h-2zM120 30h2v2h-2zM120 26h2v2h-2zM120 24h2v2h-2zM120 20h2v2h-2zM130 36h2v2h-2zM130 34h2v2h-2zM130 30h2v2h-2zM130 26h2v2h-2zM130 24h2v2h-2zM130 20h2v2h-2zM140 36h2v2h-2zM140 34h2v2h-2zM140 30h2v2h-2zM140 26h2v2h-2zM140 24h2v2h-2zM140 20h2v2h-2zM38 16h2v2h-2zM48 42h2v2h-2zM60 42h2v2h-2zM70 42h2v2h-2zM82 42h2v2h-2zM92 42h2v2h-2zM102 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM136 16h2v2h-2z"/><path class="pdk" style="--cl:#0000ff;--cd:#0000ff" d="M24 120h16v2h-16zM136 120h16v2h-16zM24 114h32v2h-32zM120 114h32v2h-32zM24 58h32v2h-32zM120 58h32v2h-32zM24 16h16v2h-16zM136 16h16v2h-16zM24 48h128v2h-128zM24 12h2v36h-2zM150 12h2v36h-2zM24 10h128v2h-128zM24 152h128v2h-128zM24 54h2v98h-2zM150 54h2v98h-2zM24 52h128v2h-128zM32 124h2v20h-2zM42 124h2v20h-2zM54 124h2v20h-2zM64 124h2v20h-2zM76 124h2v20h-2zM86 124h2v20h-2zM98 124h2v20h-2zM108 124h2v20h-2zM120 124h2v20h-2zM130 124h2v20h-2zM140 124h2v20h-2zM36 120h4v2h-4zM48 146h2v2h-2zM58 146h4v2h-4zM70 146h2v2h-2zM80 146h4v2h-4zM92 146h2v2h-2zM102 146h2v2h-2zM114 146h2v2h-2zM124 146h2v2h-2zM134 120h4v2h-4zM50 94h2v18h-2zM58 94h2v18h-2zM64 94h2v18h-2zM72 94h2v18h-2zM80 94h2v18h-2zM86 94h2v18h-2zM94 94h2v18h-2zM102 94h2v18h-2zM108 94h2v18h-2zM116 94h2v18h-2zM122 94h2v18h-2zM54 114h2v2h-2zM60 88h4v4h-4zM68 88h2v4h-2zM74 114h4v2h-4zM82 114h2v2h-2zM90 114h2v2h-2zM96 114h4v2h-4zM104 88h2v4h-2zM112 88h2v4h-2zM118 114h4v2h-4zM50 62h2v20h-2zM58 62h2v20h-2zM64 62h2v20h-2zM72 62h2v20h-2zM80 62h2v20h-2zM86 62h2v20h-2zM94 62h2v20h-2zM102 62h2v20h-2zM108 62h2v20h-2zM116 62h2v20h-2zM122 62h2v20h-2zM54 58h2v2h-2zM60 84h4v2h-4zM68 84h2v2h-2zM74 58h4v2h-4zM82 58h2v2h-2zM90 58h2v2h-2zM96 58h4v2h-4zM104 84h2v2h-2zM112 84h2v2h-2zM118 58h4v2h-4zM32 20h2v18h-2zM42 20h2v18h-2zM54 20h2v18h-2zM64 20h2v18h-2zM76 20h2v18h-2zM86 20h2v18h-2zM98 20h2v18h-2zM108 20h2v18h-2zM120 20h2v18h-2zM130 20h2v18h-2zM140 20h2v18h-2zM36 16h4v2h-4zM48 40h2v4h-2zM58 40h4v4h-4zM70 40h2v4h-2zM80 40h4v4h-4zM92 40h2v4h-2zM102 40h2v4h-2zM114 40h2v4h-2zM124 40h2v4h-2zM134 16h4v2h-4zM32 140h2v4h-2zM42 140h2v4h-2zM64 140h2v4h-2zM86 140h2v4h-2zM108 140h2v4h-2zM130 140h2v4h-2zM140 140h2v4h-2zM54 124h2v4h-2zM76 124h2v4h-2zM98 124h2v4h-2zM118 124h2v4h-2zM50 108h2v4h-2zM58 108h2v4h-2zM72 108h2v4h-2zM86 108h2v4h-2zM100 108h2v4h-2zM116 108h2v4h-2zM122 108h2v4h-2zM64 100h2v4h-2zM108 100h2v4h-2zM80 94h2v4h-2zM94 94h2v4h-2zM50 78h2v4h-2zM58 78h2v4h-2zM72 78h2v4h-2zM86 78h2v4h-2zM100 78h2v4h-2zM116 78h2v4h-2zM122 78h2v4h-2zM80 70h2v4h-2zM94 70h2v4h-2zM64 62h2v4h-2zM108 62h2v4h-2zM54 34h2v4h-2zM118 34h2v4h-2zM76 28h2v4h-2zM98 28h2v4h-2zM32 20h2v4h-2zM42 20h2v4h-2zM64 20h2v4h-2zM86 20h2v4h-2zM108 20h2v4h-2zM130 20h2v4h-2zM140 20h2v4h-2zM48 146h4v2h-4zM68 146h4v2h-4zM90 146h4v2h-4zM102 146h4v2h-4zM112 146h4v2h-4zM124 146h4v2h-4zM60 90h4v2h-4zM68 90h4v2h-4zM104 90h4v2h-4zM110 90h4v2h-4zM82 114h4v2h-4zM88 114h4v2h-4zM82 58h4v2h-4zM88 58h4v2h-4zM68 84h4v2h-4zM104 84h4v2h-4zM110 84h4v2h-4zM48 42h4v2h-4zM58 42h4v2h-4zM112 42h4v2h-4zM124 42h4v2h-4zM68 42h4v2h-4zM80 42h4v2h-4zM90 42h4v2h-4zM102 42h4v2h-4zM22 140h2v4h-2zM22 20h2v4h-2zM150 20h2v4h-2zM150 140h2v4h-2z"/><path class="pdk" style="--cl:#6b7080;--cd:#ffffff" d="M32 140h2v2h-2zM42 140h2v2h-2zM64 140h2v2h-2zM86 140h2v2h-2zM108 140h2v2h-2zM130 140h2v2h-2zM140 140h2v2h-2zM54 126h2v2h-2zM76 126h2v2h-2zM98 126h2v2h-2zM118 126h2v2h-2zM50 110h2v2h-2zM58 110h2v2h-2zM72 110h2v2h-2zM86 110h2v2h-2zM100 110h2v2h-2zM116 110h2v2h-2zM122 110h2v2h-2zM64 102h2v2h-2zM108 102h2v2h-2zM80 94h2v2h-2zM94 94h2v2h-2zM50 78h2v2h-2zM58 78h2v2h-2zM72 78h2v2h-2zM86 78h2v2h-2zM100 78h2v2h-2zM116 78h2v2h-2zM122 78h2v2h-2zM80 70h2v2h-2zM94 70h2v2h-2zM64 64h2v2h-2zM108 64h2v2h-2zM54 36h2v2h-2zM118 36h2v2h-2zM76 28h2v2h-2zM98 28h2v2h-2zM32 20h2v2h-2zM42 20h2v2h-2zM64 20h2v2h-2zM86 20h2v2h-2zM108 20h2v2h-2zM130 20h2v2h-2zM140 20h2v2h-2zM48 146h2v2h-2zM60 146h2v2h-2zM70 146h2v2h-2zM80 146h2v2h-2zM92 146h2v2h-2zM102 146h2v2h-2zM114 146h2v2h-2zM124 146h2v2h-2zM60 90h2v2h-2zM68 90h2v2h-2zM104 90h2v2h-2zM112 90h2v2h-2zM76 114h2v2h-2zM82 114h2v2h-2zM90 114h2v2h-2zM98 114h2v2h-2zM76 58h2v2h-2zM82 58h2v2h-2zM90 58h2v2h-2zM98 58h2v2h-2zM60 84h2v2h-2zM68 84h2v2h-2zM104 84h2v2h-2zM112 84h2v2h-2zM48 42h2v2h-2zM60 42h2v2h-2zM114 42h2v2h-2zM124 42h2v2h-2zM70 42h2v2h-2zM80 42h2v2h-2zM92 42h2v2h-2zM102 42h2v2h-2zM22 140h2v2h-2zM22 20h2v2h-2zM150 20h2v2h-2zM150 140h2v2h-2z"/><path class="pdk" style="--cl:#ff00ff;--cd:#ff00ff" d="M32 140h112v2h-112zM32 126h112v2h-112zM48 110h78v2h-78zM48 102h78v2h-78zM48 94h78v2h-78zM48 78h78v2h-78zM48 70h78v2h-78zM48 64h78v2h-78zM32 36h112v2h-112zM32 28h112v2h-112zM32 20h112v2h-112zM48 146h80v2h-80zM60 90h54v2h-54zM74 114h26v2h-26zM74 58h26v2h-26zM60 84h54v2h-54zM48 40h80v2h-80zM22 140h130v2h-130zM22 20h130v2h-130zM32 140h2v2h-2zM42 140h4v2h-4zM64 140h4v2h-4zM86 140h4v2h-4zM108 140h2v2h-2zM128 140h4v2h-4zM140 140h4v2h-4zM52 126h4v2h-4zM74 126h4v2h-4zM96 126h4v2h-4zM118 126h4v2h-4zM48 110h4v2h-4zM56 110h4v2h-4zM70 110h4v2h-4zM86 110h4v2h-4zM100 110h4v2h-4zM114 110h4v2h-4zM122 110h4v2h-4zM64 102h4v2h-4zM108 102h2v2h-2zM78 94h4v2h-4zM92 94h4v2h-4zM48 78h4v2h-4zM56 78h4v2h-4zM70 78h4v2h-4zM86 78h4v2h-4zM100 78h4v2h-4zM114 78h4v2h-4zM122 78h4v2h-4zM78 70h4v2h-4zM92 70h4v2h-4zM64 64h4v2h-4zM108 64h2v2h-2zM52 36h4v2h-4zM118 36h4v2h-4zM74 28h4v2h-4zM96 28h4v2h-4zM32 20h2v2h-2zM42 20h4v2h-4zM64 20h4v2h-4zM86 20h4v2h-4zM108 20h2v2h-2zM128 20h4v2h-4zM140 20h4v2h-4zM48 146h4v2h-4zM58 146h4v2h-4zM70 146h2v2h-2zM80 146h4v2h-4zM90 146h4v2h-4zM102 146h4v2h-4zM112 146h4v2h-4zM124 146h4v2h-4zM60 90h4v2h-4zM68 90h2v2h-2zM104 90h4v2h-4zM110 90h4v2h-4zM74 114h4v2h-4zM82 114h4v2h-4zM90 114h2v2h-2zM96 114h4v2h-4zM74 58h4v2h-4zM82 58h4v2h-4zM90 58h2v2h-2zM96 58h4v2h-4zM60 84h4v2h-4zM68 84h2v2h-2zM104 84h4v2h-4zM110 84h4v2h-4zM48 40h4v2h-4zM58 40h4v2h-4zM112 40h4v2h-4zM124 40h4v2h-4zM70 40h2v2h-2zM80 40h4v2h-4zM90 40h4v2h-4zM102 40h4v2h-4zM22 140h4v2h-4zM22 20h4v2h-4zM148 20h4v2h-4zM82 84h4v2h-4zM76 90h4v2h-4zM76 58h4v2h-4zM72 126h2v2h-2zM72 110h2v2h-2zM72 78h2v2h-2zM66 102h4v2h-4zM66 70h4v2h-4zM66 36h4v2h-4zM66 40h4v2h-4zM60 94h4v2h-4zM60 64h4v2h-4zM60 28h4v2h-4zM88 114h4v2h-4zM88 84h4v2h-4zM94 90h4v2h-4zM94 58h4v2h-4zM100 126h4v2h-4zM106 102h4v2h-4zM106 70h4v2h-4zM106 36h4v2h-4zM106 40h4v2h-4zM112 94h2v2h-2zM112 64h2v2h-2zM112 28h2v2h-2zM148 140h4v2h-4z"/><path class="pdk" style="--cl:#5e5f65;--cd:#e1d8ca" d="M84 114h2v2h-2zM84 84h2v2h-2zM78 90h2v2h-2zM78 58h2v2h-2zM72 126h2v2h-2zM72 110h2v2h-2zM72 78h2v2h-2zM66 102h2v2h-2zM66 70h2v2h-2zM66 36h2v2h-2zM66 42h2v2h-2zM60 94h2v2h-2zM60 64h2v2h-2zM60 28h2v2h-2zM90 114h2v2h-2zM90 84h2v2h-2zM94 90h2v2h-2zM94 58h2v2h-2zM100 126h2v2h-2zM100 110h2v2h-2zM100 78h2v2h-2zM106 102h2v2h-2zM106 70h2v2h-2zM106 36h2v2h-2zM106 42h2v2h-2zM112 94h2v2h-2zM112 64h2v2h-2zM112 28h2v2h-2zM150 140h2v2h-2z"/><path class="pdk" style="--cl:#008e8e;--cd:#00ffff" d="M84 82h2v36h-2zM78 58h2v34h-2zM72 78h2v50h-2zM66 34h2v70h-2zM60 28h2v68h-2zM90 82h2v36h-2zM94 58h2v34h-2zM100 78h2v50h-2zM106 34h2v70h-2zM112 28h2v68h-2zM84 114h2v4h-2zM84 82h2v4h-2zM78 88h2v4h-2zM78 58h2v2h-2zM72 124h2v4h-2zM72 108h2v4h-2zM72 78h2v4h-2zM66 100h2v4h-2zM66 70h2v4h-2zM66 34h2v4h-2zM66 40h2v4h-2zM60 94h2v2h-2zM60 62h2v4h-2zM60 28h2v4h-2zM90 114h2v4h-2zM90 82h2v4h-2zM94 88h2v4h-2zM94 58h2v2h-2zM100 124h2v4h-2zM100 108h2v4h-2zM100 78h2v4h-2zM106 100h2v4h-2zM106 70h2v4h-2zM106 34h2v4h-2zM106 40h2v4h-2zM112 94h2v2h-2zM112 62h2v4h-2zM112 28h2v4h-2zM112 52h2v2h-2zM148 140h4v2h-4z"/><path class="pdk" style="--cl:#308185;--cd:#53e2e8" d="M112 52h2v2h-2zM150 140h2v2h-2z"/><path class="pdk" style="--cl:#8000ff;--cd:#8000ff" d="M112 52h2v2h-2zM148 140h4v2h-4z"/><path class="pdk" style="--cl:#6c7d00;--cd:#ddff00" d="M112 52h2v2h-2zM150 140h2v2h-2z"/><path class="pdk" style="--cl:#6c7d00;--cd:#ddff00" d="M164 28h54v50h-54zM112 52h2v2h-2zM148 140h4v2h-4z"/><path class="pdk" style="--cl:#757252;--cd:#827e5b" d="M172 68h2v2h-2zM178 68h2v2h-2zM184 68h2v2h-2zM188 68h2v2h-2zM194 68h2v2h-2zM200 68h2v2h-2zM204 68h2v2h-2zM172 62h2v2h-2zM178 62h2v2h-2zM184 62h2v2h-2zM188 62h2v2h-2zM194 62h2v2h-2zM200 62h2v2h-2zM204 62h2v2h-2zM172 58h2v2h-2zM178 58h2v2h-2zM184 58h2v2h-2zM188 58h2v2h-2zM194 58h2v2h-2zM200 58h2v2h-2zM204 58h2v2h-2zM172 52h2v2h-2zM178 52h2v2h-2zM184 52h2v2h-2zM188 52h2v2h-2zM194 52h2v2h-2zM200 52h2v2h-2zM204 52h2v2h-2zM172 46h2v2h-2zM178 46h2v2h-2zM184 46h2v2h-2zM188 46h2v2h-2zM194 46h2v2h-2zM200 46h2v2h-2zM204 46h2v2h-2zM172 42h2v2h-2zM178 42h2v2h-2zM184 42h2v2h-2zM188 42h2v2h-2zM194 42h2v2h-2zM200 42h2v2h-2zM204 42h2v2h-2zM172 36h2v2h-2zM178 36h2v2h-2zM184 36h2v2h-2zM188 36h2v2h-2zM194 36h2v2h-2zM200 36h2v2h-2zM204 36h2v2h-2zM214 72h2v2h-2zM214 68h2v2h-2zM214 66h2v2h-2zM214 62h2v2h-2zM214 58h2v2h-2zM214 54h2v2h-2zM214 50h2v2h-2zM214 46h2v2h-2zM214 42h2v2h-2zM214 40h2v2h-2zM214 36h2v2h-2zM214 32h2v2h-2zM112 52h2v2h-2zM150 140h2v2h-2z"/><path class="pdk" style="--cl:#800057;--cd:#800057" d="M112 52h64v2h-64zM150 140h66v2h-66zM214 52h2v88h-2zM172 36h36v34h-36zM214 32h2v42h-2zM108 52h10v2h-10zM146 140h10v2h-10z"/><path class="pdk" style="--cl:#7769a2;--cd:#b9a4fd" d="M168 32h44v42h-44z"/><path class="pdk" style="--cl:#2522b7;--cd:#2522b7" d="M168 32h44v42h-44z"/><g class="scale"><path d="M8 166h35.7"/><text x="48.7" y="169.5" font-size="10">5 µm</text></g></svg><span class="vs-pdk-cap"><span>GF180MCU</span><span class="ok">25/25 ✓</span></span></a>
+            </div>
+          </div>
+          <p class="vs-text">器件留在各 PDK 并经 <code>@abstract</code> 接口核对签名；换绑 <code>@entry(tech=...)</code> 即可同源生成真实 <a href="gallery.html#opdk-ota2-sky">SKY130</a> 与 <a href="gallery.html#opdk-ota2-gf">GF180MCU</a> 版图。</p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>一份上层设计代码跨工艺复用——已在真实 SKY130 与 GF180MCU 的 OTA2 上验证。</p>
+    </div>
+
+    <!-- 05 4-state checks & downward waivers -->
+    <div role="tabpanel" id="adv-checks" aria-labelledby="t-checks" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg>常见做法</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="二值检查遇斜线误报或伪通过以及外部界面豁免向上泄漏示意">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <line class="d-round" x1="28" y1="64" x2="86" y2="28"/>
+              <path d="M22 70h16v-10h16v-10h16v-10h16v-10h10" fill="none" stroke="var(--err)" stroke-width="1.4" stroke-dasharray="3 2"/>
+              <path class="d-arr" d="M104 47h24m-5-4 5 4-5 4"/>
+              <rect class="d-box-err" x="134" y="17" width="206" height="25" rx="5"/>
+              <text class="d-sub d-err" x="237" y="33" text-anchor="middle">阶梯状伪违例刷屏</text>
+              <rect class="d-box-warn" x="134" y="49" width="206" height="25" rx="5"/>
+              <text class="d-sub d-warn" x="237" y="65" text-anchor="middle">或灰盒静默放行（伪通过）</text>
+
+              <rect class="d-box" x="8" y="96" width="344" height="88" rx="8"/>
+              <text class="d-tag d-err" x="178" y="111" text-anchor="middle">向上泄漏 → 掩盖顶层短路！</text>
+              <rect class="d-box-err" x="20" y="137" width="76" height="36" rx="6"/>
+              <text class="d-lbl d-err" x="58" y="159" text-anchor="middle">TOP</text>
+              <rect class="d-box" x="138" y="137" width="76" height="36" rx="6"/>
+              <text class="d-lbl" x="176" y="159" text-anchor="middle">SUB</text>
+              <rect class="d-box-warn" x="256" y="134" width="84" height="42" rx="6"/>
+              <text class="d-lbl" x="298" y="151" text-anchor="middle">LEAF</text>
+              <text class="d-sub" x="298" y="167" text-anchor="middle">界面豁免</text>
+              <path class="d-arr" d="M96 155h40M214 155h40"/>
+              <path class="d-arr d-arr-err" d="M298 134 C298 117 58 117 58 135m-4-5 4 5 4-5"/>
+            </svg>
+          </div>
+          <p class="vs-text">二值检查遇斜向或圆端头几何易误报或伪通过，外部界面豁免还可能向上泄漏掩盖顶层短路。</p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>用 Laylark</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="四态断言对看不透几何报 unchecked 以及源码豁免仅向下生效示意">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <rect class="d-box-ok" x="16" y="17" width="78" height="24" rx="12"/>
+              <text class="d-tag d-ok" x="55" y="33" text-anchor="middle">satisfied</text>
+              <rect class="d-box-err" x="100" y="17" width="78" height="24" rx="12"/>
+              <text class="d-tag d-err" x="139" y="33" text-anchor="middle">violation</text>
+              <rect class="d-box-warn" x="184" y="17" width="84" height="24" rx="12"/>
+              <text class="d-tag d-warn" x="226" y="33" text-anchor="middle">unchecked</text>
+              <rect class="d-box-lay" x="274" y="17" width="70" height="24" rx="12"/>
+              <text class="d-tag d-lay" x="309" y="33" text-anchor="middle">waived</text>
+
+              <line class="d-round" x1="26" y1="73" x2="62" y2="55"/>
+              <path class="d-arr d-arr-lay" d="M72 64h22m-5-4 5 4-5 4"/>
+              <text class="d-sub d-warn" x="100" y="68">看不透几何 → unchecked（绝不伪过）</text>
+
+              <rect class="d-box" x="8" y="98" width="344" height="84" rx="8"/>
+              <rect class="d-box" x="20" y="132" width="66" height="36" rx="6"/>
+              <text class="d-lbl" x="53" y="154" text-anchor="middle">TOP</text>
+              <rect class="d-box-lay" x="122" y="126" width="114" height="44" rx="6"/>
+              <text class="d-lbl d-lay" x="179" y="144" text-anchor="middle">SUB</text>
+              <text class="d-tag d-lay" x="179" y="160" text-anchor="middle">waiver(reason=…)</text>
+              <rect class="d-box-ok" x="272" y="132" width="68" height="36" rx="6"/>
+              <text class="d-lbl d-ok" x="306" y="154" text-anchor="middle">LEAF</text>
+
+              <path class="d-arr d-arr-err" d="M122 150H88"/>
+              <text class="d-err" x="104" y="155" text-anchor="middle" font-size="14" font-weight="700">✕</text>
+              <text class="d-tag d-err" x="78" y="117" text-anchor="middle">禁止向上</text>
+
+              <path class="d-arr d-arr-ok" d="M236 150h34m-5-4 5 4-5 4"/>
+              <text class="d-tag d-ok" x="284" y="117" text-anchor="middle">严格只向下 ✓</text>
+            </svg>
+          </div>
+          <p class="vs-text">10 类断言报 <code>satisfied</code> / <code>violation</code> / <code>unchecked</code> / <code>waived</code>；源码豁免附理由且只向下生效。</p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>宁报未检查也不伪通过，且绝不允许子模块静默吞掉顶层违例。</p>
+    </div>
+
+    <!-- 06 Full trace & strict external GDS -->
+    <div role="tabpanel" id="adv-trace" aria-labelledby="t-trace" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg>常见做法</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="扁平 GDS 丢失源码出处与未映射外部层静默透传示意">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <rect class="d-m1" x="20" y="20" width="34" height="22" rx="2"/>
+              <rect class="d-m2" x="44" y="34" width="44" height="24" rx="2"/>
+              <rect class="d-m1" x="24" y="54" width="52" height="18" rx="2"/>
+              <circle cx="64" cy="46" r="6" fill="none" stroke="var(--err)" stroke-width="1.6"/>
+              <path d="M64 37v18M55 46h18" stroke="var(--err)" stroke-width="1.2"/>
+              <path class="d-arr d-arr-err" d="M96 46h46m-5-4 5 4-5 4"/>
+              <text class="d-tag d-err" x="118" y="38" text-anchor="middle">?</text>
+              <rect class="d-box-err" x="148" y="22" width="192" height="48" rx="7"/>
+              <text class="d-lbl d-err" x="244" y="43" text-anchor="middle">扁平 GDS 坐标 (x, y)</text>
+              <text class="d-sub" x="244" y="59" text-anchor="middle">源码行与循环出处丢失</text>
+
+              <rect class="d-box" x="8" y="98" width="344" height="84" rx="8"/>
+              <rect class="d-box" x="20" y="114" width="96" height="52" rx="6"/>
+              <text class="d-tag" x="68" y="133" text-anchor="middle">macro.gds</text>
+              <text class="d-sub dm" x="68" y="149" text-anchor="middle">(68,20) (99,0)</text>
+              <path class="d-arr d-arr-err" d="M116 140h54m-5-4 5 4-5 4"/>
+              <rect class="d-box-err" x="174" y="114" width="166" height="52" rx="6"/>
+              <text class="d-lbl d-err" x="257" y="135" text-anchor="middle">未映射层静默透传</text>
+              <text class="d-sub dm" x="257" y="152" text-anchor="middle">(99, 0) → GDS</text>
+            </svg>
+          </div>
+          <p class="vs-text">原地修改后图形丢失源码出处，外部 GDS 硬宏里的未映射层也会静默透传污染版图。</p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>用 Laylark</div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="全层次 place() 溯源与带 MD5 的 gds_file 显式层门控示意">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <rect class="d-m1" x="20" y="22" width="44" height="48" rx="3" stroke="var(--hot)" stroke-width="2"/>
+              <path class="d-arr d-arr-lay" d="M64 46h22m-5-4 5 4-5 4"/>
+              <text class="d-tag d-lay" x="92" y="33">TOP / ARR[1,2] / CELL</text>
+              <rect class="d-box-lay" x="92" y="42" width="248" height="32" rx="6"/>
+              <text class="d-tag" x="102" y="62">cell.lyk:14  place(..., layer=M1)</text>
+
+              <rect class="d-box" x="8" y="98" width="344" height="84" rx="8"/>
+              <rect class="d-box" x="18" y="112" width="90" height="56" rx="6"/>
+              <text class="d-tag" x="63" y="134" text-anchor="middle">macro.gds</text>
+              <text class="d-tag d-ok" x="63" y="153" text-anchor="middle">md5 ✓</text>
+              <path class="d-arr d-arr-lay" d="M108 140h22m-5-4 5 4-5 4"/>
+              <rect class="d-box-lay" x="134" y="106" width="208" height="68" rx="7"/>
+              <text class="d-tag d-ok" x="146" y="125">(68, 20) → M1 ✓</text>
+              <text class="d-sub dm" x="146" y="144">(99, 0) → None (丢弃)</text>
+              <text class="d-tag d-err" x="146" y="163">未映射 → 报 E12-4</text>
+            </svg>
+          </div>
+          <p class="vs-text">输出多边形沿层次与阵列下标反查 <code>place()</code> 行；<code>gds_file()</code> 强制逐层显式映射或丢弃，并支持 <code>md5=</code> 校验。</p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>点图形直达源码行与阵列位置，外部硬宏的每一层都有明确去向。</p>
+    </div>
+
+  </div>
+</section>
+
+<section id="compare" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">03 · 对照</p>
+      <h2>与常见范式对照</h2>
+      <p class="lead">按范式看取舍：非开放宿主，非求解器。</p>
+    </header>
+  <div class="table-wrap">
+    <table class="compare">
+      <thead>
+        <tr>
+          <th scope="col">维度</th>
+          <th scope="col" class="col-lay">Laylark<span class="col-sub">.lyk</span></th>
+          <th scope="col">EDA 脚本<span class="col-sub">SKILL / Tcl</span></th>
+          <th scope="col">宿主库<span class="col-sub">Python / Rust</span></th>
+          <th scope="col">求解 DSL<span class="col-sub">约束驱动</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">沙箱</th>
+          <td class="col-lay">封闭解释器，加载冻结</td>
+          <td>开放，耦合数据库</td>
+          <td>开放宿主与可变全局</td>
+          <td>专用，常混用宿主</td>
+        </tr>
+        <tr>
+          <th scope="row">数值判网</th>
+          <td class="col-lay">精确 <code>int</code>/<code>num</code>，验 <code>GRID</code></td>
+          <td>浮点，手工取整</td>
+          <td>浮点或即时吸附</td>
+          <td>有理数或求解定值</td>
+        </tr>
+        <tr>
+          <th scope="row">图形减法</th>
+          <td class="col-lay">不可变，顺序无关 <code>L.neg</code></td>
+          <td>原地擦除或切孔</td>
+          <td>内存布尔或全局切</td>
+          <td>构造或后处理布尔</td>
+        </tr>
+        <tr>
+          <th scope="row">拼装</th>
+          <td class="col-lay">零求解，生成—查询—放置</td>
+          <td>交互句柄与回调</td>
+          <td>命令式或瓦片轨道</td>
+          <td>内置约束求解器</td>
+        </tr>
+        <tr>
+          <th scope="row">早筛豁免</th>
+          <td class="col-lay">四态断言，豁免只向下</td>
+          <td>外部签核与界面豁免</td>
+          <td>外挂 DRC/LVS 脚本</td>
+          <td>批处理或原理图检查</td>
+        </tr>
+        <tr>
+          <th scope="row">源码溯源</th>
+          <td class="col-lay">全层次反查 <code>place()</code></td>
+          <td>原地改后丢失</td>
+          <td>手动打标，跨层难</td>
+          <td>求解掩盖行号</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  </div>
+</section>
+
+<section id="what" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">04 · 边界</p>
+      <h2>是什么，不是什么</h2>
+    </header>
+  <div class="split">
+    <div class="card is">
+      <h3>是</h3>
+      <ul>
+        <li>现有 GDSII 的忠实写法：主流工具默认记录的文件可写成放置或经 <code>gds_file()</code> 引用，写出不变。</li>
+        <li>结果确定、能力封闭的生成语言。</li>
+        <li>层号、规则、连通性与生成器的明文格式。</li>
+        <li>签核前对照网表与断言的可选检查。</li>
+      </ul>
+    </div>
+    <div class="card isnt">
+      <h3>不是</h3>
+      <ul>
+        <li>电路定义：以网表为准。</li>
+        <li>签核替代：不替代 DRC/LVS。</li>
+        <li>布局布线器：不求解，外部产物作源码或 GDS 接入。</li>
+        <li>通用语言：不调宿主、不联网、不读未声明文件。</li>
+        <li>保密工具：层号与规则明文出现，保密由用户负责。</li>
+      </ul>
+    </div>
+  </div>
+  <p class="prose"><a href="https://rich-netlist.github.io/rnl/">RNL</a> 的姊妹语言：RNL 画原理图，Laylark 生成版图。</p>
+  </div>
+</section>
+
+<section id="status" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">05 · 现状</p>
+      <h2>现状</h2>
+    </header>
+    <div class="status-grid">
+      <ol class="tl">
+        <li><time>2026-12</time><b>WebGL2 查看器与层样式标准</b><p>建成 WebGL2 / Canvas 2D 查看器与 <code>laylark-layer-styles/1</code>，配 KLayout <code>.lyp</code> / Virtuoso DRF 转换、原位下钻、编辑重算与静态导出。</p></li>
+        <li><time>2026-12</time><b>Rust 核心基础层</b><p>冻结 7 份内部接口，建成无浮点纯 Rust 基础 crate（诊断、宿主、精确数、几何 v0、GDS、证据、KLayout 核验比对与语法），原生与 <code>wasm32-wasip1</code> 逐字节一致。</p></li>
+        <li class="now"><time>2026-12</time><b>Laylark 0.1 规范冻结基线</b><p>经三轮审阅冻结 0.1 基线（<code>laylark_0_1</code>）：<code>layer()</code>、<code>int</code>/<code>num</code> 分立、<code>trunc</code> 与 <code>fixed_num_str</code>、可选类型、<code>@abstract</code>、<code>set_bbox()</code>、<code>stop</code>/<code>within</code> 连通、10 类规范性断言、<code>check_flatten=True</code> 与统一 <code>--check-level 0|&lt;k&gt;|auto|full</code>。</p></li>
+        <li class="tl-more"><a href="timeline.html">完整进度</a></li>
+        <li class="tl-sep">下一步</li>
+        <li class="next"><b>Rust 求值记录与解释器</b><p>完成 <code>laylark-record</code>，推进 Rust 版图模型、解释器、网表适配器、检查器与命令行。</p></li>
+        <li class="next"><b>原则第八稿</b><p>后续决定写回原则文档。</p></li>
+        <li class="next"><b>公开发布准备</b><p>完成首批公开发布（0.1 语言规范、官方标志与网站；MIT / CC-BY-4.0）并推进英文规范正文。</p></li>
+      </ol>
+      <div class="note status-note">
+        <p><strong>已有：</strong>Laylark 0.1 规范冻结基线（中文工作稿）、纯标准库完整 Python 原型、WebGL2 查看器与 SKY130/GF180MCU 案例、Rust 核心基础层（7 份冻结接口）。</p>
+        <p><strong>尚无：</strong>Rust 解释器、检查器、可安装命令行与公开版。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="more" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">06 · 深入</p>
+      <h2>深入阅读</h2>
+    </header>
+    <ol class="tour-map">
+      <li><a href="language.html"><span class="n">→</span><b>语言</b><span>分主题语义与 0.1 规范目录。</span></a></li>
+      <li><a href="gallery.html"><span class="n">→</span><b>案例</b><span>SKY130、GF180MCU、OTA2 与场景案例（WebGL2）。</span></a></li>
+      <li><a href="tools.html"><span class="n">→</span><b>工具</b><span>Python 原型、查看器与 Rust 工具链核心。</span></a></li>
+      <li><a href="agents.html"><span class="n">→</span><b>Agent</b><span><code>.lyk</code> 规则、报错示例与 <code>llms.txt</code>。</span></a></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+</div>
+
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>另见</h4>
+      <ul>
+        <li><a href="timeline.html">完整进度</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li><a href="https://github.com/layout-lark/laylark">GitHub</a></li>
+        <li>代码与站点 MIT · 规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/languages.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

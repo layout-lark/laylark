@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>语言 · Laylark</title>
+<meta name="description" content="分主题介绍 Laylark 0.1 冻结基线语义：精确 int/num、trunc 与 fixed_num_str、可选运行时类型、两阶段求值、cell、set_bbox、负片、回读与摊平、包与标准库、外部 GDS、工艺接口、网表、check_flatten、统一检查层级与 10 类规范性断言及 Starlark 差别，附 0.1 章节目录。">
+
+<link rel="alternate" hreflang="en" href="../en/language.html">
+<link rel="alternate" hreflang="zh-CN" href="../zh/language.html">
+<link rel="alternate" hreflang="x-default" href="../en/language.html">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/languages.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="language">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面"><a href="./">首页</a>
+      <a class="is-on" aria-current="page" href="language.html">语言</a>
+      <a href="gallery.html">案例</a>
+      <a href="tools.html">工具</a>
+      <a href="agents.html">Agent</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a></nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="本页目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <details class="language-menu"><summary class="lang-link" aria-label="选择语言: 简体中文">中文<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav class="language-options" aria-label="选择语言"><a href="../en/language.html" hreflang="en" lang="en" data-lang-link data-language="en">English<span aria-hidden="true"></span></a><a href="../zh/language.html" hreflang="zh-CN" lang="zh-CN" data-lang-link data-language="zh" aria-current="true">简体中文<span aria-hidden="true">✓</span></a></nav></details>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<section class="hero tour-hero" id="top" aria-labelledby="language-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · LANGUAGE</span><span class="chip">0.1 冻结基线</span></p>
+      <h1 id="language-title" class="tour-h1">Laylark 语言</h1>
+      <p class="lead">分主题介绍核心语义，末附 0.1 规范目录。全部代码、版图、输出与诊断均由构建时实跑 Python 原型生成。</p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+<nav id="toc" aria-label="目录">
+  <p class="toc-title">目录</p>
+  <ul>
+    <li><a href="#glance">一览</a></li>
+    <li><a href="#numbers">精确数与类型</a></li>
+    <li><a href="#stages">加载与入口</a></li>
+    <li><a href="#cells">cell 与放置</a></li>
+    <li><a href="#negative">负片层</a></li>
+    <li><a href="#readback">回读与摊平</a></li>
+    <li><a href="#packages">命名与包</a></li>
+    <li><a href="#external">外部 GDS</a></li>
+    <li><a href="#process">工艺接口</a></li>
+    <li><a href="#electrical">网络、引脚与断言</a></li>
+    <li><a href="#output">输出与溯源</a></li>
+    <li><a href="#starlark">Starlark 差别</a></li>
+    <li><a href="#spec">0.1 规范目录</a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="glance" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · 一览</p>
+      <h2>一览</h2>
+    </header>
+  <table class="kv">
+    <tr><th>源码</th><td>UTF-8 <code>.lyk</code> 文件（禁用 <code>.py</code>）</td></tr>
+    <tr><th>文件标记</th><td>首句 <code>from __future__ import laylark_0_1</code></td></tr>
+    <tr><th>语法</th><td>Starlark 改造方言（Python 语法，支持可选运行时类型标注，差别见第 21 章）</td></tr>
+    <tr><th>数值</th><td>离散 <code>int</code> 与精确有理数 <code>num</code> 真分立（无 <code>float</code>）；长度默认 μm</td></tr>
+    <tr><th>求值</th><td>先加载模块再跑入口；自有解释器只读声明的输入，不联网，不调用宿主</td></tr>
+    <tr><th>输出</th><td>无压缩 GDSII 流、检查证据与断言报告</td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="numbers" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · 精确数与类型</p>
+      <h2>精确数与可选运行时类型</h2>
+      <p class="lead">离散整数（<code>int</code>）与精确有理数（<code>num</code>）在运行时真分立，支持单向 <code>int → num</code> 提升；小数与 <code>/</code> 精确求值，无 IEEE-754 <code>float</code>。</p>
+    </header>
+  <figure class="code"><figcaption><code>numbers.lyk</code> · 第 3–7 行</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx"><span class="c-bi">print</span>(<span class="c-num">0.1</span> + <span class="c-num">0.2</span> == <span class="c-num">0.3</span>, <span class="c-bi">type</span>(<span class="c-num">1</span>), <span class="c-bi">type</span>(<span class="c-num">1.0</span>))</span></span><span class="ln"><span class="no">4</span><span class="tx"><span class="c-bi">print</span>(<span class="c-num">1</span> / <span class="c-num">3</span>, <span class="c-num">6</span> / <span class="c-num">8</span>, <span class="c-num">3</span> * <span class="c-bi">nm</span>, <span class="c-num">2.5</span> * <span class="c-bi">um</span>)</span></span><span class="ln"><span class="no">5</span><span class="tx">w = <span class="c-num">1.2345</span></span></span><span class="ln"><span class="no">6</span><span class="tx"><span class="c-bi">print</span>(<span class="c-bi">floor</span>(w), <span class="c-bi">floor</span>(w, <span class="c-num">5</span> * <span class="c-bi">nm</span>), <span class="c-bi">ceil</span>(w, <span class="c-num">5</span> * <span class="c-bi">nm</span>), <span class="c-bi">round</span>(w, <span class="c-num">5</span> * <span class="c-bi">nm</span>), <span class="c-bi">trunc</span>(-w, <span class="c-num">5</span> * <span class="c-bi">nm</span>))</span></span><span class="ln"><span class="no">7</span><span class="tx"><span class="c-bi">print</span>(<span class="c-bi">fixed_num_str</span>(<span class="c-num">1</span> / <span class="c-num">3</span>, <span class="c-num">4</span>), <span class="c-str">f"bar_w{name_num(w / nm)}nm"</span>)</span></span></code></pre></figure>
+  <div class="out"><div class="out-h">原型输出</div><pre>True int num
+1/3 0.75 0.003 2.5
+1 1.23 1.235 1.235 -1.23
+0.3333 bar_w1234p5nm</pre></div>
+  <ul class="prose">
+    <li><code>int</code> 可隐式提升为 <code>num</code>，反向绝不隐式转换（<code>E2-2</code>）。<code>int(num)</code> 对整数值有理数强转并报 <code>warning:int-from-num</code>，对非整数报 <code>E2-3</code>；显式转有理数用 <code>num(x)</code>。</li>
+    <li>数值不查量纲；预声明 <code>num</code> 常量 <code>um = 1</code>、<code>nm = 1/1000</code>、<code>mm = 1000</code>。精确数默认位数上限为 333 位（可用 <code>--max-number-bits</code> 调整）。</li>
+    <li><code>floor</code>、<code>ceil</code>、<code>round</code>、<code>trunc</code>（向零截断）、<code>sqrt_floor</code> 与 <code>sqrt_ceil</code> 省略 <code>grid</code> 时返回 <code>int</code>，显式给 <code>grid</code> 时返回 <code>num</code>；无三角函数。</li>
+    <li><code>fixed_num_str(x, digits)</code> 精确输出十进制定点字符串（<code>0..1000</code> 位，半格向正无穷，无 <code>-0.00</code>）。拼接安全 GDS 结构名时，<code>name_num()</code> 转换数值（<code>-</code>、<code>.</code>、<code>/</code> → <code>m</code>、<code>p</code>、<code>_</code>），<code>name_layer()</code> 转换层（<code>layer(68, 20)</code> → <code>L68_20</code>）。</li>
+  </ul>
+  <h3>可选运行时类型标注</h3>
+  <ul class="prose">
+    <li>变量赋值、类属性、形参与返回值均支持预声明类型标注——小写基础类型、大驼峰领域类型（含 <code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code>、<code>Region</code> 的公共父类型 <code>Shape</code>）与类名，无需 <code>import typing</code>。严禁裸写 <code>x: T</code> 不赋值（<code>E1-5</code>）。</li>
+    <li>单值位置支持 <code>|</code> 联合（如 <code>num | None</code>）。带类型标签可变容器（<code>list[T]</code>、<code>dict[K, V]</code>、<code>set[T]</code>）槽位内禁联合、原地写入按 O(1) 检查；直接 <code>list</code>/<code>dict</code> 字面量与推导式在带标注绑定和调用点实参处自动传播目标标签。</li>
+    <li>官方只读声明桩（<a href="../spec/builtins.html"><code>laylark_builtins.pyi</code></a>）列出全部预声明类型与内置函数，供 LSP 与 Agent 查阅，不参与运行时加载。</li>
+  </ul>
+  <h3>离网坐标在放置时报错</h3>
+  <p class="prose">中间计算可带分数，但写入 GDS 的字段在放置时须为入口所声明 <code>GRID</code> 的整数倍：</p>
+  <figure class="code"><figcaption><code>offgrid.err.lyk</code> · 第 9–15 行</figcaption><pre><code><span class="ln"><span class="no">9</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"bar"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">BAR</span>(w):</span></span><span class="ln"><span class="no">11</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, <span class="c-num">0.4</span>)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">12</span><span class="tx"> </span></span><span class="ln"><span class="no">13</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo, dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">14</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">15</span><span class="tx">    <span class="c-bi">place</span>(BAR(w=<span class="c-num">1.2345</span>))</span></span></code></pre></figure>
+  <div class="out err"><div class="out-h">原型诊断</div><pre>E8-1 offgrid.err.lyk:11:5: place() of a box on layer(31, 0): 1 off-grid field(s); smallest xmax[0] = 1.2345 is not a multiple of GRID 0.005
+  generation call stack: main -&gt; BAR
+  placement path: not applicable</pre></div>
+  <p class="prose">放置前显式取整，如 <code>w = ceil(w, GRID)</code>。</p>
+  </div>
+</section>
+
+<section id="stages" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">03 · 加载与入口</p>
+      <h2>两阶段求值</h2>
+      <p class="lead">先加载并冻结模块，再由选定的 <code>@entry</code> 生成 GDS。</p>
+    </header>
+  <ul class="prose">
+    <li><b>加载阶段</b>执行模块顶层（可循环与重绑变量），核对类完整性与覆盖签名，运行具体类初始化检查并递归冻结顶层值；加载期禁调 cell、读外部 GDS 或放置。</li>
+    <li><b>入口阶段</b>运行主文件的选定 <code>@entry(tech=Impl, dbu=..., grid=...)</code>（唯一则自动选），由 <code>place(s)</code> 写出输出根。</li>
+    <li>入口的 <code>dbu</code> 与 <code>grid</code> 必填。<code>DBU</code> 是 GDS 的数据库单位；<code>GRID</code> 是它的整数倍，放置的坐标须落在 <code>GRID</code> 上。</li>
+    <li><code>DBU</code>、<code>GRID</code>、<code>ABSTRACT</code> 是三个系统常量，不能重新绑定（<code>E3-12</code>）；<code>DBU</code> 与 <code>GRID</code> 仅在入口阶段可读（如 cell 内）。</li>
+  </ul>
+  <p class="prose">首页示例的工艺实现与入口：</p>
+  <figure class="code"><figcaption><code>hero.zh.lyk</code> · 第 6–8 行</figcaption><pre><code><span class="ln"><span class="no">6</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">Demo</span>(<span class="c-bi">BaseTech</span>):                   <span class="c-com"># 虚构工艺</span></span></span><span class="ln"><span class="no">7</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">8</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span></code></pre></figure>
+  <figure class="code"><figcaption><code>hero.zh.lyk</code> · 第 27–30 行</figcaption><pre><code><span class="ln"><span class="no">27</span><span class="tx"><span class="c-dec">@entry</span>(libname=<span class="c-str">"comb_demo"</span>, <span class="c-bi">tech</span>=Demo,</span></span><span class="ln"><span class="no">28</span><span class="tx">       dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">29</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">30</span><span class="tx">    <span class="c-bi">place</span>(COMB(n=<span class="c-num">6</span>))                    <span class="c-com"># 写出输出根</span></span></span></code></pre></figure>
+  </div>
+</section>
+
+<section id="cells" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">04 · cell 与放置</p>
+      <h2>cell、几何值与放置</h2>
+      <p class="lead"><code>@cell(tech=...)</code> 生成可复用结构，普通 <code>def</code> 在调用方 cell 内执行；无需工艺写 <code>tech=BaseTech</code>。层由 <code>layer(L, D)</code> 构造。</p>
+    </header>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>几何值</th><th>结构</th></tr></thead>
+    <tbody>
+      <tr><td>来源</td><td>构造、运算、回读</td><td>调用 <code>@cell</code></td></tr>
+      <tr><td>名字</td><td>无</td><td>生成时给出</td></tr>
+      <tr><td>放置参数</td><td>层（必填）、平移、正交姿态</td><td>变换或阵列</td></tr>
+      <tr><td>写出记录</td><td>几何元素</td><td><code>SREF</code> 或 <code>AREF</code></td></tr>
+      <tr><td>本层 <code>L.neg</code></td><td>可裁剪</td><td>不裁剪</td></tr>
+    </tbody>
+  </table></div>
+  <p class="prose"><code>place()</code> 是唯一写出动作：写出后不可改移，给 <code>cols</code>、<code>rows</code>、<code>col_step</code>、<code>row_step</code> 写出原生 <code>AREF</code>，原点与步距都须在 <code>GRID</code> 上。给 <code>flatten=True</code> 则不写引用，把结构的元素拷进本 cell（见 <a href="#readback">06</a>）。</p>
+  <div class="pair">
+    <figure class="code"><figcaption><code>hierarchy.lyk</code> · 第 9–22 行</figcaption><pre><code><span class="ln"><span class="no">9</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"corner"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">CORNER</span>():</span></span><span class="ln"><span class="no">11</span><span class="tx">    corner = <span class="c-bi">polygon</span>([(<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">2</span>, <span class="c-num">0</span>), (<span class="c-num">2</span>, <span class="c-num">0.5</span>),</span></span><span class="ln"><span class="no">12</span><span class="tx">                      (<span class="c-num">0.5</span>, <span class="c-num">0.5</span>), (<span class="c-num">0.5</span>, <span class="c-num">2</span>), (<span class="c-num">0</span>, <span class="c-num">2</span>)])</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-bi">place</span>(corner, <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">14</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">1.2</span>, <span class="c-num">1</span>), (<span class="c-num">1.7</span>, <span class="c-num">1.5</span>)), <span class="c-bi">layer</span>=VIA)</span></span><span class="ln"><span class="no">15</span><span class="tx"> </span></span><span class="ln"><span class="no">16</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"corners"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">17</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">CORNERS</span>():</span></span><span class="ln"><span class="no">18</span><span class="tx">    c = CORNER()</span></span><span class="ln"><span class="no">19</span><span class="tx">    <span class="c-com"># one AREF record: 3 columns, 2 rows</span></span></span><span class="ln"><span class="no">20</span><span class="tx">    <span class="c-bi">place</span>(c, cols=<span class="c-num">3</span>, rows=<span class="c-num">2</span>, col_step=(<span class="c-num">3</span>, <span class="c-num">0</span>), row_step=(<span class="c-num">0</span>, <span class="c-num">3</span>))</span></span><span class="ln"><span class="no">21</span><span class="tx">    <span class="c-bi">place</span>(c, x=<span class="c-num">11</span>, y=<span class="c-num">0</span>, orient=<span class="c-str">"R90"</span>)</span></span><span class="ln"><span class="no">22</span><span class="tx">    <span class="c-bi">place</span>(c, x=<span class="c-num">11</span>, y=<span class="c-num">3</span>, orient=<span class="c-str">"MY"</span>)</span></span></code></pre></figure>
+    <figure class="figure"><svg class="lay " viewBox="-0.66 -5.66 12.32 7.409" role="img" aria-label="原型版图：hierarchy" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f12-h0" class="ly0" width="0.198" height="0.198" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.198" height="0.198"/><path class="hl" d="M0.099 0V0.198" stroke-width="0.0218"/></pattern><pattern id="f12-h2" class="ly2" width="0.198" height="0.198" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect class="hb" width="0.198" height="0.198"/><path class="hl" d="M0 0L0.198 0.198M0.198 0L0 0.198" stroke-width="0.0218"/></pattern></defs><path class="s ly0" fill="url(#f12-h0)" d="M0 0 L2 0 L2 -0.5 L0.5 -0.5 L0.5 -2 L0 -2Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M3 0 L5 0 L5 -0.5 L3.5 -0.5 L3.5 -2 L3 -2Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M6 0 L8 0 L8 -0.5 L6.5 -0.5 L6.5 -2 L6 -2Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M0 -3 L2 -3 L2 -3.5 L0.5 -3.5 L0.5 -5 L0 -5Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M3 -3 L5 -3 L5 -3.5 L3.5 -3.5 L3.5 -5 L3 -5Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M6 -3 L8 -3 L8 -3.5 L6.5 -3.5 L6.5 -5 L6 -5Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M11 0 L11 -2 L10.5 -2 L10.5 -0.5 L9 -0.5 L9 0Z"><title>31/0</title></path><path class="s ly0" fill="url(#f12-h0)" d="M11 -3 L9 -3 L9 -3.5 L10.5 -3.5 L10.5 -5 L11 -5Z"><title>31/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M1.2 -1 L1.7 -1 L1.7 -1.5 L1.2 -1.5Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M4.2 -1 L4.7 -1 L4.7 -1.5 L4.2 -1.5Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M7.2 -1 L7.7 -1 L7.7 -1.5 L7.2 -1.5Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M1.2 -4 L1.7 -4 L1.7 -4.5 L1.2 -4.5Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M4.2 -4 L4.7 -4 L4.7 -4.5 L4.2 -4.5Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M7.2 -4 L7.7 -4 L7.7 -4.5 L7.2 -4.5Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M10 -1.2 L10 -1.7 L9.5 -1.7 L9.5 -1.2Z"><title>41/0</title></path><path class="s ly2" fill="url(#f12-h2)" d="M9.8 -4 L9.3 -4 L9.3 -4.5 L9.8 -4.5Z"><title>41/0</title></path><g class="scale"><path d="M0 1.353h2"/><text x="2.198" y="1.5262" font-size="0.495">2 µm</text></g></svg><figcaption>原型输出 · 根 corners · dbu 0.005 μm</figcaption></figure>
+  </div>
+  <ul class="prose">
+    <li><b>显式结构外框。</b>活动 cell 内用 <code>set_bbox(box)</code> 声明逻辑外框（向 <code>GRID</code> 向外取整，允许电源轨等图形超框；重复调用报 <code>warning:bbox-redefined</code> 并以末次有效框为准）。<code>prBoundary</code> 等物理边界层在普通层显式放置。</li>
+    <li><b>锚点与折点。</b><code>anchor(name, target)</code> 接受二维点或任意 <code>Shape</code>；<code>Path.points</code> 与 <code>Polygon.points</code> 暴露只读折点元组 <code>tuple[tuple[num, num], ...]</code>。</li>
+    <li><b>cell 封闭。</b>cell 只见冻结全局量、自身局部量与实参冻结快照（禁传函数、放置句柄或 <code>sel</code>），因此相同调用可安全缓存。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="negative" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">05 · 负片层</p>
+      <h2>负片层裁剪本 cell 图形</h2>
+      <p class="lead">普通层 <code>L</code> 配有不写出的 <code>L.neg</code>：本 cell 在 <code>L</code> 的输出等于正片之并减负片之并，与先后无关。</p>
+    </header>
+  <div class="pair">
+    <figure class="code"><figcaption><code>negative.lyk</code> · 第 9–16 行</figcaption><pre><code><span class="ln"><span class="no">9</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"slotted_plate"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">PLATE</span>(w, h, n, slot_w):</span></span><span class="ln"><span class="no">11</span><span class="tx">    pitch = w / (n + <span class="c-num">1</span>)</span></span><span class="ln"><span class="no">12</span><span class="tx">    <span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-bi">range</span>(n):</span></span><span class="ln"><span class="no">13</span><span class="tx">        x = <span class="c-bi">floor</span>((i + <span class="c-num">1</span>) * pitch - slot_w / <span class="c-num">2</span>, <span class="c-const">GRID</span>)</span></span><span class="ln"><span class="no">14</span><span class="tx">        <span class="c-com"># slots placed before metal</span></span></span><span class="ln"><span class="no">15</span><span class="tx">        <span class="c-bi">place</span>(<span class="c-bi">box</span>((x, <span class="c-num">1</span>), (x + slot_w, h - <span class="c-num">1</span>)), <span class="c-bi">layer</span>=M1.neg)</span></span><span class="ln"><span class="no">16</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, h)), <span class="c-bi">layer</span>=M1)       <span class="c-com"># wide metal</span></span></span></code></pre></figure>
+    <figure class="figure"><svg class="lay " viewBox="-0.6 -6.6 11.2 8.19" role="img" aria-label="原型版图：negative" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f13-h0" class="ly0" width="0.18" height="0.18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.18" height="0.18"/><path class="hl" d="M0.09 0V0.18" stroke-width="0.0198"/></pattern></defs><path class="s ly0" fill="url(#f13-h0)" d="M0 0 L10 0 L10 -6 L0 -6Z M1.75 -1 L1.75 -5 L2.25 -5 L2.25 -1Z M3.75 -1 L3.75 -5 L4.25 -5 L4.25 -1Z M5.75 -1 L5.75 -5 L6.25 -5 L6.25 -1Z M7.75 -1 L7.75 -5 L8.25 -5 L8.25 -1Z"><title>31/0</title></path><g class="scale"><path d="M0 1.23h2"/><text x="2.18" y="1.3875" font-size="0.45">2 µm</text></g></svg><figcaption>原型输出 · 根 slotted_plate · dbu 0.005 μm</figcaption></figure>
+  </div>
+  <ul class="prose">
+    <li><code>L.neg</code> 不切按引用放置的子结构与外部 GDS。需要切时，传参让子结构自放负片，或回读再放置；在 PDK 自己的 pcell 里，以 <code>flatten=True</code> 摊平进来的辅助 cell 也会被切。</li>
+    <li>放置当下与 cell 结束裁剪后各判一次网格，离网图形靠负片切掉仍报错。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="readback" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">06 · 回读与摊平</p>
+      <h2>回读与摊平</h2>
+      <p class="lead"><code>region(L)</code> 返回当前语句前本 cell 在层 <code>L</code> 已放内容的区域（含子结构）。</p>
+    </header>
+  <div class="pair">
+    <div class="stack"><figure class="code"><figcaption><code>readback.lyk</code> · 第 9–15 行</figcaption><pre><code><span class="ln"><span class="no">9</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"straps"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">STRAPS</span>():</span></span><span class="ln"><span class="no">11</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">4</span>)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">12</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">3</span>, <span class="c-num">0</span>), (<span class="c-num">4</span>, <span class="c-num">4</span>)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-bi">print</span>(<span class="c-bi">len</span>(<span class="c-bi">region</span>(M1).components()))</span></span><span class="ln"><span class="no">14</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">3</span>), (<span class="c-num">4</span>, <span class="c-num">4</span>)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">15</span><span class="tx">    <span class="c-bi">print</span>(<span class="c-bi">len</span>(<span class="c-bi">region</span>(M1).components()))</span></span></code></pre></figure><div class="out"><div class="out-h">原型输出</div><pre>2
+1</pre></div></div>
+    <figure class="figure"><svg class="lay " viewBox="-0.24 -4.24 4.48 4.876" role="img" aria-label="原型版图：readback" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f14-h0" class="ly0" width="0.072" height="0.072" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.072" height="0.072"/><path class="hl" d="M0.036 0V0.072" stroke-width="0.0079"/></pattern></defs><path class="s ly0" fill="url(#f14-h0)" d="M0 0 L1 0 L1 -4 L0 -4Z"><title>31/0</title></path><path class="s ly0" fill="url(#f14-h0)" d="M3 0 L4 0 L4 -4 L3 -4Z"><title>31/0</title></path><path class="s ly0" fill="url(#f14-h0)" d="M0 -3 L4 -3 L4 -4 L0 -4Z"><title>31/0</title></path><g class="scale"><path d="M0 0.492h1"/><text x="1.072" y="0.555" font-size="0.18">1 µm</text></g></svg><figcaption>原型输出 · 根 straps · dbu 0.005 μm</figcaption></figure>
+  </div>
+  <ul class="prose">
+    <li><code>s.region(L)</code> 逐级展开引用，回读整个结构；<code>p.region(L)</code> 按父坐标回读单次放置。</li>
+    <li>回读只返几何、无网络；遇自相交多边形或无法精确表示的非正交几何即报错。</li>
+    <li>顺序上的疏漏由最终版图上的断言查出。</li>
+  </ul>
+  <h3>摊平</h3>
+  <div class="pair">
+    <div class="stack"><figure class="code"><figcaption><code>flatten.lyk</code> · 第 9–21 行</figcaption><pre><code><span class="ln"><span class="no">9</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"via"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">10</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">VIA</span>():                                    <span class="c-com"># helper drawn at the origin</span></span></span><span class="ln"><span class="no">11</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">1</span>)), <span class="c-bi">layer</span>=M1)</span></span><span class="ln"><span class="no">12</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0.3</span>, <span class="c-num">0.3</span>), (<span class="c-num">0.7</span>, <span class="c-num">0.7</span>)), <span class="c-bi">layer</span>=V1)</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"t"</span>, <span class="c-bi">layer</span>=M2, shape=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">1</span>)), label_pos=(<span class="c-num">0.5</span>, <span class="c-num">0.5</span>)))</span></span><span class="ln"><span class="no">14</span><span class="tx"> </span></span><span class="ln"><span class="no">15</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"strap"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)</span></span><span class="ln"><span class="no">16</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">STRAP</span>():</span></span><span class="ln"><span class="no">17</span><span class="tx">    v = VIA()</span></span><span class="ln"><span class="no">18</span><span class="tx">    <span class="c-bi">place</span>(v, x=<span class="c-num">0</span>, y=<span class="c-num">0</span>, flatten=<span class="c-const">True</span>)           <span class="c-com"># copies become strap's own shapes</span></span></span><span class="ln"><span class="no">19</span><span class="tx">    <span class="c-bi">print</span>(<span class="c-bi">place</span>(v, x=<span class="c-num">1.5</span>, y=<span class="c-num">0</span>, flatten=<span class="c-const">True</span>))</span></span><span class="ln"><span class="no">20</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">1.8</span>, <span class="c-num">0</span>), (<span class="c-num">2.2</span>, <span class="c-num">0.25</span>)), <span class="c-bi">layer</span>=M1.neg)   <span class="c-com"># cuts the second copy</span></span></span><span class="ln"><span class="no">21</span><span class="tx">    <span class="c-bi">print</span>(<span class="c-bi">len</span>(<span class="c-bi">texts</span>(M2)), <span class="c-bi">len</span>(v.<span class="c-bi">texts</span>(M2)))    <span class="c-com"># the pin label is not copied</span></span></span></code></pre></figure><div class="out"><div class="out-h">原型输出</div><pre>None
+0 1</pre></div></div>
+    <figure class="figure"><svg class="lay " viewBox="-0.15 -1.15 2.8 1.5475" role="img" aria-label="原型版图：flatten" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f15-h0" class="ly0" width="0.045" height="0.045" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.045" height="0.045"/><path class="hl" d="M0.0225 0V0.045" stroke-width="0.0049"/></pattern><pattern id="f15-h1" class="ly1" width="0.045" height="0.045" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="hb" width="0.045" height="0.045"/><path class="hl" d="M0.0225 0V0.045" stroke-width="0.0049"/></pattern><pattern id="f15-h2" class="ly2" width="0.045" height="0.045" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect class="hb" width="0.045" height="0.045"/><path class="hl" d="M0 0L0.045 0.045M0.045 0L0 0.045" stroke-width="0.0049"/></pattern></defs><path class="s ly0" fill="url(#f15-h0)" d="M0 0 L1 0 L1 -1 L0 -1Z"><title>31/0</title></path><path class="s ly0" fill="url(#f15-h0)" d="M1.5 0 L1.8 0 L1.8 -0.25 L2.2 -0.25 L2.2 0 L2.5 0 L2.5 -1 L1.5 -1Z"><title>31/0</title></path><path class="s ly1" fill="url(#f15-h1)" d="M0 0 L1 0 L1 -1 L0 -1Z"><title>32/0</title></path><path class="s ly1" fill="url(#f15-h1)" d="M1.5 0 L2.5 0 L2.5 -1 L1.5 -1Z"><title>32/0</title></path><path class="s ly2" fill="url(#f15-h2)" d="M0.3 -0.3 L0.7 -0.3 L0.7 -0.7 L0.3 -0.7Z"><title>41/0</title></path><path class="s ly2" fill="url(#f15-h2)" d="M1.8 -0.3 L2.2 -0.3 L2.2 -0.7 L1.8 -0.7Z"><title>41/0</title></path><g class="scale"><path d="M0 0.3075h0.5"/><text x="0.545" y="0.3469" font-size="0.1125">0.5 µm</text></g></svg><figcaption>原型输出 · 根 strap · dbu 0.005 μm</figcaption></figure>
+  </div>
+  <ul class="prose">
+    <li><code>place(s, x=..., y=..., flatten=True)</code> 把结构 <code>s</code> 的元素逐个拷进当前 cell。此后它们就是当前 cell 自己的图形：当前 cell 的负片切得到，回读读得到。</li>
+    <li>只拷一层：<code>s</code> 里的引用拷过来仍是引用。引脚、锚点、网络、<code>set_bbox()</code> 与 pin 渲染出的标签不随摊平带过来；pin 渲染出的形状照常拷贝。</li>
+    <li>摊平返回 <code>None</code>。只被摊平、从未按引用放置的结构不写进 GDS。</li>
+    <li>摊平用在 PDK 自己的器件 pcell 里，把通孔、焊盘这类小辅助 cell 并入器件。pcell 以上的阵列、布线与模块先读子 cell，再按引用放置，不摊平。</li>
+    <li>外部 GDS 不能摊平（<code>E9-5</code>）。只要子结构的部分层，或要取外部结构的图形时，按层回读，再把结果作为本 cell 自己的几何放置。这叫回读再放置，不叫摊平。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="packages" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">07 · 命名与包</p>
+      <h2>结构名、多版本包与标准库</h2>
+      <p class="lead"><code>@cell(name="...")</code> 指定结构名模板；输出名唯一，同名结构等价则合并，不等报错。</p>
+    </header>
+  <ul class="prose">
+    <li><code>@cell(name="match_{arg_hash()}")</code> 按绑定实参（编码运行时 <code>int</code>/<code>num</code> 种类与容器标签）的 12 位十六进制哈希起名；<code>arg_hash()</code> 仅限名字模板内使用。</li>
+    <li>文件标记后写 <code>package(name=..., version=...)</code> 声明以该目录为根的包。包内用 <code>load</code>，跨包用精确版本的 <code>use(name, version=...)</code>；同包多版本可并存。</li>
+    <li><code>use(..., names=...)</code> 改名防冲突；派生包用 <code>extends</code> 与 <code>replaces</code> 替换条目。</li>
+    <li><b>标准几何包。</b><code>cut_boxes</code>、<code>bbox_of</code>、<code>widen</code>、<code>legal_pad</code> 与带层图形组等官方辅助放在普通版本化包 <code>stdlib/geometry/</code>（<code>use("geometry", version="0.1.0")</code>），不占预声明内置名。</li>
+  </ul>
+  <p class="prose">案例 09 的多版本与派生包并存：</p>
+  <figure class="code"><figcaption><code>prototype/tests/cases/09-versioned-packages/cap_compare.lyk</code> · 第 3–5 行</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx">old = <span class="c-bi">use</span>(<span class="c-str">"cap_tiles"</span>, version=<span class="c-str">"1.2.0"</span>, names={<span class="c-str">"*"</span>: <span class="c-str">"old_{name}"</span>})</span></span><span class="ln"><span class="no">4</span><span class="tx">new = <span class="c-bi">use</span>(<span class="c-str">"cap_tiles"</span>, version=<span class="c-str">"2.0.0"</span>, names={<span class="c-str">"*"</span>: <span class="c-str">"new_{name}"</span>})</span></span><span class="ln"><span class="no">5</span><span class="tx">wide = <span class="c-bi">use</span>(<span class="c-str">"cap_tiles_wide"</span>, version=<span class="c-str">"1.0.0"</span>, names={<span class="c-str">"*"</span>: <span class="c-str">"wide_{name}"</span>})</span></span></code></pre></figure>
+  </div>
+</section>
+
+<section id="external" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">08 · 外部 GDS</p>
+      <h2>外部 GDS</h2>
+      <p class="lead"><code>gds_file(path, root=..., layers=...)</code> 引入旧版图、P&amp;R 模块或硬 IP，可放置、量外框、回读。它不能摊平；要把它的图形放进 cell，就回读再放置。</p>
+    </header>
+  <ul class="prose">
+    <li>用到的源层须在 <code>layers=</code> 映射或显式设 <code>None</code> 丢弃，未声明即报错。</li>
+    <li>可选 <code>md5=</code> 验摘要，文件的数据库单位须能精确换算成 <code>DBU</code>，且仅限 cell 或入口内调用。</li>
+  </ul>
+  <figure class="code"><figcaption><code>prototype/tests/cases/03-hard-macro/bias_top.lyk</code> · 第 32–36 行</figcaption><pre><code><span class="ln"><span class="no">32</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid, units=(Q, <span class="c-num">1</span> / (<span class="c-num">2</span> ** <span class="c-num">22</span>)))</span></span><span class="ln"><span class="no">33</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">34</span><span class="tx">    lmap = <span class="c-bi">layer_map</span>({(<span class="c-num">91</span>, <span class="c-num">0</span>): <span class="c-bi">tech</span>().m1})</span></span><span class="ln"><span class="no">35</span><span class="tx">    ip = <span class="c-bi">gds_file</span>(<span class="c-str">"bias_a.gds"</span>, root=<span class="c-str">"BIAS"</span>, layers=lmap, md5=H_A, prefix=<span class="c-str">"run_"</span>)</span></span><span class="ln"><span class="no">36</span><span class="tx">    sibling = <span class="c-bi">gds_file</span>(<span class="c-str">"bias_a.gds"</span>, root=<span class="c-str">"BIAS"</span>, layers=lmap, md5=H_A, prefix=<span class="c-str">"ref_"</span>)</span></span></code></pre></figure>
+  </div>
+</section>
+
+<section id="process" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">09 · 工艺接口</p>
+      <h2>工艺接口与实现</h2>
+      <p class="lead">接口是标有 <code>@abstract</code> 的 <code>BaseTech</code> 子类，用 <code>ABSTRACT</code> 标记抽象属性与方法；cell 写 <code>tech=接口</code> 并经 <code>tech()</code> 读取，入口绑定唯一具体实现。</p>
+    </header>
+  <figure class="code"><figcaption><code>process.lyk</code></figcaption><pre><code><span class="ln"><span class="no">1</span><span class="tx"><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1</span></span><span class="ln"><span class="no">2</span><span class="tx"> </span></span><span class="ln"><span class="no">3</span><span class="tx"><span class="c-dec">@abstract</span></span></span><span class="ln"><span class="no">4</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">RailIfc</span>(<span class="c-bi">BaseTech</span>):                    <span class="c-com"># interface: types and signatures</span></span></span><span class="ln"><span class="no">5</span><span class="tx">    l_m1: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">6</span><span class="tx">    l_m2: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">7</span><span class="tx">    rail_w: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span></span></span><span class="ln"><span class="no">8</span><span class="tx"> </span></span><span class="ln"><span class="no">9</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">ProcA</span>(RailIfc):                       <span class="c-com"># implementation A (invented)</span></span></span><span class="ln"><span class="no">10</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">11</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">12</span><span class="tx">    l_m1 = <span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">13</span><span class="tx">    l_m2 = <span class="c-bi">layer</span>(<span class="c-num">32</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">14</span><span class="tx">    rail_w = <span class="c-num">0.6</span></span></span><span class="ln"><span class="no">15</span><span class="tx"> </span></span><span class="ln"><span class="no">16</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">ProcB</span>(RailIfc):                       <span class="c-com"># implementation B</span></span></span><span class="ln"><span class="no">17</span><span class="tx">    dbu = <span class="c-num">1</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">18</span><span class="tx">    grid = <span class="c-num">1</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">19</span><span class="tx">    l_m1 = <span class="c-bi">layer</span>(<span class="c-num">61</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">20</span><span class="tx">    l_m2 = <span class="c-bi">layer</span>(<span class="c-num">63</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">21</span><span class="tx">    rail_w = <span class="c-num">1.1</span></span></span><span class="ln"><span class="no">22</span><span class="tx"> </span></span><span class="ln"><span class="no">23</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"rails"</span>, <span class="c-bi">tech</span>=RailIfc)</span></span><span class="ln"><span class="no">24</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">RAILS</span>(n: <span class="c-bi">int</span>, length: <span class="c-bi">num</span> = <span class="c-num">8</span>) -&gt; <span class="c-bi">Structure</span>:</span></span><span class="ln"><span class="no">25</span><span class="tx">    t: RailIfc = <span class="c-bi">tech</span>()</span></span><span class="ln"><span class="no">26</span><span class="tx">    <span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-bi">range</span>(n):</span></span><span class="ln"><span class="no">27</span><span class="tx">        y = i * <span class="c-num">2</span> * t.rail_w</span></span><span class="ln"><span class="no">28</span><span class="tx">        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, y), (length, y + t.rail_w)), <span class="c-bi">layer</span>=t.l_m1)</span></span><span class="ln"><span class="no">29</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (t.rail_w, (<span class="c-num">2</span> * n - <span class="c-num">1</span>) * t.rail_w)), <span class="c-bi">layer</span>=t.l_m2)</span></span><span class="ln"><span class="no">30</span><span class="tx"> </span></span><span class="ln"><span class="no">31</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=ProcA, dbu=ProcA.dbu, grid=ProcA.grid)</span></span><span class="ln"><span class="no">32</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main_a</span>():</span></span><span class="ln"><span class="no">33</span><span class="tx">    <span class="c-bi">place</span>(RAILS(<span class="c-num">3</span>))</span></span><span class="ln"><span class="no">34</span><span class="tx"> </span></span><span class="ln"><span class="no">35</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=ProcB, dbu=ProcB.dbu, grid=ProcB.grid)</span></span><span class="ln"><span class="no">36</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main_b</span>():</span></span><span class="ln"><span class="no">37</span><span class="tx">    <span class="c-bi">place</span>(RAILS(<span class="c-num">3</span>))</span></span></code></pre></figure>
+  <div class="pair even"><figure class="figure"><svg class="lay " viewBox="-0.48 -5.98 8.96 7.252" role="img" aria-label="原型版图：process@main_a" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f16-h0" class="ly0" width="0.144" height="0.144" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.144" height="0.144"/><path class="hl" d="M0.072 0V0.144" stroke-width="0.0158"/></pattern><pattern id="f16-h1" class="ly1" width="0.144" height="0.144" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="hb" width="0.144" height="0.144"/><path class="hl" d="M0.072 0V0.144" stroke-width="0.0158"/></pattern></defs><path class="s ly0" fill="url(#f16-h0)" d="M0 0 L8 0 L8 -0.6 L0 -0.6Z"><title>31/0</title></path><path class="s ly0" fill="url(#f16-h0)" d="M0 -1.2 L8 -1.2 L8 -1.8 L0 -1.8Z"><title>31/0</title></path><path class="s ly0" fill="url(#f16-h0)" d="M0 -2.4 L8 -2.4 L8 -3 L0 -3Z"><title>31/0</title></path><path class="s ly1" fill="url(#f16-h1)" d="M0 0 L0.6 0 L0.6 -3 L0 -3Z"><title>32/0</title></path><g class="scale"><path d="M0 0.984h2"/><text x="2.144" y="1.11" font-size="0.36">2 µm</text></g></svg><figcaption>原型输出 · 入口 <code>main_a</code> · 根 rails · dbu 0.005 μm</figcaption></figure><figure class="figure"><svg class="lay " viewBox="-0.48 -5.98 8.96 7.252" role="img" aria-label="原型版图：process@main_b" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f17-h0" class="ly0" width="0.144" height="0.144" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.144" height="0.144"/><path class="hl" d="M0.072 0V0.144" stroke-width="0.0158"/></pattern><pattern id="f17-h1" class="ly1" width="0.144" height="0.144" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="hb" width="0.144" height="0.144"/><path class="hl" d="M0.072 0V0.144" stroke-width="0.0158"/></pattern></defs><path class="s ly0" fill="url(#f17-h0)" d="M0 0 L8 0 L8 -1.1 L0 -1.1Z"><title>61/0</title></path><path class="s ly0" fill="url(#f17-h0)" d="M0 -2.2 L8 -2.2 L8 -3.3 L0 -3.3Z"><title>61/0</title></path><path class="s ly0" fill="url(#f17-h0)" d="M0 -4.4 L8 -4.4 L8 -5.5 L0 -5.5Z"><title>61/0</title></path><path class="s ly1" fill="url(#f17-h1)" d="M0 0 L1.1 0 L1.1 -5.5 L0 -5.5Z"><title>63/0</title></path><g class="scale"><path d="M0 0.984h2"/><text x="2.144" y="1.11" font-size="0.36">2 µm</text></g></svg><figcaption>原型输出 · 入口 <code>main_b</code> · 根 rails · dbu 0.001 μm</figcaption></figure></div>
+  <ul class="prose">
+    <li><b>类内 <code>@cell</code> 方法。</b>继承 <code>BaseTech</code> 的类体内可直接把器件生成器写成 <code>@cell</code> 方法（不写 <code>tech=</code>，<code>self</code> 绑定当前实现类）。PDK 只是普通包，无特权。</li>
+    <li><b>覆盖签名核对与视图守门。</b>加载收尾核对子类方法与类内 <code>@cell</code> 覆盖须保留全部祖先的形参名、次序、必选/可选性与兼容类型（<code>E3-13</code>），允许末尾追加带默认值的可选形参。经 <code>tech()</code> 调用时按所声明接口限制可读成员（<code>E18-12</code>）与形参签名（<code>E3-8</code>），拦截实现私有尾参。</li>
+    <li><b>跨工艺复用边界。</b>器件 cell 由各 PDK 自己写，接口约定签名与公共常数；阵列、布线与模块在器件之上，经 <code>tech()</code> 取得器件、读引脚与外框后按引用放置。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="electrical" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">10 · 网络、引脚与断言</p>
+      <h2>网络、引脚、网表与断言</h2>
+      <p class="lead">电气声明不写进 GDS：检查器按工艺规则从最终版图提取物理连通块，并运行 0.1 全部 10 类规范性断言比对设计意图。</p>
+    </header>
+  <figure class="code"><figcaption><code>prototype/tests/cases/01-differential-pair/pair.lyk</code> · 第 13–26 行</figcaption><pre><code><span class="ln"><span class="no">13</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"pair_core"</span>, <span class="c-bi">tech</span>=_ifc.tech_interface)</span></span><span class="ln"><span class="no">14</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">PAIR</span>():</span></span><span class="ln"><span class="no">15</span><span class="tx">    t = <span class="c-bi">tech</span>()</span></span><span class="ln"><span class="no">16</span><span class="tx">    p = t.PMOS(w=<span class="c-num">4</span>, l=<span class="c-num">1</span>)</span></span><span class="ln"><span class="no">17</span><span class="tx">    left = <span class="c-bi">place</span>(p)</span></span><span class="ln"><span class="no">18</span><span class="tx">    right = <span class="c-bi">place</span>(p, x=<span class="c-num">6</span>)</span></span><span class="ln"><span class="no">19</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"inp"</span>, from_pin=left.pins[<span class="c-str">"g"</span>][<span class="c-num">0</span>]))</span></span><span class="ln"><span class="no">20</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"inn"</span>, from_pin=right.pins[<span class="c-str">"g"</span>][<span class="c-num">0</span>]))</span></span><span class="ln"><span class="no">21</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"outp"</span>, from_pin=left.pins[<span class="c-str">"d"</span>][<span class="c-num">0</span>], direction=<span class="c-str">"output"</span>))</span></span><span class="ln"><span class="no">22</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"outn"</span>, from_pin=right.pins[<span class="c-str">"d"</span>][<span class="c-num">0</span>], direction=<span class="c-str">"output"</span>))</span></span><span class="ln"><span class="no">23</span><span class="tx"> </span></span><span class="ln"><span class="no">24</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">4</span>), (<span class="c-num">1</span>, <span class="c-num">5</span>)), <span class="c-bi">layer</span>=t.m1, net=<span class="c-str">"tail"</span>)</span></span><span class="ln"><span class="no">25</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">6</span>, <span class="c-num">4</span>), (<span class="c-num">7</span>, <span class="c-num">5</span>)), <span class="c-bi">layer</span>=t.m1, net=<span class="c-str">"tail"</span>)</span></span><span class="ln"><span class="no">26</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">5</span>), (<span class="c-num">7</span>, <span class="c-num">6</span>)), <span class="c-bi">layer</span>=t.m1, net=<span class="c-str">"tail"</span>)</span></span></code></pre></figure>
+  <ul class="prose">
+    <li><b>引脚。</b><code>place(pin(...))</code> 登记逻辑端口并经 <code>render_pin</code> 绘出。纯点引脚（仅 <code>label_pos</code>、无 <code>shape</code>）在目标导体块的闭集上附着，且绝不跨块桥接。</li>
+    <li><b>网表。</b>入口经 <code>netlists=</code> 读取结构性 SPICE/CDL 或 Spectre 网表；<code>netlist()</code> 暴露精确 <code>num</code> 参数（<code>.params</code>）与 <code>int</code> 并联份数（<code>.count</code>），放置时声明实例、端口与器件绑定。</li>
+    <li><b>连通规则。</b><code>connectivity(..., stop=..., pin_map=...)</code> 与 <code>connect(..., stop=..., within=...)</code> 支持导体阻断、条件通孔（如 MIM 电容栈）与显式引脚层映射，无需重复手写派生层。</li>
+    <li><b>10 类规范性断言。</b>无草案门槛、全部预声明：<code>assert_keepout</code>（含 <code>scope="own"|"self"|"outside"|"global"</code>）、<code>assert_width</code>、<code>assert_space</code>、<code>assert_enclosure</code>、<code>assert_symmetric</code>、<code>assert_inside_ring</code>、<code>assert_isolated</code>、<code>assert_connected</code>（网名或同网引脚选集）、<code>assert_param_match</code> 与 <code>assert_count</code>，配合 <code>sel.*</code>（含 <code>sel.own</code>）与仅向下生效的 <code>waiver</code>。</li>
+    <li><b>统一检查层级与 <code>check_flatten</code>。</b><code>--check-level 0 | &lt;k&gt; | auto | full</code> 控制检查器展透未摊平子单元的深度。通孔、保护环、MIM 电容等简单无源或桥接子单元可声明 <code>@cell(..., check_flatten=True)</code>，检查期零深度成本展透且不改变 <code>own</code> 归属。默认 <code>auto</code> 为实现定义的启发式展开并在报告披露策略；<code>full</code> 展开全树作为完整语义基准；所有浅档均保持严格可靠性（包络不足一律报 <code>unchecked</code>，绝不伪通过）。每条实例判为 <code>satisfied</code>、<code>violation</code>、<code>unchecked</code> 或 <code>waived</code>。</li>
+  </ul>
+  <h3>综合示例：类型标注、<code>set_bbox</code>、<code>check_flatten</code>、<code>stdlib/geometry</code> 与断言</h3>
+  <div class="pair">
+    <div class="stack"><figure class="code"><figcaption><code>stdlib_check.lyk</code> · 第 3–29 行</figcaption><pre><code><span class="ln"><span class="no">3</span><span class="tx">G = <span class="c-bi">use</span>(<span class="c-str">"geometry"</span>, version=<span class="c-str">"0.1.0"</span>)</span></span><span class="ln"><span class="no">4</span><span class="tx">M1: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">31</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">5</span><span class="tx">V1: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">41</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">6</span><span class="tx">M2: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">32</span>, <span class="c-num">0</span>)</span></span><span class="ln"><span class="no">7</span><span class="tx"> </span></span><span class="ln"><span class="no">8</span><span class="tx"><span class="c-kw">class</span> <span class="c-def">Demo</span>(<span class="c-bi">BaseTech</span>):</span></span><span class="ln"><span class="no">9</span><span class="tx">    dbu = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">10</span><span class="tx">    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span></span></span><span class="ln"><span class="no">11</span><span class="tx"> </span></span><span class="ln"><span class="no">12</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">place_all</span>(shapes: <span class="c-bi">list</span>[<span class="c-bi">Box</span>], lyr: <span class="c-bi">Layer</span>) -&gt; <span class="c-const">None</span>:</span></span><span class="ln"><span class="no">13</span><span class="tx">    <span class="c-kw">for</span> s <span class="c-kw">in</span> shapes:</span></span><span class="ln"><span class="no">14</span><span class="tx">        <span class="c-bi">place</span>(s, <span class="c-bi">layer</span>=lyr)</span></span><span class="ln"><span class="no">15</span><span class="tx"> </span></span><span class="ln"><span class="no">16</span><span class="tx"><span class="c-dec">@cell</span>(name=<span class="c-str">"pad_{name_layer(M1)}"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>, check_flatten=<span class="c-const">True</span>)</span></span><span class="ln"><span class="no">17</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">PAD</span>(w: <span class="c-bi">num</span>, h: <span class="c-bi">num</span>) -&gt; <span class="c-bi">Structure</span>:</span></span><span class="ln"><span class="no">18</span><span class="tx">    <span class="c-bi">set_bbox</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, h)))</span></span><span class="ln"><span class="no">19</span><span class="tx">    cuts: <span class="c-bi">list</span>[<span class="c-bi">Box</span>] = G.cut_boxes(<span class="c-bi">box</span>((<span class="c-num">0.2</span>, <span class="c-num">0.2</span>), (w - <span class="c-num">0.2</span>, h - <span class="c-num">0.2</span>)), <span class="c-num">0.3</span>, <span class="c-num">0.3</span>)</span></span><span class="ln"><span class="no">20</span><span class="tx">    place_all([<span class="c-bi">box</span>((-<span class="c-num">0.4</span>, <span class="c-num">0</span>), (w + <span class="c-num">0.4</span>, h))], M1)</span></span><span class="ln"><span class="no">21</span><span class="tx">    place_all(cuts, V1)</span></span><span class="ln"><span class="no">22</span><span class="tx">    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, h)), <span class="c-bi">layer</span>=M2)</span></span><span class="ln"><span class="no">23</span><span class="tx">    <span class="c-bi">assert_width</span>(<span class="c-bi">sel</span>.own(M1), <span class="c-num">0.5</span>, name=<span class="c-str">"m1_min_w"</span>)</span></span><span class="ln"><span class="no">24</span><span class="tx">    <span class="c-bi">assert_keepout</span>(V1, <span class="c-bi">box</span>((-<span class="c-num">0.4</span>, <span class="c-num">0</span>), (<span class="c-num">0</span>, h)), scope=<span class="c-str">"own"</span>, name=<span class="c-str">"edge_clear"</span>)</span></span><span class="ln"><span class="no">25</span><span class="tx"> </span></span><span class="ln"><span class="no">26</span><span class="tx"><span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=Demo, dbu=Demo.dbu, grid=Demo.grid)</span></span><span class="ln"><span class="no">27</span><span class="tx"><span class="c-kw">def</span> <span class="c-def">main</span>():</span></span><span class="ln"><span class="no">28</span><span class="tx">    s = PAD(w=<span class="c-num">2.4</span>, h=<span class="c-num">1.6</span>)</span></span><span class="ln"><span class="no">29</span><span class="tx">    <span class="c-bi">print</span>(s.bbox())</span></span></code></pre></figure><div class="out"><div class="out-h">原型输出</div><pre>box((0, 0), (2.4, 1.6))</pre></div></div>
+    <figure class="figure"><svg class="lay " viewBox="-0.592 -1.792 3.584 2.3008" role="img" aria-label="原型版图：stdlib_check" preserveAspectRatio="xMidYMid meet"><defs><pattern id="f18-h0" class="ly0" width="0.0576" height="0.0576" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="0.0576" height="0.0576"/><path class="hl" d="M0.0288 0V0.0576" stroke-width="0.0063"/></pattern><pattern id="f18-h1" class="ly1" width="0.0576" height="0.0576" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect class="hb" width="0.0576" height="0.0576"/><path class="hl" d="M0.0288 0V0.0576" stroke-width="0.0063"/></pattern><pattern id="f18-h2" class="ly2" width="0.0576" height="0.0576" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect class="hb" width="0.0576" height="0.0576"/><path class="hl" d="M0 0L0.0576 0.0576M0.0576 0L0 0.0576" stroke-width="0.0063"/></pattern></defs><path class="s ly0" fill="url(#f18-h0)" d="M-0.4 0 L2.8 0 L2.8 -1.6 L-0.4 -1.6Z"><title>31/0</title></path><path class="s ly1" fill="url(#f18-h1)" d="M0 0 L2.4 0 L2.4 -1.6 L0 -1.6Z"><title>32/0</title></path><path class="s ly2" fill="url(#f18-h2)" d="M0.45 -0.35 L0.75 -0.35 L0.75 -0.65 L0.45 -0.65Z"><title>41/0</title></path><path class="s ly2" fill="url(#f18-h2)" d="M1.05 -0.35 L1.35 -0.35 L1.35 -0.65 L1.05 -0.65Z"><title>41/0</title></path><path class="s ly2" fill="url(#f18-h2)" d="M1.65 -0.35 L1.95 -0.35 L1.95 -0.65 L1.65 -0.65Z"><title>41/0</title></path><path class="s ly2" fill="url(#f18-h2)" d="M0.45 -0.95 L0.75 -0.95 L0.75 -1.25 L0.45 -1.25Z"><title>41/0</title></path><path class="s ly2" fill="url(#f18-h2)" d="M1.05 -0.95 L1.35 -0.95 L1.35 -1.25 L1.05 -1.25Z"><title>41/0</title></path><path class="s ly2" fill="url(#f18-h2)" d="M1.65 -0.95 L1.95 -0.95 L1.95 -1.25 L1.65 -1.25Z"><title>41/0</title></path><g class="scale"><path d="M-0.4 0.3936h1"/><text x="0.6576" y="0.444" font-size="0.144">1 µm</text></g></svg><figcaption>原型输出 · 根 pad_L31_0 · dbu 0.005 μm</figcaption></figure>
+  </div>
+  </div>
+</section>
+
+<section id="output" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">11 · 输出与溯源</p>
+      <h2>输出、等价与溯源</h2>
+    </header>
+  <ul class="prose">
+    <li>基本错误直接中止求值不出 GDS；违例仍出 GDS，但报告须列明违例且禁称 DRC/LVS 通过。</li>
+    <li>合规解释器输出几何等价：结构名一致、引用一致、各层 XOR 为空。</li>
+    <li>每个图形都记有放置路径、调用栈与循环位置，供诊断与<a href="gallery.html">版图查看器</a>回查源码。</li>
+  </ul>
+  </div>
+</section>
+
+<section id="starlark" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">12 · Starlark 差别</p>
+      <h2>与 Starlark 的差别</h2>
+      <p class="lead">基于固定版本的 Starlark 规范，第 21 章列全差别：</p>
+    </header>
+  <div class="split">
+    <div class="card is"><h3>新增</h3><ul>
+      <li><code>.lyk</code> 扩展名、<code>from __future__ import laylark_0_1</code> 与 <code>package(...)</code></li>
+      <li>离散 <code>int</code> 与精确有理数 <code>num</code> 真分立、可选运行时类型标注与基础 f-string</li>
+      <li><code>@cell</code>、<code>@entry</code>、<code>@abstract</code> 与不可实例化的顶层 <code>class</code></li>
+      <li><code>x is None</code> / <code>x is not None</code> 与整数次幂 <code>**</code></li>
+      <li>顶层 <code>if</code>/<code>for</code>/<code>while</code> 与受资源限制的递归</li>
+    </ul></div>
+    <div class="card isnt"><h3>移除或收紧</h3><ul>
+      <li>移除 <code>float</code>、<code>dir</code>、<code>getattr</code>、<code>hasattr</code></li>
+      <li><code>print</code> 仅写诊断日志</li>
+      <li>禁止裸写 <code>x: T</code> 不赋值；<code>int()</code> 对整数值 <code>num</code> 告警并拒分数；字典查键须写 <code>d["k"]</code></li>
+      <li><code>import</code>、<code>try</code>、<code>with</code>、<code>global</code> 报错并提示替代</li>
+    </ul></div>
+  </div>
+  </div>
+</section>
+
+<section id="spec" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">13 · 0.1 规范目录</p>
+      <h2>0.1 规范（冻结基线）</h2>
+      <p class="lead">在线阅读全部 31 篇正式章节与附录、检索 128 项基本错误总表，或查阅只读内置类型声明桩。</p>
+    </header>
+  <div class="note"><p><strong>0.1 冻结基线。</strong>第 0–21 章与附录 A–I（D 已删，附录 B 为规范性附录）当前以中文为工作文本（点击下表即可在线阅读）；正式发布后以英文文本为规范基准。</p></div>
+  <div class="cta spec-links">
+    <a class="btn btn-primary btn-sm" href="../spec/index.html">在线阅读 0.1 完整规范 <svg class="ico"><use href="#i-arrow"/></svg></a>
+    <a class="btn btn-sm" href="../spec/20-errors.html">128 项错误总表</a>
+    <a class="btn btn-sm" href="../spec/builtins.html">查看 <code>laylark_builtins.pyi</code></a>
+    <a class="btn btn-sm" href="../spec/laylark_builtins.pyi" download>下载 <code>.pyi</code></a>
+  </div>
+  <div class="table-wrap"><table class="spec"><thead><tr><th>章</th><th>标题</th><th>性质</th></tr></thead><tbody><tr><td class="num">0</td><td><a href="../spec/00-scope.html">范围、用语与一致性</a></td><td class="kind">正文</td></tr><tr><td class="num">1</td><td><a href="../spec/01-syntax.html">文件标记、词法与语法</a></td><td class="kind">正文</td></tr><tr><td class="num">2</td><td><a href="../spec/02-values.html">值与类型</a></td><td class="kind">正文</td></tr><tr><td class="num">3</td><td><a href="../spec/03-evaluation.html">名字、语句与求值</a></td><td class="kind">正文</td></tr><tr><td class="num">4</td><td><a href="../spec/04-modules.html">模块、包与版本</a></td><td class="kind">正文</td></tr><tr><td class="num">5</td><td><a href="../spec/05-cells.html">函数、cell 与入口</a></td><td class="kind">正文</td></tr><tr><td class="num">6</td><td><a href="../spec/06-geometry.html">几何值与区域</a></td><td class="kind">正文</td></tr><tr><td class="num">7</td><td><a href="../spec/07-layers.html">层：GDS 编号、别名与系统层</a></td><td class="kind">正文</td></tr><tr><td class="num">8</td><td><a href="../spec/08-placement.html">放置、网格与负片</a></td><td class="kind">正文</td></tr><tr><td class="num">9</td><td><a href="../spec/09-readback.html">回读与摊平</a></td><td class="kind">正文</td></tr><tr><td class="num">10</td><td><a href="../spec/10-gds-output.html">GDS 数据模型与输出</a></td><td class="kind">正文</td></tr><tr><td class="num">11</td><td><a href="../spec/11-structure-names.html">结构名与合并</a></td><td class="kind">正文</td></tr><tr><td class="num">12</td><td><a href="../spec/12-external-gds.html">外部 GDS 与层映射</a></td><td class="kind">正文</td></tr><tr><td class="num">13</td><td><a href="../spec/13-nets-pins.html">网络、引脚与器件关联</a></td><td class="kind">正文</td></tr><tr><td class="num">14</td><td><a href="../spec/14-netlist.html">网表查询接口</a></td><td class="kind">正文</td></tr><tr><td class="num">15</td><td><a href="../spec/15-connectivity.html">连通规则</a></td><td class="kind">正文</td></tr><tr><td class="num">16</td><td><a href="../spec/16-assertions.html">断言、检查器与豁免</a></td><td class="kind">正文</td></tr><tr><td class="num">17</td><td><a href="../spec/17-reports.html">报告</a></td><td class="kind">正文</td></tr><tr><td class="num">18</td><td><a href="../spec/18-tech.html">工艺接口与工艺实现</a></td><td class="kind">正文</td></tr><tr><td class="num">19</td><td><a href="../spec/19-conformance.html">等价与一致性</a></td><td class="kind">规范性</td></tr><tr><td class="num">20</td><td><a href="../spec/20-errors.html">基本错误清单</a></td><td class="kind">规范性汇总</td></tr><tr><td class="num">21</td><td><a href="../spec/21-starlark-diff.html">与 Starlark 的差别</a></td><td class="kind">规范性汇总</td></tr><tr><td class="num">A</td><td><a href="../spec/appendix-a-builtins.html">内置函数、常数与类型方法清单</a></td><td class="kind">规范性汇总</td></tr><tr><td class="num">B</td><td><a href="../spec/appendix-b-assertions.html">内置断言类别目录</a></td><td class="kind">规范性</td></tr><tr><td class="num">C</td><td><a href="../spec/appendix-c-format.html">格式化</a></td><td class="kind">C.1 规范性，其余资料性</td></tr><tr><td class="num">D</td><td><a href="../spec/appendix-d-release.html">（已删除）</a></td><td class="kind">已删除</td></tr><tr><td class="num">E</td><td><a href="../spec/appendix-e-delivery.html">交付格式</a></td><td class="kind">资料性</td></tr><tr><td class="num">F</td><td><a href="../spec/appendix-f-implementation.html">实现建议</a></td><td class="kind">资料性</td></tr><tr><td class="num">G</td><td><a href="../spec/appendix-g-spice-cdl.html">SPICE/CDL 网表方言读取规则</a></td><td class="kind">规范性</td></tr><tr><td class="num">H</td><td><a href="../spec/appendix-h-spectre.html">Spectre 网表方言读取规则</a></td><td class="kind">规范性</td></tr><tr><td class="num">I</td><td><a href="../spec/appendix-i-prelude.html">预声明前导库</a></td><td class="kind">规范性</td></tr></tbody></table></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>另见</h4>
+      <ul>
+        <li><a href="timeline.html">完整进度</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li><a href="https://github.com/layout-lark/laylark">GitHub</a></li>
+        <li>代码与站点 MIT · 规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/languages.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

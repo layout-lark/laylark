@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 19 章 等价与一致性 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 19 章：等价与一致性（Equivalence and conformance）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a class="here" href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（6 节）</summary><ul><li class="lv2"><a href="#s-19-1">19.1 一致性类别与验收义务</a></li>
+    <li class="lv2"><a href="#s-19-2">19.2 实现间几何等价与记录等价</a></li>
+    <li class="lv2"><a href="#s-19-3">19.3 外部 GDS 双路径往返一致性测试要求</a></li>
+    <li class="lv2"><a href="#s-19-4">19.4 冷热缓存等价与增量重算验收</a></li>
+    <li class="lv2"><a href="#s-19-5">19.5 断言结果等价与双实现报告比对字段</a></li>
+    <li class="lv2"><a href="#s-19-6">19.6 一致性测试包与用例</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 19 章</span><span class="chip">规范性</span></p><h1>第 19 章　等价与一致性（规范性）</h1><p class="spec-en-sub">Equivalence and conformance · <code>docs/spec/19-conformance.md</code></p></header>
+<p>本章规定 Laylark 0.1 实现的三类规范一致性及其验收义务、合规实现间的几何等价与记录等价精确判据、外部 GDS 双路径往返测试要求、冷热缓存与优化等价验收、断言检查与双实现报告比对字段，以及一致性测试包的发版与用例规定。</p>
+<h2 id="s-19-1">19.1 一致性类别与验收义务<a class="h-anchor" href="#s-19-1" aria-label="#">#</a></h2>
+<p>19.1.1 <strong>三类规范一致性与显式声明</strong>：依据第 0 章 0.5.1，本规范按职责分工定义三类规范一致性；任何声称合规的实现必须在其文档与运行报告中明确声明其声称满足的类别、支持的语言版本集合（第 1 章 1.5.2、第 17 章 17.2.2）、所支持的功能以及实际运行过的一致性测试包版本（19.6）：</p>
+<ol>
+<li><strong>解释器一致性（Interpreter Conformance）</strong>：实现语言核心（含可选动态运行时类型标注与检查、<code>int</code> 与 <code>num</code> 分立及单向隐式提升、<code>trunc(x, grid=1)</code> 与 <code>fixed_num_str(x, digits)</code>、带类型容器与调用点直接 <code>list</code>/<code>dict</code> 标签传播）、几何（含公共父类型 <code>Shape</code> 与 <code>Path.points</code>/<code>Polygon.points</code>）、层（<code>layer(L, D)</code>、<code>Layer</code> 与 <code>name_layer</code>）、放置与显式结构外框 <code>set_bbox</code>、回读、GDS 输出、结构名与 H2 <code>arg_hash()</code>、外部 GDS、工艺接口与实现（类形式的接口与实现、原样提供的预声明前导库 <code>@abstract class BaseTech</code> 与系统常量 <code>ABSTRACT</code>、类的加载收尾完整性/属性类型/覆盖签名兼容性检查、模块顶层 <code>@cell(tech=..., check_flatten=...)</code> 与工艺类内 <code>@cell</code> 方法的兼容性核对、所选入口 <code>@entry(tech=...)</code> 绑定及 <code>tech()</code> 视图成员与签名守门），以及电气声明、pin 登记、锚点、连通规则表（含 <code>stop</code>/<code>within</code>/<code>pin_map</code> 与具名派生层字典键）、选择条件命名空间 <code>sel</code>、全部 <strong>10 个规范性内置断言</strong>与 <code>waiver</code> 标注的登记与非输出证据交付（含每生成必填 <code>check_flatten</code> 与 <code>content_envelope</code>，不再交付 <code>interface_summary</code>；第 0–12 章、第 13 章规范性部分、第 15 章连通规则表构造与交付、第 16 章与规范性附录 B 的登记规则、第 17 章 17.1–17.2 与 17.5 节、第 18 章、第 20–21 章、附录 A、附录 B 与附录 I）。依据第 14 章，仅声明解释器一致性的实现<strong>不要求</strong>内置网表适配器；<strong>当且仅当工具不具备网表读取能力时</strong>，收到声明了 <code>@entry(netlists=...)</code> 的合法源码须明确拒绝而不得静默忽略；具备网表读取能力（但未实现检查器）而只声明解释器一致性的工具，<strong>可以</strong>正常求值带 <code>@entry(netlists=...)</code> 的合法输入（一致性用例按声明角色与实际能力分别验收）；
+</li><li><strong>检查器一致性（Checker Conformance）</strong>：接收输出 GDS 与符合第 17 章 17.5 节完整语义的非输出检查证据（运行前执行逻辑生成 DAG 自底向上 <code>content_envelope</code> 包络完整性前置校验，17.5.1(1)、17.7.1），独立执行第 15 章连通提取（含表级/规则级 <code>stop</code>、规则级 <code>within</code>、引脚承载覆盖 <code>pin_map</code>、纯点引脚闭集附着及共享派生层表达式 DAG 求值）以及第 16 章与规范性附录 B 的全部规范性断言检查——检查顶层与断言实例、全树可达断言声明索引（16.2.4）、选择条件 <code>sel</code>（含 <code>sel.own</code>）区间求值、四种结果与双图依赖型“未检查”规则、<strong>全部 10 个规范性内置断言</strong>（<code>assert_keepout</code> 四种范围 <code>&quot;own&quot;</code>/<code>&quot;self&quot;</code>/<code>&quot;outside&quot;</code>/<code>&quot;global&quot;</code>，以及 <code>assert_width</code>、<code>assert_space</code>、<code>assert_enclosure</code>、<code>assert_symmetric</code>、<code>assert_inside_ring</code>、<code>assert_isolated</code>、<code>assert_connected</code>、<code>assert_param_match</code>、<code>assert_count</code>）、<strong>统一检查层级 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>）与 <code>@cell(..., check_flatten=False)</code> 逐边展开计费及深度截断稳定性</strong>、缓存与层次化检查等价、不绑定版本的豁免匹配与有限配额竞争——产出检查报告（第 0 章、第 6 章、第 15 章、第 16 章、规范性附录 B、第 17 章 17.1、17.3 与 17.5–17.6 节）。第 13 章 13.5 与第 17 章 17.4 的顶层端口三态健康报告属可选资料性草案，不属于 0.1 检查器一致性；
+</li><li><strong>完整实现一致性（Full Implementation Conformance）</strong>：同时满足解释器一致性与检查器一致性，并实现第 14 章规定的网表查询接口与适配器共同规则，以及规范性附录 G（SPICE/CDL）与附录 H（Spectre）规定的网表方言读取规则。
+</li></ol>
+<p>19.1.2 <strong>各一致性类别的必过验收条款</strong>：一致性正反例按 19.1.1 明确标注适用角色（解释器、检查器或完整实现），求值阶段验收与检查阶段验收严格分开：</p>
+<ul>
+<li><strong>合规解释器</strong>必须：
+<ol>
+<li><strong>合法正向求值</strong>：在适用于解释器角色的合法输入上，以<strong>保守模式</strong>（第 0 章 0.4.3；宽松模式见 19.1.3）求值（含第 5 章 5.7 节单 cell 测试入口的解释器侧职责），凡<strong>成功求值</strong>的产出 GDS 必须与其他合规解释器满足 19.2.1 几何等价（涉及外部 GDS 结构时满足 19.2.2 对应范围的记录等价），且零基本错误（第 0 章 0.4.2、第 10 章 10.5.4）；超出实现资源上限时允许按第 3 章 3.6.2 资源中止，但资源中止不算通过——用例规定的预期结果为求值成功时，实现因资源中止而未完成即判该例未通过（19.6.2）；本规范不规定最低处理规模；
+</li><li><strong>求值期负向验收</strong>：在适用于解释器角色的求值期基本错误输入上拒绝产出有效 GDS，按第 3 章 3.6.3 与第 20 章 20.2.2 给出准确诊断位置与阶段上下文——其中对第 20 章总表已编号的基本错误必须匹配对应标准错误码（例如 <code>fail(...)</code> 主动中止报 <code>E2-9</code>）；
+</li><li><strong>交付物完整</strong>：成功求值时完整交付第 11 章 11.6.1 结构清单、第 17 章 17.2 节求值报告（含 17.2.7 警告清单）与第 17 章 17.5 节非输出检查证据；
+</li><li><strong>双路径往返与冷热等价</strong>：通过 19.3 节外部 GDS 双路径往返测试与 19.4.1 冷热缓存等价验收；
+</li><li><strong>实现定义项声明</strong>：对全部“由实现定义（implementation-defined）”项（第 0 章 0.2.2–0.2.3、第 17 章 17.2.2）在文档与求值报告中明确写明实际取值。
+</li></ol>
+</li><li><strong>合规检查器</strong>必须：
+<ol>
+<li><strong>正常检查验收</strong>：在任一合规解释器交付的有效 GDS 与完整第 17 章 17.5 节检查证据上，支持统一检查层级 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>）与 <code>@cell(..., check_flatten=False)</code> 逐边展开（第 16 章 16.5.1），产出满足 19.5 节等价、可靠性与比对要求的检查报告（含第 5 章 5.7.2 单 cell 测试入口的检查器侧职责、第 17 章 17.3 节全部必含字段、<code>check_level == &quot;auto&quot;</code> 时的策略/阈值/展开边界摘要披露以及 <code>skipped_subcell_assertions</code> 独立计数）；
+</li><li><strong>规范性检查能力</strong>：独立执行第 15 章连通提取、第 16 章与规范性附录 B 的全部 <strong>10 个内置断言</strong>（含 <code>assert_keepout</code> 的四种范围 <code>&quot;own&quot;</code>、<code>&quot;self&quot;</code>、<code>&quot;outside&quot;</code>、<code>&quot;global&quot;</code>）及豁免匹配；端口三态健康检查（第 13 章 13.5、第 17 章 17.4）不在必过之列（19.1.1）；
+</li><li><strong>区分逐实例 <code>unchecked</code>、检查期确定混网 <code>E16-2</code> 与工具级检查失败</strong>：在检查证据包完整且通过自底向上包络前置校验、仅缺少可选连通规则、处于非 <code>&quot;full&quot;</code> 检查层级未展开子结构边界或遇到看不透内容时，严格按第 16 章的依赖型“未检查”与深度截断稳定性规则对受影响实例报 <code>unchecked</code> / <code>unknown</code>（不伪报通过或违例）；当 <code>assert_connected(pin_selection)</code> 在任意 <code>check_level</code> 检查期检出确定混网（<span class="math">|N<sub><span class="m-txt">must</span></sub>| ≥ 2</span>，第 16 章 16.4.4(1)、16.5.1(4)）时，按第 17 章 17.3.1(3) 报 <code>E16-2</code>（退出码 <code>1</code>），仅将该检查顶层置 <code>completed = False</code>、<code>completed_instances = 0</code>、四态计数各置 <code>0</code>，保留其他正常检查顶层的真实计数及已有有效输入 GDS；而在输入检查证据包缺失、损坏（含必填 <code>check_flatten</code>/<code>content_envelope</code> 缺失或自底向上包络完整性前置校验失配、连通表达式非法引用，报 <code>invalid_evidence</code> 退出码 <code>4</code>）、与输出 GDS 摘要不匹配、选顶歧义（<code>E11-6</code>，含合并根 <code>check_flatten</code> 不同导致的歧义）或检查中途触发资源上限时，严格按第 17 章 17.3.1(3) 与 17.7.1 报工具级诊断、置 <code>completed = False</code> 并将未算完计数标为 <code>unknown</code>（绝不填 <code>0</code>，亦不追溯抹去已有有效输入 GDS）。
+</li></ol>
+</li><li><strong>合规完整实现</strong>必须同时通过上述解释器与检查器全部验收，并额外通过第 14 章与附录 G、H 网表适配器的全部适用用例（含带 <code>@entry(netlists=...)</code> 与入口 <code>place(..., subckt=...)</code> 绑定的端到端求值）。
+</li></ul>
+<p>示例（角色与能力隔离验收）：对含 <code>@entry(tech=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid, netlists={&quot;sch&quot;: &quot;amp.sp&quot;})</code> 的合法源码，（1）<strong>不具备</strong>网表读取能力、仅声明解释器一致性的工具按第 14 章明确报不支持网表读取并拒绝执行，属于合规解释器行为，不在解释器一致性用例中判败；（2）同时实现了网表适配器与解释器、未实现检查器而仅声明解释器一致性的工具，<strong>允许</strong>成功求值该输入，不按声明角色一律强制拒绝；网表端到端求值的必过要求归属完整实现一致性用例（及具备网表读取能力的对应能力子集）。</p>
+<p>19.1.3 <strong>不在实现间等价要求内的模式与输出</strong>：下列内容明确排除在跨实现等价验收之外：</p>
+<ol>
+<li><strong>宽松模式下的输出与检查结果</strong>（第 0 章 0.4.3 第 4 项）：宽松模式的放宽规则由实现定义，开启宽松模式的求值所产出的 GDS 与据此得到的检查结果不参与实现间几何等价、记录等价或检查报告比对，即使本次没有实际发生放宽。宽松模式本身的验收只核对三点：（a）只能由调用方在求值配置中开启，源码不能开启或关闭；（b）只放宽第 0 章 0.4.3 第 2 项所列五类情形，其余基本错误照常报告（例如宽松模式下 <code>fail(...)</code> 仍报 <code>E2-9</code>，结构名不合法仍报 <code>E11-3</code>）；（c）求值报告按第 17 章 17.2.2 第 4 项与 17.2.3 第 1 项写明模式、放宽规则与配置，以及逐类实际发生的放宽记录；
+</li><li><strong><code>print(...)</code> 诊断日志与可选提示性警告文本</strong>（第 2 章 2.7.1、第 5 章 5.4.3、第 17 章 17.2.7）：<code>print(...)</code> 日志条目数、顺序与文本不纳入实现间等价或冷热缓存等价；17.2.7 中由实现决定是否启用的提示性警告（如 <code>label_deleted</code>、<code>pin_render_cut</code>）是否发出及各警告的人类可读消息措辞不纳入实现间等价，但规范性规定默认启用的 <code>int(num)</code> 强转警告（稳定标识 <code>warning:int-from-num</code>）与 <code>set_bbox</code> 重复声明警告（稳定标识 <code>warning:bbox-redefined</code>）的结构化条目及全局动态发生次序（第 2 章 2.2.9、第 8 章 8.5.1、第 17 章 17.2.7）均纳入解释器验收与 19.4.1 冷热缓存等价；
+</li><li><strong>“未规定（unspecified）”项</strong>（第 0 章 0.2.2）：如 GDS 元素与结构写出先后、多边形切分策略细节（只要满足 19.2.1 与第 6 章 6.7.1–6.7.2 不变式）、时间戳字段、未在 19.5 节列出的报告排版与聚合展示形式；
+</li><li><strong>资料性端口检查草案的结果</strong>：第 13 章 13.5 与第 17 章 17.4 资料性端口三态检查草案的结果，即使出现在检查报告中，也不纳入 0.1 一致性比对（19.1.1）。
+</li></ol>
+<h2 id="s-19-2">19.2 实现间几何等价与记录等价<a class="h-anchor" href="#s-19-2" aria-label="#">#</a></h2>
+<p>19.2.1 <strong>实现间几何等价的精确判据</strong>：给定第 0 章 0.4.1 规定的完全相同输入、且两次求值均为保守模式（第 0 章 0.4.3）时，两个合规解释器成功求值产出的 GDS 流满足<strong>几何等价</strong>，当且仅当逐项满足第 10 章 10.6.4“几何等价”列的全部条件：</p>
+<ol>
+<li><strong>库单位一致</strong>：由库头 <code>UNITS</code> 换算得到的物理单位（每 <code>dbu</code> 的米数与用户单位）一致；其余可选库头记录不要求跨实现一致；
+</li><li><strong>结构名集合完全相同</strong>：两份输出包含的 <code>STRNAME</code> 集合（按原始逻辑字节序列比较）完全一致；不约束结构在流中的先后顺序，也不比较 <code>BGNLIB</code>/<code>BGNSTR</code> 时间戳或 <code>STRCLASS</code>；
+</li><li><strong>非零面积可区域化图形逐层二维点集 XOR 为空</strong>：在每一个同名结构内，对全部非零面积且按第 6 章 6.2.3 判为非自相交（可区域化）的 <code>BOUNDARY</code> 元素（包含轴对齐与斜边多边形），按三元组 <code>(LAYER, DATATYPE, 元素属性的无序 (attr, val) 集合)</code> 分组后，每组图形并集的精确二维点集在两份输出间的对称差（XOR）严格为空集（不约束区域写成 <code>BOUNDARY</code> 的切分方式、桥边选法、顶点起点/绕向或条数；例如同一层同属性的方形 <code>(0, 0)-(2, 2)</code>，一份写单个四边形、另一份沿对角线写成两个三角形，其二维点集 XOR 为空，必须判为几何等价）；
+</li><li><strong>零面积与自相交 <code>BOUNDARY</code>、路径、文字、矩形记录、节点与引用逐元素一致</strong>：在同一结构内，以下各类元素分别作为多重集逐元素精确比较（省略字段与第 10 章 10.4.5 缺省值视为相同，同一元素属性按无序 <code>(attr, val)</code> 集合比较，不约束元素先后顺序）：
+<ul>
+<li>零面积 <code>BOUNDARY</code> 与自相交 <code>BOUNDARY</code>：比较 <code>LAYER</code>、<code>DATATYPE</code>、<code>XY</code> 完整顶点序列（含起点与绕向）、<code>ELFLAGS</code>、<code>PLEX</code> 及属性集合；
+</li><li><code>PATH</code>：按路径本身比较 <code>LAYER</code>、<code>DATATYPE</code>、<code>XY</code>、<code>WIDTH</code>、<code>PATHTYPE</code>、<code>BGNEXTN</code>、<code>ENDEXTN</code>、<code>ELFLAGS</code>、<code>PLEX</code> 及属性集合（不将路径转为区域）；
+</li><li><code>TEXT</code>、<code>BOX</code>、<code>NODE</code>：逐字段比较各自全部有效字段（其中 <code>TEXT</code> 的 <code>STRING</code> 按原始逻辑字节序列比较，<code>STRANS</code>、<code>MAG</code>、<code>ANGLE</code>、<code>PRESENTATION</code>、<code>PATHTYPE</code>、<code>WIDTH</code> 全部参与比较）及属性集合；
+</li><li><code>SREF</code>、<code>AREF</code>：比较 <code>SNAME</code>、<code>XY</code>（<code>AREF</code> 按三个原生点与 <code>COLROW</code> 比较，<strong>不展开</strong>为多个 <code>SREF</code>）、<code>STRANS</code>、<code>MAG</code>、<code>ANGLE</code>、<code>ELFLAGS</code>、<code>PLEX</code> 及属性集合。
+</li></ul>
+</li></ol>
+<p>逐字节输出相同是实现建议（附录 F），而非一致性强制要求。结构名没有兼容改名模式（第 0 章 0.4.4）：新生成或显式改写的结构名由第 11 章唯一确定，导出工具为其他目标另行构造的替代名不属于本条比较的输出。</p>
+<p>19.2.2 <strong>记录等价的两类比较范围与比较器独立校验要求</strong>：依据第 10 章 10.6.4“记录等价”列与第 11 章 11.3 节，记录等价按使用场景严格区分下列<strong>两种比较范围</strong>（全部场景均忽略 <code>BGNLIB</code>/<code>BGNSTR</code> 时间戳与结构/元素先后，并将省略字段按第 10 章 10.2.3、10.4.5 规范化等价于标准缺省值——例如省略 <code>GENERATIONS</code> 与显式写出 <code>GENERATIONS=3</code> 等价）：</p>
+<ol>
+<li><strong>整库往返记录等价（19.3 节）</strong>：比较整份 GDS 库——要求 <code>HEADER</code>、<code>LIBNAME</code>、原始 16 字节 <code>UNITS</code>（逐字节一致）以及第 10 章 10.2.2、10.6.2 全部受支持可选库头记录（规范化缺省值后）相等，<code>STRNAME</code> 集合相同，且每个同名结构的 <code>STRCLASS</code>（若有）与全部 7 类元素多重集（含 <code>BOUNDARY</code> 起点/绕向/共线点、<code>STRANS</code>/<code>PRESENTATION</code>/<code>ELFLAGS</code>/<code>PLEX</code>、原始字节串及每元素<strong>有序 <code>props</code> 列表</strong>）完全相等；
+</li><li><strong>全局输出同名外部结构合并记录等价（第 11 章 11.3 节，外部 GDS 处理流水线完成之后）</strong>：仅比较两个输出可达外部结构在完成层映射、丢弃、<code>dbu</code> 换算、<code>rename</code>/<code>prefix</code> 与内部 <code>SNAME</code> 改写之后的最终结构记录——逐字段比较全部 7 类元素多重集（含有序 <code>props</code> 与 <code>STRCLASS</code>，规范化缺省值），<strong>不</strong>比较各自原文件的无关库头（例如两次 <code>gds_file(...)</code> 调用分别读入 <code>LIBNAME</code> 为 <code>L1</code> 与 <code>L2</code> 的两份文件，其余一致且含相同可达结构 <code>V</code>，按第 11 章必须允许合并，绝不得因 <code>LIBNAME</code> 不同而拒合并）。
+</li></ol>
+<p>每次 <code>gds_file(...)</code> 只读入一个文件（第 12 章），不再有同一调用内跨多份文件的源定义去重，原“多文件合库源定义去重记录等价”比较范围随之删除；两份各自完整的 GDS 分别调用两次导入，其同名结构按上述第 2 项判定。</p>
+<p><strong>一致性比较器的独立解析与单字段扰动自测要求</strong>：用于一致性验收的记录等价比较器<strong>必须</strong>直接解析原始 GDS 二进制记录（不得经由丢弃或归一化记录级字段的第三方版图库中转），并且<strong>必须</strong>通过正反双向扰动自测：</p>
+<ul>
+<li><strong>负向敏感度（必报不等价）</strong>：对任一合法源 GDS 文件，只修改任意一个<strong>参与当前范围比较且经 10.2.3/10.4.5 缺省规范化后确实不同</strong>的合法字段（例如将 <code>GENERATIONS</code> 从 <code>3</code> 改为 <code>5</code>、保持 <code>TEXT</code> 的 <code>STRANS</code> 不变仅将 <code>ANGLE</code> 从 <code>0</code> 改为 <code>90</code>、修改一条 <code>PRESENTATION</code> 字体位、改变 <code>BOUNDARY</code> 起点/绕向，或交换同一元素两条属性的先后顺序），比较器必须判定为不等价并指出具体差异字段；
+</li><li><strong>正向忽略对照（必报等价）</strong>：仅修改明文忽略的 <code>BGNLIB</code>/<code>BGNSTR</code> 合法时间戳、将省略的 <code>GENERATIONS</code> 改写为显式缺省值 <code>3</code>、或重排结构内元素先后顺序，比较器必须判定为记录等价。
+</li></ul>
+<p>19.2.3 <strong>三类比较对象分开验收与单次运行边界</strong>：</p>
+<ul>
+<li><strong>按比较对象分开验收的三类“精确”</strong>：一致性测试针对不同比较目标分别验收，防止两个实现犯相同错误而互相掩盖：
+<ol>
+<li><strong>设计产出 vs 用例给出的参考 GDS</strong>（按 19.2.1 几何等价比较，校验单实现与参考版图无遗漏或几何偏差）；
+</li><li><strong>源 GDS vs 往返产出 GDS</strong>（按 19.2.2 整库记录等价与 19.3 双路径矩阵比较，校验 GDS 记录无损精确）；
+</li><li><strong>相同输入下两个独立实现产出互比</strong>（按 19.2.1 几何等价与 19.5.2 报告比对，校验跨实现结果唯一性）。
+</li></ol>
+</li></ul>
+<p>精确有理算术、显式取整、保守模式下离网必报 <code>E8-1</code>/<code>E8-3</code>、32 位与 <code>REAL8</code> 精确边界及正则点集不变式作为子检查融入上述用例。</p>
+<ul>
+<li><strong>只验收单次运行</strong>：一致性验收针对给定输入（含所选入口指定的工艺实现）的单次运行。同一设计在多个工艺实现上分别运行时，每次运行各按本章单独验收；是否汇总各次运行并出具迁移报告由工具决定，哪些结果满足验收条件由项目自行制定，本规范不定义可迁移等级，也不把跨工艺迁移结果作为一致性条件（第 17 章 17.1.4）。例如两个工艺实现都通过接口兼容性检查，其中一个在执行 <code>tech().PMOS(w=9)</code> 时调用 <code>fail(...)</code>，则该次运行以 <code>E2-9</code> 失败；合规实现只需对两次运行各自给出正确结果。
+</li></ul>
+<h2 id="s-19-3">19.3 外部 GDS 双路径往返一致性测试要求<a class="h-anchor" href="#s-19-3" aria-label="#">#</a></h2>
+<p>19.3.1 <strong>作为实现一致性测试的定位与双路径不可替代原则</strong>：Laylark 0.1 不在 <code>@entry</code> 中设置专用的 <code>roundtrip_gds</code> 入口模式（第 5 章 5.6.2、第 12 章）。外部 GDS 原样往返是对合规解释器与完整实现的强制一致性测试要求，且必须按第 10 章 10.6.1–10.6.3 支持表区分<strong>两条独立路径分别验收</strong>，<strong>任何一条路径的通过都不能代替另一条</strong>：</p>
+<ol>
+<li><strong>路径一（外部 GDS 整库无损往返测试路径）</strong>：由实现的独立往返测试入口（非语言内常规 <code>@entry</code> 模式；常规 <code>@entry</code> 仍遵守 10.5.1 至少一个输出根及第 12 章混库时入口库头优先）直接读入合法源 GDS 并原样写出，必须与源文件满足 19.2.2 第 1 项整库记录等价——必须覆盖全部“两路径均支持”记录、全部 7 条“仅外部引用原样保留”记录（<code>STRCLASS</code>、<code>FORMAT</code>、<code>MASK</code>、<code>ENDMASKS</code>、<code>LIBDIRSIZE</code>、<code>SRFNAME</code>、<code>LIBSECUR</code>）、空库（0 个结构）、零顶层/多顶层库与原始 16 字节 <code>UNITS</code>；
+</li><li><strong>路径二（源码逐元素记录级构造路径）</strong>：使用第 5 章 5.6.2（<code>@entry(units=..., gds_header=...)</code>）、第 6 章 6.2.7（<code>boundary_rec</code>/<code>box_rec</code>/<code>node_rec</code>/<code>path_rec</code>/<code>text_rec</code>）与第 8 章 8.1 节结构放置，在常规 <code>@entry</code> 下逐元素还原非空源库中全部标为“两路径均支持”的记录，写出结果必须与对应子集满足 19.2.2 整库记录等价（本路径<strong>不</strong>要求还原上述 7 条仅外部保留记录，不构造 0 结构空库，且<strong>仅验收 <code>@cell</code> 可以生成的结构名</strong>，即完整匹配 <code>[A-Za-z0-9_]{1,32}</code> 的名字（第 11 章）——外部 GDS 中含其他字符或超过 32 字符的原名，在未显式改名且未加前缀时原样保留，只在路径一独立整库往返中验收）。
+</li></ol>
+<p>示例（双路径分别验收与名称边界）：（1）对含非默认 <code>PRESENTATION</code> 的普通 <code>TEXT</code>，仅在路径一透传通过但在路径二 <code>text_rec</code> 丢失 <code>PRESENTATION</code> 的实现为不合规；（2）含 <code>STRCLASS</code> 与 <code>FORMAT=1</code> + <code>MASK</code>/<code>ENDMASKS</code> 的旧库仅在路径一（及常规 <code>gds_file</code> 中对应 <code>STRCLASS</code> 保留）验收，不要求路径二源码还原；（3）设一合法非空外部库仅含一个无元素结构，原名为 <code>A.B</code>（不含任何仅外部保留旧记录）：该外部原名在路径一独立整库往返中必须原样保留；而路径二无法用 <code>@cell</code> 生成名为 <code>A.B</code> 的结构（名字含 <code>.</code>，按第 11 章报 <code>E11-3</code>），无法保持整库 <code>STRNAME</code> 相等，因此 <code>A.B</code> 仅在路径一验收，不属于路径二必过范围。</p>
+<p>19.3.2 <strong>往返测试矩阵必测边界清单</strong>：基于第 10 章 10.6.2–10.6.3 支持表，双路径测试套件必须覆盖下列全部必测与必拒项：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>测试分类</th><th>覆盖内容</th><th>适用路径</th><th>预期结果</th></tr></thead><tbody><tr><td>库结构边界</td><td>空库（0 结构）、零顶层库、多顶层库（及 <code>gds_file</code> 显式 <code>root</code> 读入）</td><td>路径一（显式 <code>root</code> 另测 <code>gds_file</code>）</td><td>整库记录等价</td></tr><tr><td>仅外部保留 7 记录</td><td><code>STRCLASS</code>、<code>FORMAT</code>（含 <code>FORMAT=1</code> 配 <code>MASK+</code>/<code>ENDMASKS</code>）、<code>LIBDIRSIZE</code>、<code>SRFNAME</code>、<code>LIBSECUR</code></td><td>仅路径一（<code>STRCLASS</code> 亦随外部结构保留）</td><td>整库记录等价（路径二 <code>gds_header</code> 拒收报 <code>E5-4</code>）</td></tr><tr><td>两路径均支持可选库头与单位</td><td><code>HEADER</code>、<code>LIBNAME</code>、原始 16 字节 <code>UNITS</code>、<code>REFLIBS</code>、<code>FONTS</code>、<code>GENERATIONS</code>、<code>ATTRTABLE</code></td><td>路径一 + 路径二</td><td>整库记录等价</td></tr><tr><td>精确二进制与编码边界</td><td><code>REAL8</code> 正规 <code>MAG</code>/<code>ANGLE</code>、单条 <code>≤ 65530</code> 字节 <code>STRING</code>/<code>PROPVALUE</code>、非 ASCII 及含可逆 NUL/奇长原始字节串、无符号 16 位 <code>0..65535</code> 编号（含 <code>&gt; 32767</code>）</td><td>路径一 + 路径二</td><td>整库记录等价</td></tr><tr><td>特殊几何与引用元素</td><td><code>AREF</code>（三原生点无损；步距为分数的 <code>AREF</code> 只出现在路径一的外部 GDS 中，语言写出的步距都在网格上，第 8 章 8.1.4）、P1 负绝对宽 <code>PATH</code>、P2 圆端 <code>PATH</code>、<code>pathtype=4</code> 负延伸、自相交与零面积 <code>BOUNDARY</code>、透传 <code>BOX</code>/<code>NODE</code>、带 <code>STRANS</code>/<code>PRESENTATION</code> 的 <code>TEXT</code>、带 <code>ELFLAGS</code>/<code>PLEX</code>/有序多条 <code>PROPATTR</code> 元素</td><td>路径一 + 路径二</td><td>整库记录等价</td></tr><tr><td>必须拒绝的非法/不支持流</td><td><code>REAL4</code>、<code>≥ 0x3C</code> 私有码、10.6.2 不支持码、单元素多条 <code>XY</code>、库级/结构级属性、非法 <code>FORMAT=1</code> 配对、非正规 <code>REAL8</code>、保留位非零、截断或缺少 <code>ENDLIB</code></td><td>路径一 + 外部 GDS 读入</td><td>拒绝并报 <code>E10-4</code></td></tr></tbody></table></div>
+<p>注（资料性）：用 KLayout 0.30.6 读取输出做交叉检查时，它读分数步距的 <code>AREF</code> 会拆成若干子阵列并给出告警；读载荷超过 <code>0x8000</code> 字节的 <code>XY</code> 记录也会告警，但读出的坐标正确。这些是该工具的行为，不改变本语言的写出规则（第 10 章 10.3.7、10.4.2）。语言自己写出的 <code>AREF</code> 步距都在网格上（第 8 章 8.1.4），步距为分数的 <code>AREF</code> 只可能来自原样保留的外部 GDS。</p>
+<h2 id="s-19-4">19.4 冷热缓存等价与增量重算验收<a class="h-anchor" href="#s-19-4" aria-label="#">#</a></h2>
+<p>19.4.1 <strong>解释器冷热求值等价验收（逐项对齐第 5 章 5.4.3 四项要求）</strong>：凡启用单次运行内复用或跨运行增量缓存的合规解释器，在相同输入快照下分别以<strong>冷求值（完全禁用单次运行内复用及跨运行缓存）</strong>与<strong>热求值（启用复用并持有历史缓存）</strong>运行，必须同时满足第 5 章 5.4.3 全部四项验收要求（<code>print(...)</code> 诊断日志的条目数与顺序不在要求之内，第 2 章 2.7.1）：</p>
+<ol>
+<li>产出 GDS 满足 19.2.1 几何等价（涉及外部 GDS 结构时满足 19.2.2 对应范围的记录等价），且最终结构名集合完全相同；
+</li><li>基本错误成败一致，出错时触发同一错误条件（对已分配唯一标准错误码者错误码亦必须相同），且满足第 3 章 3.6.3 规定的诊断位置（源码文件、行、列）与阶段上下文一致；
+</li><li>断言实例集合（含实例身份、放置路径、选集对象数与检查结果）完全相同（即交付给检查器的 17.5 节非输出检查证据语义完全等价）；
+</li><li><strong>求值报告中的试生成清单（第 5 章 5.5.2、第 17 章 17.2.5）与非阻断运行期警告序列（第 17 章 17.2.7，含 <code>warning:int-from-num</code> 与 <code>warning:bbox-redefined</code>）完全相同</strong>——试生成清单须按每一次源码生成调用逐条列出，不得因缓存复用合并去重；缓存项须按动态发生顺序保存完整调用子树的警告序列，并在入口直接命中缓存跳过函数体时整段重放，使热求值的全局警告次序、位置与条目数同冷求值完全一致（零遗漏、零重复）。
+</li></ol>
+<p>增量变更场景（如修改单文件、修改被包含网表文件、修改工艺实现类的属性值、修改所选入口 <code>@entry(tech=...)</code> 指定的工艺实现，或在 GDS 搜索顺序更靠前的目录新增同名外部 GDS 文件，使首个命中的文件随之改变）验收时，每次修改外部输入后，均须从<strong>同一修改后输入快照</strong>启动完全禁用复用的冷求值，与持旧缓存启动的热求值逐项比对上述四条（缓存键须满足第 5 章 5.4.2——所选入口绑定的工艺实现与预声明前导库的内容都是每个 <code>@cell</code> 的隐式输入（5.4.2 第 4 项、附录 I I.4.2），缓存键的哈希算法由实现决定；外部 GDS 按第 12 章在每次求值时重验搜索顺序与命中文件；网表按第 14 章；工艺实现按第 18 章）。</p>
+<p>示例（逐调用试生成反例）：在入口体中连续两次以相同参数调用 <code>C()</code> 且均不放置，再执行 <code>place(Root())</code>。冷求值在试生成清单中产生两条调用记录；若热求值因缓存命中把两次调用折叠为一条试生成记录，即便产出 GDS 与所有可达断言完全相同，仍违反第 4 项与 5.5.2，判定为冷热不等价。</p>
+<p>19.4.2 <strong>检查器缓存、层次化优化与分层检查可靠性等价验收</strong>：凡采用层次化检查、空间索引或结果缓存的合规检查器，必须在全部适用的 <code>check_level = &quot;full&quot;</code> 检查用例（含大规模 <code>AREF</code> 阵列上的几何断言，以及上层金属绕行桥接子结构内部电路的连通断言）上产出与第 16 章 16.5.2 逐实例语义完全一致的 19.5.2 全部比对字段；在非 <code>&quot;full&quot;</code> 检查层级（<code>check_level</code> 为 <code>0</code>、<code>&lt;k&gt;</code> 或 <code>&quot;auto&quot;</code>，第 16 章 16.5.1）下，顶层实例（<span class="math">π = ()</span>）给出的任何确定状态（<code>satisfied</code>、<code>waived</code> 或稳定已证实违例单元）必须满足相对 <code>check_level = &quot;full&quot;</code> 基准的完全可靠性与深度截断稳定性不变量，且 <code>skipped_subcell_assertions</code> 计数与源码完整展开放置树的可达子单元断言实例总数完全一致。</p>
+<h2 id="s-19-5">19.5 断言结果等价与双实现报告比对字段<a class="h-anchor" href="#s-19-5" aria-label="#">#</a></h2>
+<p>19.5.1 <strong>断言结果跨实现等价边界（按 <code>check_level</code> 确定性与是否含未检查部分严格分支）</strong>：本节适用于全部 10 个规范性内置断言（第 16 章与规范性附录 B；端口检查草案不在此列，19.1.3 第 4 项）。给定完全相同的输出 GDS、第 17 章 17.5 节检查证据、检查顶层配置与相同的 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>；保守模式，19.1.3 第 1 项），以 <strong><code>check_level = &quot;full&quot;</code></strong> 作为完整展开语义真值基准：</p>
+<ul>
+<li><strong>确定性层级（<code>check_level</code> 为非负整数 <code>0</code>、<code>&lt;k&gt;</code> 或 <code>&quot;full&quot;</code>）</strong>：<code>@cell(..., check_flatten=False)</code> 逐边展开边界、全树可达断言声明索引（16.2.4）、精确几何与双图区间规则（16.4.3–16.4.5、附录 B）及深度截断稳定性规则（16.5.1(4)）均为跨实现确定性规则；不含非正交透传未知包络近似差异时，两个合规检查器 <span class="math">C<sub>1</sub></span> 与 <span class="math">C<sub>2</sub></span> 的展开范围、跳过计数与已评估实例结果均须一致（同时满足下述第 1 项与第 4 项）；
+</li><li><strong><code>check_level = &quot;auto&quot;</code>（方案 B：自动展开策略由实现定义，第 0 章 0.2.2–0.2.3）</strong>：不同实现可采用不同的自适应展开深度策略，但必须共同满足：（a）全树 <code>skipped_subcell_assertions</code>、<code>by_statement[].exec_count</code>、<code>unexecuted_statements</code> 与全树豁免目标消歧完全一致；（b）满足 16.5.1(1) 强制展开下界（至少展开检查顶层 <span class="math">T</span> 及从已展开父结构可达的 <code>check_flatten == True</code> 链，且不在 19.6.2 必查下界用例上退化）并在报告中披露策略标识、阈值配置与实际展开边界摘要；（c）各自相对 <code>&quot;full&quot;</code> 真值基准满足完全可靠性与截断稳定性（16.5.1(4)）；两实现之间对每个已评估顶层断言实例（<span class="math">π = ()</span>）按各自<strong>是否包含非空未检查范围</strong>适用下述第 1–4 项核验：
+</li></ul>
+<ol>
+<li><strong>双方均完整检查（两方均无未检查范围，即状态落入 <code>{satisfied, waived, violation}</code> 且未检查范围均为空；<code>assert_keepout</code> 还要求双方的未检查范围相同）</strong>：两实现必须给出<strong>完全相同</strong>的状态、选集对象数 <code>selected_exact</code>（若该断言定义了选集计数）、全部已证实违例点集与违例单元数（含 <code>unit_id</code>）、未豁免数及豁免命中结论；
+</li><li><strong>一方完整检查、另一方含非空未检查范围（包括纯 <code>unchecked</code> 或带未检查区域的混合态 <code>violation</code>）</strong>：分两步验收——
+<ul>
+<li><em>第一步（共同确定区域内的原始违例比对）</em>：扣除保守方的未检查范围后，两份报告在<strong>共同确定区域</strong>内的<strong>原始已证实违例单元</strong>（<code>unit_id</code> 与几何点集）必须完全一致，且保守方的原始已证实违例点集必须是完整方的子集（不误报、在共同确定部分不漏报、不产出在完整展开下会被合并或改写轮廓的不稳定单元），双方均严守 16.4.3–16.4.4 与 16.5.1(4) 证据边界且不得在 19.6.2 标注 <code>must_check</code> 的必查范围内退化出未检查范围；
+</li><li><em>第二步（各自已证实候选集与竞争候选集上的排序、最坏名次配额与豁免核验）</em>：分别在<strong>每份报告各自的确定命中集合 <span class="math"><span class="m-cal">C</span><sub><span class="m-txt">det</span></sub>(w)</span> 与竞争候选集 <span class="math"><span class="m-cal">P</span><sub><span class="m-txt">comp</span></sub>(w)</span></strong> 上，独立核验其严格满足第 16 章 16.6.2–16.6.3 确定性全序、<strong>有限 <code>max_hits</code> 最坏排序名次配额竞争可靠性规则</strong>与 <code>unused</code> 判定（保守方绝不得因将某竞争区域留在 <code>unchecked</code> 而把名次可能被挤出的后续违例误判为确定压制 <code>waived_by</code>）；<strong>仅当两份报告无配额竞争差异且确定候选集相同时</strong>，才要求两份报告的配额分配一致；
+</li></ul>
+</li><li><strong>双方均含非空未检查范围</strong>：两方各自在共同确定部分不得给出相悖或不稳定的原始已证实违例，各自在 <span class="math">(<span class="m-cal">C</span><sub><span class="m-txt">det</span></sub>(w), <span class="m-cal">P</span><sub><span class="m-txt">comp</span></sub>(w))</span> 上满足 16.6.3 排序与有限配额竞争规则，且双方报告的未检查依赖均不得遗漏涉事看不透内容或未展开子结构来源；
+</li><li><strong>单调不误报与零幻觉</strong>：任何合规检查器均不得将本应 <code>violation</code> 的确定实例误判为 <code>satisfied</code> 或误标确定 <code>waived_by</code>，亦不得在缺少连通规则或存在影响判定的看不透内容/未展开子结构时凭猜测产出伪 <code>satisfied</code> 或伪 <code>violation</code>。
+</li></ol>
+<p>示例（资料性；有限 <code>max_hits = 1</code> 配额在最坏名次竞争规则下的双实现两步验收）：设某顶层几何断言在 <code>check_level = &quot;full&quot;</code>（或展开更深的检查器乙）下存在三个互不相连、轮廓稳定的违例单元，并配有一条匹配该断言且设 <code>max_hits = 1</code> 的豁免 <span class="math">w</span>；在 <code>check_level = &quot;auto&quot;</code> 下，保守检查器甲未展开覆盖中间单元 <code>B</code> 的普通子结构，因而证实其余两个与未展开包络完全隔离的违例单元并将 <code>B</code> 所在邻域留作 <code>unchecked_scope</code>（故甲的 <span class="math"><span class="m-cal">P</span><sub><span class="m-txt">comp</span></sub>(w) ≠ ∅</span>），而检查器乙展开了该子结构并完整证实全部三个违例单元（<span class="math"><span class="m-cal">P</span><sub><span class="m-txt">comp</span></sub>(w) = ∅</span>）：</p>
+<ul>
+<li><em>情形（a）全序为 <code>A &lt; B &lt; C</code>（未检查区 <code>B</code> 排在 <code>A</code> 之后）</em>：共同确定区域内的原始已证实违例均为 <code>{A, C}</code>。在甲中，无论 <code>B</code> 的未检查区实际产生多少违例，其排序键均严格大于 <code>A</code>，故 <code>A</code> 的最坏名次恒为 <code>0 &lt; 1</code>（确定压制，<code>suppressed_count = 1</code>，<code>A</code> 带 <code>waived_by</code>），而 <code>C</code> 在 <span class="math"><span class="m-cal">C</span><sub><span class="m-txt">det</span></sub>(w) = [A, C]</span> 内部零基名次已为 <code>1 &gt;= 1</code>（确定超限，<code>overflow_count = 1</code>，未豁免）；在乙中，<span class="math"><span class="m-cal">C</span><sub><span class="m-txt">det</span></sub>(w) = [A, B, C]</span>，同样确定压制 <code>A</code>（<code>suppressed_count = 1</code>），<code>B</code>、<code>C</code> 超限未豁免（<code>overflow_count = 2</code>）；两份报告主状态均为 <code>violation</code> 且对 <code>A</code> 的压制结论一致；
+</li><li><em>情形（b）全序为 <code>B &lt; A &lt; C</code>（未检查区 <code>B</code> 可能排在 <code>A</code> 之前）</em>：在乙中，<code>B</code> 消耗唯一配额（<code>suppressed_count = 1</code>），<code>A</code>、<code>C</code> 未豁免（<code>overflow_count = 2</code>）；在甲中，因 <code>B</code> 所在 <code>unchecked_scope</code> 可能产生排在 <code>A</code> 之前的违例，<code>A</code> 的最坏名次为 <code>1 &gt;= 1</code>，按 16.6.3 属<strong>配额竞争未定单元</strong>——甲<strong>绝不得</strong>把配额误判给 <code>A</code>，必须置 <code>suppressed_count = 0</code>（<code>A</code> 无 <code>waived_by</code>，记录配额竞争 <code>unchecked_scope</code>，同时 <code>C</code> 在 <span class="math"><span class="m-cal">C</span><sub><span class="m-txt">det</span></sub>(w) = [A, C]</span> 中确定超限 <code>overflow_count = 1</code> 使主状态为 <code>violation</code>，且 <span class="math">w</span> 的 <code>unused = False</code>），从而保证甲在任何情况下均不会发出与乙及 <code>&quot;full&quot;</code> 真值相悖的伪豁免结论。
+</li></ul>
+<p>19.5.2 <strong>两个实现比较检查报告时必须比对的规范字段</strong>：在比对同一检查顶层 <span class="math">T</span> 与同一 <code>check_level</code> 的两份检查报告前，先确认双方基于同一组逻辑检查输入与选顶配置（若两份报告由不同解释器各自序列化生成，输入摘要各自绑定到对应解释器的 GDS 与证据产物；若由两个独立检查器消费同一份 GDS 与证据包，则输入摘要须完全一致）。一致性比对工具忽略排版、键序与展示聚合层级，按第 17 章 17.3.2–17.3.4 展开至每个已评估规范性断言实例与每条豁免后，逐项比对下列 7 组规范语义字段（资料性端口检查的结果不在比对之列，19.1.3 第 4 项）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>序号</th><th>比对维度</th><th>必须逐项核对的规范内容</th><th>对应条款</th></tr></thead><tbody><tr><td>1</td><td>顶层、层级、输入绑定、完成与计数</td><td>检查顶层最终 <code>STRNAME</code>、唯一逻辑根标识、选定方式（默认全根 vs 显式指定）与 <strong><code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>；<code>&quot;auto&quot;</code> 另核对策略标识、阈值配置与实际展开边界摘要已完整披露）</strong>；全部检查输入的 MD5 绑定（GDS、检查证据、连通规则表、网表、外部豁免，缺失标 <code>not_provided</code>/<code>missing</code>）；<code>completed</code> 布尔标志、预期需评估断言实例总数、实际已完成实例数、未访问/未完成实例数、<strong>主动跳过子单元断言数 <code>skipped_subcell_assertions</code></strong>（含按语句汇总的 <code>skipped_count</code>）及异常终止位置（枚举前证据缺失/包络前置校验失败 <code>invalid_evidence</code> 或资源中止时未算完量标 <code>unknown</code>；检查期混网 <code>E16-2</code> 中止该顶层时核对 <code>completed = False</code>、<code>completed_instances = 0</code>、四态计数全 <code>0</code> 且其余健康顶层保留真实计数）；另行单列求值期未执行的断言语句清单</td><td>16.5.1、17.2.6、17.3.1–17.3.2、17.7.1</td></tr><tr><td>2</td><td>断言实例身份与有效参数</td><td>每个已评估断言实例的完整规范身份：<code>(逻辑生成标识, 断言语句源码文件/行/列, 语句执行序号, 从 T 出发的放置路径段序列（含放置位置、动态放置序号、AREF 下标及摊平复制引用的 flatten_copy）)</code>、断言类别 <code>cls</code>、可选断言名 <code>name</code>，以及变换/换名至检查顶层后的有效参数摘要</td><td>16.1.3、17.3.3(1)–(2)</td></tr><tr><td>3</td><td>实例结果状态</td><td>四态主状态（<code>violation</code> / <code>unchecked</code> / <code>waived</code> / <code>satisfied</code>）与是否含未检查范围；含未检查范围时的跨实现差异按 19.5.1 分支核验</td><td>16.4.2、17.3.3(3)</td></tr><tr><td>4</td><td>选集对象数</td><td><code>selected_exact</code> 与“空选集”标志（<code>assert_keepout</code> 恒为精确值；其余类别在受看不透内容或未展开子结构包络影响时比对有限对象区间 <span class="math">[|S<sub><span class="m-txt">must</span></sub>|, |S<sub><span class="m-txt">may</span></sub>|]</span> 或 <code>unknown</code> 标志，绝不以 <code>0</code> 冒充）</td><td>16.4、附录 B、17.3.3(3)</td></tr><tr><td>5</td><td>已证实违例几何、单元与豁免关联</td><td>已证实违例总数、<strong>未豁免违例数</strong>、命中各违例的豁免标识列表 <strong><code>waived_by</code></strong>，以及每个已证实违例单元的规范 <code>unit_id</code>、无位置违例判别键和有位置违例闭点集（二维区域 XOR 为空，线段与孤立点精确坐标相等）</td><td>16.4.1、16.6.3、17.3.3(4)、(6)</td></tr><tr><td>6</td><td>豁免审计与压掉几何</td><td>每条豁免实例的身份/目标与范围条件（<code>target</code> 或 <code>cls</code>+<code>params</code>、<code>reason</code>、<code>region</code>、<code>path</code>、<code>max_hits</code>）、按相交命中数/实际确定压制数/<code>max_hits</code> 确定超限数、确定压制目标列表（按 <strong><code>(断言实例身份, unit_id)</code></strong> 成对定位）、每条被压掉有位置违例的完整几何（XOR 为空，含面积、外框与完整轮廓）及按 16.6.2/17.3.4(4) 统一判定的未使用豁免清单与原因（豁免不绑定版本，无版本失配字段）</td><td>16.6、17.3.4</td></tr><tr><td>7</td><td>未检查范围与依赖</td><td>每个含未检查部分的实例之未检查范围几何（或全图/无位置标志）与涉事看不透内容/未展开子结构/配额竞争候选/缺失证据原因列表；确定性 <code>check_level</code> 下的未检查范围须一致，两实现均报 <code>unchecked</code> 时核对不漏列真实依赖</td><td>16.4.3–16.4.4、16.5.1、17.3.3(5)</td></tr></tbody></table></div>
+<p>原第 8 组“内部端口检查三态”随端口检查改为资料性草案（第 13 章 13.5、第 17 章 17.4）移出必比字段；实现若提供端口检查，可自行按第 17 章 17.4 比对。</p>
+<p>示例（未访问实例与未执行语句区隔）：某检查顶层展开 10 个断言实例，对应源码语句均已执行（求值期未执行语句数为 <code>0</code>），检查器完成 4 个实例后因资源上限中止；报告必须记 <code>completed = False</code>、预期实例 <code>10</code>、已完成 <code>4</code>、未访问 <code>6</code>、未执行语句 <code>0</code>，绝不得用未执行语句数冒充未访问实例数。</p>
+<h2 id="s-19-6">19.6 一致性测试包与用例<a class="h-anchor" href="#s-19-6" aria-label="#">#</a></h2>
+<p>19.6.1 <strong>测试包独立发版与工具声明</strong>：一致性测试包（源码、外部 GDS 样例、网表样例、参考 GDS、期望报告与期望错误码清单）<strong>不写入</strong>规范正文，作为独立的版本化测试包发布，其版本与语言标准的版本相互独立；测试包修订可以增补或修正用例，但不改变语言标准规定的语义。声称满足 19.1.1 任一一致性类别的工具，必须在一致性声明中注明：（1）所支持的功能（声称的一致性类别、支持的语言版本，以及实现了哪些可选或资料性草案部分，19.1.1）；（2）实际运行过的测试包版本；宜同时给出（3）各适用用例的结果。只注明测试包版本而未实际运行，或只运行了部分适用用例，不能据此声称已通过该版本。</p>
+<p>19.6.2 <strong>每条用例自行规定适用功能、规模与预期结果</strong>：测试包中的每条用例必须写明：</p>
+<ol>
+<li><strong>适用功能</strong>：用例检验的功能与条款、所依据的语言版本，以及适用角色（<code>interpreter</code> / <code>checker</code> / <code>full</code>，19.1.1）；
+</li><li><strong>具体规模</strong>：用例要求处理与检查的对象数量和范围；
+</li><li><strong>预期结果</strong>：预期成败、期望错误码、期望 GDS（按 19.2 的比较方式）或期望报告字段（按 19.5），以及是否要求给出确定结论（<strong>必查用例</strong> <code>must_check=true</code>：不含影响判定的看不透内容，合规检查器<strong>必须</strong>给出确定结论而不得退化为 <code>unchecked</code>）。
+</li></ol>
+<p>工具只有按用例规定的规模完成该例的全部检查要求，才算通过该例。示例：某例要求生成 64 × 64 个焊盘并检查全部 4096 个位置，只检查第一行就没有达到该例的检查要求，判该例未通过。本规范不规定最低处理规模；工具因资源上限中止（第 3 章 3.6.2）而未完成用例规定的预期结果时，该例不算通过（19.1.2）。</p>
+<p>19.6.3 <strong>用例的分组</strong>：测试包可按下列分组组织用例（分组名称仅作组织之用，各用例的适用范围以其自身规定为准）：</p>
+<ol>
+<li><strong><code>core-eval</code>（解释器核心与参考对拍）</strong>：基础正向用例、与参考 GDS 对拍用例（19.2.3 第 1 项）、多层次设计用例、可选运行时类型标注、<code>int</code> 与 <code>num</code> 分立及单向隐式提升、<code>int(num)</code> 运行期警告 <code>warning:int-from-num</code>、<code>trunc(x, grid=1)</code> 与 <code>fixed_num_str(x, digits)</code>（含 6 组锁定向量）、<code>@cell(..., check_flatten=False)</code> 装饰器校验与证据导出、带类型容器（<code>list[T]</code>/<code>dict[K, V]</code>/<code>set[T]</code>/<code>tuple[...]</code> 及调用点直接 <code>list</code>/<code>dict</code> 字面量与推导式标签传播）、<code>Shape</code>/<code>anchor</code>/<code>.points</code> 扩展用例、<code>set_bbox(box)</code> 显式结构外框与重复声明警告 <code>warning:bbox-redefined</code>、<code>name_layer(layer)</code> 与 H2 <code>arg_hash()</code> 规范编码向量、具名 <code>DerivedLayer</code> 字典/集合键等价用例、宽松模式验收用例（只核对 19.1.3 第 1 项所列三点），以及层值与 <code>layer_map</code> 的明文打印（<code>layer(L, D)</code>、<code>layer(L, D).neg</code>、<code>layer(-1, 0)</code>，第 7 章 7.5.1、第 12 章 12.4.2）和报告、证据、锁定文件中的 MD5 摘要（第 4 章 4.2.3、第 17 章 17.2.1）；
+</li><li><strong><code>gds-roundtrip</code>（外部 GDS 双路径往返、导入与损坏流拒绝）</strong>：覆盖 19.3.2 全部路径一、路径二与必拒矩阵，使用符合 19.2.2 独立解析与双向扰动自测要求的比较器验收；另含外部 GDS 导入用例——每次调用只读入一个文件、<code>md5</code> 校验所选文件的原始字节、相对路径先查调用方 <code>.lyk</code> 所在目录再按解释器搜索路径顺序查找且首个命中生效、实际用到的每个源层编号都须有显式映射（第 12 章）；
+</li><li><strong><code>cache-incremental</code>（冷热缓存与增量重算）</strong>：覆盖 19.4.1 全部四项冷热等价要求（含逐调用试生成清单、嵌套父子调用 <code>warning:int-from-num</code> 与 <code>warning:bbox-redefined</code> 子树告警保序重放、标量 <code>int</code>/<code>num</code> 运行时种类与字典首次代表键种类及各级容器类型标签的缓存键区分、搜索顺序重验——在更靠前的目录新增同名文件改变命中、包内容变更、网表传递包含变更与工艺实现类属性变更）；
+</li><li><strong><code>checker</code>（检查器规范性全部 10 类与分层检查 <code>check_level</code>）</strong>：断言实例与四种结果、<code>sel</code>（含 <code>sel.own</code>）选择代数、全部 10 个内置断言（<code>assert_keepout</code> 四种范围 <code>&quot;own&quot;</code>/<code>&quot;self&quot;</code>/<code>&quot;outside&quot;</code>/<code>&quot;global&quot;</code>，以及 <code>assert_width</code>、<code>assert_space</code>、<code>assert_enclosure</code>、<code>assert_symmetric</code>、<code>assert_inside_ring</code>、<code>assert_isolated</code>、<code>assert_connected</code> 字符串网名与 <code>pin</code> 选择双形态、<code>assert_param_match</code> 外层 <code>devmap</code> 优先、<code>assert_count</code>）、连通提取 <code>stop</code>/<code>within</code>/<code>pin_map</code> 与纯点引脚闭集附着、统一检查层级 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code> / <code>&quot;full&quot;</code>）与 <code>@cell(..., check_flatten=False)</code> 逐边展开计费（<code>skipped_subcell_assertions</code> 全树独立计数、全树可达断言声明索引、有限配额竞争与 <code>unused</code> 统一判定、深度截断稳定性 及与 <code>&quot;full&quot;</code> 真值基准对拍）、不绑定版本的豁免与 <code>max_hits</code>（含已知违例豁免与 <code>unchecked_scope</code> 并存仍判 <code>unchecked</code>）；分为必查用例与<strong>看不透/截断边界用例</strong>（含远端已知通孔经异层未知区桥接报 <code>unchecked</code>、无关区零污染与零伪通过/零伪违例）；
+</li><li><strong><code>netlist</code>（网表查询接口与方言适配器，角色 <code>full</code>）</strong>：覆盖第 14 章查询接口（<code>.devices[...]</code>、<code>.instances[...]</code>、<code>.params[...]</code>、<code>.count</code>、阵列按声明编号访问与按声明顺序遍历）、适配器共同规则（按需求值、默认精确求值、已知几何参数换算为 μm/μm²）、网表配置 <code>&quot;md5&quot;</code> 校验，附录 G、H 的方言读取规则与必须报错的情形，以及省略方言时的比较规则（第 14 章 14.1.4：各方言结果一致时采用、不一致或无一方言能读取时报 <code>E14-7</code>、无法读取的方言不参与比较；方言读取错误按适配器诊断判定，不再期望已作废的 <code>E14-2</code>、<code>E14-3</code>）（完整实现必过；不具备网表读取能力的解释器一致性实现按第 14 章明确拒绝即可）；
+</li><li><strong><code>tech</code>（工艺接口与实现）</strong>：使用完全虚构的公开接口与至少两份虚构实现，检验类形式的接口与实现；前导库 <code>BaseTech</code> 原样提供，其源码的 MD5 等于附录 I I.4.1 给出的标识；<code>@abstract</code> 区分抽象接口类与具体实现类，非 <code>@abstract</code> 类残留未覆盖的 <code>ABSTRACT</code> 属性或方法在加载收尾报 <code>E2-12</code>，经 <code>@abstract</code> 类读取未实现成员报 <code>E2-12</code>；加载收尾核对 MRO 属性类型（<code>E2-2</code>）与方法/类内 <code>@cell</code> 覆盖签名兼容（含尾部可选形参扩展与类体/类外最终生效绑定位置诊断，<code>E3-13</code>）；模块顶层 <code>@cell(tech=...)</code>（含元组）与工艺类内 <code>@cell</code> 方法的兼容性核对：顶层纯接口 cell 在进入入口前核对，含具体实现类的顶层 cell 与全部类内 <code>@cell</code> 方法在调用时核对（类内 <code>@cell</code> 要求 <code>self is bound_impl</code>，同时加载两个 PDK 包而只调用被选定那个时不报错，违者 <code>E18-4</code>）；入口的 <code>tech=</code> 绑定 <code>@abstract</code> 类报 <code>E18-11</code>；cell 中 <code>tech()</code> 读取所声明类之外的成员报 <code>E18-12</code>，经 <code>tech()</code> 取得的方法或类内 <code>@cell</code> 传入所声明接口签名之外的实现尾部私有参数（含经变量转交或 <code>*args</code>/<code>**kwargs</code>）报 <code>E3-8</code>；加载阶段访问 <code>tech()</code> 报 <code>E3-11</code>；每个具体实现类不论是否被绑定都执行类同名初始化方法中的规则检查；pin 按所绑定实现的 <code>render_pin</code> 渲染，未覆盖时按 <code>BaseTech</code> 的缺省画法（第 3 章 3.7.5–3.7.6、第 18 章、附录 I）；每份实现各作单次运行验收（19.2.3）；
+</li><li><strong><code>negative-errors</code>（基本错误与工具级失败负向用例，按求值期与检查期严格分组）</strong>：
+<ul>
+<li><em>求值期负向子组（角色 <code>interpreter</code> / <code>full</code>）</em>：覆盖第 20 章求值期全部已编号有效错误码、同时离网与越界等优先级反例（第 20 章的错误优先级规则）、<code>fail(...)</code> 报 <code>E2-9</code>，以及同一次入口执行中重复提交同一输出根报 <code>E5-6</code>，核验<strong>零有效 GDS 输出</strong>、错误码一致与 3.6.3 诊断上下文完整；
+</li><li><em>检查期负向与中止子组（角色 <code>checker</code> / <code>full</code>）</em>：覆盖检查顶层歧义 <code>E11-6</code>（含同名合并输出根 <code>check_flatten</code> 不同导致的歧义）、<code>assert_connected(pin_selection)</code> 在各 <code>check_level</code> 检查期确定混网 <code>E16-2</code>（核验退出码 <code>1</code>、中止顶层 <code>completed = False</code> 且四态 <code>state_counts</code> 全 <code>0</code>、同次运行其余健康顶层保留真实非零计数），以及证据包缺失、损坏（含必填 <code>check_flatten</code>/<code>content_envelope</code> 缺失或逻辑生成 DAG 自底向上包络完整性前置校验失配、连通表达式非法引用，报 <code>invalid_evidence</code> 退出码 <code>4</code>）、摘要失配与检查期资源中止（核验准确工具诊断、<code>completed = False</code> 与未算完量标 <code>unknown</code>），且全部情形均<strong>不追溯删除已有有效输入 GDS</strong>。
+</li></ul>
+</li></ol>
+<p>测试包中全部层号、规则数值与网表模型一律使用虚构或公开非保密数据，绝不含任何受保密协议约束的 PDK 数据。</p>
+<p>19.6.4 <strong>双独立实现交叉验证建议</strong>：在正式发布 Laylark 0.1 规范之前，推荐以至少两个独立实现（或解释器与独立检查器对拍）在完整的一致性测试包上交叉比对 19.2 节 GDS 输出与 19.5.2 报告字段，以暴露隐含假设与规范歧义（注：本条为治理与验证流程说明，单个实现只需通过测试包验收即可声称合规）。</p>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="18-tech.html"><span class="sp-dir">← 上一章</span><b>第 18 章 · 工艺接口与工艺实现</b></a><a class="sp-next" href="20-errors.html"><span class="sp-dir">下一章 →</span><b>第 20 章 · 基本错误清单</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-19-1">19.1 一致性类别与验收义务</a></li>
+    <li class="lv2"><a href="#s-19-2">19.2 实现间几何等价与记录等价</a></li>
+    <li class="lv2"><a href="#s-19-3">19.3 外部 GDS 双路径往返一致性测试要求</a></li>
+    <li class="lv2"><a href="#s-19-4">19.4 冷热缓存等价与增量重算验收</a></li>
+    <li class="lv2"><a href="#s-19-5">19.5 断言结果等价与双实现报告比对字段</a></li>
+    <li class="lv2"><a href="#s-19-6">19.6 一致性测试包与用例</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

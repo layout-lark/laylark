@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 18 章 工艺接口与工艺实现 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 18 章：工艺接口与工艺实现（Process interfaces and implementations）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a class="here" href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（7 节）</summary><ul><li class="lv2"><a href="#s-18-1">18.1 定位、类模型与标准成员</a></li>
+    <li class="lv2"><a href="#s-18-2">18.2 接口与实现的书写、规则检查与层契约</a></li>
+    <li class="lv2"><a href="#s-18-3">18.3 接口继承与满足关系</a></li>
+    <li class="lv2"><a href="#s-18-4">18.4 依赖声明、实现选定与求值阶段读取</a></li>
+    <li class="lv2"><a href="#s-18-5">18.5 检查的时点与分工</a></li>
+    <li class="lv2"><a href="#s-18-6">18.6 单次运行</a></li>
+    <li class="lv2"><a href="#s-18-7">18.7 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 18 章</span><span class="chip">正文</span></p><h1>第 18 章　工艺接口与工艺实现</h1><p class="spec-en-sub">Process interfaces and implementations · <code>docs/spec/18-tech.md</code></p></header>
+<p>本章规定 Laylark 的工艺解耦机制：工艺接口与工艺实现都是类（第 1 章 1.3.6、第 3 章 3.7），都继承预声明前导库的抽象工艺基类 <code>BaseTech</code>（附录 I）；接口包与实现包的导出名；语言按约定名读取的标准成员；写在类同名初始化方法中的规则检查与层契约；布线轨道、类内 <code>@cell</code> 生成器方法、覆盖签名尾部可选扩展与 pin 渲染的约定；每个模块顶层 cell 以 <code>@cell(tech=...)</code> 声明所需接口（工艺类内的 <code>@cell</code> 方法隐式归属接收实现类），每个入口以 <code>@entry(tech=...)</code> 指定唯一具体实现，加载结束后核对兼容性（含实现类的顶层 cell 与全部类内 <code>@cell</code> 方法在调用时核对），求值阶段以 <code>tech()</code> 读取所声明接口可见的成员与方法签名；语言只规定单次运行；以及本章规定的基本错误。类的通用语义（禁止实例化、方法解析顺序、属性写权限、<code>@abstract</code> 与 <code>ABSTRACT</code> 对抽象类及具体类的区分、方法与类内 <code>@cell</code> 覆盖签名兼容性检查、加载收尾四步检查与递归冻结）见第 3 章 3.7，本章只写工艺类特有的约定。层的编号与 <code>Layer</code> 类型见第 7 章，层映射见第 12 章 12.4，pin 对象见第 13 章，连通规则构造见第 15 章。</p>
+<h2 id="s-18-1">18.1 定位、类模型与标准成员<a class="h-anchor" href="#s-18-1" aria-label="#">#</a></h2>
+<p>18.1.1 <strong>工艺解耦定位：机制进标准，接口作普通包</strong>：Laylark 通过分离<strong>工艺接口（process interface）</strong>与<strong>工艺实现（process implementation）</strong>实现工艺解耦。工艺接口是一组公开约定（属性名、方法签名、规则检查与层契约），设计源码只依赖接口；工艺实现为接口提供具体层值、规则数值、连通规则与生成器方法，本次运行使用哪个实现由所选入口的 <code>@entry(tech=...)</code> 指定（18.4.2）。工艺接口并非“所有工艺共有的前端层集合”（不同工艺的前端层往往无法逐一对应），通常参照 tech LEF 抽象后端布线层栈、关键规则与前端生成器的调用约定。接口包与实现包都是第 4 章意义下的普通包，不享有特权语法。接口与实现的分离只为隔离 PDK、便于移植，不是保密手段（第 0 章 0.1.4）。</p>
+<p><strong>规范正文只规定机制</strong>：Laylark 0.1 规范正文只规定工艺接口与工艺实现的书写形式、继承、依赖声明、绑定、兼容性检查与求值阶段读取，<strong>不把任何具体工艺接口写进语言标准</strong>。标准工艺接口作为普通 Laylark 包独立发布与版本化，项目按指定的精确版本使用，例如 <code>use(&quot;std_cmos&quot;, version=&quot;revA&quot;)</code>；工具发行版可以预装接口包，预装属于发行选择。18.2.6 只给资料性示例。</p>
+<p>18.1.2 <strong>工艺基类、接口类与实现类</strong>：</p>
+<ul>
+<li><strong>工艺基类 <code>BaseTech</code></strong>：语言在预声明前导库中定义 <code>@abstract class BaseTech:</code>（附录 I），给出全部标准成员（18.1.3）。全部工艺接口类与工艺实现类都必须直接或间接继承 <code>BaseTech</code>；<code>tech=</code> 中出现不继承它的类，或在不继承它的类体内使用 <code>@cell</code>，均报 <code>E18-7</code>（18.4.1、18.4.2；第 5 章 5.2.7）。
+</li><li><strong>工艺接口</strong>及其子接口是标有 <code>@abstract</code>、继承 <code>BaseTech</code> 的抽象类（第 3 章 3.7.1、3.7.6，不能实例化）：用类属性（可带可选运行时类型标注，第 2 章 2.1.7）列出接口约定的名字，实现必须给值的写作 <code>ABSTRACT</code>（例如 <code>l_m1: Layer = ABSTRACT</code>、<code>m1_w: num = ABSTRACT</code>），有缺省值的直接给出缺省值；用普通方法或类内 <code>@cell</code> 方法约定辅助函数与器件生成器的调用签名，辅助方法可以给出默认实现，抽象辅助方法与器件生成器在方法体中直接写 <code>ABSTRACT</code>（可选首条文档字符串，18.2.4；不再书写只调用 <code>fail(...)</code> 的占位函数体）；用与类同名的初始化方法检查规则值与层契约（18.2.2、18.2.5）。子接口以普通类继承扩展父接口并同样标 <code>@abstract</code>（18.3.1）。
+</li><li><strong>工艺实现</strong>是<strong>未标 <code>@abstract</code></strong>、继承其所实现接口类的具体类：为接口中全部 <code>ABSTRACT</code> 属性给出满足类型标注的具体值，实现全部 <code>ABSTRACT</code> 方法与抽象类内 <code>@cell</code> 方法（类的加载收尾统一核对无残留 <code>ABSTRACT</code>、属性类型与覆盖签名兼容，第 3 章 3.7.5，<code>E2-12</code>、<code>E2-2</code>、<code>E3-13</code>），可以覆盖接口的默认方法，也可以新增接口未约定的私有属性与方法（推荐将全部公私层属性统一冠以 <code>l_</code> 前缀并在实现类开头集中明文列出，便于阅读与工具提取；<code>l_</code> 前缀属接口与项目命名约定，不是语言强制语法）。只有未标 <code>@abstract</code> 的具体实现类能被入口绑定（18.4.2，<code>E18-11</code>）。一个实现可以同时继承多个彼此无关的接口（18.3.2）。
+</li><li><strong>方法、类内 <code>@cell</code> 方法与 <code>self</code></strong>：普通方法与工艺类内的 <code>@cell</code> 方法均按第 3 章 3.7.3 以读取它的具体类对象（经 <code>tech()</code> 读取时为本次绑定的实现类）为隐式接收者首参 <code>self</code>。继承或本类定义的方法与类内 <code>@cell</code> 方法体内经 <code>self.name</code> 可直接读取调用它的具体实现类的全部公私属性与方法，实现覆盖的同名成员优先。工艺实现直接在类体内用 <code>@cell def NMOS(self, ...)</code>（或 <code>@cell(name=&quot;...&quot;) def ...</code>，省略 <code>tech=</code>）覆盖接口的抽象 <code>@cell</code> 方法（第 5 章 5.2.7、18.2.4），淘汰以模块顶层 <code>@cell</code> 赋给同名类属性覆盖接口生成器（<code>PTAP = PTAP</code>）的写法——模块顶层 <code>@cell</code> 无隐式接收者槽位，用以覆盖祖先方法或类内 <code>@cell</code> 方法在加载收尾报 <code>E3-13</code>（第 3 章 3.7.3、3.7.5）。
+</li><li>接口与实现在程序中都是类对象（<code>type()</code> 为 <code>&quot;class&quot;</code>，第 2 章 2.1.3），值语义按第 3 章 3.7.1：不能调用，不支持比较，不可哈希；可以作为实参传入 <code>@cell</code>（第 2 章 2.6.3、第 5 章 5.2.2）；以类对象 <code>I</code> 作类型标注（如 <code>def helper(t: OpenCmos):</code>）时，同时接受方法解析顺序含 <code>I</code> 的类对象与所声明接口视野满足 <code>I</code> 的 <code>tech()</code> 工艺视图（第 2 章 2.1.7、18.4.4）。
+</li></ul>
+<p>接口中常见的内容有：后端布线层栈与通孔层、按角色命名的层（如顶层金属 <code>l_mtop</code>）、导出的前端层与非输出特殊层、规则值（精确有理数 <code>num</code>，单位 μm）、上层常用的 DRC 常数（例如 tap 到旁边阱边缘的距离，阱与注入层的包边与间距）、器件、tap、通孔与 guard ring 等生成器方法（在接口中写为体为 <code>ABSTRACT</code> 的类内 <code>@cell</code> 方法或抽象方法，画法在各工艺实现，18.2.4）、辅助方法（包括上层用的辅助方法，例如注入层填缝，见下文）、连通规则表与 pin 渲染方法。除 18.1.3 的标准成员外，这些名字、类型与含义均由各接口约定，语言不作规定。</p>
+<p>DRC 常数只是规则值：上层引用它们定位置、补画阱与注入层，换工艺时随实现取值；用户也可以写死。各 PDK 自己写的是器件的生成逻辑（18.2.4），不是这些常数，二者不冲突。接口按上层的需要导出常数，不以“上层不用器件内部规则”为限。常数宜按上层的用途命名（例如环向内伸出多远），不按工艺规则命名，换工艺时上层的算式不变。</p>
+<p>接口也可以提供上层用的辅助方法，例如注入层填缝：在给定区域内回读注入层和相关层，用区域运算求出能填注入层的地方，再放到注入层上。方法在调用它的活动 cell 中运行（第 3 章 3.5.3），回读与放置都作用于这个 cell；上层调用一下兜底，不必知道器件内部的规则。辅助方法与生成器一样是 PDK 写的逻辑，正确性由 PDK 负责，语言不检查。</p>
+<p>18.1.3 <strong>语言按约定名读取的标准成员</strong>：下表各名是语言约定的标准成员，由 <code>BaseTech</code> 定义并给出缺省值（附录 I I.3），语言、工具或设计代码按名从所绑定的实现类读取（经其方法解析顺序，第 3 章 3.7.2）。除下表外，工艺类的全部属性与方法的名字、类型和含义均由工艺接口约定（18.1.2）。</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>成员</th><th><code>BaseTech</code> 中的值</th><th>实现给出的值</th><th>用途</th></tr></thead><tbody><tr><td><code>layer_map</code></td><td>空映射</td><td><code>layer_map</code> 值（第 12 章 12.4）</td><td>工艺提供的源 GDS 层映射，可读取、遍历、打印、按内容比较并传给 cell，可直接写 <code>gds_file(..., layers=tech().layer_map)</code> 或参与映射并集</td></tr><tr><td><code>connectivity</code></td><td><code>None</code></td><td>连通规则表（第 15 章 15.1.2）或 <code>None</code></td><td>断言检查与版图查看器经 <code>tech().connectivity</code> 读取；为 <code>None</code> 时依赖连通图的检查按第 15 章 15.1.1 处理</td></tr><tr><td><code>render_pin</code></td><td>缺省画法（附录 I I.3）</td><td>普通方法 <code>def render_pin(self, p)</code>：<code>self</code> 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 <code>*args</code>），且没有必填的仅关键字形参（18.1.7）；类体中把普通函数值赋给 <code>render_pin</code>（例如 <code>render_pin = _draw</code>）同样算普通方法；把它定义为类内 <code>@cell</code> 方法或赋给模块顶层 <code>@cell</code> 时不是普通方法（第 3 章 3.7.3），报 <code>E18-9</code>（注：<code>BaseTech</code> 不对标准成员附加属性类型标注，<code>render_pin</code> 的灵活签名豁免第 3 章 3.7.5 第 3 步常规覆盖检查，统一在 18.4.3 第 3 步对本次绑定实现核对并报 <code>E18-9</code>）</td><td><code>place(p)</code> 放置 pin 对象时调用的渲染方法（18.1.7、第 13 章）</td></tr><tr><td><code>tool_config</code></td><td><code>None</code></td><td>字典或 <code>None</code>：键是非空 <code>string</code>（工具名，由各工具自己约定），值是非空 <code>string</code>，为指向包内常规文件的相对 POSIX 路径（见表后）</td><td>把包内的工具配置文件指给工具，例如版图查看器的显示样式；语言不读这些文件（见表后）</td></tr></tbody></table></div>
+<p>各项不覆盖即取 <code>BaseTech</code> 的缺省值。所绑定实现的标准成员值不符合上表，在兼容性检查时点（18.4.3）报 <code>E18-9</code>。</p>
+<p><strong><code>tool_config</code> 把包内的工具配置文件指给工具</strong>：</p>
+<ul>
+<li><strong>路径解析</strong>：每个路径按写下该赋值的类所在 <code>.lyk</code> 文件的目录解析，与 <code>load</code>、<code>gds_file</code> 的相对路径相同（第 4 章 4.3.2、第 12 章 12.2.1）。派生实现按方法解析顺序继承这个值，路径仍按写下它的那个类所在的文件解析。路径须是以 <code>/</code> 分隔的相对 POSIX 路径（禁止绝对路径与盘符前缀），任何路径段都不得是 <code>.git</code>；规范化（含 <code>..</code> 段与符号链接解析）后必须留在该类所在包的包根之内（类定义在根设计工作区时为工作区根，第 4 章 4.1.1），并且指向存在的常规文件。
+</li><li><strong>检查</strong>：取值既不是 <code>None</code> 也不是字典，键不是非空 <code>string</code>，值不是非空 <code>string</code> 或不是上述形式的相对路径，规范化后越出包根或触及 <code>.git</code>，目标不存在或不是常规文件，都在兼容性检查时点（18.4.3 第 3 项）报 <code>E18-9</code>。只检查本次绑定的实现；其他已加载的实现类写了也不检查，工具也不读。
+</li><li><strong>语言不读这些文件，也不规定格式</strong>：文件内容不影响程序、输出 GDS、结构名、诊断与报告。程序可以经 <code>tech().tool_config</code> 读这个字典本身，但读不到文件内容。这些文件也不进 <code>@cell</code> 的缓存键（第 5 章 5.4.2 第 1 项），改了它们不必重新求值。
+</li><li><strong>用途（资料性）</strong>：工具从本次绑定的实现读 <code>tool_config</code>，按自己约定的工具名取文件，文件格式由该工具定义；例如版图查看器按 <code>&quot;viewer&quot;</code> 键找显示样式文件。工具自己的设置可以覆盖它。规范不列工具名，也不规定任何工具的文件格式。
+</li></ul>
+<p>示例：实现包的包根下有 <code>display/sky130.viewer.json</code>，实现类写在包根下的 <code>tech.lyk</code> 中：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-kw">class</span> <span class="c-def">Sky130</span>(CMOS.tech_interface):
+    <span class="c-com"># 其他成员从略</span>
+    tool_config = {<span class="c-str">"viewer"</span>: <span class="c-str">"display/sky130.viewer.json"</span>}   <span class="c-com"># 相对 tech.lyk 所在目录</span></code></pre></figure>
+<p><strong><code>dbu</code> 与 <code>grid</code> 不是标准成员</strong>：<code>BaseTech</code> 仍声明 <code>dbu = ABSTRACT</code>（输出数据库单位）与 <code>grid = ABSTRACT</code>（制造网格），均为正有理数（单位 μm）：每个非 <code>@abstract</code> 的具体工艺实现都必须给值（否则在加载收尾第 1 步报 <code>E2-12</code>，第 3 章 3.7.5），标了 <code>@abstract</code> 的类不能被入口绑定（18.4.2，<code>E18-11</code>）。设计代码经 <code>tech().dbu</code>、<code>tech().grid</code> 读取，工艺自己的初始化方法经 <code>self.dbu</code>、<code>self.grid</code> 读取。语言不读这两个成员，也不核对它们与入口的 <code>dbu</code>、<code>grid</code> 是否相等：本次输出的 <code>DBU</code> 与离网判定用的 <code>GRID</code> 由入口声明（第 3 章 3.1.9、第 5 章 5.6.2）。入口照常写 <code>@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)</code> 时两者自然一致；<code>DBU</code> 是输出格式的选择，也可以与工艺的名义值不同，例如要并进一个 dbu 为 0.5 nm 的顶层。工艺值本身是否合法由 <code>BaseTech</code> 的初始化方法检查（附录 I I.2）：<code>dbu</code>、<code>grid</code> 须为正精确数（接受 <code>int</code> 或 <code>num</code>），<code>grid</code> 须为 <code>dbu</code> 的正整数倍（经 <code>floor(self.grid / self.dbu) != self.grid / self.dbu</code> 依托 <code>1 == 1.0</code> 跨类型数学值判等校验，不产生 <code>int(num)</code> 警告），否则在加载收尾时由 <code>fail(...)</code> 报 <code>E2-9</code>（第 3 章 3.7.5）。</p>
+<p>注：<code>layer_map</code>、<code>connectivity</code> 与同名内置函数重名。宜在模块顶层先构造映射与连通规则表，再在类体中赋给属性（例如 <code>connectivity = _CONN</code>），见 18.2.6 示例与附录 I 的前导库源码。</p>
+<p>18.1.4 <strong>间距类规则宜只给无条件的保守下界（资料性建议）</strong>：本条是给接口作者的资料性建议，不属于 0.1 一致性要求。内置断言中的间距早筛 <code>assert_space</code>（第 16 章 16.7、规范性附录 B B.2.2）按“宁愿漏报，不要误报”设计，因此供早筛读取的间距类规则（例如金属间距 <code>m1_s</code>、阱间距 <code>nwell_s</code>）宜只给该层在全部合法工况下都成立的无条件保守下界：存在同电位/异电位两档阱间距时给较小的同电位最小间距，存在窄金属/宽金属分段间距时给窄金属的最小间距；异电位加大间距、宽金属分段间距与高压隔离等条件化规则的违例交给官方 DRC 签核。例如在虚构的两档阱间距规则中，同电位最小间距为 0.60 μm、异电位最小间距为 1.50 μm 时，<code>nwell_s</code> 宜给 0.60，避免用 1.50 误报间距为 0.85 μm 的合法同电位阱。接口若另给更严的推荐值（如 <code>nwell_s_diff</code>），宜在接口文档中注明它不是早筛下界，并在初始化方法中检查 <code>self.nwell_s_diff &gt;= self.nwell_s</code>（18.2.2）。</p>
+<p>18.1.5 <strong>引脚的逻辑层与渲染层</strong>：设计代码用 pin 对象声明引脚（第 13 章）。<code>pin(..., layer=tech().l_m1, ...)</code> 中的 <code>layer</code> 是引脚所属的逻辑层；<code>place(p)</code> 时由所绑定实现的 <code>render_pin</code> 方法（18.1.7）决定图形实际放到绘图层还是专用的引脚标记层、标签写到哪一层以及怎样渲染。各工艺“引脚标记层独立编号”与“引脚标记与绘图层同号”的差异因此隔离在实现之内。工艺接口是否把引脚标记层或标签层作为属性公开，由接口决定；可移植的设计代码宜只通过 pin 对象表达引脚，不直接在这些层上作图。GDS 文字标签不参与连通提取（第 15 章 15.5.2）。</p>
+<p>18.1.6 <strong>阱的约定与体端 pin</strong>：</p>
+<ul>
+<li><strong>体端是普通 pin</strong>：含体端（bulk/body）的器件生成器构造并放置名为 <code>b</code> 的普通 pin（第 13 章），上层经 <code>inst.pins[&quot;b&quot;][0]</code> 读取。pin 的几何标明本实例体端所在的位置。该 pin 怎样关联到阱或衬底由 PDK 决定，语言不要求专用的体端层。
+</li><li><strong>跨实例是否导通由连通表决定</strong>：两个实例的体端是否导通，由所绑定实现的连通规则表（<code>tech().connectivity</code>，第 15 章）与最终版图几何决定。例如单阱 CMOS 工艺可以在连通表中以 <code>chip_bounds() - NWELL</code> 派生衬底（第 15 章 15.4），位于同一衬底连通块上的体端即可相互追踪。
+</li><li><strong>生成器画自己的最小阱，器件之间的阱与注入层由上层补画</strong>：含阱的器件生成器应画出本器件所需的最小阱，与工艺包自带的 PCell 相同；上层不画器件内部的阱。几个器件之间的阱与注入层由上层补画，例如几个 PMOS 放进同一个 n 阱，或者多行阵列行与行之间的注入层要连成一块：上层先读各子 cell 的阱或注入层区域（第 9 章 9.1），再补上把它们连成一块或填缝的图形。补画用到的距离可以引用接口导出的规则常数（18.1.2），也可以写死。补注入层时，宜调用工艺接口提供的填缝这类辅助方法（18.1.2）；接口不提供时上层按常数画，器件内部的规则（例如多晶上的接触到注入层的间距）由用户自己负责。语言查不出生成器是否画了阱，也不提供自动补阱；画得对不对由工艺包自己的测试、上层用户与官方 DRC 负责（18.5.2）。
+</li></ul>
+<p>示例：两个 PMOS 共阱。上层先生成子 cell，在放置之前读它的阱、注入层与外框，算好两个位置与补画的图形，再放置（<code>t = tech()</code>；<code>t.l_nwell</code>、<code>t.l_pimp</code> 是接口导出的层，名字虚构；<code>gap</code> 为间距，可以引用接口导出的常数，也可以写死）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>p = t.PMOS(w=<span class="c-num">4.0</span>)                                    <span class="c-com"># 先生成；生成器已画自己的最小 n 阱</span>
+x2 = p.bbox().width + gap                            <span class="c-com"># 放置前读外框，算第二个的位置</span>
+nw = p.<span class="c-bi">region</span>(t.l_nwell)                             <span class="c-com"># 放置前读阱（子 cell 局部坐标）</span>
+fill = (nw | nw.moved(x2, <span class="c-num">0</span>)).bbox()                 <span class="c-com"># 两阱连成一块所需的补阱图形</span>
+<span class="c-bi">place</span>(p, x=<span class="c-num">0</span>, y=<span class="c-num">0</span>)
+<span class="c-bi">place</span>(p, x=x2, y=<span class="c-num">0</span>)
+<span class="c-bi">place</span>(fill, <span class="c-bi">layer</span>=t.l_nwell)                         <span class="c-com"># 补上两阱之间的空隙</span>
+pi = p.<span class="c-bi">region</span>(t.l_pimp)                              <span class="c-com"># 注入层同样放置前读</span>
+<span class="c-bi">place</span>((pi | pi.moved(x2, <span class="c-num">0</span>)).bbox(), <span class="c-bi">layer</span>=t.l_pimp) <span class="c-com"># 补上两块注入层之间的缝</span></code></pre></figure>
+<p>18.1.7 <strong>pin 渲染方法 <code>render_pin</code></strong>：pin 一律由所绑定实现的 <code>render_pin</code> 方法（18.1.3）渲染；实现没有覆盖时，使用 <code>BaseTech</code> 的缺省画法（附录 I I.3）。它是形如 <code>def render_pin(self, p):</code> 的方法：<code>self</code> 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 <code>*args</code>），且没有必填的仅关键字形参，否则在兼容性检查时报 <code>E18-9</code>。例如 <code>def render_pin(self, p, q=1)</code> 与 <code>def render_pin(self, *args)</code> 合法，<code>def render_pin(self)</code>、<code>def render_pin(self, p, q)</code> 与 <code>def render_pin(self, *, p)</code> 报 <code>E18-9</code>。在活动 <code>@cell</code> 内执行 <code>place(p)</code> 时按下列约定调用：</p>
+<ol>
+<li><strong>调用方式与上下文</strong>：解释器先为当前 cell 登记 <code>p</code> 表示的逻辑端口（第 13 章），再以所绑定实现类为 <code>self</code>、以被放置的 pin 对象为 <code>p</code> 调用该方法。方法在执行 <code>place(p)</code> 的活动 cell 中运行（与普通函数相同，第 3 章 3.5.3），其中的 <code>place(...)</code> 把图形与文字放进这个 cell。<code>p</code> 的只读属性 <code>name</code>、<code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code> 即全部引脚信息；实现的规则与层值经 <code>self</code> 读取，不受当前 cell 的 <code>tech</code> 声明限制（18.4.4），也不需要调用 <code>tech()</code>。
+</li><li><strong>按 pin 对象的内容渲染</strong>：<code>p</code> 只有 <code>shape</code> 时只放引脚图形、不放标签；只有 <code>label_pos</code> 时只在该位置放标签、不放图形；两者都有时两者都放。图形与标签放到哪一层、是否在 GDS 元素上附加属性，由实现决定。
+</li><li><strong>只负责物理输出</strong>：渲染方法不能修改或撤销已登记的逻辑端口。在 <code>render_pin</code> 执行期间于当前 cell 放置 pin 对象（含经它调用的普通函数）报 <code>E13-2</code>；它调用的 <code>@cell</code> 是另一次生成，其中照常可以放置 pin。渲染方法也不应登记器件、断言与豁免。它放置的图形与文字照常遵守第 8 章的网格判定与负片裁剪（标签按第 8 章在自身层上以注册点裁剪）。
+</li></ol>
+<h2 id="s-18-2">18.2 接口与实现的书写、规则检查与层契约<a class="h-anchor" href="#s-18-2" aria-label="#">#</a></h2>
+<p>18.2.1 <strong>接口包与实现包的导出名</strong>：</p>
+<ul>
+<li><strong>接口包</strong>以名字 <code>tech_interface</code> 导出接口类，包内类名由作者决定，例如 <code>tech_interface = StdCmos</code>；显式声明 <code>exports</code> 时须列出 <code>&quot;tech_interface&quot;</code>（第 4 章）。使用方写 <code>CMOS = use(&quot;std_cmos&quot;, version=&quot;revA&quot;)</code> 后，以 <code>CMOS.tech_interface</code> 引用该接口，其中 <code>CMOS</code> 是当前文件给包起的名字。子接口包导入父接口包，直接以父包的 <code>tech_interface</code> 成员作基类，例如 <code>class StdCmosRoute(CMOS.tech_interface):</code>，再以 <code>tech_interface = StdCmosRoute</code> 导出自己。
+</li><li><strong>实现包</strong>以名字 <code>tech_impl</code> 导出实现类，包内类名由作者决定，例如 <code>tech_impl = Mock180</code>；显式声明 <code>exports</code> 时须列出 <code>&quot;tech_impl&quot;</code>。
+</li><li><strong>包的种类不另作声明</strong>：<code>package(...)</code> 不增加字段，也不声明工艺依赖。PDK 实现包与普通包一样用 <code>use(...)</code> 导入，例如 <code>pdk = use(&quot;mock180&quot;, version=&quot;revA&quot;)</code>；导入只取得包的导出值（含 <code>pdk.tech_impl</code>），不绑定实现。本次运行绑定哪个实现只由所选入口的 <code>tech=</code> 决定（18.4.2）。
+</li><li>接口包与实现包可以同时导出其他名字（例如生成器所用的 <code>@cell</code>、辅助函数或常量），按第 4 章的导出规则处理。
+</li></ul>
+<p>18.2.2 <strong>规则检查写在同名初始化方法中</strong>：接口对规则值的要求写在接口类与类同名的初始化方法里（第 3 章 3.7.5），用普通 Laylark 表达式、<code>if</code> 与 <code>fail(...)</code> 检查具体值（<code>fail</code> 报 <code>E2-9</code>）。语言不为规则关系另设表达式语法，也不做约束求解。</p>
+<ul>
+<li><strong>执行时点与 <code>self</code></strong>：初始化方法在加载收尾第 4 步按接收类执行（第 3 章 3.7.5），排在无残留 <code>ABSTRACT</code> 核对（第 1 步，<code>E2-12</code>）、属性类型核对与提升（第 2 步，<code>E2-2</code>）以及覆盖签名兼容性核对（第 3 步，<code>E3-13</code>）全部通过之后。每个已加载的非 <code>@abstract</code> 具体类都是接收类，不论它是否被所选入口绑定；对每个继承该接口的具体实现类，接口的初始化方法以该实现类为 <code>self</code> 执行一次，检查的是这个具体实现的值。派生实现沿用全部祖先的初始化检查，并可以在自己的初始化方法中追加检查。
+</li><li><strong><code>@abstract</code> 接口类不单独初始化</strong>：标了 <code>@abstract</code> 的抽象接口类不作为接收类（第 3 章 3.7.5），接口的初始化方法只在初始化各具体实现类时执行。执行时 <code>self</code> 的全部成员都已非 <code>ABSTRACT</code> 且满足属性类型标注（例如 <code>: Layer</code>、<code>: num</code>），接口作者不必再在初始化方法中手写 <code>type(x) != ...</code> 或占位值判断，只需聚焦数值范围、关系与层契约。
+</li><li><strong>派生值写在类体里或写成方法</strong>：初始化方法只做检查，不能写任何类属性，包括 <code>self</code> 的属性（第 3 章 3.7.4 第 2 项，<code>E3-10</code>）。派生值只用本类常量就能算的，直接写在类体里，例如实现类体中写 <code>m1_half: num = m1_w / 2</code>；接口要为每个实现统一算的派生值写成方法，例如 <code>def m1_track(self) -&gt; num: return self.m1_pitch</code>，调用方写 <code>tech().m1_track()</code>，求值阶段调用时 <code>self</code> 已是所绑定的实现类。这样的方法是接口的成员，声明该接口的 cell 可以经 <code>tech()</code> 调用（18.4.4），实现也可以按兼容签名覆盖它。派生实现要扩展祖先的容器属性，在自己的类体里写 <code>layers = Base.layers + [M5]</code>（第 3 章 3.7.4）。
+</li><li><strong>成功与失败</strong>：全部接收类初始化成功后递归冻结全部具体类与抽象类的属性（第 3 章 3.7.5 第 4 项），兼容性检查（18.4.3）通过后进入所选 <code>@entry</code>。任一检查调用 <code>fail(...)</code>，整次求值以 <code>E2-9</code> 失败，诊断按模块加载阶段报告（第 3 章 3.6.3 第 1 项）。项目为多个 PDK 各写一个入口时，未被所选入口绑定的实现类同样执行加载收尾四步检查，其失败也使本次运行失败（18.5.1）。
+</li></ul>
+<p>示例（虚构规则值，单位 μm）：接口以类型标注约束规则属性类型，在同名初始化方法中要求 M1 节距不小于线宽与间距之和，并以方法为每个实现统一给出一个派生值；实现在类体里算自己的派生值：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-dec">@abstract</span>
+<span class="c-kw">class</span> <span class="c-def">StdCmos</span>(<span class="c-bi">BaseTech</span>):
+    m1_w: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span>
+    m1_s: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span>
+    m1_pitch: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span>
+
+    <span class="c-kw">def</span> <span class="c-def">StdCmos</span>(self):                   <span class="c-com"># 初始化方法：只做数值关系检查，属性类型已在第 2 步校验</span>
+        <span class="c-kw">if</span> self.m1_pitch &lt; self.m1_w + self.m1_s:
+            <span class="c-bi">fail</span>(<span class="c-str">"m1_pitch must be &gt;= m1_w + m1_s"</span>)
+
+    <span class="c-kw">def</span> <span class="c-def">m1_track</span>(self) -&gt; <span class="c-bi">num</span>:           <span class="c-com"># 派生值：接口为每个实现统一算，写成方法</span>
+        <span class="c-kw">return</span> self.m1_pitch
+
+<span class="c-kw">class</span> <span class="c-def">Mock180</span>(StdCmos):
+    dbu = <span class="c-num">1</span> * <span class="c-bi">nm</span>
+    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span>
+    m1_w = <span class="c-num">1</span>                             <span class="c-com"># int 自动提升为 num 存入属性表</span>
+    m1_s = <span class="c-num">1</span>
+    m1_pitch = <span class="c-num">1.75</span>                      <span class="c-com"># 加载收尾时 StdCmos(self=Mock180) 调用 fail，报 E2-9；改为 2.0 即通过</span>
+    m1_half = m1_w / <span class="c-num">2</span>                   <span class="c-com"># 派生值：只用本类常量，写在类体里</span></code></pre></figure>
+<p><code>StdCmos</code> 标了 <code>@abstract</code>，不单独初始化；<code>Mock180</code> 未标 <code>@abstract</code> 且全部成员均已实现，是具体实现类，加载收尾时核对无残留 <code>ABSTRACT</code>、属性类型与方法签名兼容后，以它为 <code>self</code> 执行 <code>StdCmos</code> 与 <code>BaseTech</code> 的初始化方法。声明 <code>StdCmos</code> 的 cell 写 <code>tech().m1_track()</code> 得到所绑定实现的值。若在 <code>StdCmos</code> 的初始化方法里写 <code>self.m1_track = self.m1_pitch</code>，加载收尾时报 <code>E3-10</code>。</p>
+<p>18.2.3 <strong>布线轨道由布线子接口提供</strong>：基础 CMOS 接口不要求 <code>routing_grid</code>。需要按轨道布线的 cell 在装饰器中声明布线子接口，例如 <code>@cell(tech=ROUTE.tech_interface)</code>；布线子接口标 <code>@abstract</code> 并把 <code>routing_grid</code> 写成 <code>routing_grid: dict = ABSTRACT</code>，实现该子接口的 PDK 必须给值，取值是否合法由子接口在初始化方法中检查（18.2.2）。轨道表是一个属性，其值是由纯值（数、字符串、元组、字典）组成的字典或元组；具体的键、字段与单位由布线子接口约定，语言不规定其布局。</p>
+<p>示例：某布线子接口约定 <code>routing_grid</code> 是“层名 → (推荐方向, 第一条中心线坐标, 轨距)”的字典，单位 μm。某实现给出 <code>routing_grid = {&quot;m1&quot;: (&quot;H&quot;, 0.5, 2)}</code>，表示 M1 推荐横向、第一条中心线在 y = 0.5、轨距 2，后续中心线依次在 y = 2.5、4.5……；布线 cell 读取 <code>tech().routing_grid[&quot;m1&quot;]</code> 计算轨道位置。子接口可以在初始化方法中检查轨距为正、中心线落在制造网格上，例如 <code>if floor(offset, self.grid) != offset: fail(...)</code>（18.2.6）。</p>
+<p>制造网格以 <code>BaseTech</code> 声明的成员 <code>grid</code> 给出（18.1.3）；离网判定所用的 <code>GRID</code> 由入口声明，入口照常写 <code>grid=Mock180.grid</code> 时两者相等。</p>
+<p>18.2.4 <strong>生成器的调用约定、类内 <code>@cell</code> 方法、覆盖签名检查与外框</strong>：</p>
+<ul>
+<li><strong>接口以抽象类内 <code>@cell</code> 方法（或抽象方法）声明调用签名</strong>：<code>@abstract</code> 工艺接口直接在类体内用体为 <code>ABSTRACT</code> 的类内 <code>@cell</code> 方法（或抽象普通方法）约定器件与结构生成器的调用方式、形参类型与返回类型 <code>-&gt; Structure</code>，例如：
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-dec">@cell</span>
+<span class="c-kw">def</span> <span class="c-def">PMOS</span>(self, w: <span class="c-bi">num</span>, l: <span class="c-bi">num</span> = <span class="c-num">1.0</span>) -&gt; <span class="c-bi">Structure</span>:
+    <span class="c-str">"""PMOS 器件生成器。"""</span>
+    <span class="c-const">ABSTRACT</span></code></pre></figure>
+<br>不再书写只调用 <code>fail(...)</code> 或 <code>_missing(...)</code> 的占位函数体。未标 <code>@abstract</code> 的具体实现类若漏实现任一抽象生成器，在加载收尾第 1 步立即报 <code>E2-12</code>（第 3 章 3.7.5）。语言不提供独立的引脚规格或参数数值范围声明语法。生成器的形参也可以是 <code>Box</code>、<code>Region</code>、<code>Shape</code> 这类几何值（第 5 章 5.2.2），例如环生成器按调用者给出的内框或中心线画环，环的实际位置由生成器自己算。
+</li><li><strong>实现在类体内直接定义 <code>@cell</code> 方法生成结构</strong>：工艺实现类继承 <code>BaseTech</code>，可直接在类体中用 <code>@cell</code> 或 <code>@cell(name=&quot;...&quot;, check_flatten=...)</code>（省略且禁止写 <code>tech=</code>，<code>check_flatten</code> 默认 <code>False</code> 并以实际执行的实现方法自身设定为准，祖先抽象 <code>@cell</code> 的 <code>check_flatten</code> 不约束子类覆盖也不参加 <code>E3-13</code>，第 5 章 5.2.7）定义类内 <code>@cell</code> 方法覆盖接口的抽象 <code>@cell</code> 方法，所得即为普通 <code>@cell</code> 的生成结果 <code>Structure</code>，命名、缓存与放置按第 5、8、11 章：
+<ul>
+<li>类内 <code>@cell</code> 方法以实际接收类为隐式首参 <code>self</code>，方法体与默认名字模板中可直接经 <code>self.xxx</code> 读取该实现类的全部公私层属性、规则常数、辅助方法与同类的其他类内 <code>@cell</code> 方法，不必拆出顶层私有 <code>@cell</code> 再写转发方法；
+</li><li>类内 <code>@cell</code> 方法不在进入入口前按 18.4.3 第 2 步核对，而在<strong>每次被调用时</strong>核对接收类 <code>self</code> 必须就是本次运行唯一选定绑定的那个实现类本身（<code>self is bound_impl</code>，否则报 <code>E18-4</code>），从而允许多入口源码同时加载多套 PDK 实现包而不误报；
+</li><li>若接口将某生成器约定为普通抽象方法 <code>def GEN(self, ...) -&gt; Structure: ABSTRACT</code>，实现亦须以普通方法覆盖（内部可调用本包写 <code>tech=Mock180</code> 或 <code>tech=BaseTech</code> 的模块顶层辅助 <code>@cell</code> 并返回其 <code>Structure</code>）；可调用种类必须与祖先一致，用普通方法覆盖类内 <code>@cell</code> 方法、用类内 <code>@cell</code> 方法覆盖普通方法，或以无隐式接收者槽位的模块顶层 <code>@cell</code> 赋给类属性覆盖祖先方法（<code>PTAP = PTAP</code> / <code>Sky130.PTAP = PTAP</code> 挂载写法），均在加载收尾第 3 步报 <code>E3-13</code>（第 3 章 3.7.3、3.7.5）。
+</li></ul>
+</li><li><strong>加载收尾检查覆盖签名兼容（允许尾部可选扩展），调用期由 <code>tech()</code> 视图形参守门，尺寸范围由 PDK 检查</strong>：
+<ul>
+<li><strong>覆盖签名核对与尾部可选扩展（<code>E3-13</code>）</strong>：加载收尾第 3 步（第 3 章 3.7.5）逐一比较子类有效方法/类内 <code>@cell</code> 方法与方法解析顺序中全部同名祖先方法：除隐式接收者首参外，接口已声明的前缀用户形参在实现中必须保持<strong>同名、同序，且必选/可选性（有无缺省值）严格不变</strong>，形参类型与返回类型标注满足逆变/协变兼容，但<strong>允许实现类在形参表末尾追加任意个带默认值的工艺专有可选普通形参或可选仅限关键字形参</strong>（例如接口只声明 <code>(self, w: num, l: num, nf: int = 1, gate: str = &quot;t&quot;)</code>，某实现可在末尾合法追加 <code>sd_l: num | None = None</code>），违反任一项在加载收尾报 <code>E3-13</code>（定位优先级按第 3 章 3.7.5 取最终生效绑定语句起点）；
+</li><li><strong><code>tech()</code> 视图形参守门（<code>E3-8</code>）</strong>：在有活动 <code>@cell</code> 时经 <code>tech()</code> 视图读取方法或类内 <code>@cell</code> 方法，返回的受限绑定可调用对象永久携带该 <code>@cell(tech=...)</code> <strong>所声明接口可见的方法签名</strong>（18.4.4 第 2 项）：不论直接调用、存入变量、转交辅助函数还是经 <code>*args</code>/<code>**kwargs</code> 解包调用，凡传入所声明接口签名之外的实现类尾部私有可选参数或多余位置实参，当场报 <code>E3-8</code>；只有声明具体实现类（如 <code>@cell(tech=Mock180)</code>）或在无活动 <code>@cell</code> 的 <code>@entry</code> 体中调用时，才允许传入该实现的尾部私有可选参数；
+</li><li><strong>缺省值与尺寸检查</strong>：调用通过视图守门后，按实际执行的绑定实现版本绑定实参、填入其可选形参默认值并校验形参类型标注（<code>E2-2</code>）；具体几何尺寸是否处于该 PDK 支持的物理范围内，由 PDK 在生成器内用 <code>if</code> 与 <code>fail(...)</code> 检查（<code>E2-9</code>）。
+</li></ul>
+</li><li><strong>公开的引脚由 <code>cell.pins</code> 查询</strong>：调用 <code>cell = tech().PMOS(w=4)</code> 后，经 <code>cell.pins</code> 查询实际公开的引脚（第 13 章）。PDK 若承诺生成器提供 <code>g</code>、<code>s</code>、<code>d</code>，由该工艺包自己的测试验证，例如检查这三个名字都在 <code>cell.pins</code> 中（18.5.2）。
+</li><li><strong>外框按普通 cell 的规则（<code>set_bbox</code> 与物理标记层分离）</strong>：生成器需要指定显式拼接或宏边界（例如显式外框小于外延的阱/注入层）时调用 <code>set_bbox(box)</code>（第 8 章 8.5.1，只设置逻辑结构外框 <code>s.bbox()</code>，不写出任何 GDS 图形，允许物理图形伸出该外框，重复调用发出 <code>warning:bbox-redefined</code> 并以最后一次有效声明为准）；未调用 <code>set_bbox</code> 时按普通 cell 规则由几何内容与子结构外框并集计算 <code>s.bbox()</code>（第 8 章 8.5.2）。原内置外框层 <code>BOUNDARY</code> 与 <code>boundary_output</code> 已移除；PDK 中名为 <code>PRBOUNDARY</code> 等物理层与普通层无异——若工艺或下游流程需要在该物理层写出矩形标记，由生成器或上层显式执行 <code>place(..., layer=...)</code>，在物理层作图不会自动改变 <code>s.bbox()</code>。需要固定拼接边界的工艺包自行测试外框。
+</li><li><strong>器件 pcell 不跨工艺（资料性说明）</strong>：
+<ul>
+<li>器件级的 cell（晶体管、器件内的接触与叠孔、衬底与阱接触、保护环、电阻、电容等）由各工艺包自己写，按本工艺的全部规则画；
+</li><li>同一工艺的变体（例如两种电压的晶体管）各是一份独立的生成代码，NMOS 与 PMOS 也是两个 pcell；一个工艺包里几个 pcell 共用填接触孔阵列这类小工具，不算复用生成逻辑；
+</li><li>跨工艺复用在 pcell 以上：共用的生成代码经 <code>tech()</code> 的生成器方法取得子 cell，先读它的引脚、锚点、图形与外框，算出位置与连线，再按引用放置；不摊平（第 9 章 9.4.8），也不自己画器件内部的图形。跨器件的阱与注入层连接（把几个子 cell 的阱或注入层连成一块、补上缝）不算器件内部的图形，由上层补画（18.1.6）。18.2.6 的 <code>DIFF_PAIR</code> 就是这样写的。
+</li></ul>
+</li></ul>
+<p>这是写法约定，语言不检查。</p>
+<p>18.2.5 <strong>层契约由接口检查</strong>：哪些层必须分开、哪些层允许同号，是工艺接口的约定，在类的同名初始化方法中比较层值检查（18.2.2）。同一次求值中，语言按底层 <code>(L, D)</code> 比较层值（第 7 章 7.3.3）。例如接口要求 M3 与 M4 分开时写 <code>if self.l_m3 == self.l_m4: fail(&quot;l_m3 and l_m4 must differ&quot;)</code>。PDK 可以让 <code>l_mtop</code> 直接引用其顶层金属，例如在实现类体中写 <code>l_mtop = l_m5</code>。派生工艺沿用祖先的初始化检查。</p>
+<p>接口没有约定的层对，可移植代码不应假设它们同号或异号：两个层值在一个工艺中同号、在另一工艺中异号时，同一份代码的分支、回读或负片裁剪结果可能不同（第 7 章 7.3.3 注）。非输出特殊层的编号空间见第 7 章 7.1.2 与 7.1.4；特殊层之间（例如阻挡层与其他检查层）是否必须互异，同样由接口检查。</p>
+<p>18.2.6 <strong>资料性示例：标准接口、布线子接口与虚构实现</strong>：以下示例不属于语言标准（18.1.1），全部包名、版本、层号与数值均系虚构。层名的物理含义不由语言标准规定：本地互连、首层布线金属与顶层金属等公开名字及其映射，在开发相应 PDK 库时确定（示例按项目习惯以 <code>l_</code> 前缀命名层属性，不作为语言强制语法）。</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：std_cmos/iface.lyk（标准接口包）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(name=<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@abstract</span>
+<span class="c-kw">class</span> <span class="c-def">StdCmos</span>(<span class="c-bi">BaseTech</span>):                 <span class="c-com"># dbu、grid 继承自 BaseTech，仍为 ABSTRACT</span>
+    l_nwell: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span>
+    l_m1: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span>
+    l_v12: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span>
+    l_m2: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span>
+    l_mtop: <span class="c-bi">Layer</span> = <span class="c-const">ABSTRACT</span>             <span class="c-com"># 顶层金属角色层，由 PDK 指向自己的某层金属</span>
+    m1_w: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span>
+    m1_s: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span>
+    m1_pitch: <span class="c-bi">num</span> = <span class="c-const">ABSTRACT</span>
+
+    <span class="c-dec">@cell</span>
+    <span class="c-kw">def</span> <span class="c-def">PMOS</span>(self, w: <span class="c-bi">num</span>, l: <span class="c-bi">num</span> = <span class="c-num">1.0</span>) -&gt; <span class="c-bi">Structure</span>:
+        <span class="c-str">"""PMOS 器件生成器。"""</span>
+        <span class="c-const">ABSTRACT</span>
+
+    <span class="c-kw">def</span> <span class="c-def">StdCmos</span>(self):
+        <span class="c-kw">if</span> self.m1_pitch &lt; self.m1_w + self.m1_s:
+            <span class="c-bi">fail</span>(<span class="c-str">"m1_pitch must be &gt;= m1_w + m1_s"</span>)
+        <span class="c-kw">if</span> self.l_m1 == self.l_m2:
+            <span class="c-bi">fail</span>(<span class="c-str">"l_m1 and l_m2 must be different layers"</span>)
+
+tech_interface = StdCmos</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：std_cmos_route/iface.lyk（布线子接口包）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(name=<span class="c-str">"std_cmos_route"</span>, version=<span class="c-str">"revA"</span>)
+
+CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@abstract</span>
+<span class="c-kw">class</span> <span class="c-def">StdCmosRoute</span>(CMOS.tech_interface):
+    routing_grid: <span class="c-bi">dict</span> = <span class="c-const">ABSTRACT</span>        <span class="c-com"># 约定：{层名: (方向, 第一条中心线坐标, 轨距)}，单位 μm</span>
+
+    <span class="c-kw">def</span> <span class="c-def">StdCmosRoute</span>(self):
+        <span class="c-kw">for</span> name, track <span class="c-kw">in</span> self.routing_grid.items():
+            direction, offset, pitch = track
+            <span class="c-kw">if</span> pitch &lt;= <span class="c-num">0</span> <span class="c-kw">or</span> <span class="c-bi">floor</span>(offset, self.grid) != offset:
+                <span class="c-bi">fail</span>(<span class="c-str">"bad routing track for "</span> + name)
+
+tech_interface = StdCmosRoute</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：mock180/impl.lyk（虚构 PDK 实现包）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(name=<span class="c-str">"mock180"</span>, version=<span class="c-str">"revA"</span>)
+
+ROUTE = <span class="c-bi">use</span>(<span class="c-str">"std_cmos_route"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-kw">def</span> <span class="c-def">_conn</span>(nw: <span class="c-bi">Layer</span>, m1: <span class="c-bi">Layer</span>, v12: <span class="c-bi">Layer</span>, m2: <span class="c-bi">Layer</span>) -&gt; <span class="c-bi">Connectivity</span>:
+    psub = <span class="c-bi">derive_layer</span>(<span class="c-str">"psub"</span>, <span class="c-bi">chip_bounds</span>() - nw)
+    <span class="c-kw">return</span> <span class="c-bi">connectivity</span>(
+        derive=[psub],
+        conductors=[psub, nw, m1, m2],
+        <span class="c-bi">connect</span>=[<span class="c-bi">connect</span>(via=v12, joins=[m1], to=m2)],
+    )
+
+<span class="c-kw">class</span> <span class="c-def">Mock180</span>(ROUTE.tech_interface):
+    dbu = <span class="c-num">1</span> * <span class="c-bi">nm</span>
+    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span>
+
+    <span class="c-com"># 开头集中明文列出全部公私层属性（上层 cell 仍受 tech() 接口视野 E18-12 保护看不到私有层）</span>
+    l_nwell: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">10</span>, <span class="c-num">0</span>)
+    l_diff: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">11</span>, <span class="c-num">0</span>)         <span class="c-com"># 接口未公开的私有前端层</span>
+    l_poly: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">12</span>, <span class="c-num">0</span>)         <span class="c-com"># 接口未公开的私有前端层</span>
+    l_m1: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">20</span>, <span class="c-num">0</span>)
+    l_m1_pin: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">20</span>, <span class="c-num">2</span>)       <span class="c-com"># 接口未公开的引脚标记层</span>
+    l_m1_lbl: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">20</span>, <span class="c-num">5</span>)       <span class="c-com"># 接口未公开的标签层</span>
+    l_v12: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">21</span>, <span class="c-num">0</span>)
+    l_m2: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">22</span>, <span class="c-num">0</span>)
+    l_mtop: <span class="c-bi">Layer</span> = l_m2                 <span class="c-com"># 两层金属的虚构工艺：顶层金属即 M2</span>
+
+    m1_w = <span class="c-num">1.0</span>
+    m1_s = <span class="c-num">1.0</span>
+    m1_pitch = <span class="c-num">2.0</span>
+    routing_grid = {<span class="c-str">"m1"</span>: (<span class="c-str">"H"</span>, <span class="c-num">0.5</span>, <span class="c-num">2.0</span>), <span class="c-str">"m2"</span>: (<span class="c-str">"V"</span>, <span class="c-num">0.5</span>, <span class="c-num">2.0</span>)}
+
+    <span class="c-bi">layer_map</span> = <span class="c-bi">layer_map</span>({
+        (<span class="c-num">10</span>, <span class="c-num">0</span>): l_nwell, (<span class="c-num">11</span>, <span class="c-num">0</span>): l_diff, (<span class="c-num">12</span>, <span class="c-num">0</span>): l_poly, (<span class="c-num">20</span>, <span class="c-num">0</span>): l_m1,
+        (<span class="c-num">20</span>, <span class="c-num">2</span>): l_m1_pin, (<span class="c-num">20</span>, <span class="c-num">5</span>): <span class="c-const">None</span>, (<span class="c-num">21</span>, <span class="c-num">0</span>): l_v12, (<span class="c-num">22</span>, <span class="c-num">0</span>): l_m2,
+    })
+    <span class="c-bi">connectivity</span> = _conn(l_nwell, l_m1, l_v12, l_m2)
+
+    <span class="c-dec">@cell</span>(name=<span class="c-str">"mock_pmos_w{floor(w * 1000)}_l{floor(l * 1000)}"</span>)
+    <span class="c-kw">def</span> <span class="c-def">PMOS</span>(self, w: <span class="c-bi">num</span>, l: <span class="c-bi">num</span> = <span class="c-num">1.0</span>, sd_ext: <span class="c-bi">num</span> = <span class="c-num">0.0</span>) -&gt; <span class="c-bi">Structure</span>:
+        <span class="c-com"># 保持 StdCmos.PMOS 的 (w, l=1.0) 前缀签名，并在末尾合法追加本工艺私有可选参数 sd_ext</span>
+        <span class="c-kw">if</span> w &lt; <span class="c-num">3</span> <span class="c-kw">or</span> w &gt; <span class="c-num">8</span>:
+            <span class="c-bi">fail</span>(<span class="c-str">"mock180 PMOS supports 3 &lt;= w &lt;= 8"</span>)      <span class="c-com"># tech().PMOS(w=9) 在此报 E2-9</span>
+        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w + <span class="c-num">2</span>, l + <span class="c-num">4</span> + sd_ext)), <span class="c-bi">layer</span>=self.l_nwell)  <span class="c-com"># 生成器画自己的最小阱（18.1.6）</span>
+        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">1</span>), (w + <span class="c-num">1</span>, l + <span class="c-num">3</span> + sd_ext)), <span class="c-bi">layer</span>=self.l_diff)
+        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0.5</span>, <span class="c-num">2</span>), (w + <span class="c-num">1.5</span>, l + <span class="c-num">2</span>)), <span class="c-bi">layer</span>=self.l_poly)
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"g"</span>, <span class="c-bi">layer</span>=self.l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">2</span>), (<span class="c-num">0.5</span>, l + <span class="c-num">2</span>))))
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"s"</span>, <span class="c-bi">layer</span>=self.l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">1</span>), (w + <span class="c-num">1</span>, <span class="c-num">1.5</span>)), label_pos=(<span class="c-num">1.25</span>, <span class="c-num">1.25</span>)))
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"d"</span>, <span class="c-bi">layer</span>=self.l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">1</span>, l + <span class="c-num">2.5</span>), (w + <span class="c-num">1</span>, l + <span class="c-num">3</span> + sd_ext))))
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"b"</span>, <span class="c-bi">layer</span>=self.l_nwell, label_pos=(<span class="c-num">0.25</span>, <span class="c-num">0.25</span>)))      <span class="c-com"># 体端是普通 pin（18.1.6）</span>
+
+    <span class="c-kw">def</span> <span class="c-def">render_pin</span>(self, p: <span class="c-bi">Pin</span>):                           <span class="c-com"># 覆盖 BaseTech 的缺省画法</span>
+        on_m1 = p.<span class="c-bi">layer</span> == self.l_m1
+        <span class="c-kw">if</span> p.shape <span class="c-kw">is</span> <span class="c-kw">not</span> <span class="c-const">None</span>:
+            <span class="c-bi">place</span>(p.shape, <span class="c-bi">layer</span>=p.<span class="c-bi">layer</span>)                   <span class="c-com"># 接入图形画在绘图层</span>
+            <span class="c-kw">if</span> on_m1:
+                <span class="c-bi">place</span>(p.shape, <span class="c-bi">layer</span>=self.l_m1_pin)         <span class="c-com"># 另画引脚标记层</span>
+        <span class="c-kw">if</span> p.label_pos <span class="c-kw">is</span> <span class="c-kw">not</span> <span class="c-const">None</span>:
+            <span class="c-bi">place</span>(<span class="c-bi">text</span>(p.label_pos, p.name), <span class="c-bi">layer</span>=self.l_m1_lbl <span class="c-kw">if</span> on_m1 <span class="c-kw">else</span> p.<span class="c-bi">layer</span>)
+
+tech_impl = Mock180</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：analog_lib/dp.lyk（可复用库包，只依赖基础接口）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(name=<span class="c-str">"analog_lib"</span>, version=<span class="c-str">"revA"</span>)
+
+CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"diff_pair_w{floor(w * 1000)}"</span>, <span class="c-bi">tech</span>=CMOS.tech_interface)
+<span class="c-kw">def</span> <span class="c-def">DIFF_PAIR</span>(w: <span class="c-bi">num</span>) -&gt; <span class="c-bi">Structure</span>:
+    t = <span class="c-bi">tech</span>()                           <span class="c-com"># 可读 StdCmos 及其祖先的成员与可见方法签名</span>
+    left = <span class="c-bi">place</span>(t.PMOS(w=w), x=<span class="c-num">0</span>, y=<span class="c-num">0</span>)
+    <span class="c-bi">place</span>(t.PMOS(w=w), x=left.bbox().x1 + t.m1_pitch, y=<span class="c-num">0</span>)</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：top.lyk（顶层设计与入口）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+ROUTE = <span class="c-bi">use</span>(<span class="c-str">"std_cmos_route"</span>, version=<span class="c-str">"revA"</span>)
+alib = <span class="c-bi">use</span>(<span class="c-str">"analog_lib"</span>, version=<span class="c-str">"revA"</span>)
+pdk = <span class="c-bi">use</span>(<span class="c-str">"mock180"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"ota_core"</span>, <span class="c-bi">tech</span>=ROUTE.tech_interface)
+<span class="c-kw">def</span> <span class="c-def">OTA_CORE</span>() -&gt; <span class="c-bi">Structure</span>:
+    t = <span class="c-bi">tech</span>()
+    dp = <span class="c-bi">place</span>(alib.DIFF_PAIR(w=<span class="c-num">4.0</span>), x=<span class="c-num">0</span>, y=<span class="c-num">0</span>)
+    direction, y0, pitch = t.routing_grid[<span class="c-str">"m1"</span>]
+    half = t.m1_w / <span class="c-num">2</span>
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, y0 - half), (dp.bbox().x1, y0 + half)), <span class="c-bi">layer</span>=t.l_m1) <span class="c-com"># 沿第一条 M1 轨道走线</span>
+
+<span class="c-dec">@entry</span>(libname=<span class="c-str">"ota_chip"</span>, <span class="c-bi">tech</span>=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)
+<span class="c-kw">def</span> <span class="c-def">main</span>():
+    <span class="c-bi">place</span>(OTA_CORE())</code></pre></figure>
+<p>加载结束后，类的加载收尾依次核对：<code>BaseTech</code>、<code>StdCmos</code>、<code>StdCmosRoute</code> 标了 <code>@abstract</code>，不单独作为接收类初始化；<code>Mock180</code> 未标 <code>@abstract</code>，是具体实现类——第 1 步确认沿 MRO 已无未覆盖的 <code>ABSTRACT</code> 属性或方法，第 2 步确认 <code>l_*</code>、规则数值与 <code>routing_grid</code> 均满足祖先属性类型标注，第 3 步确认类内 <code>@cell</code> 方法 <code>Mock180.PMOS</code> 保留了 <code>StdCmos.PMOS</code> 的前缀形参 <code>(w: num, l: num = 1.0)</code> 并仅在末尾追加带默认值的可选形参 <code>sd_ext: num = 0.0</code>（兼容通过），第 4 步以 <code>Mock180</code> 为 <code>self</code> 依次执行 <code>StdCmosRoute</code>、<code>StdCmos</code>、<code>BaseTech</code> 的同名初始化方法并冻结全部类。随后兼容性检查确认入口的 <code>tech=</code> 非 <code>@abstract</code> 类，确认 <code>Mock180</code> 满足模块顶层 cell <code>DIFF_PAIR</code> 声明的 <code>StdCmos</code> 与 <code>OTA_CORE</code> 声明的 <code>StdCmosRoute</code>，再核对 <code>Mock180</code> 的标准成员后进入 <code>main</code>。求值阶段，<code>DIFF_PAIR</code> 经 <code>tech()</code> 只能读 <code>StdCmos</code> 及其祖先的成员（读 <code>t.routing_grid</code> 或私有层 <code>t.l_diff</code> 报 <code>E18-12</code>），且 <code>t.PMOS</code> 受 <code>StdCmos.PMOS</code> 可见签名守门（若在 <code>DIFF_PAIR</code> 中传 <code>t.PMOS(w=w, sd_ext=0.2)</code> 当场报 <code>E3-8</code>，即使把 <code>fn = t.PMOS</code> 转交辅助函数或用 <code>**kwargs</code> 调用也一样拦截）；<code>OTA_CORE</code> 声明的是布线子接口，可以读 <code>routing_grid</code>。若入口绑定的实现只继承 <code>StdCmos</code>，<code>OTA_CORE</code> 的要求不满足，在进入 <code>main</code> 之前报 <code>E18-4</code>。本次输出的 <code>DBU</code>、<code>GRID</code> 取入口写的 <code>dbu=</code>、<code>grid=</code>，这里即 <code>Mock180</code> 自己的值。</p>
+<h2 id="s-18-3">18.3 接口继承与满足关系<a class="h-anchor" href="#s-18-3" aria-label="#">#</a></h2>
+<p>18.3.1 <strong>接口继承</strong>：子接口是继承父接口类并标 <code>@abstract</code> 的抽象类（18.2.1），可以继承多个父接口；方法解析顺序按 C3 线性化确定（第 3 章 3.7.2，基类重复或无法线性化报 <code>E3-9</code>）。在类的加载收尾阶段（第 3 章 3.7.5 第 2、3 步），子接口（含多继承组合接口）同样接受全祖先契约核对：属性与方法不得跨种类覆盖，具体属性值与子接口属性类型标注须满足全部同名祖先的属性类型标注（<code>E2-2</code>），同名方法或类内 <code>@cell</code> 方法必须同时与方法解析顺序中全部同名祖先满足可调用种类一致、前缀用户形参（名、序、必选/可选性）保持、仅尾部可选扩展及类型标注逆变/协变兼容（<code>E3-13</code>）。其余语义层面的行为契约（如间距下界含义、承诺公开的引脚名）在初始化方法检查（<code>E2-9</code>）或调用与自测时验证。</p>
+<p>18.3.2 <strong>实现满足接口的判定</strong>：称类 <code>C</code> <strong>满足</strong> 类 <code>I</code>，当且仅当 <code>I</code> 出现在 <code>C</code> 的方法解析顺序中（按名义继承判定）。只具有同名属性与方法而不继承 <code>I</code> 的类不满足 <code>I</code>。一个实现可以同时满足多个彼此无关的接口，例如 <code>class Mock180(DeviceTech, RoutingTech):</code> 同时满足依赖 <code>DeviceTech</code> 的器件库与依赖 <code>RoutingTech</code> 的布线库，接口之间无需有继承关系。每个类都满足它自己及其全部祖先，全部工艺类都满足 <code>BaseTech</code>。cell 以元组声明多个类时，所绑定实现须满足其中每一个（18.4.1）。</p>
+<h2 id="s-18-4">18.4 依赖声明、实现选定与求值阶段读取<a class="h-anchor" href="#s-18-4" aria-label="#">#</a></h2>
+<p>18.4.1 <strong>cell 声明所需接口：模块顶层 <code>@cell(tech=...)</code> 与工艺类内 <code>@cell</code> 方法</strong>：</p>
+<ul>
+<li><strong>模块顶层 <code>@cell(tech=...)</code></strong>：模块顶层定义的每个 <code>@cell</code> 都必须用关键字参数 <code>tech</code> 声明它所需的工艺类，例如 <code>@cell(tech=CMOS.tech_interface)</code>（模块顶层裸写无括号 <code>@cell</code> 在语法阶段报 <code>E18-7</code>，第 1 章 1.3.1；写 <code>@cell(...)</code> 省略 <code>tech</code> 或取值非法在模块加载执行装饰器时报 <code>E18-7</code>，未知关键字先报 <code>E3-8</code>，第 5 章 5.2.6）。<code>tech</code> 的取值为继承 <code>BaseTech</code> 的类（<code>@abstract</code> 接口类或具体实现类），或由这样的类组成的非空元组：通常写 <code>@abstract</code> 接口类；只服务某个 PDK 的顶层辅助 cell 可以直接写该具体实现类，表示这个 cell 属于这个 PDK（18.4.3）；不需要任何工艺数据的 cell 写 <code>tech=BaseTech</code>，与任何实现都兼容。装饰器参数在执行该 <code>@cell</code> 定义语句时求值（模块加载阶段，第 3 章 3.4.4），因此顶层 cell 的要求无需执行 cell 体即可取得。
+</li><li><strong>工艺类内的 <code>@cell</code> 方法（省略 <code>tech=</code>）</strong>：在继承 <code>BaseTech</code> 的类体中定义的类内 <code>@cell</code> 方法（<code>@cell</code> 或 <code>@cell(name=&quot;...&quot;, check_flatten=...)</code>，第 5 章 5.2.7、18.2.4）隐式归属接收实现类 <code>self</code>，<strong>不得</strong>写 <code>tech=</code>（显式传入 <code>tech=</code> 或在不继承 <code>BaseTech</code> 的类体内使用 <code>@cell</code> 报 <code>E18-7</code>）。
+</li><li><strong>元组</strong>：顶层 <code>@cell(tech=(DeviceTech, RoutingTech))</code> 表示所绑定实现须同时满足元组中的每一个类（18.3.2），cell 中 <code>tech()</code> 可读的成员为这些类成员的并集（18.4.4）。cell 同时用到两个无继承关系的接口时直接写元组，不必另定义一个组合接口类；组合接口类是新类，实现须继承它本身才算满足。
+</li><li><strong>收集与核对（区分顶层纯接口 cell 与类内/具体实现 cell）</strong>：加载器登记每个模块顶层 <code>@cell</code> 时收集其 <code>tech</code> 声明。声明全是 <code>@abstract</code> 接口类（含 <code>BaseTech</code>）的<strong>模块顶层 cell</strong> 在加载结束后统一核对，不论该 cell 本次是否会被调用；声明中含具体实现类的模块顶层 cell，以及<strong>全部工艺类内的 <code>@cell</code> 方法</strong>，均不在进入入口前核对，而在每次被调用时核对（18.4.3；因此专用于特定能力子接口如 <code>6M</code>/高压的顶层模块 cell 宜按能力分模块或分包存放，以免未实现该子接口的另一工艺在同一多入口文件中导入该顶层 cell 时触发入口前 <code>E18-4</code>）。
+</li><li><strong>只有 cell 与入口声明工艺</strong>：<code>package(...)</code> 不声明工艺依赖，也没有独立的声明函数。
+</li><li><strong>声明决定可读范围与可见签名</strong>：cell 中经 <code>tech()</code> 只能读所声明类的成员，且经 <code>tech()</code> 取得的方法与类内 <code>@cell</code> 方法只能按所声明类可见的签名传参（18.4.4）。声明本身不阻止经视图调用的方法内部通过 <code>self</code> 访问实现私有成员（18.4.4 第 2 项），也不阻止将类对象作为实参显式传入。所绑定实现是全部 cell 的隐式输入与缓存依赖（18.4.2）。
+</li></ul>
+<p>18.4.2 <strong>所选入口指定唯一实现：<code>@entry(tech=...)</code></strong>：每个入口都必须用关键字参数 <code>tech</code> 指定本入口运行时使用的工艺实现，通常写作所导入实现包的导出名：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>pdk = <span class="c-bi">use</span>(<span class="c-str">"mock180"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)
+<span class="c-kw">def</span> <span class="c-def">main</span>():
+    <span class="c-bi">place</span>(OTA())</code></pre></figure>
+<ul>
+<li><strong>取值</strong>：继承 <code>BaseTech</code> 的类，否则报 <code>E18-7</code>；并且必须是<strong>未标 <code>@abstract</code> 的具体实现类</strong>（第 3 章 3.7.6；未标 <code>@abstract</code> 但漏实现 <code>ABSTRACT</code> 成员的具体类已在加载收尾第 1 步报 <code>E2-12</code>）。这一点在加载收尾完成后的兼容性检查第 1 步核对（18.4.3），若绑定的是 <code>@abstract</code> 抽象类则报 <code>E18-11</code>。
+</li><li><strong>只绑定所选入口指定的实现</strong>：每次运行只绑定所选入口（第 5 章 5.6.1）的 <code>tech</code> 指定的实现；同一源码中其他入口的 <code>tech</code> 不触发绑定，也不参加 18.4.3 第 2、3 项的核对，但同样须是非 <code>@abstract</code> 的具体实现类（18.4.3 第 1 项）。语言没有独立的绑定函数，求值配置也不能另行指定或替换所选入口的实现。单 cell 测试入口没有 <code>@entry</code>，其实现取自该次测试运行的求值配置，同样必须是继承 <code>BaseTech</code> 且未标 <code>@abstract</code> 的具体实现类（第 5 章 5.7.1）。
+</li><li><strong>一次运行恰好一个实现</strong>：每次运行都绑定且只绑定一个工艺实现，全部包与设计共享这一个实现（第 4 章 4.4.3）。
+</li><li><strong>隐式输入与缓存依赖</strong>：所绑定的实现是本次运行的输入（第 0 章 0.4.1），也是每个 <code>@cell</code> 的隐式输入与缓存依赖，不论该 cell 声明了哪些类、是否实际调用了 <code>tech()</code>（第 5 章 5.4.2 第 4 项）。只声明 <code>tech=BaseTech</code> 的 cell 放置的子 cell 与 pin 的渲染（18.1.7）仍可能取决于所绑定的实现，因此同样以实现为缓存依赖。
+</li><li><strong>缓存验收用例</strong>：同一设计源码中某 cell 读取 <code>tech().m1_s</code>，先后绑定虚构实现 <code>mock_a</code>（<code>m1_s = 0.20</code>）与 <code>mock_b</code>（<code>m1_s = 0.30</code>）：两次的冷热求值各自几何等价，不互串缓存；<code>mock_a</code> 主包字节不变而只更换它所导入的辅助包时，缓存必须失效。
+</li></ul>
+<p>注：未被所选入口绑定的实现包只要被导入，仍随所在模块加载，其中的实现类照常在加载收尾时初始化（第 3 章 3.7.5 第 2 项；18.5.1）。</p>
+<p>18.4.3 <strong>入口实现与兼容性检查</strong>：全部模块加载完毕、类的加载收尾（第 3 章 3.7.5，含无残留 <code>ABSTRACT</code>、属性类型、覆盖签名检查与各具体实现类的初始化检查及递归冻结）完成之后，进入所选入口（或单 cell 测试的目标 cell）之前，解释器按下列次序检查：</p>
+<ol>
+<li>每个已加载 <code>@entry</code> 的 <code>tech</code>（不论该入口是否被选中），以及单 cell 测试配置给出的实现，都必须是未标 <code>@abstract</code> 的具体实现类，否则报 <code>E18-11</code>。是否为具体实现类只看该类是否标了 <code>@abstract</code>，与本次绑定哪个实现无关。
+</li><li>按<strong>模块顶层 cell</strong> 的登记次序，逐项核对 <code>tech</code> 声明全是 <code>@abstract</code> 接口类（第 3 章 3.7.6，含 <code>BaseTech</code>）的已加载模块顶层 cell：所绑定实现必须满足声明中的每一个类（18.3.2），否则报 <code>E18-4</code>。
+</li><li>检查所绑定实现的标准成员（18.1.3），值不符合约定报 <code>E18-9</code>；<code>tool_config</code> 的路径在此时解析，并核对路径留在包根之内、文件存在（18.1.3）。
+</li></ol>
+<p>第 2 项不看模块顶层 cell 本次是否会被调用，只要已加载，其声明即参加核对。例如器件库依赖 <code>DeviceTech</code>、布线库依赖 <code>RoutingTech</code>，所选入口绑定的实现只继承 <code>DeviceTech</code> 时，即使入口没有调用任何布线 cell，也在进入入口之前报 <code>E18-4</code>。</p>
+<p><strong>含具体实现类的模块顶层 cell 与全部工艺类内的 <code>@cell</code> 方法在调用时核对</strong>：</p>
+<ul>
+<li>模块顶层 <code>@cell(tech=...)</code> 的 <code>tech</code> 声明中只要有一个具体实现类（未标 <code>@abstract</code>），该 cell 就不参加第 2 项，而在每次被调用时核对，时点在实参绑定（<code>E3-8</code>）、形参类型标注检查（<code>E2-2</code>）与禁止值检查（<code>E5-1</code>，第 5 章 5.2.2 第 3 项）之后、名字模板求值（第 5 章 5.2.3）之前：所绑定实现必须满足声明中的每一个类，否则报 <code>E18-4</code>，诊断按 cell 生成调用栈报告（第 3 章 3.6.3 第 3 项）；
+</li><li>工艺类内的 <code>@cell</code> 方法（18.2.4、第 5 章 5.2.7）同样不参加第 2 项，而在每次被调用的同一时点核对其绑定接收者 <code>self</code> <strong>必须就是本次运行唯一选定绑定的那个实现类本身</strong>（<code>self is bound_impl</code>，否则报 <code>E18-4</code>）。因此：① 一次运行同时加载 <code>mock180</code> 与 <code>mock65</code> 多套 PDK 包时，未被选定 PDK 类体内的 <code>@cell</code> 方法（以及写 <code>tech=Mock180</code> 的顶层辅助 cell）只要不被调用就不报错；② 当入口绑定派生实现类 <code>InputReview(Mock180)</code> 时，经 <code>tech().PMOS(...)</code> 或 <code>InputReview.PMOS(...)</code> 调用合法且 <code>self</code> 与内部 <code>tech()</code> 合一，而直接绕过派生类写 <code>Mock180.PMOS(...)</code> 因 <code>Mock180 is not InputReview</code> 报 <code>E18-4</code>。
+</li></ul>
+<p>核对失败的诊断都应指出未被满足的 cell 及其定义位置、它声明的类（或绑定接收类）以及所绑定的实现类。</p>
+<p>18.4.4 <strong>求值阶段读取：<code>tech()</code> 与工艺视图</strong>：预声明内置函数 <code>tech()</code> 不接受实参（传入实参报 <code>E3-8</code>），返回本次运行所绑定实现的<strong>工艺视图</strong>（<code>type()</code> 为 <code>&quot;tech&quot;</code>）。求值阶段任何位置都可以调用 <code>tech()</code>。</p>
+<p>视图相当于 Java 里把实现对象放进接口类型的变量：它把所绑定的实现类强制转换回调用位置所声明的接口类。接口里有的成员，取实现类上的值（实现的值覆盖接口的占位值或缺省值）；接口里没有的成员，一律看不到。具体规定如下：</p>
+<ol>
+<li><strong>可读名字是所声明类的成员</strong>：可读范围在调用 <code>tech()</code> 时确定，此后不变。
+<ul>
+<li>有活动 <code>@cell</code> 时：执行 <code>tech()</code> 那一刻最内层活动 cell 所声明的工艺类（模块顶层 <code>@cell</code> 为其 <code>tech=</code> 声明中的各类；工艺类内 <code>@cell</code> 方法为<strong>定义该方法的类</strong>，第 5 章 5.2.7）的成员名。一个类的成员名指沿该类方法解析顺序可以读到的全部属性名与方法名（含类内 <code>@cell</code> 方法名），包括其祖先与 <code>BaseTech</code> 的成员；声明是元组时取各类成员名的并集。经普通辅助函数与普通类方法间接执行的 <code>tech()</code> 同样按最内层活动 cell 判定；求值 <code>@cell(name=...)</code> 默认模板时，被调 cell 已是活动 cell，按它自己的声明（或定义它的类）判定（第 5 章 5.2.3）。
+</li><li>没有活动 <code>@cell</code> 时（所选入口的执行中，含入口体调用的普通函数与方法）：入口声明的是所绑定的具体实现类，可读实现类的全部成员。
+</li></ul>
+</li></ol>
+<p>读取范围之外的名字报 <code>E18-12</code>，诊断写明该 cell、它声明的类与所读名字；即使所绑定实现类有这个成员也报错。名字在范围内而实现类缺少时报 <code>E2-11</code>（第 2 章；实现类继承所声明的类，通常不会发生）。成员名包括与类同名的初始化方法；求值阶段经视图调用它时类已冻结，方法中的写入报 <code>E2-6</code>（第 3 章 3.7.5）。</p>
+<ol>
+<li><strong>方法与类内 <code>@cell</code> 方法执行实现类的版本，<code>self</code> 不受限，调用方受所声明接口可见签名守门</strong>：经视图读到的属性值就是实现类上的值；读到的普通方法或类内 <code>@cell</code> 方法执行的是所绑定实现类的版本（实现覆盖的优先），调用时 <code>self</code> 是完整的所绑定实现类（第 3 章 3.7.3），不是视图，也不受调用方 cell 的声明限制——这与 Java 的动态分派一致，方法与类内 <code>@cell</code> 方法体内经 <code>self</code> 可以读实现类的全部公私成员，<code>render_pin</code>、生成器与辅助方法同样如此。与此同时，<strong>经视图取出的绑定方法或类内 <code>@cell</code> 句柄永久携带调用 <code>tech()</code> 时所声明类可见的签名 <code>gate_sig</code></strong>（声明为元组且多个接口声明同名方法时，取元组中最具体子接口的签名，无继承关系时取各接口公共可见形参并集）：不论直接调用 <code>tech().PMOS(...)</code>、赋给局部变量、作为回调传给普通辅助函数还是经 <code>*args</code>/<code>**kwargs</code> 解包调用，一律先对 <code>gate_sig</code> 校验允许传入的实参（类内 <code>@cell</code> 先剥离保留关键字 <code>name</code>），凡传入所声明接口未公开的实现类尾部私有可选参数或多余位置实参，当场报 <strong><code>E3-8</code></strong>；通过守门后再交由底层绑定实现版本填入其余可选默认值执行（18.2.4）。只有在声明该具体实现类的 cell 或无活动 <code>@cell</code> 的 <code>@entry</code> 体中取得的 <code>tech()</code> 视图，其 <code>gate_sig</code> 才包含该实现类的尾部私有参数。
+</li><li><strong>视图不是新类，但可匹配接口类型标注</strong>：视图只是这个 cell 看实现类的窗口，不是可以使用的新类。它不能比较，不能哈希（<code>E2-5</code>）；不能被继承（类在加载阶段定义，届时调用 <code>tech()</code> 报 <code>E3-11</code>，基类表达式的值也必须是类对象）；不能作为 <code>@cell</code> 实参（<code>E5-1</code>），因此每个 cell 读工艺都受它自己的声明约束；经视图写入报 <code>E2-6</code>。视图可以存入局部变量、传给普通函数，且当某类型标注写作工艺类 <code>I</code>（如 <code>def helper(t: StdCmos):</code>）时，若该视图在创建时记录的可读声明类集合中至少有一个类的方法解析顺序包含 <code>I</code>，则该视图匹配 <code>: I</code>（否则报 <code>E2-2</code>；直接把类对象本身传给 <code>t: StdCmos</code> 时按类的 MRO 核对兼容，不把类对象自动包装为受限视图，第 2 章 2.1.7）。视图在布尔上下文中为真；<code>str()</code> 与 <code>repr()</code> 写作 <code>&lt;tech NAME&gt;</code>，<code>NAME</code> 为所绑定实现类的类名（第 2 章 2.3.4）。类对象本身（例如 <code>pdk.tech_impl</code>）仍可按第 2 章 2.6.3 作为 <code>@cell</code> 实参，只有视图不能传。
+</li></ol>
+<p>其余规定：</p>
+<ul>
+<li><strong>只能在求值阶段执行</strong>：加载阶段直接或间接执行到 <code>tech()</code> 一律报 <code>E3-11</code>，诊断明确提示“加载阶段不能访问 tech()”。这包括模块顶层语句及其调用的函数、<code>def</code>/<code>@cell</code>/<code>@entry</code> 定义时求值的默认参数与装饰器参数、类体语句，以及加载收尾执行的类初始化方法（第 3 章 3.5.1、3.7.5）。定义含 <code>tech()</code> 的函数本身合法；模块顶层调用该函数且调用实际执行到 <code>tech()</code> 时，在该处报错。类初始化方法经 <code>self</code> 读取自身属性，不需要 <code>tech()</code>。
+</li><li>需要工艺值作默认参数时，可写 <code>def C(w: num | None = None):</code>，在 cell 体内用 <code>if w is None: w = tech().m1_w</code>。
+</li></ul>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"revA"</span>)
+pdk = <span class="c-bi">use</span>(<span class="c-str">"mock180"</span>, version=<span class="c-str">"revA"</span>)
+
+<span class="c-kw">def</span> <span class="c-def">m1_rule</span>(t: CMOS.tech_interface) -&gt; <span class="c-bi">num</span>:
+    <span class="c-kw">return</span> t.m1_w + t.m1_s                <span class="c-com"># 接受满足 StdCmos 的 tech() 视图或类对象</span>
+
+<span class="c-com"># W = tech().m1_w                         # 加载阶段执行到 tech()：E3-11</span>
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"bar_k{k}"</span>, <span class="c-bi">tech</span>=CMOS.tech_interface)
+<span class="c-kw">def</span> <span class="c-def">BAR</span>(k: <span class="c-bi">int</span>, w: <span class="c-bi">num</span> | <span class="c-const">None</span> = <span class="c-const">None</span>) -&gt; <span class="c-bi">Structure</span>:
+    t = <span class="c-bi">tech</span>()
+    <span class="c-kw">if</span> w <span class="c-kw">is</span> <span class="c-const">None</span>:
+        w = t.m1_w                        <span class="c-com"># m1_w 是 StdCmos 的成员</span>
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (k * m1_rule(t), w)), <span class="c-bi">layer</span>=t.l_m1)
+    <span class="c-com"># t.routing_grid                      # E18-12：StdCmos 及其祖先没有该成员，即使 Mock180 有</span>
+    <span class="c-com"># t.PMOS(w=4.0, sd_ext=0.2)           # E3-8：sd_ext 是 Mock180 尾部私有形参，不在 StdCmos.PMOS 签名内</span>
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"plain_k{k}"</span>, <span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>)
+<span class="c-kw">def</span> <span class="c-def">PLAIN</span>(k: <span class="c-bi">int</span>) -&gt; <span class="c-bi">Structure</span>:
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (k * <span class="c-bi">tech</span>().m1_w, <span class="c-num">1</span>)), <span class="c-bi">layer</span>=<span class="c-bi">layer</span>(<span class="c-num">20</span>, <span class="c-num">0</span>))  <span class="c-com"># 调用 PLAIN(2) 时报 E18-12：m1_w 不是 BaseTech 成员</span>
+
+<span class="c-dec">@entry</span>(<span class="c-bi">tech</span>=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)
+<span class="c-kw">def</span> <span class="c-def">main</span>():
+    lmap = <span class="c-bi">tech</span>().<span class="c-bi">layer_map</span>               <span class="c-com"># 没有活动 cell：可读实现类的全部成员与完整签名</span>
+    tracks = <span class="c-bi">tech</span>().routing_grid
+    <span class="c-bi">place</span>(BAR(<span class="c-num">3</span>))</code></pre></figure>
+<h2 id="s-18-5">18.5 检查的时点与分工<a class="h-anchor" href="#s-18-5" aria-label="#">#</a></h2>
+<p>18.5.1 <strong>进入入口之前的检查次序</strong>：一次运行在进入所选入口之前依次完成：</p>
+<ol>
+<li>加载预声明前导库（附录 I），再按导入依赖加载全部模块，并逐个冻结模块顶层（第 3 章 3.5.1）；
+</li><li>类的加载收尾（第 3 章 3.7.5）：对全部已加载的非 <code>@abstract</code> 具体类核对无残留 <code>ABSTRACT</code> 成员（<code>E2-12</code>），对全部已加载的类核对 MRO 属性类型（<code>E2-2</code>）与方法/类内 <code>@cell</code> 覆盖签名兼容（<code>E3-13</code>），再以每个已加载的具体类为接收类执行同名初始化方法（接口的规则检查与层契约在此执行，任一 <code>fail(...)</code> 报 <code>E2-9</code>），全部成功后递归冻结全部具体类与抽象类的属性（18.2.2、18.2.5）；
+</li><li>入口实现与兼容性检查（18.4.3，<code>E18-11</code>、<code>E18-4</code>、<code>E18-9</code>）；
+</li><li>进入所选入口求值（第 3 章 3.5.1 第 2 项）。
+</li></ol>
+<p>注：按第 3 章 3.7.5，已加载模块中定义的每个类都参加加载收尾。若源码为不同入口导入了多个 PDK 实现包，未被所选入口绑定的实现类同样执行完整性、类型、覆盖签名与同名初始化检查，其失败也会使本次运行失败；导入了的每个 PDK 都必须自洽。</p>
+<p>18.5.2 <strong>运行期检查与工艺包自测的分工</strong>：求值阶段，语言对工艺类只做普通的求值检查：调用方法时按签名绑定实参（<code>E3-8</code>），执行 PDK 写在方法中的 <code>if</code> 与 <code>fail(...)</code>（<code>E2-9</code>），以及各章规定的其他基本错误。下列事项不由语言检查，属于工艺包发布前自身测试的职责（附录 F）：生成器是否公开所承诺的引脚（例如检查 <code>&quot;g&quot; in cell.pins</code>），是否画出所需的外框，在所支持的参数范围内是否都能成功生成，体端 pin 是否经连通规则连到目标阱或衬底（例如在同一阱中放两个体网不同的 PMOS 时，相应的连通断言应报违例），以及官方 DRC/LVS 签核。</p>
+<p>这类测试放在接口包还是实现包，由 PDK 自己约定（资料性说明）。例如同一工艺家族的几个 PDK 共用一套接口时，按接口写的测试可以随接口包，对每个实现各跑一遍。语言不规定测试入口的写法，也不提供生成器规格或引脚规格声明（18.2.4）。</p>
+<h2 id="s-18-6">18.6 单次运行<a class="h-anchor" href="#s-18-6" aria-label="#">#</a></h2>
+<p>18.6.1 <strong>语言只规定单次运行</strong>：语言只规定单次运行的行为。例如两个 PDK 都通过接口检查，其中一个在执行 <code>tech().PMOS(w=9)</code> 时调用 <code>fail(...)</code>，则绑定该 PDK 的那次生成失败。是否汇总多次运行、出具跨工艺的迁移报告由工具决定；哪些结果满足验收条件由项目自行制定。语言不规定迁移报告，也不划分可迁移的等级。原 18.6.2“发布等级”与附录 D 已删除（第 0 章 0.1.4）。</p>
+<h2 id="s-18-7">18.7 本章基本错误<a class="h-anchor" href="#s-18-7" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号；诊断须给出源码位置及所涉接口类、实现类与其所在包的名称和版本）。工艺类的其他错误按所属章节报告：类的定义、装饰器与继承报 <code>E1-6</code>、<code>E3-9</code>、<code>E3-10</code>、<code>E2-2</code>，非法使用 <code>ABSTRACT</code>、非 <code>@abstract</code> 类残留未实现成员或读取未覆盖的 <code>ABSTRACT</code> 属性与方法报 <code>E2-12</code>，属性类型不符报 <code>E2-2</code>，方法或类内 <code>@cell</code> 覆盖签名/种类不兼容报 <code>E3-13</code>，初始化检查与生成器中的 <code>fail(...)</code> 报 <code>E2-9</code>，方法调用的实参绑定（含 <code>tech()</code> 视图签名守门拦截实现尾部私有参数）报 <code>E3-8</code>，加载阶段执行到 <code>tech()</code> 报 <code>E3-11</code>，工艺视图作为 <code>@cell</code> 实参报 <code>E5-1</code>。</p>
+<ul>
+<li><strong>E18-1</strong> ［已作废］原“非法的工艺接口、实现或私有层表声明”。<code>tech_interface(...)</code>、<code>tech_impl(...)</code>、<code>tech_layers(...)</code> 等构造器已取消，接口与实现改为类（18.1.2）。
+</li><li><strong>E18-2</strong> ［已作废］原“工艺接口继承冲突或不兼容”。规则关系与参数范围声明已取消，接口继承按类的方法解析顺序与 <code>E2-2</code>/<code>E3-13</code> 处理（18.3.1）。
+</li><li><strong>E18-3</strong> ［已作废］原“非法的 <code>bind_tech(...)</code> 调用或模块加载期读取 <code>tech</code> 成员”。<code>bind_tech</code> 已取消；加载阶段执行到 <code>tech()</code> 报 <code>E3-11</code>（18.4.4）。
+</li><li><strong>E18-4（所绑定实现不满足 cell 声明的类或类内 <code>@cell</code> 接收者不匹配）</strong>：<code>tech</code> 声明全是 <code>@abstract</code> 接口类的已加载模块顶层 cell，在进入入口前的兼容性检查中，声明中有类不在所绑定实现的方法解析顺序中；或 <code>tech</code> 声明含具体实现类的模块顶层 cell 被调用时，声明中有类不在所绑定实现的方法解析顺序中；或调用工艺类内的 <code>@cell</code> 方法时，其绑定接收者 <code>self</code> 不是本次运行所绑定的唯一实现类本身（<code>self is not bound_impl</code>，18.4.3）。
+</li><li><strong>E18-5</strong> ［已作废］原“工艺实现不满足接口合规检查”。规则检查改由接口初始化方法中的 <code>fail(...)</code> 报 <code>E2-9</code>（18.2.2），生成器实参按方法签名检查报 <code>E3-8</code>（18.2.4）。
+</li><li><strong>E18-6</strong> ［已作废］原“访问工艺接口未导出的成员”。原接口投影已取消；cell 经 <code>tech()</code> 读取所声明类之外的成员改报 <code>E18-12</code>（18.4.4）。
+</li><li><strong>E18-7（工艺声明缺失或非法）</strong>：模块顶层 <code>@cell</code> 或 <code>@entry</code> 裸写无括号（语法阶段报）或没有写 <code>tech=</code>；<code>@cell(tech=...)</code> 的值既不是继承 <code>BaseTech</code> 的类，也不是由这样的类组成的非空元组；<code>@entry(tech=...)</code> 的值或单 cell 测试配置给出的实现不是继承 <code>BaseTech</code> 的类；在不继承 <code>BaseTech</code> 的类体内使用 <code>@cell</code> 装饰方法，或类内 <code>@cell</code> 方法显式传入了 <code>tech=</code>（18.4.1、18.4.2；第 1 章 1.3.1、1.3.6；第 5 章 5.2.6、5.2.7）。
+</li><li><strong>E18-8</strong> ［已作废］原“未绑定实现时调用 <code>tech()</code>”。每个入口都必须以 <code>tech=</code> 绑定实现（18.4.2），不再有未绑定实现的运行。
+</li><li><strong>E18-9（标准成员取值非法）</strong>：所绑定实现的标准成员不符合 18.1.3 的约定，例如 <code>layer_map</code> 不是 <code>layer_map</code> 值、<code>connectivity</code> 既不是连通规则表也不是 <code>None</code>、<code>render_pin</code> 不是普通方法（例如定义为类内 <code>@cell</code> 方法或赋了模块顶层 <code>@cell</code>，第 3 章 3.7.3）或其签名不合 18.1.7（<code>self</code> 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 <code>*args</code>），且没有必填的仅关键字形参）、<code>tool_config</code> 既不是 <code>None</code> 也不是键为非空 <code>string</code>、值为非空相对路径的字典，或其路径越出写下它的类所在包的包根、触及 <code>.git</code>、所指文件不存在或不是常规文件（18.1.3、18.1.7、18.4.3）。<code>dbu</code>、<code>grid</code> 不是标准成员，其取值由 <code>BaseTech</code> 的初始化方法检查（附录 I I.2）。
+</li><li><strong>E18-10</strong> ［已作废］原“未声明 <code>use_tech</code> 的 cell 中执行 <code>tech()</code>”。<code>tech()</code> 在求值阶段总是可以调用，cell 中越界读取报 <code>E18-12</code>（18.4.4）。
+</li><li><strong>E18-11（入口绑定的类是抽象类）</strong>：某个已加载 <code>@entry</code> 的 <code>tech</code>（不论是否被选中；或单 cell 测试配置给出的实现）是标有 <code>@abstract</code> 的抽象类（未标 <code>@abstract</code> 而漏实现 <code>ABSTRACT</code> 成员的具体类已在加载收尾报 <code>E2-12</code>）（18.4.2、18.4.3）。
+</li><li><strong>E18-12（经 <code>tech()</code> 读取所声明类之外的成员）</strong>：有活动 <code>@cell</code> 时取得的工艺视图被读取了不属于该 cell 所声明工艺类成员并集的名字；诊断写明该 cell、它声明的类与所读名字（18.4.4）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="17-reports.html"><span class="sp-dir">← 上一章</span><b>第 17 章 · 报告</b></a><a class="sp-next" href="19-conformance.html"><span class="sp-dir">下一章 →</span><b>第 19 章 · 等价与一致性</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-18-1">18.1 定位、类模型与标准成员</a></li>
+    <li class="lv2"><a href="#s-18-2">18.2 接口与实现的书写、规则检查与层契约</a></li>
+    <li class="lv2"><a href="#s-18-3">18.3 接口继承与满足关系</a></li>
+    <li class="lv2"><a href="#s-18-4">18.4 依赖声明、实现选定与求值阶段读取</a></li>
+    <li class="lv2"><a href="#s-18-5">18.5 检查的时点与分工</a></li>
+    <li class="lv2"><a href="#s-18-6">18.6 单次运行</a></li>
+    <li class="lv2"><a href="#s-18-7">18.7 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

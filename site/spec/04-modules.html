@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 4 章 模块、包与版本 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 4 章：模块、包与版本（Modules, packages and versions）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a class="here" href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（8 节）</summary><ul><li class="lv2"><a href="#s-4-1">4.1 包与包声明</a></li>
+    <li class="lv2"><a href="#s-4-2">4.2 搜索路径、查找与内容哈希判定</a></li>
+    <li class="lv2"><a href="#s-4-3">4.3 load 与 use 的分工</a></li>
+    <li class="lv2"><a href="#s-4-4">4.4 导入封闭、多版本并存与唯一工艺实现</a></li>
+    <li class="lv2"><a href="#s-4-5">4.5 包的结构名改名规则</a></li>
+    <li class="lv2"><a href="#s-4-6">4.6 派生包与显式替换</a></li>
+    <li class="lv2"><a href="#s-4-7">4.7 可选锁定文件</a></li>
+    <li class="lv2"><a href="#s-4-8">4.8 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 4 章</span><span class="chip">正文</span></p><h1>第 4 章　模块、包与版本</h1><p class="spec-en-sub">Modules, packages and versions · <code>docs/spec/04-modules.md</code></p></header>
+<p>本章规定 Laylark 的包定义与包声明、搜索路径与按（包名，版本）查找机制、包内容哈希一致性判定、<code>load</code> 与 <code>use</code> 的分工、导入封闭与不隐式覆盖、多版本并存与工艺实现唯一性、包级结构名改名规则、派生包的显式替换，以及可选的内容哈希锁定文件。</p>
+<h2 id="s-4-1">4.1 包与包声明<a class="h-anchor" href="#s-4-1" aria-label="#">#</a></h2>
+<p>4.1.1 <strong>包的定义、包根与隐式根设计工作区</strong>：在 Laylark 中，工艺接口、工艺实现、单元库、IP 库与设计库均组织为<strong>包（package）</strong>，PDK 包在语言机制上没有特殊地位。一个包由某一个 <code>.lyk</code> 文件（称为<strong>包入口文件</strong>）在其文件标记之后的第一条语句写出 <code>package(name=..., version=...)</code> 声明所定义（第 1 章 1.1.3）。该文件所在目录即该包的<strong>包根（package root）</strong>；包入口文件的文件名与包根的目录名均任意，与包名和版本号无关。包根下的子文件夹可以按功能组织代码，其中的 <code>.lyk</code> 文件仍属于同一个包（例如 <code>cap_tiles/devices/plates.lyk</code> 是包 <code>cap_tiles</code> 的实现文件）。同一包根目录下至多只允许存在一个含 <code>package(...)</code> 声明的文件；独立的包各有自己的包根，一个包的包根不得嵌套位于另一个包的包根目录之内（子文件夹里再出现 <code>package(...)</code> 声明即构成嵌套），否则报 <code>E4-4</code>。不含 <code>package(...)</code> 声明的独立设计目录在求值时构成隐式的<strong>根设计工作区</strong>，其工作区根目录按下列唯一次序确定：若求值配置（第 0 章 0.4.1）显式给出了工作区根目录则取该目录，否则取入口 <code>.lyk</code> 文件所在目录；<code>load</code> 在该工作区内受同等的越界约束，且该工作区内全部经 <code>load</code> 可达的源码文件共同构成第 5 章 5.4.2 第 1 项的源码依赖（具名包按同一条规则）。</p>
+<p>4.1.2 <strong>包声明 <code>package(...)</code> 的字段</strong>：包声明的签名为 <code>package(*, name, version, exports=None, extends=None, replaces=None)</code>，全部参数均为仅限关键字参数；可选参数显式写 <code>None</code> 视同省略。每个参数值都必须<strong>直接写成字面量</strong>，以便工具只扫描源码、不执行模块就能建立包索引：</p>
+<ul>
+<li><code>name</code>（必填，<code>string</code> 字面量）：包名，整个包名须匹配 <code>[A-Za-z0-9_][A-Za-z0-9_-]*</code>，即非空、首字符为 ASCII 字母、数字或下划线，后续字符还允许连字符 <code>-</code>。例如 <code>&quot;3v_io&quot;</code>、<code>&quot;28nm-pdk&quot;</code> 合法，<code>&quot;-pdk&quot;</code>、<code>&quot;analog.ip&quot;</code> 不合法；
+</li><li><code>version</code>（必填，<code>string</code> 字面量）：版本标识，是一个任意字符串，由发布者自选命名格式，无须采用三段数字。版本按原串精确匹配（4.2.2）：<code>&quot;1.2&quot;</code> 与 <code>&quot;1.2.0&quot;</code> 是两个不同的标识，库发布为 <code>&quot;revA&quot;</code> 时调用方也写 <code>version=&quot;revA&quot;</code>。版本串须非空，不得含空白字符、控制字符、<code>@</code>、<code>/</code> 或 <code>:</code>（<code>@</code> 用作包命名空间文字中名字与版本的分隔符，4.3.4；<code>/</code> 与 <code>:</code> 用于豁免与断言名的跨包限定名，第 16 章 16.2.4，含它们的版本会使限定名解析不唯一）；
+</li><li><code>exports</code>（可选，元素为字符串字面量的 <code>list</code> 字面量，元素不重复、非空且不以 <code>_</code> 开头）：显式列出包入口文件自身的导出名清单（4.1.4）；
+</li><li><code>extends</code>（可选，两个字符串字面量组成的 <code>tuple</code> 字面量）与 <code>replaces</code>（可选，元素为字符串字面量的 <code>list</code> 字面量）：成对用于派生包，声明本包扩展的基包及显式替换的导出条目（4.6 节）。
+</li></ul>
+<p>例如 <code>package(name=&quot;3v_io&quot;, version=&quot;revA&quot;, exports=[&quot;PAD&quot;, &quot;VIA&quot;])</code> 合法；把版本写成 <code>version=&quot;rev&quot; + &quot;A&quot;</code>，或把清单写成 <code>exports=PUBLIC_NAMES</code>，都不合法。包声明在建立包索引时静态检查：缺少必填字段、传入未知参数名或按位置传参（这类签名不符也报本码，不报第 3 章的 <code>E3-8</code>）、参数值不是直接写出的字面量、包名或版本串不合上述格式，均报基本错误 <code>E4-6</code>。</p>
+<p>4.1.3 <strong>按 cell 分文件与按需加载</strong>：一个包可在其包根下组织多个 <code>.lyk</code> 文件（例如按 cell 或按功能分文件），内部通过 <code>load(...)</code> 相互引用（4.3.2）。工具可以按入口依赖图只加载实际被引用的 <code>.lyk</code> 文件，不必执行未被依赖树触及的包内文件；已加载文件的静态检查与包内容哈希（4.2.3）仍须严格遵守本章规定。</p>
+<p>4.1.4 <strong>普通模块、包入口与派生包的导出规则</strong>：为区分包内加载与跨包导出，导出符号集合按下列三个层级依次唯一确定：</p>
+<ol>
+<li><strong>普通 <code>.lyk</code> 模块的导出集合（供 <code>load(...)</code> 加载）</strong>：沿用第 3 章 3.1.1，任何 <code>.lyk</code> 模块中以 <code>_</code> 开头的顶层名字以及由 <code>load(...)</code>、<code>use(...)</code> 建立的绑定均为<strong>文件内局部绑定</strong>，不随模块导出；普通模块仅导出本文件在顶层自己定义或赋值（<code>def</code>、<code>@cell</code>、<code>@entry</code>、<code>class</code> 与顶层赋值）且不以 <code>_</code> 开头的名字，但所绑定的值是包命名空间的名字（例如 <code>P = q</code>，<code>q</code> 由 <code>use(...)</code> 绑定）同样不导出，<code>load</code> 请求它报 <code>E4-2</code>；
+</li><li><strong>包入口文件的自身导出集合 <span class="math">E<sub><span class="m-txt">own</span></sub></span></strong>：
+<ul>
+<li>若 <code>package(...)</code> <strong>未提供</strong> <code>exports</code> 参数：<span class="math">E<sub><span class="m-txt">own</span></sub></span> 等于包入口文件的普通模块导出集合（上述第 1 项），即入口文件自己在顶层定义或赋值、且不以 <code>_</code> 开头的名字；仅由 <code>load</code> 或 <code>use</code> 引入的名字只供入口文件自己使用。例如入口自己定义了 <code>PAIR</code>，又从包内别的文件引入 <code>PLATE</code>，省略清单时包外可以调用 <code>tiles.PAIR()</code>，不能访问 <code>tiles.PLATE</code>。若需将包内其他 <code>.lyk</code> 文件的定义经包入口文件再导出，可先以 <code>_</code> 前缀别名加载再绑定公开名（如 <code>load(&quot;./nmos.lyk&quot;, _NMOS=&quot;NMOS&quot;); NMOS = _NMOS</code>，不触犯第 3 章 3.1.7 禁止覆盖导入名规则）；
+</li><li>若 <code>package(...)</code> <strong>提供了</strong> <code>exports=[...]</code> 参数：<span class="math">E<sub><span class="m-txt">own</span></sub></span> 严格等于该清单中列出的符号名集合。清单中每一项均须为非 <code>_</code> 开头字符串，且必须在包入口文件顶层存在绑定——允许指向该文件的 <code>def</code>/<code>@cell</code>/<code>@entry</code>/普通顶层变量绑定，<strong>也允许</strong>直接指向该文件顶层 <code>load(...)</code> 引入的符号名（显式再导出包内符号，无需 <code>X = _X</code> 样板；例如 <code>exports=[&quot;PAIR&quot;, &quot;PLATE&quot;]</code> 后，包外可以调用 <code>tiles.PAIR()</code> 与 <code>tiles.PLATE()</code>）；若清单中任意名字不存在，或所绑定的值是包命名空间，报基本错误（<code>E4-2</code>）。是否为包命名空间按值判定：<code>use(...)</code> 直接建立的绑定与经 <code>P = q</code> 之类的顶层赋值得到的别名一样处理。清单中以 <code>_</code> 开头的名字与重复项属于声明形状非法，在建立包索引时报 <code>E4-6</code>（4.1.2）；
+</li></ul>
+</li><li><strong>包的最终对外导出集合 <span class="math">E(P)</span>（供 <code>use(...)</code> 访问）</strong>：
+<ul>
+<li>对非派生包：<span class="math">E(P) = E<sub><span class="m-txt">own</span></sub>(P)</span>；
+</li><li>对声明了 <code>extends</code> 的派生包 <span class="math">D</span>：<code>exports</code>（若提供）仅用于确定 <span class="math">D</span> 的自身导出集合 <span class="math">E<sub><span class="m-txt">own</span></sub>(D)</span>，<strong>不</strong>过滤或删除基包 <span class="math">B</span> 继承的条目；<span class="math">D</span> 的最终对外导出集合在通过 4.6.2 校验后唯一确定为 <span class="math">E(D) = (E(B) ∖ <span class="m-txt">replaces</span>) ∪ E<sub><span class="m-txt">own</span></sub>(D)</span>。
+</li></ul>
+</li></ol>
+<h2 id="s-4-2">4.2 搜索路径、查找与内容哈希判定<a class="h-anchor" href="#s-4-2" aria-label="#">#</a></h2>
+<p>4.2.1 <strong>搜索路径的提供方式</strong>：包的搜索路径通过<strong>求值配置</strong>（第 0 章 0.4.1 第 5 项）以文件系统根目录列表的形式提供给解释器；源码文件不得包含指向包位置的绝对文件系统路径。</p>
+<p>4.2.2 <strong>按（包名，版本）查找</strong>：在进入 <code>@entry</code> 求值之前，解释器在求值配置给出的全部搜索路径下扫描含 <code>package(name=..., version=...)</code> 声明的 <code>.lyk</code> 文件，并严格按声明的二元组 <code>(name, version)</code> 建立包索引，不以目录名或文件名推断包名或版本。查找时包名与版本串都按原串逐字符精确比较，不做任何版本解析、规范化或范围匹配（<code>&quot;1.2&quot;</code> 找不到声明为 <code>&quot;1.2.0&quot;</code> 的包）。凡 <code>use()</code> 或派生包 <code>extends</code> 请求的 <code>(name, version)</code> 在搜索路径中不存在，报基本错误（<code>E4-3</code>）。</p>
+<p>4.2.3 <strong>包内容哈希与同名同版本冲突判定</strong>：包内容哈希只用于认定包的身份：同名同版本冲突判定（本条）与锁定文件校验（4.7）。它不进 <code>@cell</code> 的缓存键，缓存键按求值实际能读到的文件确定（第 5 章 5.4.2 第 1 项），因此改动求值读不到的包内文件（例如文档、<code>tool_config</code> 指向的文件，第 18 章 18.1.3）会改变包内容哈希，但不使缓存失效。每个被发现的包具有唯一的<strong>包内容哈希</strong>，定义为对该包根目录下<strong>全部</strong>可达常规文件（含如 <code>.rules.lyk</code> 等以 <code>.</code> 开头的隐藏源码与数据文件，<strong>仅排除</strong>版本控制目录 <code>.git</code> 及其内部条目；同时 4.3.2 与第 12 章 12.2.2 统一禁止 <code>load</code> 与 <code>gds_file</code> 读取或穿越任何 <code>.git</code> 路径段，确保凡从包根内加载的源码与读取的外部 GDS 必全部纳入摘要）按规范顺序计算的 MD5 摘要，写成 32 位小写十六进制。包内的 <code>gds_file(...)</code> 经解释器搜索路径找到的文件（第 12 章 12.2.1 第 2 步）位于包根之外，不计入包内容哈希；需要锁定其内容时用 <code>gds_file</code> 的 <code>md5</code> 参数校验（第 12 章 12.3.3）。包内容哈希的计算步骤如下：</p>
+<ol>
+<li><strong>路径枚举与符号链接口径</strong>：从包根递归枚举全部常规文件（跳过名为 <code>.git</code> 的目录）。若遇到符号链接，解析其真实目标路径：若真实目标为严格位于包根之内且不经过/不落入 <code>.git</code> 的常规文件，则按该符号链接自身在包内的<strong>规范逻辑 POSIX 相对路径</strong>计入一次常规文件条目；若指向包根内部非 <code>.git</code> 目录且不形成目录环路，则按其逻辑相对路径前缀递归展开该目录下条目；若符号链接悬空、指向包根之外、指向 <code>.git</code> 内或形成目录环路，报基本错误（<code>E4-4</code>）；
+</li><li>将全部条目的规范逻辑相对路径（以 <code>/</code> 分隔，无前导 <code>./</code> 或 <code>/</code>）按 UTF-8 字节序严格升序排列；
+</li><li>对每个条目依次向 MD5 流馈入：<code>&lt;logical_relpath_utf8&gt;\0&lt;十进制字节长度&gt;\0&lt;目标文件原始字节&gt;</code>。
+</li></ol>
+<p>若搜索路径中出现两份或多份声明了<strong>相同 <code>(name, version)</code></strong> 的包：</p>
+<ul>
+<li>当且仅当各份拷贝的<strong>包内容哈希完全相同</strong>时，视为同一个包，确定性去重且不报错；
+</li><li>若任意两份拷贝的<strong>包内容哈希不同</strong>（例如可见文件相同但各自含不同内容的 <code>.rules.lyk</code>），无论搜索路径排列顺序如何，均构成基本错误（<code>E4-4</code>，同名同版本包内容不同），诊断必须列出全部冲突拷贝的位置与各自的内容哈希。
+</li></ul>
+<h2 id="s-4-3">4.3 <code>load</code> 与 <code>use</code> 的分工<a class="h-anchor" href="#s-4-3" aria-label="#">#</a></h2>
+<p>4.3.1 <strong>职责分工与顶层位置限制</strong>：Laylark 严格区分包内文件加载与跨包导入：</p>
+<ul>
+<li><strong><code>load(...)</code></strong>：仅在本包（或当前根设计工作区）内部使用，按相对路径加载 <code>.lyk</code> 文件并引入指定符号；
+</li><li><strong><code>use(...)</code></strong>：用于一切跨包导入，按 <code>(包名, 版本)</code> 查找目标包，返回一个不可变的包命名空间，并可附带结构名改名规则。
+</li></ul>
+<p><code>load(...)</code> 必须直接写成模块顶层的一条语句；未被模块顶层自身绑定遮蔽时，<code>use(...)</code> 必须直接写成模块顶层单标识符赋值语句 <code>ident = use(...)</code>（<code>ident != &quot;use&quot;</code>）的完整右侧。写在其他任何位置——函数体（<code>def</code>、<code>@cell</code>、<code>@entry</code> 与类的方法）、类体、任何控制流块（包括文件顶层的 <code>if</code>、<code>for</code>、<code>while</code> 分支）——、把未遮蔽的 <code>use</code> 当作普通值引用（如 <code>f = use</code>）或把 <code>use(...)</code> 写进其他表达式（如 <code>libs = [use(...)]</code>），一律报主错误码 <code>E4-1</code>。<strong><code>use</code> 的词法遮蔽边界（第 1 章 1.2.3、第 3 章 3.1.3–3.1.8）</strong>：遮蔽严格按词法作用域块判定，严禁按整文件布尔扫描判定——内层词法块（函数/<code>lambda</code> 的形参或局部变量如 <code>def helper(use): return use</code>、推导式循环目标、或 <code>class</code> 类体属性与方法）中绑定 <code>use</code> <strong>仅在该内层块内遮蔽 <code>use</code></strong>（使其在内层块内作为普通变量/调用求值，不报 <code>E4-1</code>），<strong>绝不影响同一文件模块顶层的 <code>p = use(&quot;tiles&quot;, version=&quot;1&quot;)</code> 包导入</strong>；仅当<strong>模块顶层块自身</strong>绑定了名字 <code>use</code>（含模块顶层 <code>def</code>/<code>@cell</code>/<code>@entry</code>/<code>class</code>/<code>load</code> 绑定 <code>use</code>，或模块顶层控制流与顶层赋值/循环目标绑定 <code>use</code>，含 <code>use = use(...)</code>）时，<code>use</code> 在整个模块顶层作用域内按 3.1.8 成为普通模块级用户绑定（不再触发 4.3.3 包导入，在动态赋值前读取报 <code>E3-2</code>）。</p>
+<p>4.3.2 <strong><code>load</code> 的语法、路径边界与单次加载</strong>：<code>load</code> 沿用 Starlark 规范（第 0 章 0.3.1）的语法 <code>load(&quot;rel_path.lyk&quot;, &quot;sym1&quot;, local_alias=&quot;sym2&quot;)</code>（路径与符号名均须为字符串字面量，至少加载一个符号；不带符号的 <code>load(&quot;./b.lyk&quot;)</code> 报 <code>E4-1</code>）：</p>
+<ul>
+<li><strong>相对路径与越界禁止</strong>：路径必须是以 <code>/</code> 分隔的相对 POSIX 路径，以 <code>.lyk</code> 结尾（禁止绝对路径与盘符前缀），按<strong>当前 <code>.lyk</code> 文件所在目录</strong>解析；规范化后（含符号链接解析）的逻辑路径与真实目标路径均必须严格位于当前包根（或当前根设计工作区根）之内，且<strong>不得包含或穿越 <code>.git</code> 路径段</strong>（与 4.2.3 排除集合严格一致）；越出边界、触及 <code>.git</code> 或目标文件不存在均报基本错误（<code>E4-1</code>）；
+</li><li><strong>符号可见性</strong>：只能加载目标模块按 4.1.4 第 1 项对外导出的绑定（非 <code>_</code> 开头且非文件内局部绑定）；请求加载目标模块的 <code>_</code> 私有名、文件内局部导入名或不存在的名字报基本错误（<code>E4-2</code>）；
+</li><li><strong>绑定与单次冻结</strong>：<code>load</code> 在当前模块建立的绑定为文件内局部定义名，不得重复定义或被顶层赋值覆写（第 3 章 3.1.7，<code>E3-3</code>）。同一包实例内，同一 <code>.lyk</code> 文件被多处 <code>load</code> 时仅执行一次顶层代码并立即按第 2 章 2.6.2 永久冻结，各处共享该冻结结果；<code>load</code> 形成循环依赖报基本错误（<code>E4-5</code>）。
+</li></ul>
+<p>4.3.3 <strong><code>use</code> 的语法与精确版本</strong>：<code>use</code> 的签名为 <code>use(name, *, version, names=None)</code>（显式写 <code>names=None</code> 视同省略），跨包导入必须在模块顶层写作单标识符赋值语句（4.3.1）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>alib = <span class="c-bi">use</span>(<span class="c-str">"analog_lib"</span>, version=<span class="c-str">"revA"</span>)
+alib_b = <span class="c-bi">use</span>(name=<span class="c-str">"analog_lib"</span>, version=<span class="c-str">"revA"</span>, names={<span class="c-str">"*"</span>: <span class="c-str">"alib_{name}"</span>, <span class="c-str">"via_m1_m2"</span>: <span class="c-str">"alib_via12"</span>})
+
+<span class="c-com"># 静态改名表可供多条导入共用</span>
+LEFT_NAMES = {<span class="c-str">"*"</span>: <span class="c-str">"L_{name}"</span>}
+left = <span class="c-bi">use</span>(<span class="c-str">"cap_tiles"</span>, version=<span class="c-str">"1.2"</span>, names=LEFT_NAMES)</code></pre></figure>
+<ul>
+<li>左侧标识符为文件内局部导入定义名，不得重复定义或被覆写（第 3 章 3.1.7，<code>E3-3</code>）；
+</li><li><code>name</code> 为目标包名，须为 <code>string</code> 字面量，可按位置或按名传入（第 3 章 3.4.3）；
+</li><li><code>version</code> 为<strong>必填</strong>的仅限关键字参数，须为 <code>string</code> 字面量，按原串与包声明的 <code>version</code> 精确比较（4.2.2）。语言不设版本范围或通配语法：<code>&quot;&gt;=1.2&quot;</code>、<code>&quot;^1.2&quot;</code>、<code>&quot;1.x&quot;</code> 都只是普通字符串，与任何包声明都不相等时按找不到包报 <code>E4-3</code>；
+</li><li><code>names</code> 为可选的仅限关键字参数，给出本包的结构名改名规则（4.5 节、第 11 章 11.1.3）。其值必须是下列两种静态形式之一，使工具不执行模块就能取得改名表：
+<ol>
+<li>直接写出的字典字面量，其键与值均为字符串字面量；
+</li><li>同一文件中的一个顶层名字，该名字在本文件中只由一条位于 <code>use</code> 语句之前、直接写在模块顶层（不在控制流块内）的赋值语句绑定一次，所赋的值是键与值均为字符串字面量的字典字面量；该名字不得经 <code>load</code> 从其他文件引入，也不得被重新赋值或增量赋值。改名表取该字典字面量写出的内容。
+</li></ol>
+</li><li>与 <code>package(...)</code> 一样，<code>use(...)</code> 在加载前静态检查：<code>name</code> 或 <code>version</code> 不是字符串字面量、省略 <code>version</code> 或按位置传入 <code>version</code>、传入未知参数名（这类签名不符也报本码，不报 <code>E3-8</code>）、<code>names</code> 不是上述两种静态形式之一，均报 <code>E4-6</code>；改名表的内容错误（模板语法等）报第 11 章 <code>E11-5</code>；
+</li><li><code>use</code> 跨包形成循环依赖报基本错误（<code>E4-5</code>）。
+</li></ul>
+<p>4.3.4 <strong>包命名空间的值语义</strong>：<code>use(...)</code> 返回一个不可变的<strong>包命名空间（<code>package</code>）</strong>值：</p>
+<ul>
+<li>通过点访问 <code>ns.SYM</code> 读取目标包按 4.1.4 导出的符号；访问未导出或 <code>_</code> 开头符号报 <code>E4-2</code>；
+</li><li><code>type(ns)</code> 返回 <code>&quot;package&quot;</code>，<code>str(ns)</code> 与 <code>repr(ns)</code> 均返回固定占位文字 <code>&lt;package &quot;&lt;name&gt;@&lt;version&gt;&quot;&gt;</code>（不含宿主路径或实现句柄号，与第 2 章 2.3.4 一致）；
+</li><li>包命名空间无条件不可哈希（不能作字典键或集合元素，报 <code>E2-5</code>），不支持 <code>==</code>/<code>!=</code>/<code>&lt;</code>/<code>&lt;=</code>/<code>&gt;</code>/<code>&gt;=</code> 比较（报 <code>E2-5</code>）；
+</li><li><strong>禁止整包传参</strong>：<code>use</code> 返回的包命名空间不得作为实参传入 <code>@cell</code>，不论嵌套多深——即使包里全是常量，或把它装进列表、元组、字典等容器后再传，一律报 <code>E5-1</code>（第 5 章 5.2.2）。生成器只应依赖自己的参数约定，不应依赖某个库有哪些成员；需要包里的值时传具体值，例如 <code>make_pair(gap=caps.GAP)</code>。需要工艺时，cell 按第 18 章以 <code>tech=</code> 声明接口并在求值时用 <code>tech()</code> 读取；需要显式传参时，也允许传有约定接口的工艺类对象（第 5 章 5.2.2）。
+</li></ul>
+<h2 id="s-4-4">4.4 导入封闭、多版本并存与唯一工艺实现<a class="h-anchor" href="#s-4-4" aria-label="#">#</a></h2>
+<p>4.4.1 <strong>导入封闭与不隐式覆盖</strong>：每个 <code>.lyk</code> 文件仅在自身、预声明块与自身显式 <code>load</code>/<code>use</code> 导入的范围内解析名字。导入者的任何定义绝不进入被导入文件或被导入包；被导入文件或包的内部私有名字（<code>_</code> 开头与文件内局部绑定）绝不泄漏给导入者。同一可见顶层范围内，每个定义名只能绑定一次，同名冲突报 <code>E3-3</code>（第 3 章 3.1.7）。</p>
+<p>4.4.2 <strong>多版本并存与结构名合并</strong>：在同一次求值中，同一包名的不同版本（例如 <code>(&quot;analog_lib&quot;, &quot;revA&quot;)</code> 与 <code>(&quot;analog_lib&quot;, &quot;revB&quot;)</code>）允许同时存在。每个 <code>(name, version)</code> 包各自独立加载、独立冻结，每个模块各自获得其 <code>use()</code> 写明的准确版本，从而使旧源文件继续使用旧版本而不受新版本影响。若不同版本在输出中生成了同名的结构，一律按第 11 章 11.3 节的合并规则处理：GDS 几何等价且全部对外字段一致则合并为一个 GDS 母版，否则报“同名不同内容”（<code>E11-1</code>），用户可在 <code>use()</code> 中使用 <code>names</code> 改名规则区分，或通过派生包的显式替换（4.6 节）选用新版。</p>
+<p>4.4.3 <strong>一次运行恰好绑定一个工艺实现</strong>：与普通包允许并存多版本不同，<strong>一次运行恰好绑定一个工艺实现</strong>，即所选入口以 <code>@entry(tech=...)</code> 指定的实现类（第 5 章、第 18 章；单 cell 测试入口从求值配置取得，第 5 章 5.7 节）。工艺实现包与普通包一样经 <code>use(...)</code> 导入，例如 <code>pdk = use(&quot;mock180&quot;, version=&quot;revA&quot;)</code>；导入只取得该包的导出值，本次运行的绑定只来自所选入口的 <code>tech=</code> 参数，其他入口的声明不触发绑定。本次运行的全部 cell 都读取这同一个实现（求值时经 <code>tech()</code> 读取，接口声明、兼容性检查与绑定规则见第 18 章）。</p>
+<h2 id="s-4-5">4.5 包的结构名改名规则<a class="h-anchor" href="#s-4-5" aria-label="#">#</a></h2>
+<p>4.5.1 <strong>作用对象</strong>：<code>use(&quot;pkg&quot;, version=&quot;revA&quot;, names={...})</code> 附带的改名规则作用于下列 <code>@cell</code> 按自身 <code>@cell(name=...)</code> 默认模板生成的默认结构名：</p>
+<ol>
+<li>定义语句实际写在包 <code>pkg</code> 自身 <code>.lyk</code> 源文件内的 <code>@cell</code>（不因导出别名或变量重新绑定而改变生成器的定义来源包）；
+</li><li>当 <code>pkg</code> 是派生包时，从基包（或更上层的基包）继承而未被 <code>pkg</code> 替换的 <code>@cell</code>：既包括 <code>pkg</code> 公开继承的，也包括继承的组合在内部调用的（4.6.3）。
+</li></ol>
+<p>在调用点显式给出 <code>name=&quot;...&quot;</code> 覆盖默认名时，改名规则<strong>不得</strong>修改该显式结构名。改名只影响 GDS 默认结构名，不改变生成内容。</p>
+<p>4.5.2 <strong>不传递给子包，但作用于本包内部调用</strong>：</p>
+<ul>
+<li><strong>不传递给依赖的子包</strong>：<code>use(&quot;A&quot;, version=&quot;revA&quot;, names=R_A)</code> 的改名规则 <code>R_A</code> <strong>绝不传递</strong>给包 <code>A</code> 内部经 <code>use(&quot;B&quot;, ...)</code> 导入的子包 <code>B</code>；<code>B</code> 中 cell 的默认结构名仅受 <code>A</code> 导入 <code>B</code> 时给出的改名规则（若有）约束；
+</li><li><strong>静态绑定，与调用栈无关</strong>：改名规则按包实例绑定，不随调用传递。包实例按 <code>(name, version, names)</code> 区分（见下一项）；包中定义的每个 <code>@cell</code> 与函数值，包括未导出的，都在它所属的包实例中绑定该实例的改名规则。生成结构时只用被调用的 <code>@cell</code> 自己绑定的规则，与调用方是谁、调用栈上还有哪些包实例无关。因此经带有 <code>R_A</code> 的命名空间调用包 <code>A</code> 的 <code>@cell</code> 或辅助函数时，执行中经该实例的模块全局再调用的同属包 <code>A</code> 的其他 <code>@cell</code> 同样按 <code>R_A</code> 改名。作为回调传递的 <code>@cell</code> 或函数带着自己的规则：包 <code>A</code> 经 <code>R_1</code> 取得的辅助函数接收经 <code>R_2</code> 取得的包 <code>A</code> 的 cell 作回调时，回调生成的结构按 <code>R_2</code> 改名，辅助函数自己经模块全局调用的 cell 按 <code>R_1</code> 改名；
+</li><li><strong>不同改名环境的绑定隔离与可观察身份</strong>：以相同的 <code>(pkg, version)</code> 与相同的 <code>names</code> 规则（键值与插入顺序完全一致）多处 <code>use</code> 时共享同一份已冻结包实例；若以不同的 <code>names</code> 规则多处 <code>use</code> 同一个 <code>(pkg, version)</code>，各份命名空间及其全部导出可调用对象（含直接导出的 <code>@cell</code>、导出普通辅助函数以及嵌套在导出字典/列表容器中的 <code>@cell</code> 与函数）分别绑定各自独立的生效改名环境（等价于按 <code>(name, version, names)</code> 分别实例化该包自身绑定，而不影响该包内部导入的子包），确保经由任何途径（如 <code>ns.CELLS[&quot;n&quot;](...)</code>）调用均应用对应命名空间的改名规则。因此，若 <code>left</code>、<code>right</code> 是以不同 <code>names</code> 导入同一包得到的两份命名空间，经 <code>left</code> 或 <code>right</code> 取得的辅助函数调用本包生成器时，仍沿用取得它的那份命名空间的 GDS 改名规则。函数本身不可比较：<code>left.f == right.f</code> 报 <code>E2-5</code>，即使两边是同一个函数（第 2 章 2.5.2）；调用结果按其返回值类型的规则比较，例如两次调用都返回数字 <code>2</code> 时 <code>left.f() == right.f()</code> 为 <code>True</code>。函数的 <code>str</code>/<code>repr</code> 仍均为 <code>&lt;function f&gt;</code>（第 2 章 2.3.4），纯值常量仍按值判等。生效改名环境进入 <code>@cell</code> 复用缓存键与结构清单（第 5 章 5.4.2、第 11 章 11.1.3、11.6.1）。
+</li><li><strong>类对象只有一份</strong>：同一 <code>(pkg, version)</code> 以不同 <code>names</code> 导入时，包内定义的类对象只有一份，各命名空间共享（<code>left.C is right.C</code>）；类的属性与加载收尾只发生一次（第 3 章 3.7）。类的普通方法与工艺类内定义的 <code>@cell</code> 方法（第 3 章 3.7.3、第 5 章 5.2.7）均按定义包本身未改名的绑定执行：方法体在不带 <code>names</code> 的包实例（空改名环境 <code>{}</code>）中执行，类内 <code>@cell</code> 方法自身的默认结构名以及方法体内经模块全局或 <code>self</code> 读到的本包 <code>@cell</code> 与函数都绑定空改名规则，不随导入方命名空间的 <code>names</code> 变化；<code>names</code> 只影响经命名空间实例直接或间接取得的模块顶层 <code>@cell</code> 与辅助函数。作为实参传入普通方法的 <code>@cell</code> 或函数仍带它自己的规则。例如实现类方法内部放置本包的 <code>VIA_CELL()</code> 或调用自身的类内 <code>@cell</code> 方法 <code>self.NMOS(...)</code>，无论入口经哪份命名空间取得该实现类，生成的结构名都相同。
+</li></ul>
+<p>4.5.3 <strong>匹配次序与合并</strong>：改名规则的精确匹配优先、通配规则按字典插入顺序匹配首条命中以及 <code>{name}</code> 替换模板语法，详见第 11 章 11.1.3；改名后得到的结构名照常参与第 11 章的字符集校验与同名合并/冲突判定。</p>
+<h2 id="s-4-6">4.6 派生包与显式替换<a class="h-anchor" href="#s-4-6" aria-label="#">#</a></h2>
+<p>4.6.1 <strong>派生包声明</strong>：一个包可以在其 <code>package(...)</code> 声明中通过 <code>extends</code> 与 <code>replaces</code> 声明自己是从某基包派生的包，显式替换基包的部分导出条目（例如派生保守规则包或从一个 mock 包派生变体）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(
+    name=<span class="c-str">"wide"</span>,
+    version=<span class="c-str">"revA"</span>,
+    extends=(<span class="c-str">"cap_tiles"</span>, <span class="c-str">"revA"</span>),
+    replaces=[<span class="c-str">"PLATE"</span>, <span class="c-str">"GAP"</span>],
+    exports=[<span class="c-str">"PLATE"</span>, <span class="c-str">"GAP"</span>],
+)</code></pre></figure>
+<p>其中 <code>extends</code> 必须为两个字符串字面量组成的二元组字面量 <code>(base_name, base_version)</code>（基包版本按 4.2.2 精确匹配，在搜索路径中查找；派生链形成环报 <code>E4-5</code>），<code>replaces</code> 为不重复、非 <code>_</code> 开头的字符串列表字面量（允许空列表 <code>[]</code>；仅给 <code>replaces</code> 而省略 <code>extends</code>，或其中有以 <code>_</code> 开头的名字或重复项，都在建立包索引时报 <code>E4-6</code>，先于 4.6.2 的 <code>E4-7</code>）。派生包的 <code>exports</code> 只列它自己提供的公开条目，即新增项与替换项；基包中未被替换的公开条目自动继承（4.6.2）。上例中基包 <code>cap_tiles</code> 公开 <code>PLATE</code>、<code>GAP</code> 与组合生成器 <code>PAIR</code>，派生包只列出 <code>PLATE</code> 与 <code>GAP</code>，<code>wide.PAIR()</code> 仍然可用。</p>
+<p>4.6.2 <strong>显式替换的一致性检查与最终导出集</strong>：装载派生包 <span class="math">D</span>（基包为 <span class="math">B</span>）时，先按 4.1.4 第 2 项确定 <span class="math">D</span> 的包入口自身导出集合 <span class="math">E<sub><span class="m-txt">own</span></sub>(D)</span>，再静态校验下列三项条件，违反任一项报基本错误（<code>E4-7</code>）：</p>
+<ol>
+<li><code>replaces</code> 中列出的每一个条目名必须在基包的最终导出集合 <span class="math">E(B)</span> 中存在（替换不存在的条目是错误）；
+</li><li><code>replaces</code> 中列出的每一个条目名必须在派生包的自身导出集合 <span class="math">E<sub><span class="m-txt">own</span></sub>(D)</span> 中存在（若派生包同时提供了 <code>exports=[...]</code>，则 <code>replaces</code> 的每一项亦须列入 <code>exports</code>）；
+</li><li>派生包自身导出集合中所有未列入 <code>replaces</code> 的条目名均不得与基包的任何导出名同名，即 <span class="math">(E<sub><span class="m-txt">own</span></sub>(D) ∖ <span class="m-txt">replaces</span>) ∩ E(B) = ∅</span>（禁止隐式覆盖）。
+</li></ol>
+<p>通过上述校验后，派生包的最终对外导出集合唯一定义为 <span class="math">E(D) = (E(B) ∖ <span class="m-txt">replaces</span>) ∪ E<sub><span class="m-txt">own</span></sub>(D)</span>：基包中所有未列入 <code>replaces</code> 的导出条目自动继承到 <span class="math">D</span> 的对外导出命名空间中（即使 <span class="math">D</span> 声明了 <code>exports=[]</code> 且 <code>replaces=[]</code>，仍完整继承 <span class="math">E(B)</span>）。上述三项检查都在加载派生包时进行。新增的公开名与基包没有重名时，只需按 4.1.4 的导出规则公开它。</p>
+<p>4.6.3 <strong>浅替换与派生包的改名范围</strong>：遵循导入封闭（4.4.1），派生包的替换只改变派生包对外导出命名空间中显式声明替换的条目（浅替换）。各函数与 <code>@cell</code> 的词法环境一律按其定义语句实际所在的包（定义来源包）确定，不因继承或公开名重新绑定而转移；继承的组合继续使用定义它时的子件与词法绑定，即组合体内的名字仍解析到基包中的定义；这里说的不是改名规则，组合生成结构时用哪套改名规则按 4.5.2 的静态绑定和下文确定。其中的 <code>gds_file(...)</code> 相对路径按该调用所在 <code>.lyk</code> 文件的目录查找（第 12 章 12.2.1）。</p>
+<p>例如基包 <code>cap_tiles</code> 提供极板生成器 <code>PLATE</code>（宽 4 μm）、间距 <code>GAP</code>（2 μm）和组合生成器 <code>PAIR</code>（用两片极板和该间距拼成一对）。派生包 <code>wide</code> 替换了 <code>PLATE</code>（宽 6 μm）与 <code>GAP</code>（5 μm），直接继承 <code>PAIR</code>：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>调用</th><th>结果</th></tr></thead><tbody><tr><td><code>wide.PLATE()</code></td><td>新极板，宽 6 μm</td></tr><tr><td><code>wide.PAIR()</code></td><td>两片各宽 4 μm 的旧极板，间距 2 μm</td></tr></tbody></table></div>
+<p>若要让组合用上新极板和新间距，派生包须同时将 <code>PAIR</code> 列入 <code>replaces</code> 并在自身源码中重新定义它。</p>
+<p>导入派生包 <span class="math">D</span>（基包为 <span class="math">B</span>）时，<code>use(&quot;D&quot;, version=..., names=R_D)</code> 的改名规则 <code>R_D</code> 按下列范围作用于默认结构名；改名只影响 GDS 默认结构名，组合仍按浅替换规则生成：</p>
+<ul>
+<li><strong>作用于定义在 <span class="math">D</span> 自身源码中的 <code>@cell</code></strong>：新增与替换的 <code>@cell</code>，以及它们在 <span class="math">D</span> 内部相互调用的其他 <code>@cell</code>（4.5.1 第 1 项、4.5.2）；
+</li><li><strong>作用于 <span class="math">D</span> 公开的继承 <code>@cell</code></strong>：从 <span class="math">B</span>（或更上层的基包）原样继承、且仍由 <span class="math">D</span> 公开（<span class="math">E(D)</span> 中的名字绑定到它，或经导出容器可取得它）的 <code>@cell</code>。这些 <code>@cell</code> 在 <span class="math">D</span> 的包实例中绑定 <code>R_D</code>，不论在哪里被调用都按 <code>R_D</code> 改名，包括在继承的组合内部被调用的情形；
+</li><li><strong>作用于继承的组合内部调用的未替换基包 <code>@cell</code></strong>：继承的组合在内部调用、未被 <span class="math">D</span> 替换的基包 <code>@cell</code>，即使未由 <span class="math">D</span> 公开，也在 <span class="math">D</span> 的包实例中绑定 <code>R_D</code>，按 <code>R_D</code> 改名；
+</li><li><strong>不作用于已被替换的基包旧版本</strong>：继承的组合内部仍调用的、已被 <span class="math">D</span> 替换掉的基包旧版 <code>@cell</code> 保留原名；
+</li><li><strong>不作用于来自第三个独立包的条目</strong>：若 <span class="math">D</span> 将某公开名绑定到经 <code>p = use(&quot;P&quot;, ...)</code> 导入的生成器（例如 <code>C = p.X</code>），该 <code>@cell</code> 仍定义于包 <span class="math">P</span>，只受 <span class="math">D</span> 导入 <span class="math">P</span> 时给出的 <code>names</code> 约束，不受 <code>R_D</code> 改名；
+</li><li><strong>不传递给 <span class="math">D</span> 经 <code>use</code> 导入的子包</strong>（4.5.2）。
+</li></ul>
+<p>例如导入时指定 <code>names={&quot;*&quot;: &quot;wide_{name}&quot;}</code>：新版极板写为 <code>wide_match_plate</code>，公开继承的组合写为 <code>wide_match_pair</code>，组合内部引用的旧极板已被替换，仍叫 <code>match_plate</code>。若组合内部还调用基包中未被替换、也未公开的 cell <code>match_via</code>，它写为 <code>wide_match_via</code>。</p>
+<h2 id="s-4-7">4.7 可选锁定文件<a class="h-anchor" href="#s-4-7" aria-label="#">#</a></h2>
+<p>4.7.1 <strong>锁定文件校验</strong>：求值配置（第 0 章 0.4.1）可以可选地指定一份<strong>锁定文件（lockfile）</strong>，记录本次求值所允许加载的全部包 <code>(name, version)</code>（以及可选的工艺实现包）与其预期的 4.2.3 包内容哈希（MD5）。锁定文件属于求值工作区配置，不应置于被锁定库包的包根目录之内（避免库包内容哈希包含锁定文件自身）。</p>
+<p>4.7.2 <strong>严格校验语义</strong>：当求值配置提供了锁定文件时，解释器对本次求值实际加载的每一个包（含直接 <code>use</code>、间接依赖及派生包基包），均必须核验其 <code>(name, version)</code> 已在锁定文件中登记且实测的 4.2.3 内容哈希与锁定值逐字节相等；任一包缺失登记或内容哈希不符均为基本错误（<code>E4-8</code>），诊断须报告预期哈希、实测哈希与包位置。锁定文件只规范其逻辑校验模型，具体磁盘序列化格式（如 JSON 或 TOML）留待附录 E/F 推荐。</p>
+<h2 id="s-4-8">4.8 本章基本错误<a class="h-anchor" href="#s-4-8" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E4-1（导入语句位置非法、<code>load</code> 路径非法或目标缺失）</strong>：<code>load(...)</code> 不是直接位于模块顶层的语句，或 <code>use(...)</code> 不是直接位于模块顶层的单标识符赋值语句的完整右侧（写在函数体、方法体、类体或任何控制流块中，包括文件顶层的 <code>if</code>）；<code>load</code> 路径非相对 POSIX 路径或未以 <code>.lyk</code> 结尾、路径（含符号链接）越出当前包根/设计工作区根、包含或穿越 <code>.git</code> 路径段，目标 <code>.lyk</code> 文件不存在，或 <code>load</code> 没有加载任何符号（4.3.1、4.3.2）。
+</li><li><strong>E4-2（导入或导出符号不存在/不可见）</strong>：<code>load</code> 引用目标模块不存在的名字、<code>_</code> 开头私有名字或文件内局部绑定；<code>use</code> 命名空间点访问未列入目标包最终导出集合 <span class="math">E(P)</span> 的名字；或 <code>package(..., exports=...)</code> 列出不存在的名字或值为包命名空间的名字（按值判定，含 <code>P = q</code> 这样的别名；<code>_</code> 开头的名字与重复项报 <code>E4-6</code>；按 4.1.4 允许 <code>package(..., exports=...)</code> 显式列出包入口文件 <code>load(...)</code> 引入的符号）（4.1.4、4.3.2、4.3.4）。
+</li><li><strong>E4-3（未找到指定的包与版本）</strong>：在求值配置的搜索路径中找不到包名与版本串都按原串相等的 <code>use()</code> 或派生包 <code>extends</code> 所指定的 <code>(name, version)</code> 包（含把版本写成 <code>&quot;&gt;=1.2&quot;</code> 等范围形式的字符串，4.2.2、4.3.3、4.6.1）。
+</li><li><strong>E4-4（同名同版本包内容冲突或包根结构非法）</strong>：搜索路径中存在两份或多份声明了相同 <code>(name, version)</code> 但内容哈希不同的包，包内存在悬空/越界/指向 <code>.git</code>/成环的符号链接，同一包根目录下存在多个 <code>package(...)</code> 声明文件，或一个包根嵌套在另一包根内（4.1.1、4.2.3）。
+</li><li><strong>E4-5（模块或包循环依赖）</strong>：<code>load</code> 文件依赖、<code>use</code> 包依赖或派生包 <code>extends</code> 关系形成环路（4.3.2、4.3.3、4.6.1）。
+</li><li><strong>E4-6（非法的包声明或 <code>use</code> 参数）</strong>：<code>package(...)</code> 缺少 <code>name</code>/<code>version</code>、含未知参数名或按位置传参、参数值不是直接写出的字面量、包名不匹配 <code>[A-Za-z0-9_][A-Za-z0-9_-]*</code>、版本串为空或含空白字符/控制字符/<code>@</code>/<code>/</code>/<code>:</code>、<code>exports</code>/<code>extends</code>/<code>replaces</code> 的形状非法（含 <code>exports</code> 或 <code>replaces</code> 中以 <code>_</code> 开头的名字与重复项），或仅写 <code>replaces</code> 而缺 <code>extends</code>；<code>use(...)</code> 的 <code>name</code> 或 <code>version</code> 不是 <code>string</code> 字面量、省略 <code>version</code> 或按位置传入 <code>version</code>、含未知参数名，或 <code>names</code> 既不是字符串键值的字典字面量，也不是 4.3.3 所述的静态顶层常量（4.1.2、4.3.3、4.6.1）。
+</li><li><strong>E4-7（派生包替换非法）</strong>：派生包替换了基包中不存在的导出条目、未在自身导出集合 <span class="math">E<sub><span class="m-txt">own</span></sub>(D)</span> 中提供 <code>replaces</code> 声明的替换条目，或以未列入 <code>replaces</code> 的自身导出名与基包同名冲突（4.6.2）。
+</li><li><strong>E4-8（锁定文件校验失败）</strong>：配置了锁定文件时，所加载的包未在锁定文件中登记或其包内容哈希（MD5）与锁定值不符（4.7.2）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="03-evaluation.html"><span class="sp-dir">← 上一章</span><b>第 3 章 · 名字、语句与求值</b></a><a class="sp-next" href="05-cells.html"><span class="sp-dir">下一章 →</span><b>第 5 章 · 函数、cell 与入口</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-4-1">4.1 包与包声明</a></li>
+    <li class="lv2"><a href="#s-4-2">4.2 搜索路径、查找与内容哈希判定</a></li>
+    <li class="lv2"><a href="#s-4-3">4.3 load 与 use 的分工</a></li>
+    <li class="lv2"><a href="#s-4-4">4.4 导入封闭、多版本并存与唯一工艺实现</a></li>
+    <li class="lv2"><a href="#s-4-5">4.5 包的结构名改名规则</a></li>
+    <li class="lv2"><a href="#s-4-6">4.6 派生包与显式替换</a></li>
+    <li class="lv2"><a href="#s-4-7">4.7 可选锁定文件</a></li>
+    <li class="lv2"><a href="#s-4-8">4.8 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

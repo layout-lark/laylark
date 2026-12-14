@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 6 章 几何值与区域 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 6 章：几何值与区域（Geometric values and regions）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a class="here" href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（8 节）</summary><ul><li class="lv2"><a href="#s-6-1">6.1 坐标平面与几何值模型</a></li>
+    <li class="lv2"><a href="#s-6-2">6.2 基本图形与记录级构造</a></li>
+    <li class="lv2"><a href="#s-6-3">6.3 区域、正则闭集与规范轮廓</a></li>
+    <li class="lv2"><a href="#s-6-4">6.4 区域运算、变换与扩缩</a></li>
+    <li class="lv2"><a href="#s-6-5">6.5 点集查询与精确欧氏距离测量</a></li>
+    <li class="lv2"><a href="#s-6-6">6.6 与切法无关的拆分与网格候选位置</a></li>
+    <li class="lv2"><a href="#s-6-7">6.7 区域写出到多边形的不变式</a></li>
+    <li class="lv2"><a href="#s-6-8">6.8 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 6 章</span><span class="chip">正文</span></p><h1>第 6 章　几何值与区域</h1><p class="spec-en-sub">Geometric values and regions · <code>docs/spec/06-geometry.md</code></p></header>
+<p>本章规定 Laylark 的精确二维几何值体系，包括基本图形、GDS 记录级构造、正则闭集区域、规范轮廓、布尔运算、正交姿态与坐标变换、按正方形的扩缩、填洞、点集查询、精确欧氏距离测量、与切法无关的拆分与网格候选位置、基本图形直接调用的区域方法，以及区域写出到 GDS 多边形的不变式。所有坐标与尺寸均为单位约定为 μm 的精确有理数，面积单位约定为 μm²（第 2 章 2.2 节）。</p>
+<h2 id="s-6-1">6.1 坐标平面与几何值模型<a class="h-anchor" href="#s-6-1" aria-label="#">#</a></h2>
+<p>6.1.1 Laylark 中可书写的几何顶点、参数与查询坐标均取自精确有理坐标对 <code>(x, y)</code> <span class="math">∈ <span class="m-bb">ℚ</span><sup>2</sup></span>（单位约定为 μm），而各几何值所代表的二维图形点集及其内部、闭包、补集与连通分量等拓扑概念均定义在<strong>实平面 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup></span></strong> 中（6.3 节）。几何值仅作为计算值存在时<strong>不要求</strong>落在网格 <code>GRID</code> 上；网格判定仅在放置与 cell 结束时进行（第 8 章 8.2 节）。</p>
+<p>6.1.2 几何值一律不可变，不携带层编号，也不携带网络、引脚或器件等电气声明；层与声明均在放置时附加（第 8、13 章）。</p>
+<p>6.1.3 几何值分为两大类，并设预声明内置抽象父类型 <strong><code>Shape</code></strong>：</p>
+<ul>
+<li><strong>标准图形与区域（内置父类型 <code>Shape</code>）</strong>：包含四种基本图形——矩形（<code>Box</code>）、多边形（<code>Polygon</code>）、路径（<code>Path</code>）、文字（<code>Text</code>）——以及区域（<code>Region</code>，表示实平面 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup></span> 上的二维正则闭点集，6.3 节）。五种类型共同构成内置抽象父类型 <code>Shape</code>（统一支持刚体变换 <code>moved</code>、<code>oriented</code>、<code>to_local</code> 与外框查询 <code>bbox()</code>，均可作为 <code>anchor(name, target)</code> 的目标，第 13 章 13.6.2；类型标注 <code>: Shape</code> 或 <code>list[Shape]</code> 匹配这五种值之一；<code>Shape</code> 本身不能调用构造，用户 <code>class</code> 亦不得继承 <code>Shape</code> 或任何内置几何类型，<code>E2-2</code>）；
+</li><li><strong>记录级几何构造（内置类型 <code>RecordShape</code>，不属于 <code>Shape</code>）</strong>：用于逐元素无损表达 GDS 全部记录字段的五类构造（<code>boundary_rec</code>、<code>box_rec</code>、<code>node_rec</code>、<code>path_rec</code>、<code>text_rec</code>，6.2.7，<code>type()</code> 均为 <code>&quot;record_shape&quot;</code>）。
+</li></ul>
+<p>6.1.4 基本图形在未被本 cell 负片切割时，放置后按原 GDS 元素类型与构造字段写出（第 8 章 8.3 节）。对基本图形施加 6.4.2–6.4.4 的<strong>刚体变换</strong>（<code>moved</code>、<code>oriented</code>、<code>to_local</code>）保持其原生基本图形类型与字段，不提前转为 <code>Region</code>；对基本图形施加区域运算（布尔运算 <code>|</code>/<code>&amp;</code>/<code>-</code>、<code>grow</code>/<code>shrink</code> 或显式转区域）或执行<strong>面积几何回读</strong>，产物均为 <code>Region</code>（文字回读返回位置与字符串的列表，见第 0 章 0.6.21 与第 9 章）；唯一的例外是非退化 <code>Box</code> 的 <code>grow</code>/<code>shrink</code>，结果仍是 <code>Box</code>（6.4.5）。</p>
+<h2 id="s-6-2">6.2 基本图形与记录级构造<a class="h-anchor" href="#s-6-2" aria-label="#">#</a></h2>
+<p>6.2.1 <strong>矩形（<code>box</code>）</strong>：由对角两点 <code>p0 = (x0, y0)</code> 与 <code>p1 = (x1, y1)</code>（坐标分量接受 <code>int</code> 或 <code>num</code>，构造时统一单向提升并存储为 <code>num</code>）构造轴对齐闭矩形（内置类型 <code>Box</code>，<code>type()</code> 为 <code>&quot;box&quot;</code>），规范化为 <code>xmin = min(x0, x1)</code>、<code>xmax = max(x0, x1)</code>、<code>ymin = min(y0, y1)</code>、<code>ymax = max(y0, y1)</code>，并提供下列 11 个只读属性（所有标量属性运行时类型<strong>恒为 <code>num</code></strong>，即使分母为 1 或值为 <code>0</code>；所有坐标对属性恒为 <strong><code>(num, num)</code></strong>；几何值与结构的 <code>bbox()</code> 返回的 <code>Box</code> 具备相同属性，6.5.1、第 8 章 8.5.1）：</p>
+<ul>
+<li>边界坐标：<code>.x0 == xmin</code>、<code>.y0 == ymin</code>、<code>.x1 == xmax</code>、<code>.y1 == ymax</code>；
+</li><li>对角顶点：<code>.lower_left == (xmin, ymin)</code>、<code>.upper_right == (xmax, ymax)</code>；
+</li><li>尺寸与中心：<code>.width == xmax - xmin</code>、<code>.height == ymax - ymin</code>、<code>.cx == (xmin + xmax) / 2</code>、<code>.cy == (ymin + ymax) / 2</code>、<code>.center == ((xmin + xmax) / 2, (ymin + ymax) / 2)</code>。
+</li></ul>
+<p>若 <code>xmin == xmax</code> 或 <code>ymin == ymax</code>（零面积退化矩形），构造允许（用于表达 GDS 零面积元素或空结果；在布尔上下文中仍为真，2.1.5），直接放置且未遇同层负片时按 4 顶点闭合 <code>BOUNDARY</code>（5 点）原样写出，转为区域时为空区域 <code>∅</code>（非退化矩形转为区域时得到单外轮廓逆时针环 <code>[(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]</code>）。例如 <code>b = box((2, 4), (8, 14))</code> 的 <code>b.width == 6</code>、<code>b.height == 10</code>、<code>b.center == (5, 9)</code>。</p>
+<p>6.2.2 <strong>多边形（<code>polygon</code>）</strong>：由有序顶点序列 <code>pts</code> 构造开放顶点序列的多边形：若输入满足 <code>len(pts) &gt;= 1</code> 且尾顶点等于首顶点（<code>pts[-1] == pts[0]</code>），构造时剥去末尾这一个闭合哨兵点；剥去单个闭合哨兵后，剩余顶点数必须 <span class="math">≥ 3</span>，否则报 <code>E6-3</code>（因此三点显式闭合退化输入如 <code>[(0, 0), (1, 0), (0, 0)]</code> 剥去尾点后仅余 2 点，在构造阶段即报 <code>E6-3</code>）。<code>Polygon</code> 保留剥去闭合哨兵后的原始顶点序列（含起点、绕向、中间重复顶点与边上的共线顶点）：</p>
+<ul>
+<li>直接原样写出为 GDS <code>BOUNDARY</code> 时，在序列末尾追加首顶点，闭合后至少 4 点（与第 10 章 10.3.1 对齐）；
+</li><li><strong>只读折点属性 <code>.points</code></strong>：<code>poly.points</code> 返回上述仅在构造时剥去至多一个末尾闭合哨兵后的不可变有序顶点元组 <code>tuple[tuple[num, num], ...]</code>，原样保留其余全部重复顶点（含剥去一个哨兵后仍与首点重合的末点）、边上共线顶点、原始起点与顺/逆时针绕向，每个顶点坐标分量运行时类型恒为 <strong><code>num</code></strong>（即使构造时传入 <code>int</code> 列表，读回亦为不可变 <code>(num, num)</code> 元组，调用方后续原地修改原输入列表不影响 <code>poly.points</code>；后续刚体变换 6.4.2–6.4.4 及放置锚点变换 13.6.2 只做逐点坐标映射，<strong>变换后绝不再次剥离尾点</strong>）；
+</li><li>3 点及以上全部共线的零面积退化 <code>Polygon</code> 允许构造，同层无负片且闭合点数不超过 8191 点时原样写出为闭合 <code>BOUNDARY</code>（至少 4 点；闭合点数超过 8191 点时因零面积元素须按逐元素比较、不可静默转为空区域丢弃，写出报 <code>E10-2</code>，见第 10 章 10.3.2），转为 <code>Region</code> 时按 6.2.3 绕数恒为 <code>0</code> 得到空区域 <code>∅</code>；
+</li><li>由于保留原始顶点，一条边上若存在不在网格上的共线顶点，放置该 <code>Polygon</code> 时按第 8 章 8.2.2 报错；若先将其转为 <code>Region</code>，规范轮廓会去除该共线顶点，再放置即可成功；
+</li><li>若需逐点控制含闭合尾点的单条 GDS <code>BOUNDARY</code> 原始 <code>XY</code>（4..8191 点），应使用 <code>boundary_rec</code>（6.2.7）。
+</li></ul>
+<p>6.2.3 <strong>自相交多边形的环绕数定义</strong>：对闭合多边形的有向边界曲线，计算实平面 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup></span> 上所有非边界点处的环绕数（winding number）：</p>
+<ul>
+<li><strong>充要判据</strong>：当且仅当所有非边界点的环绕数全部属于 <code>{0, +1}</code>，或全部属于 <code>{0, −1}</code> 时，该多边形<strong>不算</strong>自相交，转为区域时按环绕数非零点的闭包（正则化）读成区域（全部顶点共线、各处环绕数恒为 <code>0</code> 的零面积退化多边形转为空区域 <code>∅</code>）；
+</li><li>否则——即同时存在正环绕数与负环绕数的非边界点（如蝴蝶结），或存在环绕数绝对值 <span class="math">≥ 2</span> 的非边界点（如五角星中心环绕数为 2）——该多边形判为<strong>自相交多边形</strong>。
+</li></ul>
+<p>一条仅在孤立顶点处自接触的多边形是否算自相交完全由上述全局环绕数充要条件决定：两块同向正方形角接时绕数均为 <code>+1</code>（不算自相交，可正常转区域），带洞区域经正反重合桥边写出的弱简单多边形桥边正反抵消、绕数一致（不算自相交）；反之，轮廓 <code>[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (0, -1), (-1, -1), (-1, 0)]</code> 虽仅在原点角接，但右上块绕数为 <code>+1</code>、左下块绕数为 <code>-1</code>，同时存在正负环绕数，按充要条件判为自相交，转为区域报 <code>E6-1</code>。自相交多边形可以构造并在同层无负片时原样写出为 GDS <code>BOUNDARY</code>；将其转为区域或参与区域布尔运算均为基本错误（<code>E6-1</code>），以避免标准为其选定非零或奇偶填充规则。面积回读碰到自相交多边形另报 <code>E9-2</code>（第 9 章 9.3.5），不报本章 <code>E6-1</code>。</p>
+<p>6.2.4 <strong>路径（<code>path</code>）</strong>：正式签名为 <code>path(pts, width, pathtype=0, bgnext=0, endext=0)</code>，由中心线顶点序列 <code>pts</code>（至少 2 点，否则报 <code>E6-3</code>；顶点坐标分量接受 <code>int</code> 或 <code>num</code> 并存为 <code>num</code>）、非负宽度 <code>width</code>（<code>int</code> 或 <code>num</code> 并存为 <code>num</code>，<code>width &gt;= 0</code>，负数报 <code>E6-3</code>；GDS 带符号/可省略 <code>WIDTH</code> 见记录级 <code>path_rec</code> 6.2.7）、端头类型 <code>pathtype ∈ {0, 1, 2, 4}</code>（须为离散整数 <strong><code>int</code></strong>，传入 <code>num</code> 报 <code>E2-2</code>；<strong>缺省为 <code>0</code></strong>，即平端，与 GDSII Release 6.0 缺省值及第 10 章 10.4.5 一致；其余 <code>int</code> 取值报 <code>E6-3</code>），以及 <code>pathtype == 4</code> 时的两端延伸 <code>bgnext</code>、<code>endext</code>（<code>int</code> 或 <code>num</code> 并存为 <code>num</code>，均缺省为 <code>0</code>；<code>pathtype != 4</code> 时传入非零 <code>bgnext</code>/<code>endext</code> 报 <code>E6-3</code>）构造。四种端头类型的几何含义及方端路径的有效起止延伸 <span class="math">(e<sub>b</sub>, e<sub>e</sub>)</span> 遵循 GDSII Release 6.0：</p>
+<ul>
+<li><code>pathtype == 0</code>：平端（flush），有效起止延伸 <span class="math">(e<sub>b</sub>, e<sub>e</sub>) = (0, 0)</span>；
+</li><li><code>pathtype == 1</code>：圆端（round），两端及拐角以半径 <code>width / 2</code> 的圆盘扫掠成形，轮廓非直边有理多边形，不能转为区域（属于看不透的内容）；
+</li><li><code>pathtype == 2</code>：半宽方端，有效起止延伸 <span class="math">(e<sub>b</sub>, e<sub>e</sub>) = (<span class="m-txt">width</span> / 2, <span class="m-txt">width</span> / 2)</span>；
+</li><li><code>pathtype == 4</code>：自定义方端，有效起止延伸 <span class="math">(e<sub>b</sub>, e<sub>e</sub>) = (<span class="m-txt">bgnext</span>, <span class="m-txt">endext</span>)</span>（起端沿首段切向反向延伸 <code>bgnext</code>、止端沿末段切向正向延伸 <code>endext</code>，可为负数）。
+</li></ul>
+<p><strong>只读中心线折点属性 <code>.points</code></strong>：任意 <code>Path</code> 值（含 <code>width=0</code> 的零宽中心线骨架）提供只读不可变属性 <code>p.points -&gt; tuple[tuple[num, num], ...]</code>，严格按原构造点序逐个返回每个中心线顶点坐标对 <code>(num, num)</code>，<strong>原样保留首、中、末连续重合点及闭合末点（<code>pts[-1] == pts[0]</code>）</strong>，不做去重或共线合并（6.2.5 中的连续重复点去重与同向共线合并仅用于内部 P1–P7 路径分类、区域化与外框计算，不改变 <code>.points</code> 或原生 GDS <code>PATH</code> 写出；构造时已提升并复制为不可变元组，调用方后续修改原输入列表不影响 <code>p.points</code>）。<code>Box</code>、<code>Text</code>、<code>Region</code> 与 <code>RecordShape</code> 不设 <code>.points</code> 属性（读取报 <code>E2-11</code>）。零宽 <code>Path</code>（6.2.5 类别 P3）保持空区域 <code>region(p) == region()</code> 与 <code>p.bbox() is None</code> 不变（不可作 <code>pin.shape</code>，第 13 章 <code>E13-2</code>），但可作为 <code>anchor(name, path(pts, width=0))</code> 目标跨层级传递骨架并在父级经 <code>ref.anchors[name].points</code> 读取变换后的折点。</p>
+<p>6.2.5 <strong>路径统一分类表（区域化、负片、原生写出与外框共用）</strong>：任意 <code>Path</code> 或 <code>path_rec</code>（省略的 <code>width</code>/<code>pathtype</code>/<code>bgnext</code>/<code>endext</code> 按 0 计；原始 <code>pts</code> 在原生写出为 GDS <code>PATH</code> 时始终保持不变）必须严格按下列 <strong>P1 → P7 优先次序</strong>归入唯一类别（命中首项即止），区域化、负片裁剪与放负片层（第 8 章 8.3.5–8.3.6）、原生写出及外框计算（第 8 章 8.5.1–8.5.3）四处统一使用本分类：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>类别</th><th>判定条件（依次优先判定）</th><th>转区域 / 放 <code>.neg</code> 层</th><th>遇同层负片（8.3.6）</th><th>外框精确贡献（8.5.1–8.5.2，统一向外取整到网格 <code>GRID</code>）</th></tr></thead><tbody><tr><td><strong>P1（绝对负宽）</strong></td><td><code>path_rec</code> 且 <code>width &lt; 0</code>（不受父 <code>MAG</code> 缩放）</td><td>报 <code>E6-2</code> / <code>E8-7</code></td><td>本 cell 放置过该层负片即报 <code>E8-4</code>（与负片是否为空无关）；否则原样写出</td><td>无确定轮廓，计入外框时报 <code>E8-9</code></td></tr><tr><td><strong>P2（非负宽圆端）</strong></td><td><code>pathtype == 1</code> 且 <code>width &gt;= 0</code>（含单段与多段）</td><td>报 <code>E6-2</code> / <code>E8-7</code></td><td>本 cell 放置过该层负片即报 <code>E8-4</code>（与负片是否为空无关）；否则原样写出</td><td>若全部点重合且 <code>width == 0</code> 贡献为空；否则按折线与半径 <span class="math">h = <span class="m-txt">width</span>/2</span> 圆盘之 Minkowski 和取精确外框 <span class="math">(<span class="m-op">min</span><sub>i</sub> x<sub>i</sub> − h,  <span class="m-op">min</span><sub>i</sub> y<sub>i</sub> − h,  <span class="m-op">max</span><sub>i</sub> x<sub>i</sub> + h,  <span class="m-op">max</span><sub>i</sub> y<sub>i</sub> + h)</span> 并向外取整到网格 <code>GRID</code></td></tr><tr><td><strong>P3（方端零宽或去重无段）</strong></td><td><code>pathtype ∈ {0, 2, 4}</code>、<code>width &gt;= 0</code>，且 <code>width == 0</code> 或去除连续重复点后仅余 1 点</td><td>返回空区域 <code>∅</code>（放 <code>.neg</code> 合法，贡献为空）</td><td>不内部相交，保留原始 <code>pts</code> 原样写出为 <code>PATH</code></td><td>贡献为空（不撑大外框，不报 <code>E8-9</code>）</td></tr><tr><td><strong>P4（方端单段负延伸耗尽）</strong></td><td>对非 P1–P3 路径合并相邻同向共线线段（叉积为 <code>0</code> 且点积 <span class="math">&gt; 0</span>，仅用于计算、不改原生 <code>XY</code>）后设得 <span class="math">s<sub>1</sub>, …, s<sub>m</sub></span>（<span class="math">m ≥ 1</span>），求得 6.2.4 有效延伸 <span class="math">(e<sub>b</sub>, e<sub>e</sub>)</span>；当 <span class="math">m = 1</span> 且 <span class="math">e<sub>b</sub> + e<sub>e</sub> &lt; 0</span> 且 <span class="math">(e<sub>b</sub> + e<sub>e</sub>)<sup>2</sup> ≥ Δ x<sup>2</sup> + Δ y<sup>2</sup></span>（精确有理比较，含轴向与斜向）</td><td>返回空区域 <code>∅</code>（放 <code>.neg</code> 合法，贡献为空）</td><td>不内部相交，保留原始字段原样写出为 <code>PATH</code></td><td>贡献为空（不撑大外框，不报 <code>E8-9</code>）</td></tr><tr><td><strong>P5（方端可精确区域化）</strong></td><td>合并同向共线后，每段均轴对齐（水平或竖直，任意 <span class="math">m ≥ 1</span>），或 <span class="math">m = 1</span> 非轴对齐且 <span class="math">s = Δ x<sup>2</sup> + Δ y<sup>2</sup></span> 为有理数平方（<span class="math">L = √s ∈ <span class="m-bb">ℚ</span></span>）</td><td>轴对齐每段按起止有效延伸 <span class="math">(e<sub>i,0</sub>, e<sub>i,1</sub>)</span>（首端 <span class="math">e<sub>b</sub></span>、末段尾端 <span class="math">e<sub>e</sub></span>、内部拐角两端 <span class="math">h</span>；单段切向长 <span class="math">≤ 0</span> 贡献空）求矩形正则并；勾股单段求精确斜矩形，返回 <code>Region</code>（可放 <code>.neg</code>）</td><td>普通 <code>path</code> 与 <span class="math">N<sub><span class="m-txt">neg</span></sub></span> 内部相交时裁剪输出 <code>BOUNDARY</code>，<code>path_rec</code> 内部相交报 <code>E8-4</code>；不内部相交均原样写出</td><td>按对应精确外接矩形（空区域贡献为空）向外取整到网格 <code>GRID</code></td></tr><tr><td><strong>P6（方端单段无理斜向）</strong></td><td>合并同向共线后 <span class="math">m = 1</span>、非轴对齐、<span class="math">√s ∉ <span class="m-bb">ℚ</span></span> 且未耗尽（非 P4）</td><td>报 <code>E6-2</code> / <code>E8-7</code></td><td>基于二次根式精确分离轴判真实轮廓与 <span class="math">N<sub><span class="m-txt">neg</span></sub></span> 是否内部相交：相交报 <code>E8-5</code>，否则原样写出</td><td>四角点每坐标呈精确代数形式 <span class="math">c = r + v / √s</span>，经精确有理符号比较（令 <span class="math">t = k · <span class="m-txt">GRID</span> − r</span>，同号比较 <span class="math">v<sup>2</sup></span> 与 <span class="math">t<sup>2</sup> s</span>）求四角上下网格界并取包络，向外取整到网格 <code>GRID</code>（每侧外扩不足一个 <code>GRID</code>）</td></tr><tr><td><strong>P7（方端多段非轴向）</strong></td><td>合并同向共线后 <span class="math">m ≥ 2</span> 且至少一段非轴对齐（拐角未定型）</td><td>报 <code>E6-2</code> / <code>E8-7</code></td><td>本 cell 放置过该层负片即报 <code>E8-4</code>（与负片是否为空无关）；否则原样写出</td><td>拐角轮廓未定义，计入外框时报 <code>E8-9</code></td></tr></tbody></table></div>
+<p>6.2.6 <strong>文字（<code>text</code>）</strong>：<code>text(pos, string)</code> 由位置点 <code>pos = (x, y)</code>（即文字的注册点）与字符串 <code>string</code> 构造。显式传入的 <code>string</code> 不得含 NUL 字符，按 UTF-8 编码并偶数填充后不得超过单条 GDS 记录载荷上限 <code>65530</code> 字节（第 10 章 10.4.3）；违反任一项在构造处报 <code>E6-6</code>，诊断须分别说明是含非法字符还是超长，超长时给出实际字节长度（写出阶段才发现的 GDS 字符串字段错误仍报 <code>E10-6</code>）。文字没有面积，不是区域，不能转为区域或参与区域布尔运算、面积查询与测量（报 <code>E6-4</code>）。文字放置后是所在层上的普通标签：同 cell 同编号负片的内部覆盖其注册点时，该标签在 cell 结束时被删除（第 8 章 8.3.6）。</p>
+<p>6.2.7 <strong>GDS 记录级构造（与第 10 章共用）</strong>：为逐元素无损表达 GDSII Release 6.0 支持表（第 10 章 10.6 节）内的全部图形与文字元素字段，语言提供五个记录级构造函数（与第 10 章 10.3 节字段一一对应）：</p>
+<ul>
+<li><code>boundary_rec(pts, elflags=None, plex=None, props=None)</code>：<code>pts</code> 为显式闭合 <code>XY</code> 顶点序列（<code>4 &lt;= len(pts) &lt;= 8191</code> 且 <code>pts[0] == pts[-1]</code>，否则报 <code>E6-6</code>），原样保留起点、绕向、重复点与共线点；
+</li><li><code>box_rec(pts, elflags=None, plex=None, props=None)</code>：构造 GDS <code>BOX</code> 元素（<code>len(pts) == 5</code> 且 <code>pts[0] == pts[-1]</code>，四条边依次交替为水平与竖直且长度均非零，即按边依次走的正面积轴对齐矩形，否则报 <code>E6-6</code>）；<code>BOX</code> 在 0.1 中<strong>仅透传</strong>——不转为区域（报 <code>E6-4</code>）、不进入面积回读、不受同层负片影响且不可放置到 <code>.neg</code> 层（报 <code>E8-7</code>），原样写出为 GDS <code>BOX</code>（与第 8 章 8.3.5–8.3.6 同步）；
+</li><li><code>node_rec(pts, elflags=None, plex=None, props=None)</code>：构造 GDS <code>NODE</code> 元素（<code>1 &lt;= len(pts) &lt;= 50</code>，否则报 <code>E6-6</code>），仅透传、原样写出，不参与区域运算（<code>E6-4</code>）、回读、负片、外框与检查；
+</li><li><code>path_rec(pts, width=None, pathtype=None, bgnext=None, endext=None, elflags=None, plex=None, props=None)</code>：<code>2 &lt;= len(pts) &lt;= 8191</code>（否则报 <code>E6-6</code>）；<code>width</code> 可省略（几何缺省视为 <code>0</code>，原样写出时保留省略），且允许为<strong>有符号</strong>精确有理数（对应 32 位有符号 GDS <code>WIDTH</code>，负值表示不受父引用 <code>MAG</code> 缩放的绝对宽度，原样写出保留负值，归入 6.2.5 类别 P1）；<code>pathtype</code> 可省略（默认 <code>0</code>，否则限于 <code>{0, 1, 2, 4}</code>）；<code>bgnext</code>/<code>endext</code> 仅可在 <code>pathtype == 4</code> 时提供；
+</li><li><code>text_rec(pos, string, presentation=None, pathtype=None, width=None, reflect=False, abs_mag=False, abs_angle=False, mag=None, angle=None, elflags=None, plex=None, props=None)</code>：<code>string</code> 可为 <code>string</code>（UTF-8 无 NUL 字节）或原始 <code>bytes</code>（排除不可逆的非空偶长尾零字节串，见第 10 章 10.4.3；上限为单条 GDS 记录载荷 <code>65530</code> 字节）；<code>pathtype</code> 可省略，否则限于 <code>{0, 1, 2, 4}</code>；显式支持全部三个 <code>STRANS</code> 位掩码（<code>reflect</code> 对应 <code>0x8000</code>、<code>abs_mag</code> 对应 <code>0x0004</code>、<code>abs_angle</code> 对应 <code>0x0002</code>，第 10 章 10.6.2）；<code>presentation</code> 须符合 <code>0x003F</code> 有效位掩码（保留位 <code>0xFFC0</code> 须为 0）；<code>mag</code>（<span class="math">&gt; 0</span>）与 <code>angle</code> 须为正规 <code>REAL8</code> 可精确表示的有理数（第 10 章 10.3.8）；<code>width</code> 可省略且允许负绝对宽度。
+</li></ul>
+<p>上述五个记录级构造的 <code>elflags</code> 须符合有效位掩码 <code>0x0003</code>（<code>0x0001</code> 模板数据、<code>0x0002</code> 外部数据，保留位 <code>0xFFFC</code> 须为 0，第 10 章 10.6.2）；<code>props</code> 参数均为 <code>(attr, val)</code> 有序序列，须在构造时校验：<code>attr</code> 为 16 位无符号整数 <code>0..65535</code> 且<strong>同一元素内属性号不得重复</strong>，<code>val</code> 为无 NUL 的 <code>string</code> 或合法原始 <code>bytes</code>（遵循第 10 章 10.4.3 的尾零可逆规则），单条 <code>PROPVALUE</code> 偶数填充后不超过单条 GDS 记录载荷上限 <code>65530</code> 字节（按第 10 章 10.6.3 放宽至记录本身上限，不设 128/512 字节元素总量限制），违反任一项报 <code>E6-6</code>。若记录级图形在构造时已携带 <code>props</code>，则对其调用 <code>place(..., props=...)</code> 时不得再次传入 <code>props</code>（第 8 章 8.1.2、<code>E8-10</code>）。记录级构造的字段类型不对（例如 <code>pts</code> 不是点序列、<code>elflags</code> 不是整数）报 <code>E2-2</code>，类型对而取值非法报 <code>E6-6</code>。</p>
+<p>6.2.8 <strong>基本图形与记录级构造的字符级规范文字写法（<code>str</code> 与 <code>repr</code>）</strong>：基本图形与记录级构造在程序内调用 <code>str(g)</code> 或 <code>repr(g)</code> 时，二者返回完全相同的字符级模板字符串；其中所有坐标与数值按第 2 章 2.3.2 格式化（写得尽输出最短定点十进制，写不尽输出最简分数 <code>p/q</code>），<code>string</code>、<code>bytes</code> 与 <code>props</code> 列表均按第 2 章 2.3.4 的 <code>repr()</code> 逐字符规则格式化；<code>props</code> 不论构造时以元组还是列表传入，一律写成列表形式，例如 <code>props=[(1, &quot;a&quot;)]</code>：</p>
+<ul>
+<li><code>Box</code>：<code>box((xmin, ymin), (xmax, ymax))</code>；
+</li><li><code>Polygon</code>：<code>polygon([(x0, y0), (x1, y1), ...])</code>（按内部保留的去哨兵顶点顺序；若内部顶点序列的末点等于首点，打印出的构造参数列表必须在末尾再补一个闭合哨兵点（与首点相同），以抵消 6.2.2 构造器剥去一个尾哨兵的行为，确保 <code>polygon(...)</code> 读回后与原值按第 2 章 2.5.4 构造字段相等，且无负片时写出的 GDS <code>XY</code> 序列完全相同）；
+</li><li><code>Path</code>：<code>path([(x0, y0), ...], width=w, pathtype=t)</code>（仅当 <code>pathtype == 4</code> 时追加 <code>, bgnext=b, endext=e</code>）；
+</li><li><code>Text</code>：<code>text((x, y), &lt;repr(string)&gt;)</code>；
+</li><li><code>boundary_rec</code>：<code>boundary_rec([(x0, y0), ...][, elflags=&lt;e&gt;][, plex=&lt;p&gt;][, props=&lt;repr(props)&gt;])</code>；
+</li><li><code>box_rec</code>：<code>box_rec([(x0, y0), ...][, elflags=&lt;e&gt;][, plex=&lt;p&gt;][, props=&lt;repr(props)&gt;])</code>；
+</li><li><code>node_rec</code>：<code>node_rec([(x0, y0), ...][, elflags=&lt;e&gt;][, plex=&lt;p&gt;][, props=&lt;repr(props)&gt;])</code>；
+</li><li><code>path_rec</code>：<code>path_rec([(x0, y0), ...][, width=&lt;w&gt;][, pathtype=&lt;t&gt;][, bgnext=&lt;b&gt;][, endext=&lt;e&gt;][, elflags=&lt;ef&gt;][, plex=&lt;p&gt;][, props=&lt;repr(props)&gt;])</code>；
+</li><li><code>text_rec</code>：<code>text_rec((x, y), &lt;repr(string)&gt;[, presentation=&lt;pr&gt;][, pathtype=&lt;t&gt;][, width=&lt;w&gt;][, reflect=True][, abs_mag=True][, abs_angle=True][, mag=&lt;m&gt;][, angle=&lt;a&gt;][, elflags=&lt;ef&gt;][, plex=&lt;p&gt;][, props=&lt;repr(props)&gt;])</code>（两个必需位置参数 <code>pos</code>、<code>string</code> 恒在前，随后严格按上述次序仅输出非 <code>None</code> 且非 <code>False</code> 的可选关键字字段）。
+</li></ul>
+<p>示例：基本图形构造与规范文字写法（一律使用纯数，单位约定 μm）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>b = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">10</span>, <span class="c-num">4</span>))                         <span class="c-com"># 10 μm × 4 μm 矩形</span>
+b_same = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">10</span> * <span class="c-bi">um</span>, <span class="c-num">4</span> * <span class="c-bi">um</span>))          <span class="c-com"># 与 b 相同</span>
+tri = <span class="c-bi">polygon</span>([(<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">3</span>, <span class="c-num">0</span>), (<span class="c-num">0</span>, <span class="c-num">2</span>)])          <span class="c-com"># 保留构造顶点序列</span>
+wire = <span class="c-bi">path</span>([(<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">5</span>, <span class="c-num">0</span>)], width=<span class="c-num">0.2</span>, pathtype=<span class="c-num">2</span>)
+lbl = <span class="c-bi">text</span>((<span class="c-num">1</span>, <span class="c-num">1</span>), <span class="c-str">"INP"</span>)
+<span class="c-com"># str(b) == "box((0, 0), (10, 4))"</span>
+<span class="c-com"># str(wire) == "path([(0, 0), (5, 0)], width=0.2, pathtype=2)"</span>
+
+A, B, C = (<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">0</span>), (<span class="c-num">0</span>, <span class="c-num">1</span>)
+p_dup = <span class="c-bi">polygon</span>([A, B, C, A, A])                 <span class="c-com"># 按 6.2.2 仅在构造时剥去一个闭合哨兵，内部保留 [A, B, C, A]</span>
+<span class="c-com"># p_dup.points == ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, 0.0))  # 4 点且坐标分量恒为 num</span>
+<span class="c-com"># p_dup.moved(10, 0).points == ((10.0, 0.0), (11.0, 0.0), (10.0, 1.0), (10.0, 0.0))  # 变换后仍为 4 点，绝不二次剥离</span>
+<span class="c-com"># repr(p_dup) == "polygon([(0, 0), (1, 0), (0, 1), (0, 0), (0, 0)])"</span>
+<span class="c-com"># 读回后再剥去一个哨兵，内部仍为 [A, B, C, A]，与 p_dup 按 2.5.4 相等且写出 XY 均为 5 点</span>
+p_spine = <span class="c-bi">path</span>([(<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">2</span>, <span class="c-num">0</span>), (<span class="c-num">0</span>, <span class="c-num">0</span>)], width=<span class="c-num">0</span>)
+<span class="c-com"># p_spine.points == ((0.0, 0.0), (0.0, 0.0), (2.0, 0.0), (0.0, 0.0))  # 原序逐点保留连续重合与闭合末点</span></code></pre></figure>
+<h2 id="s-6-3">6.3 区域、正则闭集与规范轮廓<a class="h-anchor" href="#s-6-3" aria-label="#">#</a></h2>
+<p>6.3.1 <strong>正则闭集模型</strong>：每个区域值代表实平面 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup></span> 上由有限个有理顶点闭合多边形之并经正则化操作 <span class="math"><span class="m-op">reg</span>(S) = <span class="m-op">cl</span>(<span class="m-op">int</span>(S))</span> 得到的正则闭集（即其内部的闭包）。区域的边界点属于区域；所有零面积退化部分（孤立点、一维悬边、内部零宽缝隙）在正则化后自动消去。空集 <code>∅</code> 是唯一的空区域。</p>
+<p>6.3.2 <strong>点集相等与构造无关性</strong>：两个区域 <code>r1</code> 与 <code>r2</code> 相等（<code>r1 == r2</code>）当且仅当它们表示相同的正则闭点集。区域不记忆自己由哪些基本图形或何种布尔运算次序产生；标准<strong>不提供</strong>“列出组成区域的内部多边形列表”之类的与切分方式相关的接口。</p>
+<p>6.3.3 <strong>几何连通块定义</strong>：设区域 <span class="math">R</span> 的拓扑内部 <span class="math"><span class="m-op">int</span>(R)</span> 分解为互不相交的非空开连通分量 <span class="math">U<sub>1</sub>, …, U<sub>k</sub></span>，则每个<strong>几何连通块</strong>定义为闭包 <span class="math">C<sub>i</sub> = <span class="m-op">cl</span>(U<sub>i</sub>)</span>。由定义直接推出：</p>
+<ul>
+<li>共享正长度公共边段的两块区域，其并的内部跨公共边连通，合并为<strong>一个</strong>几何连通块；
+</li><li>仅在有限个孤立顶点（角点）处相接的两块区域，其并的内部在角点处不连通，仍为<strong>两个</strong>几何连通块。
+</li></ul>
+<p>6.3.4 <strong>规范轮廓（按几何连通块定义）</strong>：对区域 <span class="math">R</span> 的每个几何连通块 <span class="math">C</span>，其规范轮廓组 <code>(outer, holes)</code> 唯一定义如下：</p>
+<ol>
+<li><strong>空地与洞</strong>：<span class="math">C</span> 的<strong>空地</strong>是 <span class="math">C</span> 内部的补集 <span class="math">E = <span class="m-bb">ℝ</span><sup>2</sup> ∖ <span class="m-op">int</span>(C)</span>，它是闭集，含 <span class="math">C</span> 的边界。<span class="math">E</span> 恰有一个无界连通分量和有限个（<span class="math">m ≥ 0</span>）有界连通分量；每个有界连通分量是 <span class="math">C</span> 的一个<strong>洞</strong>。无界分量的边界构成 <span class="math">C</span> 唯一的<strong>外轮廓</strong> <code>outer</code>，每个洞的边界各自构成一条<strong>洞轮廓</strong> <code>hole</code>。<span class="math">E</span> 是闭集，两块空地只在一点相接也属于同一个连通分量。因此图形与空地的连通口径互为对偶：图形按点接触不连通（6.3.3），空地按点接触连通；洞就是与外部空地没有连通的空地。由此：
+<ul>
+<li>连通块自身在一点相碰（例如两端尖角相碰的 C 形）围出的区域经这一点与外部空地相连，不是洞，它的边界属于外轮廓；
+</li><li>洞的顶点碰到外轮廓时，这块空地经该点与外部相连，不是洞，它的边界同样属于外轮廓；
+</li><li>两个洞在一点角接时属于同一个洞，边界合成一条洞轮廓。
+</li></ul>
+</li><li><strong>环的走法与自接触</strong>：轮廓沿 <span class="math">E</span> 各连通分量的边界走，区域内部始终位于有向边的左侧。在多条边界边交汇的顶点处（连通块在该点自接触），按<strong>内侧配对规则</strong>连接：一条入边接上从该入边反方向射线起<strong>顺时针</strong>扫过区域内部扇区遇到的第一条出边，即每次只绕过该点处的一个图形尖角，不跨到另一个尖角。按此规则，每条环恰好是 <span class="math">E</span> 的一个连通分量的边界；同一条环可以多次经过同一个自接触点，该点在顶点序列中出现相应次数，这样的环是弱简单多边形（第 0 章 0.6.27）。例：两端尖角在点 <span class="math">p</span> 相碰的 C 形只有一条外轮廓，它沿外侧走到 <span class="math">p</span>，绕进围出的区域走一圈，回到 <span class="math">p</span> 再沿外侧走完，<span class="math">p</span> 在序列中出现两次。T 形接触同样按此处理：自接触点在某一次经过时恰好共线（例如图形的一个尖角顶在自身另一部分的直边上），这次经过仍是一次出现，该点在轮廓中出现的次数等于环经过它的次数。
+</li><li><strong>方向</strong>：外轮廓的有向鞋带面积 <span class="math">&gt; 0</span>（逆时针），每条洞轮廓的有向鞋带面积 <span class="math">&lt; 0</span>（顺时针）。外轮廓经自接触点绕进的那一段沿顺时针走，这是第 2 项的直接结果。
+</li><li><strong>顶点简化</strong>：去除所有连续重复顶点与共线中间顶点（相邻有向边叉积为 <code>0</code> 且方向同向）。在序列中不相邻的重复顶点（自接触点）保留；去除共线中间顶点不适用于自接触点，自接触点的每次出现即使在该次经过时共线也保留（第 2 项）。
+</li><li><strong>起点规范化</strong>：将每条轮廓的顶点序列循环移位，使其首个顶点为该环上字典序最小的顶点（先比较 <span class="math">x</span> 坐标，再比较 <span class="math">y</span> 坐标）。该顶点在环上出现多次时，在这几种移位中取整个顶点序列字典序最小的一种。
+</li><li><strong>洞排序</strong>：同一连通块内的全部洞轮廓按各自规范顶点序列的字典序升序排列。
+</li></ol>
+<p><strong>点接触</strong>：只在孤立点处相接的图形不合并为一个连通块，也不因这一点而相连（6.3.3）；空地则经孤立点相连（第 1 项）。几个连通块角对角相接、合围出的区域，对每个连通块而言都落在该块空地的无界分量内，不是其中任何一个连通块的洞；一个连通块自身在一点相碰围出的区域同样不是洞。填洞（6.4.7）都不填它们。连通提取、违例单元的拆分与豁免命中按同一规则处理（第 15 章；第 16 章 16.4.1、16.6.2）。</p>
+<p>注：这与 Calibre 默认设置下的行为一致：角对角的两块不合并、不连通，找洞时找不到这样的洞。KLayout 默认把角对角相接的图形合并并视为连通；用 KLayout 交叉检查 Laylark 的结果时，须打开 <code>min_coherence</code>，两者才一致。连通块自身在一点相碰的 C 形按同一对偶处理。</p>
+<p>6.3.5 <strong>连通块规范排序</strong>：区域 <span class="math">R</span> 的全部几何连通块按下列复合键升序排列：</p>
+<ol>
+<li>首先按连通块外框四元组 <code>(xmin, ymin, xmax, ymax)</code> 的字典序；
+</li><li>外框相同时，按其规范外轮廓顶点序列的字典序；
+</li><li>外轮廓相同时（如仅洞不同），按其规范洞轮廓序列元组的字典序。
+</li></ol>
+<p>6.3.6 由 6.3.3–6.3.5 可知，区域的规范形式（按 6.3.5 排序的各连通块规范轮廓组之元组）完全且唯一地由区域的正则闭点集决定：两区域相等当且仅当其规范形式逐顶点完全相同。</p>
+<p>6.3.7 <strong>区域的规范文字写法（<code>str</code> 与 <code>repr</code>）</strong>：对区域 <code>r</code> 调用 <code>str(r)</code> 或 <code>repr(r)</code> 均返回由其唯一规范形式（6.3.4–6.3.6）决定的固定字符串，格式为 <code>region([...])</code>：</p>
+<ul>
+<li>空区域：<code>region([])</code>；
+</li><li>非空区域：<code>region([([(x0, y0), ...], [[(hx0, hy0), ...], ...]), ...])</code>，外层列表按 6.3.5 的连通块规范顺序排列，每项为 <code>(外轮廓顶点列表, 洞轮廓顶点列表的列表)</code>，所有坐标按第 2 章 2.3.2 格式化（写不尽的有理数输出最简分数 <code>p/q</code>）。
+</li></ul>
+<p>由于规范形式仅由点集唯一决定，任意两个点集相等的区域在所有合规实现上必定产出逐字符一致的 <code>str()</code> / <code>repr()</code>。</p>
+<p><strong>由轮廓组重建区域</strong>：<code>region(components)</code> 接受上述写法中的列表。对每一项 <code>(outer, holes)</code>，把外轮廓与各洞轮廓合在一起，先按 6.2.3 做绕数检查（不合充要判据报 <code>E6-1</code>，不足 3 点的环报 <code>E6-3</code>），再按非零规则填充；各项的结果求并。不单独检查洞轮廓的绕向，例如洞轮廓与外轮廓同向时洞内绕数为 2，按 6.2.3 报 <code>E6-1</code>。</p>
+<p>示例：两相邻矩形合并为区域的规范文字写法：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>r = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">2</span>)) | <span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">0</span>), (<span class="c-num">2</span>, <span class="c-num">2</span>))
+<span class="c-com"># str(r) == "region([([(0, 0), (2, 0), (2, 2), (0, 2)], [])])"</span></code></pre></figure>
+<h2 id="s-6-4">6.4 区域运算、变换与扩缩<a class="h-anchor" href="#s-6-4" aria-label="#">#</a></h2>
+<p>6.4.1 <strong>布尔运算</strong>：对任意两个区域（或可转为精确有理区域的基本图形）<code>a</code>、<code>b</code>，提供下列二元正则集合运算，结果恒为有理顶点的 <code>Region</code>：</p>
+<ul>
+<li>并（或）：<code>a | b</code> <span class="math">= <span class="m-op">reg</span>(a ∪ b)</span>；
+</li><li>交（与）：<code>a &amp; b</code> <span class="math">= <span class="m-op">reg</span>(a ∩ b)</span>；
+</li><li>差：<code>a - b</code> <span class="math">= <span class="m-op">reg</span>(a ∖ b)</span>。
+</li></ul>
+<p>6.4.2 <strong>平移（<code>moved(dx, dy)</code>）</strong>：将几何值中每个点 <span class="math">(x, y)</span> 精确映射为 <span class="math">(x + dx, y + dy)</span>，其中 <code>dx</code>、<code>dy</code> 为精确有理数（单位 μm）。<code>moved</code> 是<strong>保型刚体变换</strong>：对 <code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code> 及全部记录级构造（<code>boundary_rec</code>、<code>box_rec</code>、<code>node_rec</code>、<code>path_rec</code>、<code>text_rec</code>）均<strong>逐字段保留原类型、顶点顺序与全部构造/记录字段</strong>（包括 <code>text_rec</code> 的原始 <code>angle</code> 及其缺省/负值表示，绝不对角度取模，不提前转换为 <code>Region</code>；例如将 <code>GRID = 1</code> 下宽为 1 的水平 <code>Path</code> 平移 <code>(2, 0)</code> 后仍是 <code>Path</code>，放置时按原生字段检查网格）；对 <code>Region</code> 则平移后保持正则闭集并重新按 6.3.5 规范化。</p>
+<p>6.4.3 <strong>8 种正交姿态（<code>oriented(orient)</code>）</strong>：姿态名遵循 GDS 变换约定——先按是否以 <code>M</code> 开头决定是否关于 <span class="math">x</span> 轴镜像 <span class="math">(x, y) ↦ (x, −y)</span>，再逆时针旋转 <span class="math">90° × k</span>（即重复应用 <span class="math">(x, y) ↦ (−y, x)</span> 共 <span class="math">k</span> 次）。8 种合法姿态名及其精确坐标映射如下（传入其他字符串报 <code>E6-3</code>）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>姿态名</th><th>镜像（关于 <span class="math">x</span> 轴）</th><th>逆时针旋转</th><th>坐标变换 <span class="math">(x, y) ↦</span></th><th>逆姿态</th></tr></thead><tbody><tr><td><code>R0</code></td><td>否</td><td><span class="math">0°</span></td><td><span class="math">(x, y)</span></td><td><code>R0</code></td></tr><tr><td><code>R90</code></td><td>否</td><td><span class="math">90°</span></td><td><span class="math">(−y, x)</span></td><td><code>R270</code></td></tr><tr><td><code>R180</code></td><td>否</td><td><span class="math">180°</span></td><td><span class="math">(−x, −y)</span></td><td><code>R180</code></td></tr><tr><td><code>R270</code></td><td>否</td><td><span class="math">270°</span></td><td><span class="math">(y, −x)</span></td><td><code>R90</code></td></tr><tr><td><code>MX</code></td><td>是</td><td><span class="math">0°</span></td><td><span class="math">(x, −y)</span></td><td><code>MX</code></td></tr><tr><td><code>MXR90</code></td><td>是</td><td><span class="math">90°</span></td><td><span class="math">(y, x)</span></td><td><code>MXR90</code></td></tr><tr><td><code>MY</code></td><td>是</td><td><span class="math">180°</span></td><td><span class="math">(−x, y)</span></td><td><code>MY</code></td></tr><tr><td><code>MYR90</code></td><td>是</td><td><span class="math">270°</span></td><td><span class="math">(−y, −x)</span></td><td><code>MYR90</code></td></tr></tbody></table></div>
+<p><code>oriented</code> 同样是<strong>保型刚体变换</strong>：</p>
+<ul>
+<li>对 <code>Box</code>：对四角点变换后重新规范化为 <code>Box</code>；
+</li><li>对 <code>Polygon</code>、<code>Path</code>、<code>Text</code> 及 <code>boundary_rec</code>、<code>box_rec</code>、<code>node_rec</code>、<code>path_rec</code>：逐顶点/位置精确变换，保留原类型、顶点顺序及全部构造/记录字段（<code>width</code>、<code>pathtype</code>、<code>bgnext</code>、<code>endext</code>、<code>elflags</code>、<code>plex</code>、<code>props</code>；<code>Polygon.points</code> 与 <code>Path.points</code> 中的每个顶点同步按该刚体变换做 1:1 精确映射，仍为 <code>(num, num)</code> 元组，且<strong>变换后绝不再次剥离 <code>Polygon.points</code> 尾点</strong>）；
+</li><li>对 <code>text_rec</code>：
+<ul>
+<li>当 <code>orient == &quot;R0&quot;</code>（恒等姿态）时，<strong>逐字段原样保留</strong> <code>text_rec</code> 的位置、<code>reflect</code>、<code>abs_mag</code>、<code>abs_angle</code>、<code>mag</code>、<code>angle</code>（包括负角度如 <code>-45</code>、极小正规 <code>REAL8</code> 如 <code>-2 ** -100</code> 及缺省省略状态）与其余全部记录字段，<strong>绝不</strong>对 <code>angle</code> 执行取模或重编码；
+</li><li>当 <code>orient != &quot;R0&quot;</code>（非恒等正交姿态 <span class="math">O = R(θ<sub>O</sub>) M<sub>x</sub><sup>m<sub>O</sub></sup> ≠ I</span>）时，位置点按 <span class="math">O</span> 变换，且仅在此时按 <span class="math">T<sub><span class="m-txt">eff</span></sub> = O ° T<sub><span class="m-txt">text</span></sub></span> 计算新变换字段：若 <code>abs_angle == True</code>，保留 <code>abs_angle = True</code> 与原 <code>angle</code> 不变，更新 <code>reflect</code> 为 <span class="math">m<sub>O</sub> ⊕ m<sub>T</sub></span>；若 <code>abs_angle == False</code>，令 <span class="math">θ<sub>T</sub> = 0</span>（若 <code>angle is None</code>）或 <code>angle</code>，有效镜像为 <span class="math">m<sub><span class="m-txt">eff</span></sub> = m<sub>O</sub> ⊕ m<sub>T</sub></span>、规范有效角度代表值为 <span class="math">θ<sub><span class="m-txt">eff</span></sub> = (θ<sub>O</sub> + (−1)<sup>m<sub>O</sub></sup>θ<sub>T</sub>) <span class="m-op">mod</span> 360 ∈ [0, 360)</span>（若该规范代表值不可精确表示为正规 <code>REAL8</code>，报 <code>E6-6</code>），新角度一律显式存为 <code>angle</code>：原先省略 <code>angle</code>、变换后为 0 时也存 <code>0</code>；其余字段（<code>mag</code>、<code>abs_mag</code>、<code>presentation</code>、<code>pathtype</code>、<code>width</code>、<code>elflags</code>、<code>plex</code>、<code>props</code>）原样保留；
+</li></ul>
+</li><li>对 <code>Region</code>：变换后（镜像姿态翻转环绕向）重新按 6.3.4–6.3.5 规范化。
+</li></ul>
+<p>6.4.4 <strong>按放置逆变换换坐标（<code>to_local(x, y, orient=&quot;R0&quot;)</code>）</strong>：设某子结构放置在父坐标系位置 <span class="math">(x, y)</span>、正交姿态为 <code>orient</code>，其从子坐标 <span class="math">p</span> 到父坐标 <span class="math">q</span> 的正变换为 <span class="math">q = O(p) + (x, y)</span>；则 <code>g.to_local(x, y, orient)</code> 等价于 <code>g.moved(-x, -y).oriented(O_inv)</code>，将父坐标系中的几何值 <code>g</code> 按精确逆变换 <span class="math">p = O<sup>−1</sup>(q − (x, y))</span> 换算到该子结构的局部坐标系（其中 <span class="math">O<sup>−1</sup></span> 为 6.4.3 表中的逆姿态），并遵循 6.4.2–6.4.3 相同的保型规则。</p>
+<p>6.4.5 <strong>按矩形的扩缩（<code>grow(dx, dy=None)</code>、<code>shrink(dx, dy=None)</code>）</strong>：扩缩参数 <code>dx</code>、<code>dy</code> 都必须为非负精确有理数（为负报 <code>E6-5</code>）；<code>dy</code> 省略与显式传 <code>None</code> 相同，都等于 <code>dx</code>，此时与按边长 <span class="math">2 dx</span> 的正方形扩缩相同。当 <code>dx == 0</code> 且 <code>dy == 0</code>，或区域为空时，返回原区域。令 <span class="math">Q<sub>dx,dy</sub> = [−dx, dx] × [−dy, dy]</span> 为中心在原点、宽 <span class="math">2 dx</span>、高 <span class="math">2 dy</span> 的轴对齐闭矩形：</p>
+<ul>
+<li><strong>扩 <code>r.grow(dx, dy=None)</code></strong>：定义为 <span class="math">r</span> 与 <span class="math">Q<sub>dx,dy</sub></span> 的 Minkowski 和并正则化，<span class="math"><span class="m-op">reg</span>(r ⊕ Q<sub>dx,dy</sub>)</span>（等价于 <span class="math">r</span> 与 <span class="math">r</span> 每条规范边同 <span class="math">Q<sub>dx,dy</sub></span> 的 Minkowski 和之并）；角点保持矩形，所有输出顶点均为精确有理数；
+</li><li><strong>缩 <code>r.shrink(dx, dy=None)</code></strong>：定义为先对补集按同一矩形扩、再取补并正则化，<span class="math"><span class="m-op">reg</span>(<span class="m-bb">ℝ</span><sup>2</sup> ∖ ((<span class="m-bb">ℝ</span><sup>2</sup> ∖ r) ⊕ Q<sub>dx,dy</sub>))</span>（等价于 <span class="math">r</span> 减去 <span class="math">r</span> 每条规范边同 <span class="math">Q<sub>dx,dy</sub></span> 的 Minkowski 和）；x 方向宽度 <span class="math">≤ 2 dx</span> 或 y 方向高度 <span class="math">≤ 2 dy</span> 的部分收缩后消失，洞扩大。
+</li></ul>
+<p><code>Polygon</code>、<code>Path</code>、<code>Region</code> 扩缩的结果都是 <code>Region</code>，例如 <code>polygon([(0, 0), (4, 0), (0, 2)]).grow(1)</code> 是 <code>Region</code>。</p>
+<p><strong><code>Box</code> 保型</strong>：在非退化的 <code>Box</code>（宽、高都大于 0）上调用，结果仍是 <code>Box</code>，点集与先转区域再扩缩相同，与 <code>moved</code> 的保型一致（6.4.2）：<code>b.grow(dx, dy)</code> 得 <code>box((b.x0 - dx, b.y0 - dy), (b.x1 + dx, b.y1 + dy))</code>，<code>b.shrink(dx, dy)</code> 得 <code>box((b.x0 + dx, b.y0 + dy), (b.x1 - dx, b.y1 - dy))</code>；<code>dx</code>、<code>dy</code> 都为 0 时返回原 <code>Box</code>。下列两种情形报 <code>E6-8</code>：</p>
+<ul>
+<li><code>shrink</code> 后宽或高不大于 0，即 <code>b.width &lt;= 2 * dx</code> 或 <code>b.height &lt;= 2 * dy</code>（缩没了）；
+</li><li>对零面积的 <code>Box</code>（6.2.1）调用 <code>grow</code> 或 <code>shrink</code>，不论 <code>dx</code>、<code>dy</code> 取值。按矩形算会得到有面积的矩形，按区域算却是空集，两种读法不一致。
+</li></ul>
+<p>允许缩没的地方先显式转为区域，写 <code>region(b).shrink(dx, dy)</code>，得到可能为空的 <code>Region</code>；零面积 <code>Box</code> 先转区域得空区域，扩缩后仍为空区域。语言不另设 <code>Box.enlarged</code>、<code>Box.hull</code> 之类的方法。例如 <code>box((0, 0), (4, 2)).grow(1, 0) == box((-1, 0), (5, 2))</code>，<code>box((0, 0), (4, 2)).shrink(1, 0) == box((1, 0), (3, 2))</code>；<code>box((0, 0), (4, 2)).shrink(2, 0)</code> 报 <code>E6-8</code>，<code>region(box((0, 0), (4, 2))).shrink(2, 0)</code> 是空区域。</p>
+<p>错误次序：先把几何值转为区域（不能转的照旧报 <code>E6-1</code>、<code>E6-2</code>、<code>E6-4</code>），再检查 <code>dx</code>、<code>dy</code>（<code>E6-5</code>）。<code>Box</code> 不转区域，按同一思路先查几何值本身再查参数：先判零面积（<code>E6-8</code>），再检查 <code>dx</code>、<code>dy</code>（<code>E6-5</code>），最后判 <code>shrink</code> 是否缩没（<code>E6-8</code>）。</p>
+<p>注：在非轴对齐斜边上，按矩形扩 <span class="math">(dx, dy)</span> 使单位法向为 <span class="math">(n<sub>x</sub>, n<sub>y</sub>)</span> 的边沿法向移动 <span class="math">dx |n<sub>x</sub>| + dy |n<sub>y</sub>|</span>（<code>dx == dy == d</code> 时为 <span class="math">d(|n<sub>x</sub>| + |n<sub>y</sub>|)</span>，在 <strong>45° 边</strong>上为 <span class="math">√2 d</span>），与按半径 <span class="math">d</span> 欧氏圆盘扩缩的结果不同；此差别列入第 21 章差别清单。</p>
+<p>6.4.6 <strong>无理结果运算与三角函数</strong>：Laylark <strong>不提供</strong>三角函数（<code>sin</code>、<code>cos</code>、<code>tan</code> 等）。在 0.1 中，标准对开方提供带显式网格取整的内置函数：</p>
+<ul>
+<li><code>sqrt_floor(x, grid=1)</code> 与 <code>sqrt_ceil(x, grid=1)</code>：要求 <code>x</code> 与 <code>grid</code> 为 <code>int</code> 或 <code>num</code>（否则报 <code>E2-2</code>），且 <code>x &gt;= 0</code>、<code>grid &gt; 0</code>（否则报 <code>E2-3</code>），通过精确有理平方比较分别返回满足 <span class="math">k · <span class="m-txt">grid</span> ≤ √x &lt; (k + 1) · <span class="m-txt">grid</span></span> 与 <span class="math">(k − 1) · <span class="m-txt">grid</span> &lt; √x ≤ k · <span class="m-txt">grid</span></span> 的唯一网格点 <span class="math">k · <span class="m-txt">grid</span></span>（<code>x == 0</code> 均返回 <code>0</code>）。返回类型与第 2 章 2.2.8 <code>floor</code>/<code>ceil</code>/<code>round</code>/<code>trunc</code> 一致：<strong>省略 <code>grid</code>（单参调用）时返回 <code>int</code>，显式给出 <code>grid</code>（含第 2 位置实参或 <code>grid=...</code>，即使 <code>grid=1</code>）时返回 <code>num</code></strong>。
+</li></ul>
+<p>按欧氏圆盘距离的扩缩与将含无理轮廓的斜向路径离散化为有理区域的函数在 0.1 中<strong>不提供</strong>（留待后续版本；路径分类与全图形统一向外取整的外框规则见 6.2.5 与第 8 章 8.5 节）。</p>
+<p>6.4.7 <strong>填洞（<code>r.fill_holes()</code>）</strong>：区域方法 <code>r.fill_holes()</code> 填充 <code>r</code> 的全部封闭孔洞并返回新的 <code>Region</code>：对 <code>r</code> 的每个几何连通块（6.3.3），取该连通块与它的全部洞（6.3.4 第 1 项）之并，即平面去掉该块空地无界分量的内部，结果为这些区域的正则并；空区域返回空区域。由定义直接推出：</p>
+<ul>
+<li>落在某个洞内的其他连通块随该洞一并被填入结果；
+</li><li>有缺口的环不构成洞（其中央与外部连通），填洞后不变；
+</li><li>仅在孤立点处相接的几个连通块即使合围出一块区域，该区域也不是其中任何一个连通块的洞，不被填上；一个连通块自身在一点相碰（C 形）围出的区域同样不被填上（6.3.4“点接触”及其注：与 Calibre 默认行为一致，KLayout 交叉检查须打开 <code>min_coherence</code>）。
+</li></ul>
+<p>结果是普通区域值，可继续求交、求并或求差，例如 <code>ring.fill_holes() &amp; window</code> 得到填洞后落在窗口 <code>window</code> 内的部分（<code>ring</code>、<code>window</code> 均为 <code>Region</code>）。<code>fill_holes</code> 只计算几何值，不放置任何图形。第 16 章的选择条件与断言引用本条定义。</p>
+<h2 id="s-6-5">6.5 点集查询与精确欧氏距离测量<a class="h-anchor" href="#s-6-5" aria-label="#">#</a></h2>
+<p>6.5.1 区域提供下列仅依赖于点集（与构造历史和切分无关）的基础查询：</p>
+<ul>
+<li><code>r.is_empty()</code>：区域为空集 <code>∅</code> 时返回 <code>True</code>，否则返回 <code>False</code>；
+</li><li><code>r.area()</code>：返回精确有理面积（单位 μm²，运行时类型<strong>恒为 <code>num</code></strong>），按有向鞋带公式计算为 <span class="math"><span class="m-txt">area</span> = <span class="m-frac-in"><span class="m-num">1</span><span class="m-slash">/</span><span class="m-den">2</span></span> ∑<sub>e</sub> (x<sub>i</sub> y<sub>i+1</sub> − x<sub>i+1</sub> y<sub>i</sub>)</span>（遍历该区域全部规范外轮廓与规范洞轮廓的有向边 <span class="math">e = ((x<sub>i</sub>, y<sub>i</sub>), (x<sub>i+1</sub>, y<sub>i+1</sub>))</span>，全部有向边的叉积和仅折半一次，外轮廓贡献为正、洞轮廓贡献为负）；空区域返回 <code>num(0)</code>；
+</li><li><code>r.bbox()</code>：几何值自身的 <code>bbox()</code> 查询返回精确有理坐标的 <strong><code>Box</code> 几何值</strong> <code>box((xmin, ymin), (xmax, ymax))</code>（具备 6.2.1 的全部只读字段 <code>.x0</code>/<code>.y0</code>/<code>.x1</code>/<code>.y1</code>/<code>.lower_left</code>/<code>.upper_right</code>/<code>.width</code>/<code>.height</code>/<code>.cx</code>/<code>.cy</code>/<code>.center</code>，且可直接传入 <code>place(...)</code> 或参与布尔/平移等几何运算；对非空区域为所有规范外轮廓顶点的精确极值，<strong>不</strong>按网格取整，以保持纯几何计算精度且与 <code>DBU</code>、<code>GRID</code> 无关；空区域返回 <code>None</code>）；仅当几何值的精确外框含无理坐标、无法表示为精确有理数时（即 6.2.5 路径分类表中的类别 P6：未耗尽的单段斜向无理长路径），才按 6.2.5 的精确根式比较向外取整到网格 <code>GRID</code> 后构造 <code>Box</code>，因此在模块加载阶段对这类路径求 <code>bbox()</code> 报 <code>E3-11</code>（第 3 章 3.1.9）（结构外框一律向外取整到网格 <code>GRID</code> 并返回 <code>Box</code> 的规则见第 8 章 8.5 节）。基本图形自身的 <code>bbox()</code> 保留本条语义，不经转区域：例如零宽矩形的 <code>bbox()</code> 返回该矩形本身，而它转为区域后（空区域）的 <code>bbox()</code> 返回 <code>None</code>（6.6.4）。各类基本图形与记录级构造的 <code>bbox()</code> 取法如下：<code>Text</code> 与 <code>text_rec</code> 返回位置处的零面积 <code>Box</code>；<code>Polygon</code>、<code>boundary_rec</code>、<code>box_rec</code> 与 <code>node_rec</code> 取全部顶点坐标的极值，零宽尖刺也计入（结构外框的取法不同，见第 8 章 8.5.2）；路径按 6.2.5 分类，P3、P4 返回 <code>None</code>，P1、P7 报 <code>E6-2</code>，其余类别取 6.2.5 外框一栏的精确外框（贡献为空时返回 <code>None</code>），只有 P6 如上向外取整。
+</li></ul>
+<p>示例：几何值 <code>bbox()</code> 返回精确有理 <code>Box</code>，不随网格取整（假设 <code>GRID = 1</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>r = <span class="c-bi">box</span>((<span class="c-num">1</span> / <span class="c-num">2</span>, <span class="c-num">1</span> / <span class="c-num">2</span>), (<span class="c-num">3</span> / <span class="c-num">2</span>, <span class="c-num">3</span> / <span class="c-num">2</span>)) | <span class="c-bi">box</span>((<span class="c-num">1</span> / <span class="c-num">2</span>, <span class="c-num">1</span> / <span class="c-num">2</span>), (<span class="c-num">3</span> / <span class="c-num">2</span>, <span class="c-num">3</span> / <span class="c-num">2</span>))
+<span class="c-com"># r.bbox() == box((1 / 2, 1 / 2), (3 / 2, 3 / 2))（精确有理 Box，不向外取整为 box((0, 0), (2, 2))）</span>
+<span class="c-com"># r.bbox().width == 1, r.bbox().center == (1, 1)</span></code></pre></figure>
+<p>6.5.2 区域提供下列精确拓扑关系谓词（仅依赖于点集）：</p>
+<ul>
+<li><code>r.contains_point(p)</code>：当且仅当点 <span class="math">p = (x, y)</span> 属于闭集 <span class="math">r</span>（包括边界点）时返回 <code>True</code>；
+</li><li><code>r.contains(other)</code>：当且仅当闭集 <span class="math">other ⊆ r</span>（等价于 <code>(other - r).is_empty()</code>）时返回 <code>True</code>；空区域被任意区域包含；
+</li><li><code>r.intersects(other)</code>：<strong>内部相交</strong>，当且仅当 <code>not (r &amp; other).is_empty()</code> 时返回 <code>True</code>；仅共边或仅共点返回 <code>False</code>；
+</li><li><code>r.touches(other)</code>：<strong>相接</strong>，当且仅当 <code>not r.intersects(other)</code> 且两区域边界闭线段集合共享至少一个公共点（共边或共点）时返回 <code>True</code>。
+</li></ul>
+<p>6.5.3 <strong>线段间的精确平方距离</strong>：本节的测量方法（6.5.4–6.5.5）与包围量谓词（6.5.6）一律采用欧氏度量，以规范轮廓（6.3.4）有向边段之间的精确有理平方距离为基础，不经方形扩缩：</p>
+<ul>
+<li>设闭线段 <span class="math">e<sub>1</sub> = <span class="m-over">a<sub>1</sub> b<sub>1</sub></span></span> 与 <span class="math">e<sub>2</sub> = <span class="m-over">a<sub>2</sub> b<sub>2</sub></span></span> 的最小欧氏平方距离为 <span class="math">d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>) = <span class="m-op">min</span><sub>p ∈ e<sub>1</sub>,  q ∈ e<sub>2</sub></sub> |p − q|<sub>2</sub><sup>2</sup> ∈ <span class="m-bb">ℚ</span><sub>≥ 0</sub></span>（若两闭线段相交则为 <code>0</code>，否则取四端点到对方闭线段最近点平方距离之最小者，全为有理数运算）。
+</li></ul>
+<p>测量值本身是平方距离的算术平方根，可能是无理数；其精确性与取整规则见 6.5.7。</p>
+<p>6.5.4 <strong>两区域最小距离（<code>a.min_distance(b)</code>）</strong>：返回区域 <code>a</code> 与 <code>b</code>（<code>b</code> 也可以是可转为区域的基本图形，6.6.4）两个闭点集之间的最小欧氏距离（单位 μm，纯数）：</p>
+<ul>
+<li>若 <code>a</code> 或 <code>b</code> 为空，没有可测对象，返回 <code>None</code>（例如 <code>left.min_distance(empty)</code> 返回 <code>None</code>）；
+</li><li>若 <code>a.intersects(b)</code> 或 <code>a.touches(b)</code>，实际测得距离为零，返回 <code>0</code>；
+</li><li>否则精确测量值为 <span class="math">√D</span>，其中 <span class="math">D = <span class="m-op">min</span> d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>) &gt; 0</span>，<span class="math">e<sub>1</sub></span> 遍历 <code>a</code> 的全部规范轮廓边，<span class="math">e<sub>2</sub></span> 遍历 <code>b</code> 的全部规范轮廓边；返回值按 6.5.7 确定。
+</li></ul>
+<p>6.5.5 <strong>区域的最小宽度与最小间隙（<code>r.min_width()</code>、<code>r.min_space()</code>）</strong>：设区域 <code>r</code> 的规范轮廓有向边（内部在左侧）集合为 <span class="math">E</span>。两条边 <span class="math">e<sub>1</sub> = (a<sub>1</sub>, b<sub>1</sub>)</span>、<span class="math">e<sub>2</sub> = (a<sub>2</sub>, b<sub>2</sub>)</span>（方向向量 <span class="math"><span class="m-vec">u</span><sub>i</sub> = b<sub>i</sub> − a<sub>i</sub></span>）称为<strong>内侧相向</strong>（用于宽度判定），当且仅当同时满足：</p>
+<ol>
+<li>方向向量点积 <span class="math"><span class="m-vec">u</span><sub>1</sub> · <span class="m-vec">u</span><sub>2</sub> &lt; 0</span>（夹角严格大于 <span class="math">90°</span>）；
+</li><li><span class="math">e<sub>2</sub></span> 至少有一个端点严格位于 <span class="math">e<sub>1</sub></span> 左侧（<span class="math"><span class="m-op">max</span><sub>p ∈ {a<sub>2</sub>, b<sub>2</sub>}</sub> <span class="m-op">cross</span>(a<sub>1</sub>, b<sub>1</sub>, p) &gt; 0</span>），且 <span class="math">e<sub>1</sub></span> 至少有一个端点严格位于 <span class="math">e<sub>2</sub></span> 左侧（<span class="math"><span class="m-op">max</span><sub>q ∈ {a<sub>1</sub>, b<sub>1</sub>}</sub> <span class="m-op">cross</span>(a<sub>2</sub>, b<sub>2</sub>, q) &gt; 0</span>）。
+</li></ol>
+<p>两条边 <span class="math">e<sub>1</sub></span>、<span class="math">e<sub>2</sub></span> 称为<strong>外侧相向</strong>（用于同一区域内凹口与连通块之间间隙的测量），当且仅当同时满足条件 1（<span class="math"><span class="m-vec">u</span><sub>1</sub> · <span class="m-vec">u</span><sub>2</sub> &lt; 0</span>）以及：</p>
+<ul>
+<li><span class="math">e<sub>2</sub></span> 至少有一个端点严格位于 <span class="math">e<sub>1</sub></span> 右侧（<span class="math"><span class="m-op">min</span><sub>p ∈ {a<sub>2</sub>, b<sub>2</sub>}</sub> <span class="m-op">cross</span>(a<sub>1</sub>, b<sub>1</sub>, p) &lt; 0</span>，等价于 <span class="math"><span class="m-op">max</span><sub>p ∈ {a<sub>2</sub>, b<sub>2</sub>}</sub> (−<span class="m-op">cross</span>(a<sub>1</sub>, b<sub>1</sub>, p)) &gt; 0</span>），且 <span class="math">e<sub>1</sub></span> 至少有一个端点严格位于 <span class="math">e<sub>2</sub></span> 右侧（<span class="math"><span class="m-op">min</span><sub>q ∈ {a<sub>1</sub>, b<sub>1</sub>}</sub> <span class="m-op">cross</span>(a<sub>2</sub>, b<sub>2</sub>, q) &lt; 0</span>）。
+</li></ul>
+<p><code>r.min_width()</code> 的精确测量值为全部内侧相向边对的 <span class="math"><span class="m-sqrt">√<span class="m-rad"><span class="m-op">min</span> d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>)</span></span></span>；<code>r.min_space()</code> 的精确测量值为全部外侧相向边对（同一连通块的凹口以及不同连通块之间的间隙）的 <span class="math"><span class="m-sqrt">√<span class="m-rad"><span class="m-op">min</span> d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>)</span></span></span>；返回值按 6.5.7 确定。对应边对集合为空时没有可测对象，返回 <code>None</code>：空区域的两项测量均返回 <code>None</code>；没有凹口或其他可测间隙的区域（例如单个矩形）调用 <code>min_space()</code> 返回 <code>None</code>。实际测得零时返回 <code>0</code>。</p>
+<p>注：几何类断言中的宽度与间距违例标记点集定义与遮挡处理属于第 16 章及附录 B，本章仅规定精确距离测量与包围量谓词。</p>
+<p>6.5.6 <strong>包围量（<code>encloses(a, b, d)</code>）</strong>：给定区域 <code>a</code>、<code>b</code> 与阈值 <code>d</code>（须为非负精确有理数，否则报 <code>E6-5</code>），<code>a</code> 对 <code>b</code> 的包围量不少于 <code>d</code>，当且仅当 <code>a.contains(b)</code> 为真，且 <code>a</code> 的每条规范轮廓边与 <code>b</code> 的每条规范轮廓边之间的最小欧氏平方距离均满足 <span class="math">d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>) ≥ d<sup>2</sup></span>（若 <code>b</code> 为空则返回 <code>True</code>）。本谓词只比较有理平方距离，不产生无理数。</p>
+<p>6.5.7 <strong>测量值的精确性与网格取整</strong>：三个测量方法的签名为 <code>a.min_distance(b, *, grid=None, rounding=None)</code>、<code>r.min_width(*, grid=None, rounding=None)</code> 与 <code>r.min_space(*, grid=None, rounding=None)</code>。设某次测量的精确值为 <span class="math">v = √D</span>（<span class="math">D ∈ <span class="m-bb">ℚ</span><sub>≥ 0</sub></span>，单位 μm），返回值规定如下：</p>
+<ol>
+<li><strong>保守模式（默认，第 0 章 0.4.3）且省略 <code>grid</code></strong>：返回数学上的精确值。<span class="math">v</span> 为有理数时原样返回，即使分母不是 10 的幂（例如 <code>1/3</code>）；<span class="math">v</span> 为无理数时报 <code>E6-7</code>；
+</li><li><strong>显式同时给出 <code>grid</code> 与 <code>rounding</code>（两种模式相同）</strong>：<code>grid</code> 须为正精确有理数，<code>rounding</code> 须为 <code>&quot;floor&quot;</code>、<code>&quot;ceil&quot;</code> 或 <code>&quot;round&quot;</code> 之一（不接受 <code>&quot;trunc&quot;</code>，第 2 章 2.2.8），否则报 <code>E6-5</code>；按第 2 章 2.2.8 同名取整函数的语义把精确值 <span class="math">v</span> 取整到 <code>grid</code> 的整数倍，返回该网格点的精确有理数。<span class="math">v</span> 为无理数时，所需比较均可只用精确有理平方比较完成（与 6.4.6 <code>sqrt_floor</code>/<code>sqrt_ceil</code> 相同）；
+</li><li><strong>只给 <code>grid</code> 不给 <code>rounding</code></strong>：两种模式下都是调用错误（<code>E3-8</code>）。保守模式没有全局网格，只给 <code>rounding</code> 不给 <code>grid</code> 同样报 <code>E3-8</code>；
+</li><li><strong>宽松模式（第 0 章 0.4.3）</strong>：省略 <code>grid</code> 时，测量可以使用解释器的全局网格与取整方向，具体规则由实现定义并记入求值报告；只给 <code>rounding</code> 时沿用全局网格，并以该参数覆盖全局取整方向。调用处显式给出的参数总是优先于全局设置。例如全局网格为 <code>0.001</code>、向下取整时，测得 <span class="math">√2</span> μm 返回 <code>1.414</code>；配置为向上取整时返回 <code>1.415</code>。
+</li></ol>
+<p>两种模式下，没有可测对象一律返回 <code>None</code>，有测量结果时（含实际测得零距离返回 <code>num(0)</code>）返回值运行时类型<strong>恒为 <code>num</code></strong>，取整不改变这两条规则。比较一律使用方法实际返回的数值，例如 <code>left.min_distance(right) &gt;= 2</code>；返回值为 <code>None</code> 时直接参与数值比较是类型错误（<code>E2-2</code>），需要时先用 <code>is None</code> 判断。</p>
+<p>示例：距离测量（纯数，单位约定 μm）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>left = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1</span>, <span class="c-num">1</span>))
+right = <span class="c-bi">box</span>((<span class="c-num">3</span>, <span class="c-num">0</span>), (<span class="c-num">4</span>, <span class="c-num">1</span>))
+diag = <span class="c-bi">box</span>((<span class="c-num">2</span>, <span class="c-num">2</span>), (<span class="c-num">3</span>, <span class="c-num">3</span>))
+left.min_distance(right)                              <span class="c-com"># 2</span>
+left.min_distance(right) &gt;= <span class="c-num">2</span>                         <span class="c-com"># True</span>
+left.min_distance(<span class="c-bi">region</span>())                           <span class="c-com"># None：没有可测对象</span>
+left.min_distance(<span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">0</span>), (<span class="c-num">2</span>, <span class="c-num">1</span>)))                <span class="c-com"># 0：两区域相接</span>
+<span class="c-com"># left.min_distance(diag)                             # 精确值为 √2：保守模式省略 grid 报 E6-7</span>
+left.min_distance(diag, grid=<span class="c-num">0.001</span>, rounding=<span class="c-str">"floor"</span>) <span class="c-com"># 1.414</span>
+left.min_distance(diag, grid=<span class="c-num">0.001</span>, rounding=<span class="c-str">"ceil"</span>)  <span class="c-com"># 1.415</span>
+<span class="c-com"># left.min_distance(diag, grid=0.001)                 # 只给 grid：E3-8</span>
+<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">3</span>, <span class="c-num">1</span>)).min_space()                       <span class="c-com"># None：没有凹口或间隙</span>
+(left | right).min_space()                            <span class="c-com"># 2：两个连通块之间的间隙</span></code></pre></figure>
+<h2 id="s-6-6">6.6 与切法无关的拆分与网格候选位置<a class="h-anchor" href="#s-6-6" aria-label="#">#</a></h2>
+<p>6.6.1 <strong>按几何连通块拆分（<code>r.components()</code>）</strong>：将区域 <code>r</code> 拆分为由每个几何连通块（6.3.3）构成的独立 <code>Region</code> 列表，顺序严格遵循 6.3.5 的规范排序（先外框字典序，再规范轮廓字典序）；空区域返回空列表 <code>[]</code>。</p>
+<p>6.6.2 <strong>规范轮廓与有向边查询（<code>r.contours()</code>、<code>r.edges()</code>）</strong>：</p>
+<ul>
+<li><code>r.contours()</code> 按 6.3.5 顺序返回每个几何连通块的 <code>(outer, holes)</code> 列表（无容器标签），其中 <code>outer</code> 为规范外轮廓顶点 <code>(num, num)</code> 元组，<code>holes</code> 为按 6.3.4 排序的规范洞轮廓顶点 <code>(num, num)</code> 元组之元组；
+</li><li><code>r.edges()</code> 按连通块顺序、每块先外轮廓后各洞轮廓的顺序，依次返回所有规范有向边 <code>(p, q)</code>（端点均为 <code>(num, num)</code>）的列表（无容器标签，每条边保持区域内部在左侧）。
+</li></ul>
+<p>6.6.3 <strong>网格候选位置（<code>grid_sites(region, size, pitch, origin=(0, 0))</code>）</strong>：在给定区域 <code>region</code>（或可转为精确区域的面积基本图形）内按规则网格枚举所有放得下的轴对齐候选矩形，返回携带 <strong><code>list[Box]</code></strong> 运行时容器类型标签的列表（第 2 章 2.4.6）：</p>
+<ul>
+<li><code>size</code> 可为单个正精确有理数 <span class="math">s</span>（表示 <span class="math">s × s</span> 正方形）或正二元组 <code>(w, h)</code>；<code>pitch</code> 可为单个正精确有理数 <span class="math">p</span>（表示 <span class="math">p<sub>x</sub> = p<sub>y</sub> = p</span>）或正二元组 <code>(px, py)</code>；任何分量 <span class="math">≤ 0</span> 报 <code>E6-5</code>；
+</li><li><code>origin = (x0, y0)</code> 为网格原点（精确有理坐标对，单位 μm），缺省为当前坐标系原点 <code>(0, 0)</code>；
+</li><li><strong>候选格点锚定</strong>：格点 <span class="math">(x<sub>0</sub> + i · p<sub>x</sub>,  y<sub>0</sub> + j · p<sub>y</sub>)</span>（遍历全部整数对 <span class="math">(i, j) ∈ <span class="m-bb">ℤ</span><sup>2</sup></span>，支持负坐标与负整数索引）锚定候选矩形的<strong>左下角</strong>，对应候选 <code>Box</code> 为 <code>box((x0 + i * px, y0 + j * py), (x0 + i * px + w, y0 + j * py + h))</code>；
+</li><li><strong>“放得下”判据</strong>：按<strong>闭集包含</strong>判定，即当且仅当 <code>region.contains(B_{i,j})</code> 为真时纳入结果（候选矩形边界与 <code>region</code> 边界贴边相接也算放得下）；
+</li><li><strong>返回类型与顺序</strong>：返回 <code>list[Box]</code>（每项均为 6.2.1 的 <code>Box</code> 值，可直接传入 <code>place(...)</code> 或访问 <code>.lower_left</code>/<code>.upper_right</code>），从左下开始逐行列出——外层按 <span class="math">y</span> 坐标（即 <span class="math">j</span>）升序，内层按 <span class="math">x</span> 坐标（即 <span class="math">i</span>）升序；空区域返回空列表 <code>[]</code>。
+</li></ul>
+<p>注：带居中余量与边矩规则的通孔切口排布、点列/图形包络框计算及多层临时形状收集组等高层版图几何辅助工具，由官方标准包 <code>geometry</code>（<code>use(&quot;geometry&quot;, version=&quot;0.1.0&quot;)</code>）按第 4 章普通包机制提供，不进入预声明内置块，亦不改变内置 <code>grid_sites</code> 的本条语义。</p>
+<p>示例：按网格在空闲区域内填入金属块（层号为虚构示例）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>free = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">20</span>, <span class="c-num">10</span>)) - existing_m1.grow(<span class="c-num">0.2</span>)
+<span class="c-kw">for</span> site <span class="c-kw">in</span> <span class="c-bi">grid_sites</span>(free, size=<span class="c-num">1.0</span>, pitch=<span class="c-num">1.5</span>):
+    <span class="c-bi">place</span>(site, <span class="c-bi">layer</span>=M1)</code></pre></figure>
+<p>6.6.4 <strong>基本图形直接调用区域方法</strong>：<code>Box</code>、<code>Polygon</code> 与 <code>Path</code> 可以直接调用下列区域方法：<code>is_empty</code>、<code>area</code>、<code>contains_point</code>、<code>contains</code>、<code>intersects</code>、<code>touches</code>（6.5.1–6.5.2）、<code>components</code>、<code>contours</code>、<code>edges</code>（6.6.1–6.6.2），以及 <code>min_distance</code>、<code>min_width</code>、<code>min_space</code>（6.5.4–6.5.7）。调用效果等同于先把参与运算的基本图形按 6.2 节转为 <code>Region</code> 再调用同名方法（作为参数传入的基本图形同样先转区域）；无法转为区域时（例如自相交多边形、6.2.5 类别 P1/P2/P6/P7 路径），给出与显式转换相同的错误（<code>E6-1</code>、<code>E6-2</code>）。<code>Text</code> 与透传的 <code>node_rec</code>、<code>box_rec</code> 调用这些方法报 <code>E6-4</code>；其余记录级构造没有这些方法，需先用 <code>region(...)</code> 显式转换（第 9 章 9.1.4），直接调用报 <code>E2-11</code>（第 2 章）。<code>boundary_rec</code> 与 <code>path_rec</code> 作为布尔运算（6.4.1）等区域运算的操作数时报 <code>E2-2</code>，同样须先用 <code>region(...)</code> 转换。<code>fill_holes</code>（6.4.7）只是区域方法。</p>
+<p>基本图形自身的 <code>bbox()</code> 不在上述清单内，保留 6.5.1 的原语义：例如零宽矩形 <code>z = box((0, 0), (0, 5))</code> 的 <code>z.bbox()</code> 返回 <code>z</code> 本身，<code>z.is_empty()</code> 为 <code>True</code>，而 <code>region(z).bbox()</code> 返回 <code>None</code>。</p>
+<h2 id="s-6-7">6.7 区域写出到多边形的不变式<a class="h-anchor" href="#s-6-7" aria-label="#">#</a></h2>
+<p>6.7.1 当一个区域（或其经负片裁剪后的结果，第 8 章）的全部规范轮廓顶点均落在网格上并需要写出为 GDS <code>BOUNDARY</code> 元素时，写出过程必须同时满足下列两条不变式：</p>
+<ol>
+<li><strong>不改点集</strong>：写出的全部 <code>BOUNDARY</code> 元素所表示的闭点集之并，必须与该区域的正则闭点集完全相等（XOR 为空）；
+</li><li><strong>不造顶点</strong>：写出的每个 <code>BOUNDARY</code> 元素的全部顶点，必须都取自该区域规范轮廓（6.3.4）的已有顶点，严禁在斜边交点或其他位置引入新顶点（因此绝不会因写出切分产生离网坐标或面积偏差）。
+</li></ol>
+<p>6.7.2 在满足 6.7.1 两条不变式以及单条 <code>BOUNDARY</code> 不超过 8191 点上限（第 10 章 10.3.2）的前提下，具体将区域（含带洞连通块）写成 <code>BOUNDARY</code> 的切分方式<strong>由实现定义</strong>（0.2.3）。允许的合法写法包括但不限于：</p>
+<ul>
+<li>对每个连通块用已有顶点间互相可见的桥边将全部洞连至外轮廓，写出一个来回重合桥边的<strong>弱简单多边形</strong>（keyhole）；
+</li><li>仅使用已有顶点之间的内部对角线将连通块剖分为严格简单的三角形或凸多边形集合。
+</li></ul>
+<p>注：从数学上讲，任何有限个有理顶点闭合多边形构成的带洞平面区域均存在仅使用自身顶点的内部对角线三角剖分及已有顶点间桥边连接（已由 E1 语料与 1000 例模糊测试验证）。因此规范顶点全在网格上的区域总是可以满足 6.7.1；实现不应使用会向斜边打水平缝并吸附取整的外部多边形库来执行区域写出。</p>
+<h2 id="s-6-8">6.8 本章基本错误<a class="h-anchor" href="#s-6-8" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E6-1（自相交多边形转为区域）</strong>：将按环绕数充要条件判为自相交的多边形（存在正负环绕数共存或 <span class="math">|<span class="m-txt">winding</span>| ≥ 2</span>）转换为区域、参与区域运算，或对其直接调用区域方法（6.2.3、6.6.4）；面积回读碰到自相交多边形报第 9 章 <code>E9-2</code>，不报本错误。
+</li><li><strong>E6-2（无理、负宽或未定义路径轮廓转为区域）</strong>：将 6.2.5 路径分类表中属于 P1（负绝对宽 <code>path_rec</code>）、P2（非负宽圆端 <code>pathtype == 1</code>）、P6（未耗尽的单段斜向无理长路径）或 P7（合并同向共线后多段非轴向方端路径）的路径直接转换为精确区域（6.2.5），或对 P1、P7 路径调用 <code>bbox()</code>（6.5.1）。
+</li><li><strong>E6-3（无效几何构造参数）</strong>：普通 <code>polygon</code> 剥去单个闭合哨兵后顶点数少于 <code>3</code>、路径中心线点数少于 <code>2</code>、普通 <code>path</code> 宽度为负、非法 <code>pathtype</code>（不在 <code>{0, 1, 2, 4}</code> 中）、非 type 4 路径传入非零 <code>bgnext</code>/<code>endext</code> 或非法姿态名（不在 6.4.3 八种名称中）（6.2.2、6.2.4、6.4.3）。
+</li><li><strong>E6-4（对无面积几何执行区域操作）</strong>：对 <code>Text</code>、<code>NODE</code> 或透传 <code>BOX</code> 执行转区域、区域布尔运算、扩缩、面积查询或距离测量（6.2.6、6.2.7、6.6.4）。
+</li><li><strong>E6-5（非法距离、测量或网格候选参数）</strong>：<code>grow</code>/<code>shrink</code> 的 <code>dx</code>、<code>dy</code> 或 <code>encloses</code> 的阈值 <code>d</code> 不是非负精确有理数，测量方法显式给出的 <code>grid</code> 不是正精确有理数或 <code>rounding</code> 不是 <code>&quot;floor&quot;</code>、<code>&quot;ceil&quot;</code>、<code>&quot;round&quot;</code> 之一，或 <code>grid_sites</code> 的 <code>size</code>/<code>pitch</code> 任一分量 <span class="math">≤ 0</span>（6.4.5、6.5.6、6.5.7、6.6.3）。测量方法只给 <code>grid</code> 不给 <code>rounding</code> 是调用错误 <code>E3-8</code>（6.5.7）。
+</li><li><strong>E6-6（构造字段非法）</strong>：普通 <code>text()</code> 显式传入的字符串含 NUL 或按 UTF-8 偶数填充后超出单条记录 <code>65530</code> 字节上限（诊断须说明是非法字符还是超长，超长时给出实际长度，6.2.6）；记录级构造中 <code>boundary_rec</code> 未闭合或点数越出 <code>4..8191</code>、<code>path_rec</code> 点数越出 <code>2..8191</code>、<code>box_rec</code> 不是 5 点闭合、按边依次走的正面积轴对齐矩形、<code>text_rec</code> 的 <code>pathtype</code> 不在 <code>{0, 1, 2, 4}</code>、<code>node_rec</code> 点数越出 <code>1..50</code>、<code>elflags</code>/<code>presentation</code> 置位了保留位、属性号越出 <code>0..65535</code> 或重复、<code>PROPVALUE</code>/<code>STRING</code> 超出单条记录 <code>65530</code> 字节上限或含非法 NUL/不可逆偶长尾零 <code>bytes</code>，或 <code>text_rec</code> 的 <code>mag</code>/<code>angle</code>（含非恒等姿态变换后规范角度）不可精确表示为正规 <code>REAL8</code>（6.2.6、6.2.7、6.4.3，与第 10 章衔接；写出阶段才发现的字符串字段错误报 <code>E10-6</code>）。
+</li><li><strong>E6-7（测量值在保守模式下无法精确表示）</strong>：保守模式下调用 <code>min_distance</code>、<code>min_width</code> 或 <code>min_space</code> 且省略 <code>grid</code>，而精确测量值为无理数（6.5.7）。宽松模式可按全局网格与取整方向取整，不报本错误（第 0 章 0.4.3）。
+</li><li><strong>E6-8（矩形扩缩退化）</strong>：非退化 <code>Box</code> 调用 <code>shrink</code> 后宽或高不大于 0，或对零面积 <code>Box</code> 调用 <code>grow</code>、<code>shrink</code>（6.4.5）。允许缩没时先转区域，写 <code>region(b).shrink(...)</code>。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="05-cells.html"><span class="sp-dir">← 上一章</span><b>第 5 章 · 函数、cell 与入口</b></a><a class="sp-next" href="07-layers.html"><span class="sp-dir">下一章 →</span><b>第 7 章 · 层：GDS 编号、别名与系统层</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-6-1">6.1 坐标平面与几何值模型</a></li>
+    <li class="lv2"><a href="#s-6-2">6.2 基本图形与记录级构造</a></li>
+    <li class="lv2"><a href="#s-6-3">6.3 区域、正则闭集与规范轮廓</a></li>
+    <li class="lv2"><a href="#s-6-4">6.4 区域运算、变换与扩缩</a></li>
+    <li class="lv2"><a href="#s-6-5">6.5 点集查询与精确欧氏距离测量</a></li>
+    <li class="lv2"><a href="#s-6-6">6.6 与切法无关的拆分与网格候选位置</a></li>
+    <li class="lv2"><a href="#s-6-7">6.7 区域写出到多边形的不变式</a></li>
+    <li class="lv2"><a href="#s-6-8">6.8 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

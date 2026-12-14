@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 7 章 层：GDS 编号、别名与系统层 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 7 章：层：GDS 编号、别名与系统层（Layers: GDS numbers, aliases and system layers）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a class="here" href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（6 节）</summary><ul><li class="lv2"><a href="#s-7-1">7.1 层的本质与编号空间</a></li>
+    <li class="lv2"><a href="#s-7-2">7.2 负片层派生与显式外框机制替代说明</a></li>
+    <li class="lv2"><a href="#s-7-3">7.3 别名与层值比较</a></li>
+    <li class="lv2"><a href="#s-7-4">7.4 工艺实现提供的层与层映射</a></li>
+    <li class="lv2"><a href="#s-7-5">7.5 层值的字符串格式化</a></li>
+    <li class="lv2"><a href="#s-7-6">7.6 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 7 章</span><span class="chip">正文</span></p><h1>第 7 章　层：GDS 编号、别名与系统层</h1><p class="spec-en-sub">Layers: GDS numbers, aliases and system layers · <code>docs/spec/07-layers.md</code></p></header>
+<p>本章规定 Laylark 中层的底层身份（GDS 编号）、普通层与负片层/特殊层的编号空间划分、<code>.neg</code> 负片层派生规则、别名与层值比较语义、工艺实现提供的层与层映射及编号检查，以及层值的字符串写法与拼名转换。负片、回读、外部 GDS 映射、连通规则与断言均以本章规定的编号为准（结构外框改由第 8 章 8.5.1 <code>set_bbox(box)</code> 显式声明，语言不再设 <code>BOUNDARY</code> 外框伪层）。</p>
+<h2 id="s-7-1">7.1 层的本质与编号空间<a class="h-anchor" href="#s-7-1" aria-label="#">#</a></h2>
+<p>7.1.1 层值（内置类型 <code>Layer</code>，<code>type()</code> 为 <code>&quot;layer&quot;</code>）是不可变领域值，其底层身份是一对离散整数 <code>(L, D)</code>，其中 <code>L</code> 为层号（layer number），<code>D</code> 为数据类型号（datatype；对 <code>TEXT</code>、<code>BOX</code>、<code>NODE</code> 元素分别对应 GDS 的 <code>TEXTTYPE</code>、<code>BOXTYPE</code>、<code>NODETYPE</code>，本章统称 datatype）。</p>
+<p>7.1.2 整数对 <code>(L, D)</code> 的编号空间严格划分为三类互不相交的取值域（下列三类域之外的任意整数对，如 <code>L &gt; 65535</code>、<code>D &gt; 65535</code>、<code>D &lt; -65536</code> 或 <code>L &lt; 0</code> 且 <code>D &lt; 0</code>，均属非法编号，在构造时报错，7.1.4）：</p>
+<ol>
+<li><strong>普通层（输出层）</strong>：<code>0 &lt;= L &lt;= 65535</code> 且 <code>0 &lt;= D &lt;= 65535</code>。两数均为非负整数，放置于普通层的图形经负片裁剪后写进 GDS；
+</li><li><strong>负片层（系统层）</strong>：<code>0 &lt;= L &lt;= 65535</code> 且 <code>-65536 &lt;= D &lt;= -1</code>。具体由普通层 <code>(L, d)</code> 经 <code>.neg</code> 派生为 <code>(L, ~d) = (L, -d - 1)</code>，与 16 位无符号普通 datatype 一一对应。负片层不写进 GDS；
+</li><li><strong>特殊层（非输出辅助与检查层）</strong>：<code>L &lt;= -1</code> 且 <code>0 &lt;= D &lt;= 65535</code>（层号为负，从而与 <code>L &gt;= 0</code> 的普通层和负片层天然互不相交；datatype 要求非负，原保留给外框伪层的层号 <code>-1</code> 已释放归入普通特殊层空间）。特殊层不写进 GDS，用 <code>layer(L, D)</code> 构造（7.1.4，例如 <code>layer(-1, 0)</code>、<code>layer(-2, 0)</code>、<code>layer(-3, 1)</code>），按惯例由工艺实现或设计用于只供回读、连通或断言检查的非输出辅助层（如阻挡层、内部导电标记层）。
+</li></ol>
+<p>7.1.3 <strong>GDS 编号的无符号解码</strong>：读入外部 GDS 时，GDS 记录中的 2 字节 <code>LAYER</code>、<code>DATATYPE</code>、<code>TEXTTYPE</code>、<code>BOXTYPE</code>、<code>NODETYPE</code> 字段必须一律按无符号 16 位整数范围 <code>0..65535</code> 解码，绝不得按有符号数解码为负数（例如 <code>0xFFFF</code> 解码为 <code>65535</code>，不会落入特殊层或负片层空间）。</p>
+<p>7.1.4 <strong>直接编号构造 <code>layer(L, D)</code></strong>：源码允许使用内置构造函数 <code>layer(L, D)</code> 直接构造层值，<code>L</code> 与 <code>D</code> 的运行时类型均须为离散整数 <strong><code>int</code></strong>（传入 <code>num</code>——即使 <code>10.0</code>——或其他非 <code>int</code> 类型均报 <code>E7-1</code>），且满足下列之一：</p>
+<ul>
+<li><code>0 &lt;= L &lt;= 65535</code> 且 <code>0 &lt;= D &lt;= 65535</code>：普通层；
+</li><li><code>L &lt;= -1</code> 且 <code>0 &lt;= D &lt;= 65535</code>：特殊层（7.1.2 第 3 项）。工艺实现或检查代码用它分配不写进 GDS 的非输出层，例如阻挡层或辅助标记层。
+</li></ul>
+<p>其余实参均为基本错误（<code>E7-1</code>），包括非 <code>int</code> 类型、<code>L &gt; 65535</code>、<code>D &gt; 65535</code> 或负的 datatype <code>D &lt; 0</code>（因此不能通过 <code>layer()</code> 构造负片层，负片层只能经 <code>.neg</code> 派生，7.2.1）。原构造函数名 <code>gds</code> 与原预声明常量 <code>BOUNDARY</code> 均已移除，未遮蔽引用 <code>gds</code> 或 <code>BOUNDARY</code> 按第 3 章 3.1.4 报 <code>E3-1</code>。</p>
+<p>7.1.5 在源码中调用 <code>layer(L, D)</code> 直接写出的层编号属于某个具体工艺；需要跨工艺复用的代码宜经 <code>tech()</code> 读取所声明接口的层值（第 18 章 18.4.4）。语言不划分发布或可迁移等级（第 18 章 18.6.1；工具链可另供静态洁净度检查工具拦截可移植包中的裸 <code>layer(...)</code> 调用）。</p>
+<p>7.1.6 语言不另设层原语：层值只有 <code>layer(L, D)</code> 构造的普通层与特殊层，以及由普通层经 <code>.neg</code> 派生的负片层。不读工艺数据的 cell 声明 <code>tech=BaseTech</code>（第 18 章 18.4.1），直接用 <code>layer(L, D)</code> 写出所用的层；这类 cell 读入外部 GDS 时，无需输出的辅助层可按普通层 <code>layer(L, D)</code> 读取、映射到 <code>layer(L, D)</code> 构造的特殊层（<code>L &lt;= -1</code>），或在读入层映射中显式丢弃（第 12 章）。</p>
+<p>示例：虚构层号构造与负片编号关系：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>l_m1: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">10</span>, <span class="c-num">0</span>)    <span class="c-com"># 普通层，底层编号 (10, 0)</span>
+m1_neg: <span class="c-bi">Layer</span> = l_m1.neg      <span class="c-com"># 负片层，底层编号 (10, -1)，不输出</span>
+l_aux: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(-<span class="c-num">1</span>, <span class="c-num">0</span>)   <span class="c-com"># 特殊层（层号 -1 已释放为普通特殊层），不输出</span>
+l_blk: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(-<span class="c-num">2</span>, <span class="c-num">0</span>)   <span class="c-com"># 特殊层（如阻挡层），不输出</span>
+<span class="c-com"># layer(10, -1)               # 错误 E7-1：负片层只能经 .neg 派生</span>
+<span class="c-com"># layer(10, 70000)            # 错误 E7-1：越出 0..65535 范围</span>
+<span class="c-com"># layer(10.0, 0)              # 错误 E7-1：层号与 datatype 须为 int</span></code></pre></figure>
+<h2 id="s-7-2">7.2 负片层派生与显式外框机制替代说明<a class="h-anchor" href="#s-7-2" aria-label="#">#</a></h2>
+<p>7.2.1 <strong>负片层派生（<code>.neg</code>）</strong>：对任一普通层 <code>L</code>（底层编号 <code>(l, d)</code>，满足 <code>0 &lt;= l &lt;= 65535</code> 且 <code>0 &lt;= d &lt;= 65535</code>），属性 <code>L.neg</code> 返回对应的负片层，其底层编号为 <code>(l, ~d) = (l, -d - 1)</code>（按位取反保证 <code>d = 0</code> 映射到 <code>-1</code>、<code>d = 65535</code> 映射到 <code>-65536</code>，与全范围 16 位无符号非负 datatype 一一对应且互不重叠）。</p>
+<p>7.2.2 <code>.neg</code> <strong>只能</strong>作用于普通层（两数均非负的层）；对负片层再取 <code>.neg</code>（如 <code>M1.neg.neg</code>）或对特殊层（<code>L &lt;= -1</code>）取 <code>.neg</code>，一律是基本错误（<code>E7-2</code>）。</p>
+<p>7.2.3 <strong>系统外框伪层 <code>BOUNDARY</code> 与 <code>boundary_output</code> 的移除</strong>：原草案中的预声明外框层常量 <code>BOUNDARY</code> 及 <code>BaseTech.boundary_output</code> 输出重映射机制已取消——结构显式外框统一改由活动 <code>@cell</code> 内调用 <code>set_bbox(box)</code> 声明（第 8 章 8.5.1，不占用任何层编号，不写出 GDS 记录）；标准单元等需要向 GDS 写出物理 <code>prBoundary</code> 边界图形的设计，直接向工艺层（如 <code>place(outline, layer=self.l_prbndry)</code>）做普通几何放置。</p>
+<h2 id="s-7-3">7.3 别名与层值比较<a class="h-anchor" href="#s-7-3" aria-label="#">#</a></h2>
+<p>7.3.1 <strong>允许别名</strong>：层值的身份只是其 <code>(L, D)</code> 编号；设计代码通过名字（例如工艺实现类的属性 <code>tech().m1</code>，7.4.1）取得层值。允许两个或多个不同的名字持有相同 <code>(L, D)</code> 编号的层值，称为<strong>别名（alias）</strong>，例如实现把 <code>mtop</code> 指向自己的顶层金属；不要求名字到 GDS 编号是单射。</p>
+<p>7.3.2 <strong>按编号统一计算</strong>：两个互为别名的层名指代同一层。以下全部语言机制均按底层 <code>(L, D)</code> 编号而非层名计算：</p>
+<ul>
+<li>负片裁剪（第 8 章 8.3.4）；
+</li><li>回读与摊平（第 9 章）；
+</li><li>连通规则的层运算与连接（第 15 章）；
+</li><li>断言与选择条件（第 16 章）；
+</li><li>层值相等比较与字典键/集合去重（7.3.3、第 2 章 2.5.3 与 2.5.5）。
+</li></ul>
+<p>7.3.3 <strong>层值比较</strong>：在同一次求值内，两个层值使用 <code>==</code> 与 <code>!=</code> 按底层 <code>(L, D)</code> 编号比较：当且仅当两者底层 <code>(L, D)</code> 编号相同时 <code>==</code> 返回 <code>True</code>（因此互为别名的两个层名相等）。层值不支持 <code>&lt;</code>、<code>&lt;=</code>、<code>&gt;</code>、<code>&gt;=</code> 有序比较（报 <code>E2-5</code>）。不同工艺实现之间的层编号没有可比性。</p>
+<p>注：若两个接口约定的层名在工艺 A 中互为别名、在工艺 B 中编号不同，同一份只使用接口名的设计源码在两工艺下执行 <code>if L1 == L2:</code>、回读或负片裁剪时可能产生不同分支甚至一成一败；因此可能影响基本错误的别名关系应写进工艺接口的约定，并在接口的初始化方法中比较层值检查（第 18 章 18.2.5）。</p>
+<h2 id="s-7-4">7.4 工艺实现提供的层与层映射<a class="h-anchor" href="#s-7-4" aria-label="#">#</a></h2>
+<p>7.4.1 <strong>实现类中的层值与 <code>tech().layer_map</code></strong>：工艺实现以类属性提供层值（用 <code>layer(L, D)</code> 构造，7.1.4），设计代码在求值阶段经 <code>tech()</code> 读取，例如 <code>tech().l_m1</code>（第 18 章 18.4.4；注：以 <code>l_</code> 为层属性名前缀属推荐工程编码约定，语言不强制属性名拼写）。标准成员 <code>layer_map</code>（第 18 章 18.1.3）由 <code>BaseTech</code> 给出缺省值空映射（附录 I），实现可以覆盖：它是第 12 章 12.4.2 规定的只读 <code>layer_map</code> 值（内置类型 <code>LayerMap</code>），键为源 GDS 的 <code>(layer, datatype)</code> 离散整数二元组 <code>(int, int)</code>，值为目标层或 <code>None</code>；设计代码可以读取、遍历、打印、按内容比较，可以传给 cell，也可以直接作为外部 GDS 读入的层映射或参与映射并集（第 12 章）。</p>
+<p>7.4.2 <strong>可见范围</strong>：在 cell 中，<code>tech()</code> 只能读取该 cell 的 <code>tech=</code> 所声明的类（含其祖先；声明元组时取各类成员的并集）里有的成员，读取其外的层名报 <code>E18-12</code>；在入口体中（没有活动 cell）可以读取所绑定实现的全部成员（第 18 章 18.4.4）。因此 cell 能读到哪些层名，由它声明的工艺接口决定。引脚标记层与标签层由实现的 pin 渲染方法经 <code>self</code> 读取（第 18 章 18.1.5、18.1.7），接口可以不列出这些层；可移植的设计代码宜只通过 pin 对象表达引脚。经实现方法返回给设计代码的层值可以照常传递、放置、回读和摊平。</p>
+<p>7.4.3 <strong>编号检查</strong>：层的编号在构造时检查：<code>layer(L, D)</code> 只接受 7.1.4 所列的普通层（<code>0 &lt;= L &lt;= 65535, 0 &lt;= D &lt;= 65535</code>）与特殊层（<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>）<code>int</code> 编号，违者报 <code>E7-1</code>。除此之外，语言不检查工艺实现的各层是否互相撞号：哪些层必须互异、哪些层允许同号，由工艺接口在初始化方法中检查（<code>E2-9</code>，第 18 章 18.2.5）。</p>
+<h2 id="s-7-5">7.5 层值的字符串格式化<a class="h-anchor" href="#s-7-5" aria-label="#">#</a></h2>
+<p>7.5.1 <strong>层值的文字写法</strong>：在程序内对层值执行 <code>str()</code>、<code>repr()</code>、f-string、<code>str.format()</code>、<code>%</code> 插值以及容器内嵌格式化时，一律按底层编号写出明文；<code>str</code> 与 <code>repr</code> 相同，所有合规实现逐字符一致（第 2 章 2.3.4）：</p>
+<ol>
+<li><strong>普通层与特殊层（含 <code>L == -1</code>）</strong>：写作 <code>layer(L, D)</code>，<code>L</code>、<code>D</code> 按第 2 章 2.3.2 写成十进制整数，逗号后一个空格。例如 <code>str(layer(68, 20)) == &quot;layer(68, 20)&quot;</code>，<code>str(layer(-1, 0)) == &quot;layer(-1, 0)&quot;</code>，<code>repr(layer(-2, 0)) == &quot;layer(-2, 0)&quot;</code>。
+</li><li><strong>负片层</strong>：写作对应普通层的写法后加 <code>.neg</code>，例如 <code>str(layer(68, 20).neg) == &quot;layer(68, 20).neg&quot;</code>；不写内部 datatype <code>-d - 1</code>（7.2.1）。
+</li></ol>
+<p>每种写法都是一个求值后得到该层值的 Laylark 表达式（7.1.4、7.2.1）。层值只以 <code>(L, D)</code> 编号为身份，不携带来源名：无论层值来自 <code>layer(L, D)</code>、工艺实现类的属性（如 <code>tech().l_m1</code>）还是实现方法的返回值，写法都相同；互为别名的两个层值写法相同，作字典键或集合元素时按第 2 章 2.4.4–2.4.5 视为同一个键。层映射照常显示层号，例如 <code>layer_map({(91, 0): layer(91, 0), (99, 0): None})</code>（第 2 章 2.3.4、第 12 章 12.4.2）。</p>
+<p>7.5.2 <strong>写法的确定性与结构名拼写</strong>：7.5.1 的写法是普通的确定性 <code>string</code> 值，只由底层编号决定，不携带隐式来源标记，因此不会因解释器不同而改变字符串比较、长度计算或掩膜结果（避免跨实现分歧）。写法含编号，同一份源码绑定不同实现时，由层值得到的字符串随实现而变；依赖这些字符串的代码因此与所绑定的工艺有关。普通层、特殊层与负片层的 <code>str()</code> 写法都含括号、逗号与空格，不属于结构名合法字符集（第 11 章 11.2）；直接把裸层值拼入新生成的结构名，按普通非法字符在输出结构名检查阶段报 <code>E11-3</code>；需要将层值编码为合法结构名片段时，调用内置函数 <code>name_layer(layer)</code>（第 11 章 11.1.2）。报错消息、离网诊断与求值报告等诊断信息的格式不受 7.5.1 约束（第 2 章 2.3.5）。</p>
+<h2 id="s-7-6">7.6 本章基本错误<a class="h-anchor" href="#s-7-6" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E7-1（非法的直接层编号）</strong>：<code>layer(L, D)</code> 的参数运行时类型不是 <code>int</code>（含传入 <code>num</code> 如 <code>10.0</code>）、<code>L &gt; 65535</code>、<code>D &gt; 65535</code> 或 <code>D &lt; 0</code>；即参数既不是普通层编号（<code>0 &lt;= L &lt;= 65535, 0 &lt;= D &lt;= 65535</code>）也不是特殊层编号（<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>）（7.1.4、7.4.3）。
+</li><li><strong>E7-2（对非普通层取负片）</strong>：对负片层（<code>D &lt; 0</code>）或特殊层（<code>L &lt;= -1</code>）访问 <code>.neg</code>（7.2.2）。
+</li><li><strong>E7-3</strong> ［已作废］原“层表装载检查失败”。工艺层表已取消：编号域由 <code>layer(L, D)</code> 构造时检查（<code>E7-1</code>），层之间是否撞号由工艺接口在初始化方法中检查（<code>E2-9</code>）（7.4.3）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="06-geometry.html"><span class="sp-dir">← 上一章</span><b>第 6 章 · 几何值与区域</b></a><a class="sp-next" href="08-placement.html"><span class="sp-dir">下一章 →</span><b>第 8 章 · 放置、网格与负片</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-7-1">7.1 层的本质与编号空间</a></li>
+    <li class="lv2"><a href="#s-7-2">7.2 负片层派生与显式外框机制替代说明</a></li>
+    <li class="lv2"><a href="#s-7-3">7.3 别名与层值比较</a></li>
+    <li class="lv2"><a href="#s-7-4">7.4 工艺实现提供的层与层映射</a></li>
+    <li class="lv2"><a href="#s-7-5">7.5 层值的字符串格式化</a></li>
+    <li class="lv2"><a href="#s-7-6">7.6 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

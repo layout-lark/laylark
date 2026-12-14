@@ -1,0 +1,175 @@
+from __future__ import laylark_0_1
+
+M1, M2 = layer(31, 0), layer(32, 0)
+VIA = layer(41, 0)
+
+# Official Laylark master geometry (45-deg rising lark contours & eye, optically centered in 22.5 x 22.5 um)
+BODY_PTS = [
+    (4, 6), (7, 3), (12, 8), (16, 8), (19, 11), (19, 16),
+    (22, 16), (22, 17.5), (20.5, 19), (16, 19), (14, 21), (13, 21), (13, 15),
+]
+WING_PTS = [
+    (10, 6), (16, 12), (5.5, 22.5), (3.5, 20.5), (5.5, 18.5),
+    (3.5, 16.5), (5.5, 14.5), (3.5, 12.5),
+]
+EYE_BOX = box((15, 15.5), (17, 17.5))
+CANVAS = box((1.5, 1.5), (24, 24))
+
+
+@abstract
+class LarkSpec(BaseTech):
+    m_body: Layer = ABSTRACT
+    m_wing: Layer = ABSTRACT
+    via: Layer = ABSTRACT
+    wing_hole: str = ABSTRACT      # "via" | "m2_cut" | "hole_wide"
+    wing_slotted: bool = ABSTRACT  # CMP feather slots on wing via L.neg
+    tail_slotted: bool = ABSTRACT  # CMP stress slot on tail via L.neg
+    via_w: num = ABSTRACT
+    via_enc: num = ABSTRACT
+    cut_gap: num = ABSTRACT
+    min_w: num = ABSTRACT
+    min_s: num = ABSTRACT
+
+
+@abstract
+class _DualBase(LarkSpec):
+    dbu = 5 * nm
+    grid = 5 * nm
+    m_body = M1
+    m_wing = M2
+    via = VIA
+    wing_slotted = True
+    tail_slotted = True
+    via_w = 1.8
+    via_enc = 0.6
+    cut_gap = 0.65
+    min_w = 0.8
+    min_s = 0.7
+    connectivity = connectivity(conductors=[M1, M2], connect=[connect(VIA, M1, M2)])
+
+
+class OfficialLogo(_DualBase):
+    """Official brand logo (>= 36 px): dual-layer + CMP slots + single 1.8 um VIA."""
+    wing_hole = "via"
+
+
+class OfficialSmall(_DualBase):
+    """Small-size edition (<= 32 px): removes wing slots for crisp rendering at 32/24/16 px."""
+    wing_hole = "via"
+    wing_slotted = False
+
+
+class TapeoutDual(_DualBase):
+    """Dual-layer silicon tape-out: VIA replaced by top-metal M2.neg window exposing copper M1."""
+    wing_hole = "m2_cut"
+    min_w = 0.75
+
+
+class MonoSingle(LarkSpec):
+    """Official monochrome B&W & single-layer top-metal edition (wing moat + 2.2 um wing window)."""
+    dbu = 5 * nm
+    grid = 5 * nm
+    m_body = M1
+    m_wing = M1
+    via = VIA
+    wing_hole = "hole_wide"
+    wing_slotted = False
+    tail_slotted = False
+    via_w = 2.2
+    via_enc = 0.6
+    cut_gap = 0.65
+    min_w = 0.75
+    min_s = 0.65
+
+
+@cell(name="via_cut", tech=LarkSpec)
+def VIA_CUT():
+    t: LarkSpec = tech()
+    place(box((0, 0), (t.via_w, t.via_w)), layer=t.via)
+
+
+@cell(name="lark_body", tech=LarkSpec)
+def BODY():
+    t: LarkSpec = tech()
+    place(EYE_BOX, layer=t.m_body.neg)
+    if t.tail_slotted:
+        place(polygon([(6.0, 5.5), (7.0, 4.5), (9.5, 7.0), (8.5, 8.0)]), layer=t.m_body.neg)
+    place(polygon(BODY_PTS), layer=t.m_body, net="LARK")
+
+
+@cell(name="lark_wing", tech=LarkSpec)
+def WING():
+    t: LarkSpec = tech()
+    if t.wing_slotted:
+        # Two longitudinal 45-deg CMP feather slots via L.neg
+        place(polygon([(9.5, 15.5), (10.05, 16.05), (7.55, 18.55), (7.0, 18.0)]), layer=t.m_wing.neg)
+        place(polygon([(8.35, 13.75), (8.9, 14.3), (6.75, 16.45), (6.2, 15.9)]), layer=t.m_wing.neg)
+    place(polygon(WING_PTS), layer=t.m_wing, net="LARK")
+
+
+def _wing_window(t: LarkSpec) -> Box:
+    """Square window derived from body-wing overlap; wide cutout shifts inward for even walls."""
+    overlap = (polygon(BODY_PTS) & polygon(WING_PTS)).shrink(t.via_enc)
+    bb = overlap.bbox()
+    shift = 0.25 if t.wing_hole == "hole_wide" else 0
+    ox = round(bb.cx - t.via_w / 2 - shift, GRID)
+    oy = round(bb.cy - t.via_w / 2 + shift, GRID)
+    return box((ox, oy), (ox + t.via_w, oy + t.via_w))
+
+
+@cell(name="laylark_logo", tech=LarkSpec)
+def LARK():
+    t: LarkSpec = tech()
+    set_bbox(CANVAS)
+    single_layer = (t.m_body == t.m_wing)
+
+    if single_layer:
+        # Single-layer / B&W (wing moat + 2.2 um wing hole): wing unbroken, body parted by exact L.neg moat
+        place(BODY(), flatten=True)
+        wing_poly = polygon(WING_PTS)
+        place(wing_poly.grow(t.cut_gap) - wing_poly, layer=t.m_body.neg)
+        place(WING(), flatten=True)
+        place(_wing_window(t), layer=t.m_body.neg)
+    else:
+        place(BODY(), netmap={"LARK": "LARK"})
+        if t.wing_hole == "m2_cut":
+            # Dual-layer tape-out: punch top-metal M2 window to expose copper M1 beneath
+            place(WING(), flatten=True)
+            place(_wing_window(t), layer=t.m_wing.neg)
+        else:
+            # Official brand / small logo: readback-centered single VIA joining M1 & M2
+            place(WING(), netmap={"LARK": "LARK"})
+            safe = (region(t.m_body) & region(t.m_wing)).shrink(t.via_enc)
+            bb = safe.bbox()
+            ox = round(bb.cx - t.via_w / 2, GRID)
+            oy = round(bb.cy - t.via_w / 2, GRID)
+            place(VIA_CUT(), x=ox, y=oy)
+            assert_enclosure(t.m_body, t.via, t.via_enc, name="body_via_enc")
+            assert_enclosure(t.m_wing, t.via, t.via_enc, name="wing_via_enc")
+            assert_connected("LARK", expect=1, name="wing_joined_to_body")
+
+    assert_width(t.m_body, t.min_w, name="body_min_w")
+    if not single_layer:
+        assert_width(t.m_wing, t.min_w, name="wing_min_w")
+    else:
+        assert_space(t.m_body, t.min_s, name="single_min_s")
+
+
+@entry(libname="laylark_official", tech=OfficialLogo, dbu=OfficialLogo.dbu, grid=OfficialLogo.grid)
+def official_logo():
+    place(LARK())
+
+
+@entry(libname="laylark_small", tech=OfficialSmall, dbu=OfficialSmall.dbu, grid=OfficialSmall.grid)
+def official_small():
+    place(LARK())
+
+
+@entry(libname="laylark_tapeout_dual", tech=TapeoutDual, dbu=TapeoutDual.dbu, grid=TapeoutDual.grid)
+def tapeout_dual():
+    place(LARK())
+
+
+@entry(libname="laylark_mono_single", tech=MonoSingle, dbu=MonoSingle.dbu, grid=MonoSingle.grid)
+def mono_single():
+    place(LARK())

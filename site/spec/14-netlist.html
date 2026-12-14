@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 14 章 网表查询接口 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 14 章：网表查询接口（The netlist query interface）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a class="here" href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（7 节）</summary><ul><li class="lv2"><a href="#s-14-1">14.1 适配器的地位、范围与一致性边界</a></li>
+    <li class="lv2"><a href="#s-14-2">14.2 视图模型：网表视图、只读集合、并联份数与阵列实例组</a></li>
+    <li class="lv2"><a href="#s-14-3">14.3 适配器共同规则</a></li>
+    <li class="lv2"><a href="#s-14-4">14.4 参数取值与精确求值</a></li>
+    <li class="lv2"><a href="#s-14-5">14.5 向 Laylark 暴露的单位</a></li>
+    <li class="lv2"><a href="#s-14-6">14.6 入口网表声明、顶层绑定与器件关联一致性</a></li>
+    <li class="lv2"><a href="#s-14-7">14.7 规范文档组织与本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 14 章</span><span class="chip">正文</span></p><h1>第 14 章　网表查询接口</h1><p class="spec-en-sub">The netlist query interface · <code>docs/spec/14-netlist.md</code></p></header>
+<p>本章规定 Laylark 读取外部网表的查询接口：网表根视图、子电路视图、叶器件视图、阵列实例组视图与只读集合，并联份数 <code>.count</code>，方言声明，各方言适配器共同遵守的规则，参数的按需取值与精确求值，向 Laylark 暴露的单位，入口网表声明与顶层网表绑定，以及本章规定的基本错误。各方言的词法、语句与读取细则见规范性附录 G（SPICE/CDL）与附录 H（Spectre）。网表器件声明与放置对应见第 13 章，参数相符断言见附录 B B.4.1。</p>
+<h2 id="s-14-1">14.1 适配器的地位、范围与一致性边界<a class="h-anchor" href="#s-14-1" aria-label="#">#</a></h2>
+<p>14.1.1 <strong>标准内置结构性网表适配器（不涉及仿真语义）</strong>：网表读取是 Laylark 标准内置的语言能力，无须亦不得通过用户源码执行外部文件 I/O（第 3 章 3.6.1）。Laylark 0.1 标准内置两个网表适配器：SPICE/CDL（附录 G）与 Spectre（附录 H）。适配器只读取决定电路层次、连接与器件几何参数的<strong>结构性子集</strong>，不解析仿真语义：</p>
+<ul>
+<li>仿真分析、测量、控制与行为级声明属于非结构性内容，适配器跳过，不因此中断合法网表的读取；各方言跳过哪些语句、支持与拒绝哪些语句，见附录 G G.1.3、G.4 与附录 H H.1.2、H.4；
+</li><li>模型定义（<code>.model</code>、<code>model</code>）只登记模型名与类型，不求值模型体；模型卡中的参数默认值因此不进入任何视图的 <code>.params</code>（14.2.3）；
+</li><li>其他网表方言（如 Verilog-A、结构化 Verilog）不在 0.1 内置范围内；实现可另行接受的方言名见 14.1.4。若源码不声明网表，整次求值不启动网表适配器（第 0 章 0.1.2）。
+</li></ul>
+<p>14.1.2 <strong>引用必须存在，取值失败不退回默认值</strong>：</p>
+<ol>
+<li><strong>引用对象必须存在</strong>：Laylark 源码经网表视图访问不存在的子电路、实例、器件、参数、阵列编号或视图属性，立即报基本错误 <code>E14-5</code>（14.2.2、14.2.3），不返回 <code>None</code> 或空视图；只有集合的 <code>.get(k)</code> 方法对不存在的键返回 <code>None</code>（14.2.2）。引用入口未声明的逻辑网表名报 <code>E14-4</code>（14.6.1）。
+</li><li><strong>读取的值必须能确定</strong>：版图实际读取的参数及其直接、间接依赖必须能求出确定值（14.4.1）。求不出时报 <code>E14-6</code>，诊断定位到网表文件、行号、实例路径与参数名；不得退回子电路默认值，也不得把未求值的原文交给版图代码。未读取且未被依赖的参数（例如只供仿真用的统计参数）无需求值，不阻断读取。
+</li></ol>
+<p>14.1.3 <strong>一致性归属、只读快照与报告摘要</strong>：依据第 0 章 0.5.1，内置网表适配器（附录 G、H）是<strong>完整实现（Full Implementation）</strong>的必选一致性组件（仅声明“解释器”一致性的工具在源码未声明 <code>@entry(netlists=...)</code> 时可不含网表适配器；若源码声明了 <code>netlists</code> 而工具不支持，须明确拒绝而非忽略）。网表读取全程只读；同一次求值中，若同一物理网表文件被多处 <code>.include</code>/<code>.lib</code>/<code>include</code> 或多份逻辑网表引用，其字节内容以本次求值第一次读取到的快照为准；本次求值实际读取的每一份网表文件（含全部展开的被包含文件）的规范相对路径与原始字节的 MD5 值，必须完整写入求值报告与检查证据（第 17 章 17.2.1 第 3 项、17.3.1 第 2 项）。</p>
+<p>14.1.4 <strong>方言声明与未声明方言的读取</strong>：入口可在每份网表的配置中用 <code>&quot;format&quot;</code> 声明方言（14.6.1）。标准方言名为 <code>&quot;spice&quot;</code>、<code>&quot;cdl&quot;</code>（附录 G）与 <code>&quot;spectre&quot;</code>（附录 H）。实现可以另接受其他方言名（例如某一 SPICE 变体），其读取规则由实现定义（第 0 章 0.2.2）并须写入求值报告；源码使用实现不支持的方言名报 <code>E14-1</code>。</p>
+<ol>
+<li><strong>声明了方言</strong>：只按该方言读取。
+</li><li><strong>省略方言</strong>：Laylark 不按扩展名或文件内容猜测方言，也不把任何方言当作默认方言。对版图实际读取的每一项结果（视图成员、集合的键与次序、参数值、<code>.count</code> 等）及其依赖，适配器分别按 0.1 的每种标准方言（<code>&quot;spice&quot;</code>、<code>&quot;cdl&quot;</code>、<code>&quot;spectre&quot;</code>）解释：各方言结果全部相同时采用该结果；任一项在方言之间不同（某一方言在该处报错而其他方言给出值，也算不同）时报错，诊断写明位置（文件、行号、实例路径与参数名）以及结果不同的方言。
+</li><li><strong>无法读取的方言不参与比较</strong>：按某方言在读取开始时即有词法、语句、包含或结构错误（附录 G G.11、附录 H H.11 中读取开始即可判定的情形）的文件，该方言不参与比较；没有任何标准方言能读取时报错，诊断列出各方言的读取错误。各参与方言在同一处都报错时，依 <code>&quot;spice&quot;</code>、<code>&quot;cdl&quot;</code>、<code>&quot;spectre&quot;</code> 的次序报第一个参与方言的错误，诊断中同时列出其余方言的错误。
+</li><li><strong>错误的性质</strong>：第 2、3 项中“方言之间不同”与“没有方言能读取”由本条定义，属语言错误 <code>E14-7</code>，必须停止求值、不输出；诊断中各方言自身的读取错误仍按适配器诊断（14.3.5）列出。未读取的值不参与比较（14.4.1）。
+</li></ol>
+<p>示例：一份网表只含小写名字的 <code>.subckt</code> … <code>.ends</code> 与原生 <code>M</code> 行，不含 <code>*.</code> 元指令。按 <code>&quot;spectre&quot;</code> 无法读取（<code>.subckt</code> 不是 Spectre 语句，附录 H H.4.3），不参与比较；<code>&quot;spice&quot;</code> 与 <code>&quot;cdl&quot;</code> 的结果相同，省略 <code>&quot;format&quot;</code> 即可读取。若该文件另有 <code>*.MEGA</code>，并读取到写作 <code>1M</code> 的参数，则 <code>&quot;spice&quot;</code>（<code>*.MEGA</code> 是注释，<code>1M</code> 为 <span class="math">1/10<sup>3</sup></span>）与 <code>&quot;cdl&quot;</code>（<span class="math">10<sup>6</sup></span>）不同，报错；声明 <code>&quot;format&quot;: &quot;cdl&quot;</code> 后按 CDL 读取。</p>
+<h2 id="s-14-2">14.2 视图模型：网表视图、只读集合、并联份数与阵列实例组<a class="h-anchor" href="#s-14-2" aria-label="#">#</a></h2>
+<p>14.2.1 <strong>相对子电路视图模型、逻辑网表指纹与规范参数序</strong>：在 Laylark 中，网表视图是不可变领域值（<code>type()</code> 为 <code>&quot;netlist_view&quot;</code>）。子电路实例的<strong>相对视图（relative subcircuit view）</strong>的程序可观察语义由三元组唯一确定：</p>
+<div class="math-block">V = (H<sub><span class="m-txt">nl</span></sub>,  <span class="m-txt">子电路定义名</span>,  <span class="m-txt">有效参数表</span>)</div>
+<ul>
+<li><strong>逻辑网表完整内容指纹 <span class="math">H<sub><span class="m-txt">nl</span></sub></span></strong>：唯一标识一份逻辑网表的全部结构性输入，覆盖入口声明的方言名（省略时记为未声明，14.1.4）、入口所选 <code>section</code>（若有），以及主网表文件连同其<strong>全部传递展开的被包含文件与段</strong>按展开顺序排列的 <code>(规范相对路径, 段名或 None, 原始字节)</code> 序列；仅修改某个被包含文件内部器件尺寸而主文件字节不变时，<span class="math">H<sub><span class="m-txt">nl</span></sub></span> 必然改变并令跨运行缓存失效（若实现无法完整重验全部传递包含文件，必须保守跳过跨运行缓存复用，与第 5 章 5.4.2 第 1 项一致）。<span class="math">H<sub><span class="m-txt">nl</span></sub></span> 作为缓存键的输入时，规范只规定它覆盖上述内容，不规定哈希算法（第 5 章 5.4.2）；写进检查证据时（14.6.2 第 5 项）写作该序列的 MD5 摘要，字节编码仿照第 4 章 4.2.3 第 3 项：先馈入 <code>&lt;方言名&gt;\0&lt;section&gt;\0</code>（未声明或没有时写空串），再按展开顺序对每个元素馈入 <code>&lt;规范相对路径 UTF-8&gt;\0&lt;段名 UTF-8，None 写空串&gt;\0&lt;十进制字节长度&gt;\0&lt;原始字节&gt;</code>；
+</li><li><strong>有效参数表与规范键序（对齐第 2 章 2.4.4）</strong>：有效参数表是适配器按源方言的作用域与同名优先规则（附录 G G.5、附录 H H.5）解析后的源参数：子电路视图含该子电路定义的形参与局部参数，以及实例行上写出的全部参数；叶器件视图含实例行上写出的全部参数。模型卡不求值，模型默认值不进入有效参数表（14.1.1）。键名是按方言大小写规则规范化后的名字（附录 G G.2.2、附录 H H.2.2）。键序唯一固定为：（a）子电路视图：形参声明序 → 子电路体局部参数首次声明序 → 其余仅由实例行写出的键按键名 UTF-8 升序；（b）叶器件视图：键名 UTF-8 升序。因此同一定义下书写顺序不同的等值实例行（如 <code>w=2u l=0.18u</code> 与 <code>l=0.18u w=2u</code>）给出相同的 <code>.params</code> 次序与缓存键；
+</li><li><strong>严格相对性与 <code>@cell</code> 缓存等价</strong>：子电路相对视图只呈现该子电路内部的端口名列表、有效参数、并联份数、内部器件与子电路实例以及可见全局网络，<strong>不包含</strong>该实例在父电路中的实例名（如 <code>X1</code> 与 <code>X2</code>），亦<strong>不包含</strong>该实例各端口在父电路中所连接的外部网络名。有效参数相同的两个实例 <code>X1</code> 与 <code>X2</code> 给出完全相同的相对视图并共享同一 <code>@cell</code> 缓存键（完整按种类缓存键定义见 14.2.5，其中未读取的值按 14.4.1 以受控求值的指纹入键而不触发 <code>E14-6</code>），随后在各自 <code>place(s, ..., inst=...)</code> 处分别声明对应的网表实例（第 13 章 13.3.4）；
+</li><li><strong>父侧放置绑定句柄与 <code>@cell</code> 入口剥离</strong>：为使父层惯用法 <code>x1 = parent.instances[&quot;X1&quot;]; u = OTA(sub=x1); place(u, x=0, y=0, inst=x1)</code> 在不泄漏实例名的前提下自然成立，从父视图的集合读取子成员（如 <code>parent.instances[&quot;X1&quot;]</code>、<code>parent.devices[&quot;M1&quot;]</code>，以及阵列元素 <code>group[i]</code>）得到的 <code>netlist_view</code> 值在<strong>程序可观察层面严格仅暴露相对视图</strong>（不暴露实例名或外部连线），同时在内部隐式携带一个<strong>不透明父侧放置绑定句柄</strong>（仅由 <code>place(..., inst=...)</code>、<code>place(..., devmap=...)</code> 与 <code>device(..., netlist_dev=...)</code> 消费，绝不参与任何程序表达式求值或 <code>@cell</code> 缓存键）；一旦该值作为实参（含嵌套于容器中）跨过 <code>@cell</code> 入口快照边界（第 5 章 5.2.2、5.3.1），解释器<strong>立即递归剥离</strong>该父侧绑定句柄，使子 <code>@cell</code> 内部仅持有纯粹的相对视图（其成员如 <code>sub.devices[&quot;M1&quot;]</code> 仅携带相对于本子电路定义的本地器件标识 <code>&quot;M1&quot;</code>，在检查期沿放置路径 <span class="math">π</span> 与父层 <code>inst=</code> 逐层复合，第 13 章 13.3.4）。将不携带父侧绑定句柄的视图（例如 <code>nl.subckts[&quot;T&quot;]</code> 或已跨过 <code>@cell</code> 入口剥离的形参 <code>sub</code> 自身）传入 <code>place(..., inst=...)</code> 或 <code>place(..., devmap=...)</code> 时报基本错误 <strong><code>E14-4</code></strong>。
+</li></ul>
+<p>14.2.2 <strong>网表根视图、子电路视图与只读集合</strong>：网表视图按只读属性 <code>.kind</code> 分为五类：网表根（<code>&quot;netlist&quot;</code>）、子电路视图（<code>&quot;subckt&quot;</code>）、叶器件视图（<code>&quot;device&quot;</code>，14.2.3）、阵列实例组视图（<code>&quot;iterated&quot;</code>，14.2.3）与只读集合（<code>&quot;collection&quot;</code>）。读取视图上不存在的属性报 <code>E14-5</code>。按名查询一律使用复数集合名加下标，例如 <code>top.instances[&quot;X1&quot;]</code>、<code>x1.devices[&quot;C0&quot;]</code>、<code>dev.params[&quot;w&quot;]</code>；放置实例上的引脚由第 13 章规定（如 <code>gm.pins[&quot;p&quot;]</code>）。</p>
+<ul>
+<li><strong>网表根视图（<code>.kind == &quot;netlist&quot;</code>，由 14.6.1 <code>netlist(name)</code> 返回）</strong>：
+<ul>
+<li><code>.name</code>（<code>string</code>）：入口声明的逻辑网表名；
+</li><li><code>.dialect</code>（<code>string</code> 或 <code>None</code>）：入口声明的方言名，省略声明时为 <code>None</code>（14.1.4）；
+</li><li><code>.globals</code>（<code>tuple[string, ...]</code>）：全局网络名（14.2.4）；
+</li><li><code>.params</code>（只读集合）：顶层参数，键序按声明序；
+</li><li><code>.subckts</code>（只读集合）：键为子电路名，按声明顺序；<code>nl.subckts[&quot;T&quot;]</code> 返回子电路 <code>T</code> 按其声明的默认参数求值的子电路视图（不携带父侧绑定句柄，14.2.1）。0.1 不提供在查询时覆写顶层参数的写法；需要另一组参数时，在网表中写一个包装子电路，以所需参数实例化 <code>T</code>。
+</li></ul>
+</li><li><strong>子电路视图（<code>.kind == &quot;subckt&quot;</code>，由 <code>nl.subckts[...]</code> 或父视图的 <code>.instances[...]</code> 得到）</strong>：
+<ul>
+<li><code>.subckt</code>（<code>string</code>）：子电路定义名；
+</li><li><code>.ports</code>（<code>tuple[string, ...]</code>）：按定义头次序展开后的标量端口名（总线端口的展开见附录 G G.9、附录 H H.9）；
+</li><li><code>.globals</code>（<code>tuple[string, ...]</code>）：全局网络名（14.2.4）；
+</li><li><code>.params</code>（只读集合）：有效参数表（14.2.1），按需取值（14.4.1）；
+</li><li><code>.count</code>（<code>int</code>）：本层并联份数（14.2.3）；
+</li><li><code>.devices</code>（只读集合）：本子电路体内的叶器件，含按模型声明归类的实例与黑盒实例（14.3.3），按网表书写顺序；
+</li><li><code>.instances</code>（只读集合）：本子电路体内的子电路实例，按网表书写顺序。
+</li></ul>
+</li><li><strong>只读集合（<code>.kind == &quot;collection&quot;</code>，即 <code>.subckts</code>、<code>.devices</code>、<code>.instances</code> 与 <code>.params</code>）</strong>：
+<ul>
+<li><code>c[k]</code>：<code>k</code> 须为 <code>string</code>（否则报 <code>E2-2</code>），按所属方言的大小写规则匹配（附录 G G.2.2、附录 H H.2.2：不区分大小写的名字先折叠再查找）；键不存在报 <code>E14-5</code>；
+</li><li><code>c.get(k)</code>：键不存在时返回 <code>None</code>，否则同 <code>c[k]</code>；
+</li><li><code>k in c</code>、<code>len(c)</code>、<code>for k in c</code>、<code>c.keys()</code> 只查键，按上述次序给出键，不求值参数；<code>c.values()</code>、<code>c.items()</code> 给出全部值，对 <code>.params</code> 求值全部参数（14.4.1）；<code>c.keys()</code>、<code>c.values()</code>、<code>c.items()</code> 各返回一个新的 <code>list</code>（与第 12 章 12.4.2 的 <code>layer_map</code> 一致），<code>dict(c.items())</code> 可得到一个普通字典；
+</li><li>集合只读，不提供修改操作。集合不是字典，适用 14.2.5 的值语义；
+</li><li><strong>阵列只占一个键</strong>：一条阵列声明（如 <code>Xbank&lt;3:0&gt;</code>，或叶器件阵列 <code>M&lt;3:0&gt;</code>）在 <code>.instances</code>（或 <code>.devices</code>）中只贡献一个键，即其基名 <code>&quot;Xbank&quot;</code>，值为阵列实例组视图，按声明位置排在集合次序中；元素只能经 <code>group[i]</code> 取得，<code>&quot;Xbank&lt;0&gt;&quot;</code> 不是键（报 <code>E14-5</code>）。
+</li></ul>
+</li></ul>
+<p>示例：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>top = <span class="c-bi">netlist</span>(<span class="c-str">"sch"</span>).subckts[<span class="c-str">"diff_stage"</span>]
+x1 = top.instances[<span class="c-str">"X1"</span>]          <span class="c-com"># 子电路实例视图</span>
+m0 = x1.devices[<span class="c-str">"M0"</span>]             <span class="c-com"># 叶器件视图</span>
+w = m0.params[<span class="c-str">"w"</span>]                <span class="c-com"># 已知几何参数，单位 μm（14.5.1）</span>
+top.instances.get(<span class="c-str">"X9"</span>)           <span class="c-com"># None</span>
+top.instances[<span class="c-str">"X9"</span>]               <span class="c-com"># E14-5</span></code></pre></figure>
+<p>14.2.3 <strong>叶器件视图、并联份数 <code>.count</code> 与阵列实例组视图</strong>：</p>
+<ol>
+<li><strong>叶器件视图（<code>.kind == &quot;device&quot;</code>）</strong>：表示原生器件行、主名为可见模型声明的实例，以及黑盒实例（14.3.3），提供下列只读成员：
+<ul>
+<li><code>.device_kind</code>（<code>string</code>）：<code>&quot;mos&quot;</code>、<code>&quot;res&quot;</code>、<code>&quot;cap&quot;</code>、<code>&quot;diode&quot;</code>、<code>&quot;bjt&quot;</code>、<code>&quot;ind&quot;</code> 或 <code>&quot;other&quot;</code>，按方言附录由原生器件的首字母或模型声明的类型确定（附录 G G.7、附录 H H.7）；黑盒为 <code>&quot;other&quot;</code>。适配器不按参数名（如含 <code>w</code>）或端口数推断种类；
+</li><li><code>.model</code>（<code>string</code> 或 <code>None</code>）：模型名或黑盒的主名；器件行没有模型名时为 <code>None</code>；
+</li><li><code>.port_nets</code>（<code>tuple[string, ...]</code>）：本子电路局部视角下按连接次序排列的端子网络名（不含父级外部连线）；
+</li><li><code>.terminals</code>（只读 <code>dict[string, string]</code> 或 <code>None</code>）：方言附录为该种类规定了端子角色时给出角色映射（例如四端 <code>&quot;mos&quot;</code> 为 <code>{&quot;d&quot;: ..., &quot;g&quot;: ..., &quot;s&quot;: ..., &quot;b&quot;: ...}</code>），否则为 <code>None</code>，此时按 <code>.port_nets</code> 的位置读取；
+</li><li><code>.params</code>（只读集合）：实例行上写出的源参数（14.2.1），已知几何参数按 14.5.1 换算单位，读取出的参数值运行时类型统一为 <strong><code>num</code></strong>；
+</li><li><code>.count</code>（<code>int</code>）：本层并联份数（第 2 项）。
+</li></ul>
+</li><li><strong>并联份数 <code>.count</code></strong>：子电路实例视图与叶器件视图的 <code>.count</code> 是只读的正离散整数（运行时类型恒为 <strong><code>int</code></strong>），表示本层的有效并联份数，由实例行上的倍率键与方言的默认倍率按方言附录算出（附录 G G.8、附录 H H.8）。由 <code>nl.subckts[...]</code> 取得的子电路视图没有实例行，其 <code>.count</code> 为 <code>int</code> <code>1</code>。
+<ul>
+<li><strong>不跨层自动相乘</strong>：若 <code>x1.count == 4</code>、<code>x1.devices[&quot;C0&quot;].count == 3</code>，整路总数 <code>x1.count * x1.devices[&quot;C0&quot;].count == 12</code> 由调用方显式计算；读取内层器件时不乘外层份数。版图是把 <code>x1</code> 对应的结构放置 4 次，还是在单个单元内按 12 份绘制，由设计代码决定，并用放置对应与 <code>assert_param_match</code> 写明（第 13 章 13.3.4）。
+</li><li><strong><code>.params[&quot;m&quot;]</code> 是源参数</strong>：<code>dev.params[&quot;m&quot;]</code> 读取名为 <code>m</code> 的源参数自身的值。若方言规定同一行 <code>m=2 mult=3</code> 是两个独立因子，则 <code>params[&quot;m&quot;] == 2</code>、<code>params[&quot;mult&quot;] == 3</code>、<code>count == 6</code>。若源网表没有写 <code>m</code>、子电路也没有声明 <code>m</code>，而方言默认倍率为 1，则 <code>count == 1</code>，<code>&quot;m&quot; not in params</code>。比较并联份数用 <code>.count</code>，比较源参数用 <code>.params[...]</code>。
+</li><li>读取 <code>.count</code> 时某个所需因子的值无法确定（例如必选形参缺失），报 <code>E14-6</code>（14.4.1）。
+</li></ul>
+</li><li><strong>阵列实例组视图（<code>.kind == &quot;iterated&quot;</code>）</strong>：由一条阵列声明（如 <code>Xbank&lt;3:0&gt;</code>，写法见附录 G G.9、附录 H H.9）得到，作为其基名的值出现在 <code>.instances</code> 或 <code>.devices</code> 中（14.2.2）：
+<ul>
+<li><code>group[i]</code> 按网表声明的编号取元素：<code>i</code> 的运行时类型须为 <strong><code>int</code></strong>（传入 <code>num</code>——含 <code>0.0</code>——或其他非 <code>int</code> 类型报 <code>E2-2</code>）；对 <code>Xbank&lt;3:0&gt;</code>，<code>group[0]</code> 是 <code>Xbank&lt;0&gt;</code>；编号不在声明的编号集合中报 <code>E14-5</code>，不接受负数回绕；
+</li><li><code>len(group)</code> 为元素个数（<code>int</code>）；<code>group.indices</code> 按声明次序给出离散整数编号元组（<code>tuple[int, ...]</code>），对 <code>Xbank&lt;3:0&gt;</code> 为 <code>(3, 2, 1, 0)</code>；<code>for e in group</code> 按同一次序给出元素；
+</li><li>元素是子电路视图或叶器件视图，携带父侧放置绑定句柄（14.2.1），共用实例行上的参数，各自的 <code>.count</code> 按第 2 项。元素的端口连接按方言附录分配，例如 <code>Xbank&lt;3:0&gt; (out&lt;0:3&gt; vss) cap_unit</code> 中 <code>Xbank&lt;3&gt;</code> 接 <code>out&lt;0&gt;</code>，四个元素共用 <code>vss</code>（附录 H H.9.2）。
+</li></ul>
+</li></ol>
+<p>14.2.4 <strong>全局网络</strong>：网表根视图与每个子电路视图的 <code>.globals</code> 给出同一组全局网络名，按 UTF-8 升序排列。全局网络不经子电路端口即在各层按名对应到顶层同名网络。全局网络的声明写法、地节点 <code>&quot;0&quot;</code> 的处理，以及子电路端口与全局网络同名时以端口为准，见附录 G G.10 与附录 H H.10。</p>
+<p>14.2.5 <strong>网表视图的值语义与按种类 <code>@cell</code> 缓存身份（对齐第 2、5 章）</strong>：上述五类网表视图（网表根、子电路视图、叶器件视图、阵列实例组视图与只读集合）统一使用类型名 <code>type(v) == &quot;netlist_view&quot;</code>（与第 2 章 2.7.1 一致）：</p>
+<ul>
+<li>布尔上下文中恒为真（第 2 章 2.1.5）；
+</li><li><strong>不可比较与不可哈希</strong>：<strong>不支持</strong> <code>==</code>/<code>!=</code>/<code>&lt;</code>/<code>&lt;=</code>/<code>&gt;</code>/<code>&gt;=</code> 比较（第 2 章 2.5.2，<code>E2-5</code>；允许 <code>v is None</code>/<code>v is not None</code>），且<strong>无条件不可哈希</strong>（不能作字典键或集合元素，第 2 章 2.5.5，<code>E2-5</code>）；
+</li><li><code>str(v)</code> 与 <code>repr(v)</code> 均固定返回不透明占位文字 <code>&quot;&lt;netlist_view&gt;&quot;</code>（第 2 章 2.3.4，不含宿主文件路径、实例名或对象地址，跨实现逐字符一致；错误诊断与报告不受此限，可直接输出网表名、子电路名、实例路径与行号）；
+</li><li><strong>允许传入 <code>@cell</code> 参数与按种类规范缓存键</strong>：
+<ul>
+<li><strong>网表根视图（<code>.kind == &quot;netlist&quot;</code>）及其 <code>.subckts</code>、<code>.params</code> 集合</strong>：<strong>禁止</strong>在任意嵌套深度作为 <code>@cell</code> 实参传入（与第 5 章 5.2.2、5.8 一致，报 <strong><code>E5-1</code></strong>，维护“网表只在入口引用、<code>@cell</code> 仅经子电路、器件与阵列视图接收参数”的边界）；
+</li><li><strong>其余视图</strong>：均允许（含嵌套于容器中）传入 <code>@cell</code>，入口快照按 14.2.1 递归剥离父侧放置绑定句柄；其进入第 5 章 5.4.2 缓存键的规范身份严格按 <code>.kind</code> 覆盖全部程序可观察内容（参数项按 14.2.1 规范键序排列，能求出确定值的项记 <code>(&quot;val&quot;, q)</code>，求值出错的项记 <code>(&quot;uneval&quot;, 规范错误与表达式指纹)</code>，<code>.count</code> 同样处理，确保冷热求值严格等价，14.4.1）：
+<ol>
+<li><strong>子电路视图（<code>&quot;subckt&quot;</code>）</strong>：<code>(H_nl, &quot;subckt&quot;, subckt_def_name, 有效参数表指纹, count 指纹)</code>（不含父级实例名与父级外部连线）；
+</li><li><strong>叶器件视图（<code>&quot;device&quot;</code>）</strong>：<code>(H_nl, &quot;device&quot;, device_kind, model, port_nets, terminals, 有效参数表指纹, count 指纹)</code>（含程序可观察的本子电路局部端子次序 <code>.port_nets</code> 与角色映射 <code>.terminals</code>，不含器件实例名）；
+</li><li><strong>阵列实例组视图（<code>&quot;iterated&quot;</code>）</strong>：<code>(H_nl, &quot;iterated&quot;, indices, 逐元素规范缓存身份元组)</code>；
+</li><li><strong>子电路视图与叶器件视图的集合（<code>&quot;collection&quot;</code>）</strong>：<code>(所属视图的规范缓存身份, 集合名)</code>，集合名为 <code>&quot;devices&quot;</code>、<code>&quot;instances&quot;</code> 或 <code>&quot;params&quot;</code>。
+</li></ol>
+</li></ul>
+</li></ul>
+<p>验收示例（入参边界、局部端子区分、包含文件失效与规范键序）：</p>
+<ul>
+<li>在入口调用 <code>C(netlist(&quot;sch&quot;))</code> 或 <code>C(netlist(&quot;sch&quot;).subckts)</code>：按 5.2.2 与本条直接报 <strong><code>E5-1</code></strong>；
+</li><li>同一子电路中 <code>M1 a g s b nmos_mock w=2u l=0.18u</code> 与 <code>M2 b g s b nmos_mock w=2u l=0.18u</code>：两者 <code>.port_nets[0]</code> 分别为 <code>&quot;a&quot;</code> 与 <code>&quot;b&quot;</code>，传入 <code>C(dev)</code> 时缓存键不同，绝不误复用；而 <code>M3 a g s b nmos_mock l=0.18u w=2u</code> 与 <code>M1</code> 的局部端口及规范参数序均相同，可安全复用；
+</li><li>主网表 <code>top.spi</code> 经 <code>.include &quot;sub.spi&quot;</code> 引入子电路，跨次求值仅修改 <code>sub.spi</code> 中器件宽度而 <code>top.spi</code> 字节不变：<span class="math">H<sub><span class="m-txt">nl</span></sub></span> 改变，缓存必须失效重算。
+</li></ul>
+<h2 id="s-14-3">14.3 适配器共同规则<a class="h-anchor" href="#s-14-3" aria-label="#">#</a></h2>
+<p>14.3.1 <strong>方言附录的地位与内容</strong>：附录 G（<code>&quot;spice&quot;</code>、<code>&quot;cdl&quot;</code>）与附录 H（<code>&quot;spectre&quot;</code>）是规范性附录，规定各适配器可观察的读取结果，例如续行上的参数是否生效、从被包含文件返回后按哪种方言读下一行；具体解析步骤由实现决定。下列内容按源方言处理，写在方言附录中，Laylark 不另设规则：</p>
+<ul>
+<li>注释、续行与方言切换；
+</li><li>数值的倍率、单位尾缀与大小写；Laylark 不为网表数值另设单位白名单，例如 <code>1kohm</code> 能否使用取决于方言；
+</li><li>支持、跳过与拒绝的语句；
+</li><li>参数作用域与同名参数的优先级，包括方言的生效选项；
+</li><li>模型库的显式选段、段外参数的可见性以及省略段名时的行为；
+</li><li>器件种类、端子角色、已知几何参数及其有效尺度；
+</li><li>倍率键怎样组成 <code>.count</code>，总线与阵列的写法以及阵列端口的接线。
+</li></ul>
+<p>例如怎样识别 <code>Xbank&lt;3:0&gt;</code> 写在方言附录，<code>group[0]</code> 取到哪个实例写在 14.2.3。每个适配器还必须遵守 14.3.2–14.3.5、14.4 与 14.5。</p>
+<p>14.3.2 <strong>编码、行号与包含路径</strong>：网表文件按 UTF-8 解码，文件开头的 UTF-8 BOM 被去掉；<code>\r\n</code> 与单独的 <code>\r</code> 都视为换行，物理行从 1 起编号，诊断使用该行号。文件不是有效 UTF-8 时，适配器报错（适配器诊断，14.3.5）。网表中包含语句引用的路径按 14.6.1 解析并检查路径边界；这些是 Laylark 规则，即使由网表中的包含语句触发，越界、找不到文件或在多个搜索根下重复命中也报 <code>E14-1</code>。同一文件在一次求值中按 14.1.3 的首次读取快照读取。</p>
+<p>14.3.3 <strong>定义的可见性、前向引用与黑盒实例</strong>：一份逻辑网表中可见的定义，是展开全部包含并按方言选段（附录 G G.6、附录 H H.6）之后的全部子电路定义与模型声明；未选中的段与段外语句中的定义不可见。实例的主名按下列次序归类：</p>
+<ol>
+<li>主名是可见的子电路定义：该实例是子电路实例，按定义的端口对应连接，<strong>包括定义写在实例之后的情形</strong>；
+</li><li>主名是可见的模型声明：该实例是叶器件，种类由模型类型按方言附录确定（附录 G G.7、附录 H H.7）；
+</li><li>两者都不可见：该实例是<strong>黑盒</strong>叶器件。保留主名为 <code>.model</code>，保留原始接线次序为 <code>.port_nets</code>；不猜器件类型或端子角色，<code>.device_kind</code> 为 <code>&quot;other&quot;</code>，<code>.terminals</code> 为 <code>None</code>；参数按 14.5.2 保留数值。0.1 不提供为黑盒指定端子角色的入口配置。
+</li></ol>
+<p>例如网表中没有 <code>wrapper_mock</code> 的子电路定义或模型声明，子电路体内的 <code>XRAW out bias vss vss wrapper_mock w=2</code> 读作黑盒：<code>.model == &quot;wrapper_mock&quot;</code>、<code>.port_nets == (&quot;out&quot;, &quot;bias&quot;, &quot;vss&quot;, &quot;vss&quot;)</code>、<code>.device_kind == &quot;other&quot;</code>、<code>.terminals is None</code>、<code>.params[&quot;w&quot;] == 2</code>。若网表另有 <code>.model wrapper_mock nmos</code>，该实例归为 <code>&quot;mos&quot;</code> 并有四端角色映射。</p>
+<p>14.3.4 <strong>方言未定的写法必须报错</strong>：所读的值或结构取决于方言未确定的解释、而不同解释会给出不同结果时，适配器必须报错，不得猜测；包括不猜测工艺角、段外参数的作用域与参数作用域。具体情形包括：省略方言声明而各方言结果不同（14.1.4，报语言错误 <code>E14-7</code>）；方言附录规定为报错的变体分歧（附录 G G.5.3）；省略段名（附录 G G.6、附录 H H.6）。这是必须的行为：求值停止，不输出 GDS；除 <code>E14-7</code> 外，其错误码是适配器诊断（14.3.5）。只影响从未读取、也未被依赖的值的写法，按 14.4.1 不报错。</p>
+<p>14.3.5 <strong>适配器诊断与语言错误码</strong>：方言附录要求报错的情形（附录 G G.11、附录 H H.11）以及 14.3.2–14.3.4 规定由适配器报告的错误（14.1.4 的 <code>E14-7</code> 除外），都是适配器诊断：使用为外部格式适配器预留的标识，具体错误码及其含义由实现定义（第 20 章 20.2.1 第 4 项；第 0 章 0.2.2），不属于 Laylark 语言错误码；标识不得写成与语言错误码同形的 <code>E&lt;数字&gt;-&lt;数字&gt;</code>，建议写作 <code>&lt;方言名&gt;:&lt;标识&gt;</code>，例如 <code>spice:unclosed-subckt</code>。适配器诊断同样必须停止求值、不输出，并给出网表文件路径与物理行号，适用时给出实例路径与参数名。与入口配置的分界：<code>netlists</code> 配置本身的形状错误（未知键、类型错误、缺少 <code>&quot;path&quot;</code>）报语言错误码（<code>E5-4</code>、<code>E14-1</code>，14.6.1）；配置值在文件内容里找不到（例如所选 <code>section</code> 在库文件中不存在）属适配器诊断（附录 G G.6、附录 H H.6）。本章规定的语言错误即使在读取网表时触发，仍报其语言错误码：路径与入口配置错误报 <code>E14-1</code>（14.6.1），访问不存在的视图成员报 <code>E14-5</code>，读取的值无法确定报 <code>E14-6</code>（14.4）。</p>
+<h2 id="s-14-4">14.4 参数取值与精确求值<a class="h-anchor" href="#s-14-4" aria-label="#">#</a></h2>
+<p>14.4.1 <strong>按需取值与禁止回退</strong>：只要求版图实际读取的值及其直接、间接依赖能求出确定值；未读取且未被依赖的参数无需求值。例如 <code>mismatch</code> 仅供仿真使用时可以跳过；但若实际读取的宽度为 <code>w=&#x27;w_nom*(1+mismatch)&#x27;</code>，就必须求出 <code>mismatch</code>。参数的作用域与同名优先由方言决定（14.3.1；附录 G G.5、附录 H H.5）。</p>
+<ol>
+<li><strong>读取动作</strong>：下列动作读取值，并沿实际选中的依赖边（受方言表达式的短路与条件分支规则制约，附录 G G.5.4）求值，结果按实例记忆：
+<ol>
+<li>对 <code>.params</code> 执行 <code>c[k]</code> 或 <code>c.get(k)</code>：读取该键；读取 <code>.count</code>：读取其各因子（14.2.3）；
+</li><li>对 <code>.params</code> 执行 <code>c.values()</code>、<code>c.items()</code>：读取全部键；<code>len(c)</code>、<code>k in c</code>、<code>c.keys()</code> 与按键迭代只查键，不读取值；
+</li><li>断言只读取实际需要比对的键（例如规范性内置断言 <code>assert_param_match</code>，第 16 章、附录 B B.4.1）；
+</li><li>构建 <code>@cell</code> 缓存键时（14.2.5），以不向外报错的受控求值计算各项指纹：求出确定值者记 <code>(&quot;val&quot;, q)</code>，出错者记 <code>(&quot;uneval&quot;, 规范错误与表达式指纹)</code>；仅当 <code>@cell</code> 体或检查实际读取该项时才报错。
+</li></ol>
+</li><li><strong>取值失败即报错，不退回</strong>：被读取的值（或其依赖链上任一项）遇到下列情形时报 <code>E14-6</code>，定位到网表文件、行号、实例路径与参数名：没有默认值的必选形参未传入；实例行上的表达式引用的名字在调用方作用域中未定义（如 <code>w=gone</code>）；依赖成环（报告环路径）；除零或零的负整数次幂；保守模式下结果不能精确表示（14.4.2）；统计参数没有确定样本（14.4.3）；未知函数。不得退回被调子电路的默认值或默认倍率 <code>1</code>。
+</li></ol>
+<p>验收示例（按需取值与禁止回退）：设 <code>.subckt unit d g s b w=1u wide=&#x27;2*w&#x27;</code>，父电路含 <code>X1 a b c 0 unit w=2u mismatch=&#x27;agauss(0,1,3)&#x27;</code> 与 <code>X2 a b c 0 unit w=gone</code>，<code>x1</code>、<code>x2</code> 为对应的子电路实例视图：</p>
+<ul>
+<li>只读取 <code>x1.params[&quot;w&quot;]</code> 与 <code>x1.params[&quot;wide&quot;]</code>：分别得 <code>2/1000000</code> 与 <code>4/1000000</code>（子电路参数保留源单位，14.5.2），整次生成成功，不求值 <code>mismatch</code>；
+</li><li>读取 <code>x1.params[&quot;mismatch&quot;]</code> 或调用 <code>x1.params.items()</code>：求值 <code>agauss(0,1,3)</code>，定位到 <code>X1</code> 报 <strong><code>E14-6</code></strong>；
+</li><li>读取 <code>x2.params[&quot;w&quot;]</code> 或 <code>x2.params[&quot;wide&quot;]</code>：在调用方作用域中求值 <code>gone</code> 失败，定位到 <code>X2</code> 报 <strong><code>E14-6</code></strong>，不退回默认值 <code>1u</code>。
+</li></ul>
+<p>14.4.2 <strong>精确求值与宽松模式舍入</strong>：网表中的数值与表达式在精确有理数上求值，不经浮点中转（第 2 章 2.2.1）。函数调用有确定的数学值时，逐次判断该次调用的结果：</p>
+<ol>
+<li>结果是有理数，返回精确值，例如 <code>sqrt(9/4)</code> 返回 <code>3/2</code>，<code>exp(0)</code> 返回 <code>1</code>；
+</li><li>结果是无理数而被读取或被依赖时，在保守模式下报 <code>E14-6</code>，例如实际用到 <code>sqrt(2)</code>；<code>sqrt(2) * sqrt(2)</code> 也报错，因为其中第一次调用的结果已不能精确表示；
+</li><li>显式开启宽松模式（第 0 章 0.4.3）后，适配器可以对这类结果按求值配置舍入；该配置与 <code>Region</code> 测量方法的全局网格（第 6 章 6.5.7）各自独立，舍入的具体规则由实现定义，求值报告写明所用配置并记录实际发生的舍入（第 0 章 0.4.3 第 3 项）。
+</li></ol>
+<p>没有确定数学值的结果（统计函数，14.4.3）不在宽松模式的放宽之列。各方言提供哪些函数、函数名的写法见附录 G G.5.5、附录 H H.5.3。</p>
+<p>14.4.3 <strong>统计参数</strong>：由统计函数（如 <code>agauss</code>）给出的参数没有确定样本时，被直接读取或通过其他参数间接用到都报 <code>E14-6</code>，在两种模式下相同；未使用则无需采样或求值，不影响读取其余参数。0.1 的入口网表配置不提供样本（14.6.1）。</p>
+<h2 id="s-14-5">14.5 向 Laylark 暴露的单位<a class="h-anchor" href="#s-14-5" aria-label="#">#</a></h2>
+<p>14.5.1 <strong>已知几何参数统一换算与 <code>.params</code> 的运行时数值类型</strong>：适配器按源网表的方言及其有效尺度求值，在向 Laylark 暴露参数时统一换算一次：已知长度用 μm，已知面积用 μm²，计数保持原值。由于源网表（SPICE/CDL 与 Spectre）的参数标量没有离散整数与连续有理数的类型区分，适配器绝不按 <code>&quot;w&quot;</code>/<code>&quot;nf&quot;</code>/<code>&quot;m&quot;</code> 等参数名猜测类型，也不因约分分母为 1 而降级为 <code>int</code>：从网表根 <code>.params</code>、子电路 <code>.params</code> 与叶器件 <code>.params</code> 读取的全部参数值在所有方言下统一返回运行时类型 <strong><code>num</code></strong>（而具有语言级离散语义的 <code>.count</code>、<code>len(...)</code> 与 <code>.indices</code> 统一返回 <code>int</code> / <code>tuple[int, ...]</code>，14.2.3）。哪些器件种类的哪些参数是已知长度或面积、方言的有效尺度怎样确定，见附录 G G.7、附录 H H.7。</p>
+<ul>
+<li>例：以米计的原生 MOS 写 <code>w=2u</code>，在以微米为尺度的网表中（例如 CDL 的 <code>*.SCALE MICRON</code>，附录 G G.7.4）写 <code>w=2</code>，两者暴露的宽度都是 <code>2</code>。
+</li><li>包装器内部的表达式仍按源语义求值：包装子电路把形参 <code>w=2u</code> 写成 <code>w=&#x27;w*1e6&#x27;</code> 传给内层黑盒时，内层收到的值是源语义下的 <code>2</code>，适配器不再换算（14.5.2）。
+</li><li>适配器不把 <code>w</code> 乘以或除以 <code>nf</code> 或 <code>.count</code>；<code>nf</code> 与倍率键是计数，保持原值。
+</li><li>不再有 <code>.declared_scale</code> 属性，也不需要用户在源码中乘 <code>1e6</code> 换算。
+</li></ul>
+<p>14.5.2 <strong>自定义参数保留数值</strong>：</p>
+<ol>
+<li><strong>黑盒参数</strong>：黑盒实例（14.3.3）的自定义参数默认保留网表求值后的数值；只有模型接口明确说明单位时才换算。0.1 中“明确说明”的来源就是附录 G G.7.5、附录 H H.7.4 列出的已知几何参数：实例的主名按方言附录归为叶器件时，其中的已知几何参数换算为 μm、μm²；黑盒没有这样的说明，参数一律保留。实现另行接受的说明方式（例如读取模型库的单位注记）属扩展，须写入求值报告（第 17 章 17.2.2）。适配器不按 <code>w</code>、<code>area</code> 等参数名猜测单位。
+</li><li><strong>子电路实例参数</strong>：定义可见的子电路实例上的参数，是该子电路的自定义参数，保留源方言单位下求值后的数值，不换算；只有叶器件的已知几何参数（附录 G G.7.5、附录 H H.7.4）才换算。因此 <code>x1.params[&quot;w&quot;]</code> 可以是 <code>4/1000000</code>，而 <code>x1.devices[&quot;M0&quot;].params[&quot;w&quot;]</code> 是 <code>4</code>。
+</li><li>网表根视图的 <code>.params</code>（顶层参数）同样保留数值。
+</li></ol>
+<p>设计代码把网表值存入 <code>device(..., params=...)</code> 再用参数核对断言 <code>assert_param_match</code>（第 16 章、附录 B B.4.1）核对时，应对同一参数使用同一口径，例如叶器件的宽度直接存 <code>dev.params[&quot;w&quot;]</code>（μm）。</p>
+<h2 id="s-14-6">14.6 入口网表声明、顶层绑定与器件关联一致性<a class="h-anchor" href="#s-14-6" aria-label="#">#</a></h2>
+<p>14.6.1 <strong>入口网表声明 <code>@entry(netlists=...)</code>、路径边界与 <code>netlist(name)</code> 访问</strong>：衔接第 0 章 0.4.1 第 3 项与第 5 章 5.6.2，网表<strong>只能</strong>在 <code>@entry(...)</code>（或第 5 章 5.7.1 单 cell 测试入口配置）的 <code>netlists</code> 参数中声明引用：</p>
+<ul>
+<li><strong><code>netlists</code> 声明格式</strong>：<code>netlists</code> 为逻辑名到单份网表配置的字典（<code>dict[string, string | dict]</code>），逻辑名须为非空字符串（允许声明多份独立网表，如 <code>{&quot;sch&quot;: &quot;netlist/ota.spi&quot;, &quot;pex&quot;: {&quot;path&quot;: &quot;pex/ota.scs&quot;, &quot;format&quot;: &quot;spectre&quot;}}</code>）。当值为字符串时等价于 <code>{&quot;path&quot;: &lt;str&gt;}</code>（省略方言声明）；当值为字典时仅允许下列键（未知键、非法类型或缺少 <code>&quot;path&quot;</code> 报 <code>E5-4</code>）：
+<ul>
+<li><code>&quot;path&quot;</code>（必填，<code>string</code>）：相对 POSIX 路径（禁止绝对路径与盘符前缀）；
+</li><li><code>&quot;format&quot;</code>（可选，<code>string</code> 或 <code>None</code>，默认 <code>None</code>）：方言名 <code>&quot;spice&quot;</code>、<code>&quot;cdl&quot;</code>、<code>&quot;spectre&quot;</code>，或实现另行接受的方言名（14.1.4）；省略或为 <code>None</code> 时按 14.1.4 第 2 项在各标准方言下比较读取结果。不按扩展名或文件内容判定方言；实现不支持的方言名报 <code>E14-1</code>；
+</li><li><code>&quot;section&quot;</code>（可选，<code>string</code> 或 <code>None</code>，默认 <code>None</code>）：主网表文件是带命名段的库文件时选定的段，含义与错误按方言附录（附录 G G.6.4、附录 H H.6.2）；
+</li><li><code>&quot;roots&quot;</code>（可选，<code>list[string]</code>，默认 <code>[当前工作区根]</code>）：该网表及其被包含文件的允许搜索根列表（相对第 4 章 4.1.1 根设计工作区根目录解析）；
+</li><li><code>&quot;md5&quot;</code>（可选，<code>string</code> 或 <code>None</code>）：预期的 MD5 值，32 个十六进制数字，大小写不限；若给出，对主网表文件的原始字节（首读快照，14.1.3）计算 MD5，与预期值不符或值不是 32 个十六进制数字时报 <code>E14-1</code>（原 <code>&quot;digest&quot;</code> 键已改名，不再接受）；
+</li><li>0.1 的网表配置不提供统计参数的样本（14.4.3）或黑盒端子角色表（14.3.3）。
+</li></ul>
+</li><li><strong>包含路径安全边界</strong>：主网表路径及网表中全部包含语句引用的路径（解析符号链接后）均不得越出所属搜索根边界。包含语句中的相对路径先相对当前包含文件所在目录查找，未命中时再按 <code>&quot;roots&quot;</code> 顺序在各搜索根下查找；主网表或被包含文件不存在、为绝对路径、越出搜索根，或同一相对路径在多个 <code>&quot;roots&quot;</code> 下同时命中，均报 <code>E14-1</code>。包含环与选段错误由方言附录规定，是适配器诊断（附录 G G.6.3、附录 H H.6.3）。
+</li><li><strong>选定入口的网表结构预读时点与入口访问原语 <code>netlist(name)</code></strong>：选定 <code>@entry</code>（或声明了 <code>netlists</code> 的第 5 章 5.7.1 单 cell 测试入口配置）在开始执行入口体之前，先读入其 <code>netlists</code> 声明的全部逻辑网表的结构（文件、包含展开、选段、语句与参数表达式语法、子电路与器件目录），即使入口体从未调用 <code>netlist(...)</code> 亦照常校验并记入求值报告（因此 <code>E14-1</code> 与词法/语句/表达式语法级适配器诊断先于入口体执行报告；未选定的 <code>@entry</code> 不读网表；参数数值求值仍按 14.4.1 在实际读取时惰性执行，<code>E14-6</code> 仅在读值时报）。在选定 <code>@entry</code> 定义体（无活动 <code>@cell</code> 帧时）中，通过内置函数 <strong><code>netlist(name)</code></strong> 按逻辑网表名获取对应的网表根视图（<code>.kind == &quot;netlist&quot;</code>）。若 <code>name</code> 未在当前入口的 <code>netlists</code> 中声明，报 <strong><code>E14-4</code></strong>；在模块加载阶段或任何活动 <code>@cell</code> 内部（含其辅助函数）调用 <code>netlist(...)</code> 一律报 <strong><code>E14-4</code></strong>（严格遵循“网表只在入口引用，<code>@cell</code> 只能经形参与放置对应得到网表信息”）。
+</li></ul>
+<p>14.6.2 <strong>入口级 <code>place(...)</code> 的顶层网表绑定与单次提交</strong>：入口体（无活动 <code>@cell</code> 时）调用 <code>place(...)</code> 写出输出根时，可以将该输出根绑定到入口已声明网表的某个子电路，从而为电气断言与端口对照提供顶层网表入口。每个顶层 cell 在自己的 <code>place(..., subckt=...)</code> 调用上绑定对应的子电路定义；只生成版图时省略绑定。签名如下（<code>*</code> 之后的选项只能按关键字传入）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># @entry 定义体（无活动 @cell 时）— 写出输出根并可选绑定顶层网表子电路（返回 None）</span>
+<span class="c-bi">place</span>(obj, *, subckt=<span class="c-const">None</span>, netmap=<span class="c-const">None</span>, devmap=<span class="c-const">None</span>)</code></pre></figure>
+<p><code>obj</code> 是要写出的结构（第 8 章 8.1.2），可按位置或按名传入。各参数、单次提交与检查语义规定如下：</p>
+<ol>
+<li><strong><code>subckt</code>（可选，默认 <code>None</code>）</strong>：必须为来自当前入口已声明网表的子电路视图（<code>type(subckt) == &quot;netlist_view&quot;</code> 且 <code>subckt.kind == &quot;subckt&quot;</code>，通常取自 <code>netlist(name).subckts[...]</code>；传入网表根、叶器件、阵列实例组、集合或非网表值报 <strong><code>E14-4</code></strong>）。绑定后，该输出根在作为检查顶层 <span class="math">T</span>（第 16 章 16.1.2）时拥有唯一的顶层网表上下文；
+</li><li><strong><code>netmap</code>（可选，默认 <code>None</code>）</strong>：<code>dict[string, string]</code>，仅在同时给定 <code>subckt</code> 时允许（省略 <code>subckt</code> 却传入 <code>netmap</code> 报 <strong><code>E14-4</code></strong>），将输出根结构自身声明的顶层引脚/本地网络名映射到 <code>subckt.ports</code> 或 <code>subckt.globals</code> 中的网表网络名（键值非 <code>string</code> 或映射目标不在 <code>subckt.ports ∪ subckt.globals</code> 中报 <strong><code>E14-4</code></strong>）；未列出的顶层引脚名默认按同名（按方言的大小写规则，附录 G G.2.2、附录 H H.2.2）与 <code>subckt.ports</code> 对照；
+</li><li><strong><code>devmap</code>（可选，默认 <code>None</code>）</strong>：<code>dict[string, netlist_view | string]</code>，仅在同时给定 <code>subckt</code> 时允许（省略 <code>subckt</code> 却传入 <code>devmap</code> 报 <strong><code>E14-4</code></strong>），将输出根结构自身直接声明的本地器件名（第 13 章 13.3.2）映射到<strong>同一 <code>subckt</code> 内</strong>的网表器件（目标视图须源自与 <code>subckt</code> 同一逻辑网表且位于 <code>subckt</code> 体内，跨网表或不存在的目标报 <strong><code>E14-4</code></strong>）；
+</li><li><strong>每个输出根只提交一次</strong>：同一次入口执行中，对同一逻辑生成结果 <code>s</code> 第二次调用顶层 <code>place(s, ...)</code> 即报重复提交 <strong><code>E5-6</code></strong>（第 5 章 5.6.3），包括两次都省略绑定或绑定完全相同的情形。需要网表绑定时，在首次提交时给出。一个入口可以分别提交不同的输出根并各自绑定，例如 <code>place(OTA(), subckt=ota_def)</code> 与 <code>place(SUPPLY(), subckt=supply_def)</code> 可以出现在同一入口；<code>place(OTA())</code> 只生成版图，不绑定网表。父 cell 内仍可把同一子 cell 放置为多个实例（第 8 章）。
+</li><li><strong>绑定的作用与检查证据交付</strong>：绑定把子电路登记给该输出根，供检查器与扩展使用。解释器记录该输出根最终 <code>STRNAME</code> 对应的源网表子电路名 <code>subckt.subckt</code>（第 11 章 11.6.2），并将完整顶层根绑定元组（逻辑网表名、<span class="math">H<sub><span class="m-txt">nl</span></sub></span>、<code>subckt</code> 规范身份、规范 <code>netmap</code> 键值对与规范 <code>devmap</code> 键值对）写入第 17 章 17.5 节检查证据，保证独立检查器可确定性恢复唯一一份绑定；不同输出根的最终 <code>STRNAME</code> 相同而对应不同子电路定义时，按第 11 章 11.6.2 报 <code>E11-7</code>。
+</li></ol>
+<p>注（资料性）：检查器或扩展可以据此做顶层端口对照（把 <code>netmap</code> 换名后的顶层引脚与 <code>subckt.ports</code> 比对；端口检查属资料性草案，第 13 章 13.5、第 17 章 17.4），检查器亦将顶层 <code>subckt</code> 作为层次对应复合的起点：顶层内各子结构放置的 <code>inst=</code>、<code>netmap=</code>、<code>devmap=</code> 及叶单元内 <code>device(..., netlist_dev=...)</code> 按第 13 章 13.3.4 的优先级沿从 <span class="math">T</span> 出发的放置路径逐层复合到此顶层子电路中的唯一网表器件或子电路实例，供规范性内置断言 <code>assert_param_match</code>（第 16 章、附录 B B.4.1）使用。</p>
+<ol>
+<li><strong>仍严格禁止几何放置参数与参数校验次序</strong>：入口级 <code>place(...)</code> 仍只接受 <code>obj</code> 与上述三项网表绑定关键字，传入任何几何/坐标/层/属性参数（<code>x</code>、<code>y</code>、<code>orient</code>、<code>layer</code>、<code>net</code>、<code>props</code>、<code>cols</code>、<code>inst</code> 等）仍按第 5 章 5.6.3、第 8 章 8.1.2 先报 <strong><code>E5-5</code></strong>，同一输出根重复提交报 <strong><code>E5-6</code></strong>，其后再校验 <code>subckt</code>/<code>netmap</code>/<code>devmap</code>（<code>E14-4</code>），且返回值仍恒为 <code>None</code>。
+</li></ol>
+<p>验收用例（统一验证第 5 章 5.6.2–5.6.3、第 8 章 8.1.2 与本条）：</p>
+<ol>
+<li>普通无绑定根：<code>place(s)</code> → 合法写出根，返回 <code>None</code>；
+</li><li>带网表对应根：<code>place(s, subckt=v, netmap={&quot;gate&quot;: &quot;g&quot;})</code> → 合法写出根并记录顶层绑定，返回 <code>None</code>；
+</li><li>非法几何参数：<code>place(s, x=1)</code> 或 <code>place(s, layer=tech().m1)</code> → 报 <strong><code>E5-5</code></strong>；
+</li><li>缺 <code>subckt</code> 却给映射：<code>place(s, netmap={&quot;gate&quot;: &quot;g&quot;})</code> → 报 <strong><code>E14-4</code></strong>；
+</li><li>两种 <code>netlists</code> 写法：<code>@entry(tech=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid, netlists={&quot;sch&quot;: &quot;a.spi&quot;, &quot;pex&quot;: {&quot;path&quot;: &quot;b.scs&quot;, &quot;format&quot;: &quot;spectre&quot;}})</code> → 路径简写（省略方言声明，14.1.4）与配置字典均合法；
+</li><li>重复提交：同一入口中先 <code>place(s, subckt=v)</code> 再 <code>place(s, subckt=v)</code>，或先 <code>place(s)</code> 再 <code>place(s)</code> → 第二次报 <strong><code>E5-6</code></strong>；
+</li><li>多个输出根各自绑定：<code>place(OTA(), subckt=ota_def)</code> 与 <code>place(SUPPLY(), subckt=supply_def)</code> 出现在同一入口 → 合法，各自记录绑定。
+</li></ol>
+<p>14.6.3 <strong>与第 13 章 <code>device(...)</code> 及参数核对的全链路一致性</strong>：入口声明网表、自上而下传递相对视图、放置时给出对应以及检查期核对参数构成闭合的单一数据流：</p>
+<ol>
+<li><strong>生成期（仅传相对视图）</strong>：<code>@entry</code> 通过 <code>sch = netlist(&quot;sch&quot;); top_v = sch.subckts[&quot;diff_stage&quot;]</code> 取得顶层视图并传给顶层 <code>@cell</code>；父 <code>@cell</code> 将子实例视图 <code>sub.instances[&quot;X1&quot;]</code> 传给子 <code>@cell</code>（入口快照按 14.2.1 剥离父侧绑定句柄，保证有效参数相同的 <code>X1</code> 与 <code>X2</code> 命中同一缓存键、合并为同一 GDS 母版）；叶 <code>@cell</code> 依视图尺寸绘制几何（已知几何参数已是 μm，14.5.1），并按第 13 章 13.3.2 调用 <code>device(...)</code> 登记生成期参数快照；
+</li><li><strong>放置期（绑定对应关系）</strong>：父 <code>@cell</code> 通过 <code>place(s, x=..., y=..., inst=sub.instances[&quot;X1&quot;])</code> 或 <code>devmap={&quot;m1&quot;: sub.devices[&quot;M1&quot;]}</code> 声明放置对应的网表实例或器件，顶层 <code>@entry</code> 通过 <code>place(chip, subckt=top_v)</code> 闭合根对应；
+</li><li><strong>检查期（路径复合与参数核对）</strong>：检查器从绑定了 <code>top_v</code> 的检查顶层出发，沿每条断言实例的放置路径 <span class="math">π</span> 按第 13 章 13.3.4 优先级（外层最近显式 <code>devmap</code> 优先 → 入口根绑定 / 器件 <code>netlist_dev</code> → 叶放置 <code>inst</code>）逐级解析，得到每个本地器件对应的唯一网表器件的有效参数表与 <code>.count</code>，供规范性内置断言 <code>assert_param_match</code>（附录 B B.4.1）核对：一对一直接比对、多对一于父层显式归约、一对多须指定 <code>target_netlist_dev</code>。
+</li></ol>
+<p>示例：自写小型 SPICE 网表（<code>ota_mini.spi</code>）与端到端 <code>.lyk</code> 源码（层号、包名与数值均为虚构，演示相对视图传递、放置对应与顶层绑定）：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>spice</figcaption><pre><code>* ota_mini.spi (self-written minimal example)
+.param lmin=0.18u
+.subckt unit_nmos d g s b w=2u l=lmin nf=2
+M0 d g s b nmos_mock w=w l=l nf=nf
+.ends unit_nmos
+
+.subckt diff_stage inp inn outp outn vtail vss
+X1 outp inp vtail vss unit_nmos w=4u l=0.18u
+X2 outn inn vtail vss unit_nmos w=4u l=0.18u
+.ends diff_stage</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+pdk = <span class="c-bi">use</span>(<span class="c-str">"mock180"</span>, version=<span class="c-str">"revA"</span>)       <span class="c-com"># 虚构的 PDK 实现包</span>
+POLY = <span class="c-bi">layer</span>(<span class="c-num">12</span>, <span class="c-num">0</span>)                        <span class="c-com"># mock180 的多晶层</span>
+
+<span class="c-com"># 本例的器件 cell 自己画器件图形，器件画法不跨工艺（第 18 章 18.2.4），因此本例绑定 mock180；</span>
+<span class="c-com"># 跨工艺的写法经接口的生成器方法取得器件，见第 13 章 13.6 末尾的示例与第 18 章 18.2.6。</span>
+<span class="c-dec">@cell</span>(name=<span class="c-str">"unit_nmos_w{floor(sub.devices['M0'].params['w'] * 1000)}nm"</span>, <span class="c-bi">tech</span>=pdk.tech_impl)
+<span class="c-kw">def</span> <span class="c-def">UNIT_NMOS</span>(sub: <span class="c-bi">NetlistView</span>) -&gt; <span class="c-bi">Structure</span>:
+    <span class="c-com"># sub 为相对视图（不含实例名 X1/X2 与外部网名）</span>
+    dev = sub.devices[<span class="c-str">"M0"</span>]
+    w: <span class="c-bi">num</span> = dev.params[<span class="c-str">"w"</span>]               <span class="c-com"># 4（μm，已换算，运行时类型为 num，14.5.1）</span>
+    l: <span class="c-bi">num</span> = dev.params[<span class="c-str">"l"</span>]               <span class="c-com"># 9/50（μm，num）</span>
+    raw_nf: <span class="c-bi">num</span> = dev.params[<span class="c-str">"nf"</span>]         <span class="c-com"># 2（源网表标量参数，运行时类型为 num）</span>
+    nf: <span class="c-bi">int</span> = <span class="c-bi">floor</span>(raw_nf)                <span class="c-com"># 若需转入 int 槽位且不触发强转告警，须同时校验整值与正数域（单独 floor 会截断非整数）</span>
+    <span class="c-kw">if</span> raw_nf != nf <span class="c-kw">or</span> nf &lt;= <span class="c-num">0</span>:
+        <span class="c-bi">fail</span>(<span class="c-str">"nf must be a positive integer"</span>)
+    gate = <span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (w, l * nf))
+    <span class="c-bi">place</span>(gate, <span class="c-bi">layer</span>=POLY, net=<span class="c-str">"g"</span>)
+    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"g"</span>, <span class="c-bi">layer</span>=<span class="c-bi">tech</span>().l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0.2</span>, <span class="c-num">0.2</span>))))
+    <span class="c-bi">device</span>(
+        <span class="c-str">"m0"</span>,
+        cls=<span class="c-str">"nmos"</span>,
+        terminals={<span class="c-str">"g"</span>: <span class="c-str">"g"</span>},
+        params={<span class="c-str">"w"</span>: w, <span class="c-str">"l"</span>: l, <span class="c-str">"nf"</span>: nf},
+        netlist_dev=<span class="c-str">"M0"</span>,
+    )
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"diff_stage"</span>, <span class="c-bi">tech</span>=pdk.tech_impl)
+<span class="c-kw">def</span> <span class="c-def">DIFF_STAGE</span>(sub: <span class="c-bi">NetlistView</span>) -&gt; <span class="c-bi">Structure</span>:
+    <span class="c-com"># X1 与 X2 有效参数相同，传入相对视图后生成同一结构并合并母版</span>
+    x1 = sub.instances[<span class="c-str">"X1"</span>]               <span class="c-com"># x1.params["w"] == 4/1000000（子电路参数保留源单位，14.5.2）</span>
+    x2 = sub.instances[<span class="c-str">"X2"</span>]
+    <span class="c-bi">place</span>(UNIT_NMOS(sub=x1), x=<span class="c-num">0</span>, y=<span class="c-num">0</span>, inst=x1)        <span class="c-com"># x1.count == 1（int），放置一次</span>
+    <span class="c-bi">place</span>(UNIT_NMOS(sub=x2), x=<span class="c-num">10</span>, y=<span class="c-num">0</span>, orient=<span class="c-str">"MY"</span>, inst=x2)
+    <span class="c-com"># 声明 6 个顶层引脚，与 diff_stage 的 6 个网表端口同名</span>
+    <span class="c-kw">for</span> i, pname <span class="c-kw">in</span> <span class="c-bi">enumerate</span>([<span class="c-str">"inp"</span>, <span class="c-str">"inn"</span>, <span class="c-str">"outp"</span>, <span class="c-str">"outn"</span>, <span class="c-str">"vtail"</span>, <span class="c-str">"vss"</span>]):
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(pname, <span class="c-bi">layer</span>=<span class="c-bi">tech</span>().l_m1, shape=<span class="c-bi">box</span>((i * <span class="c-num">1.5</span>, <span class="c-num">1.0</span>), (i * <span class="c-num">1.5</span> + <span class="c-num">0.5</span>, <span class="c-num">1.5</span>))))
+
+<span class="c-dec">@entry</span>(libname=<span class="c-str">"diff_demo"</span>, <span class="c-bi">tech</span>=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid,
+       netlists={<span class="c-str">"sch"</span>: {<span class="c-str">"path"</span>: <span class="c-str">"ota_mini.spi"</span>, <span class="c-str">"format"</span>: <span class="c-str">"spice"</span>}})
+<span class="c-kw">def</span> <span class="c-def">main</span>():
+    sch = <span class="c-bi">netlist</span>(<span class="c-str">"sch"</span>)
+    top_v = sch.subckts[<span class="c-str">"diff_stage"</span>]
+    <span class="c-bi">place</span>(DIFF_STAGE(sub=top_v), subckt=top_v)</code></pre></figure>
+<p>注：<code>assert_param_match</code> 是 Laylark 0.1 预声明的规范性内置断言（第 16 章、附录 B B.4.1）：在 <code>UNIT_NMOS</code> 中 <code>device(...)</code> 之后写 <code>assert_param_match(&quot;m0&quot;)</code>，检查期在完整复核档（<code>check_level = &quot;full&quot;</code>，或当 <code>UNIT_NMOS</code> 作为单 cell 检查顶层时）把 <code>X1</code>、<code>X2</code> 内 <code>M0</code> 的有效参数与登记的快照逐键核对（本例 <code>w=4</code>、<code>l=9/50</code>、<code>nf=2</code> 均相符）；顶层端口三态检查属可选资料性草案（第 13 章 13.5、第 17 章 17.4），实现提供时可把 6 个顶层引脚与 <code>diff_stage</code> 的 6 个端口逐一对照。</p>
+<h2 id="s-14-7">14.7 规范文档组织与本章基本错误<a class="h-anchor" href="#s-14-7" aria-label="#">#</a></h2>
+<p>14.7.1 <strong>规范文档组织</strong>：本章正文规定 Laylark 的网表查询接口，包括视图、参数、并联份数、阵列编号与访问错误，以及各适配器的共同规则；SPICE/CDL 与 Spectre 各有一份规范性附录（附录 G、附录 H），分别规定该适配器支持的词法、语句与读取规则。例如怎样识别 <code>Xbank&lt;3:0&gt;</code> 写在方言附录，<code>group[0]</code> 取到哪个实例写在 14.2.3。方言附录要求报错的情形是适配器诊断，不占本章的语言错误码（14.3.5）。</p>
+<p>14.7.2 <strong>本章基本错误</strong>：本章规定下列基本错误（第 20 章统一编号；所有错误诊断必须给出源码或网表的文件路径、行号与列/实例上下文）：</p>
+<ul>
+<li><strong>E14-1（网表输入的路径与配置错误）</strong>：入口 <code>netlists</code> 声明的主网表文件或网表中包含语句引用的文件不存在、为绝对路径或越出搜索根、在多个搜索根下重复命中，<code>&quot;md5&quot;</code> 不是 32 个十六进制数字或与主网表原始字节的 MD5 不符，<code>&quot;format&quot;</code> 给出实现不支持的方言名，或 14.6.1 中不属于 <code>E5-4</code> 的其他 <code>netlists</code> 配置错误（14.1.4、14.3.2、14.6.1）。包含环、<code>.lib</code> 省略段名、普通包含带段文件、段缺失或重复等读取方言时发现的包含错误是适配器诊断（附录 G G.6、附录 H H.6）。
+</li><li><strong>E14-2［已作废］</strong>：原“网表词法或语法错误”。网表文件的词法与语句错误改为适配器诊断（14.3.5；附录 G G.11、附录 H H.11），本编号不再触发。
+</li><li><strong>E14-3［已作废］</strong>：原“网表结构性语义错误”。重名、端口宽度与阵列范围错误改为适配器诊断（14.3.5；附录 G G.11、附录 H H.11），本编号不再触发。
+</li><li><strong>E14-4（非法网表访问上下文、放置句柄缺失或入口绑定错误）</strong>：在模块加载阶段或活动 <code>@cell</code>（含其辅助函数）中调用 <code>netlist(...)</code>、引用未在 <code>@entry(netlists=...)</code> 中声明的逻辑网表名、向 <code>place(..., inst=...)</code> 或 <code>place(..., devmap=...)</code> 传入不携带父侧放置绑定句柄的视图、向入口级 <code>place(...)</code> 的 <code>subckt</code> 传入非子电路视图、未给 <code>subckt</code> 时传入 <code>netmap</code>/<code>devmap</code>，或 <code>netmap</code>/<code>devmap</code> 含非法类型、不存在的目标或跨网表器件（14.2.1、14.6.1、14.6.2）。同一输出根的重复提交报 <code>E5-6</code>（第 5 章 5.6.3），不属于本错误。
+</li><li><strong>E14-5（引用的网表对象不存在）</strong>：对 <code>.subckts</code>、<code>.devices</code>、<code>.instances</code>、<code>.params</code> 按下标查询不存在的键（含以阵列元素名如 <code>&quot;Xbank&lt;0&gt;&quot;</code> 作键）、以未声明的编号访问阵列实例组视图，或读取网表视图上不存在的属性（如已取消的 <code>sub.M1</code>、<code>dev.w</code>、<code>.device(...)</code>；诊断宜提示改用集合下标）（14.1.2、14.2.2、14.2.3）。集合的 <code>.get(k)</code> 对不存在的键返回 <code>None</code>，不报本错误。
+</li><li><strong>E14-6（读取的网表值无法确定）</strong>：按 14.4.1 读取的值（或其实际选中的依赖链）遇到必选形参缺失、实例行表达式引用未定义名字或求值失败（不退回默认值）、依赖成环、除零、零的负整数次幂、函数实参超出定义域、保守模式下函数结果不能精确表示（14.4.2）、统计参数没有确定样本（14.4.3）、未知函数，或读取 <code>.count</code> 时所需倍率因子的值无法确定（14.2.3）；诊断必须给出网表文件、行号、实例路径与失败的参数名（14.1.2、14.2.3、14.4.1–14.4.3）。倍率因子有值但不是正整数属于方言规则，是适配器诊断（附录 G G.8、附录 H H.8）。
+</li><li><strong>E14-7（未声明方言时结果不一致或无法读取）</strong>：省略 <code>&quot;format&quot;</code> 时，版图实际读取的某项结果在各参与比较的标准方言之间不同，或没有任何标准方言能读取该网表；诊断写明位置与结果不同的方言，或列出各方言的读取错误（14.1.4）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="13-nets-pins.html"><span class="sp-dir">← 上一章</span><b>第 13 章 · 网络、引脚与器件关联</b></a><a class="sp-next" href="15-connectivity.html"><span class="sp-dir">下一章 →</span><b>第 15 章 · 连通规则</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-14-1">14.1 适配器的地位、范围与一致性边界</a></li>
+    <li class="lv2"><a href="#s-14-2">14.2 视图模型：网表视图、只读集合、并联份数与阵列实例组</a></li>
+    <li class="lv2"><a href="#s-14-3">14.3 适配器共同规则</a></li>
+    <li class="lv2"><a href="#s-14-4">14.4 参数取值与精确求值</a></li>
+    <li class="lv2"><a href="#s-14-5">14.5 向 Laylark 暴露的单位</a></li>
+    <li class="lv2"><a href="#s-14-6">14.6 入口网表声明、顶层绑定与器件关联一致性</a></li>
+    <li class="lv2"><a href="#s-14-7">14.7 规范文档组织与本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

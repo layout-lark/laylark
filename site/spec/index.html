@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Laylark 0.1 语言规范（冻结基线）</title>
+<meta name="description" content="Laylark 0.1 冻结基线在线语言规范：第 0–21 章、附录 A–I、128 项基本错误总表与只读内置类型桩 laylark_builtins.pyi。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a class="is-on" aria-current="page" href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a class="here" href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <header class="spec-head"><p class="spec-crumb"><span>LAYLARK · SPECIFICATION</span><span class="chip chip-ok">0.1 冻结基线</span><span class="chip">中文工作文本</span></p><h1>Laylark 0.1 语言规范</h1><p class="lead">Laylark 0.1 冻结基线完整在线规范（第 0–21 章、附录 A–I，其中附录 D 已删、附录 B 为规范性附录）及官方只读内置类型桩。开发阶段以中文为工作文本，正式发布后以英文文本为规范基准（第 0 章 0.1.5）。</p><div class="cta spec-cta"><a class="btn btn-primary btn-sm" href="00-scope.html">从第 0 章开始阅读 <svg class="ico"><use href="#i-arrow"/></svg></a><a class="btn btn-sm" href="20-errors.html#s-20-3">128 项基本错误总表</a><a class="btn btn-sm" href="builtins.html">查看 <code>laylark_builtins.pyi</code></a><a class="btn btn-sm" href="laylark_builtins.pyi" download>下载 <code>.pyi</code></a></div></header><dl class="spec-facts"><div><dt>语言版本与文件标记</dt><dd><code>from __future__ import laylark_0_1</code></dd></div><div><dt>前导库 MD5（附录 I）</dt><dd><a href="appendix-i-prelude.html"><code>5ed1f90002c14c8cc21ba981302bcc17</code></a> · 1191 B</dd></div><div><dt>基本错误编号（第 20 章）</dt><dd><a href="20-errors.html#s-20-3">共 128 条</a>（113 有效 · 15 作废保留）</dd></div><div><dt>只读类型声明桩</dt><dd><a href="builtins.html"><code>laylark_builtins.pyi</code></a>（2356 行，<a href="laylark_builtins.pyi" download>直接下载</a>）</dd></div></dl><div class="note"><p><strong>只读规范站说明：</strong>本目录由构建脚本直接从仓库 <code>docs/spec/</code> 31 份正式章节与 <code>laylark_builtins.pyi</code> 静态渲染生成，不含内部历史讨论与评审记录。查看语言主题导览与可运行原型示例请返回 <a href="../zh/language.html">中文语言页</a> 或 <a href="../en/language.html">English Language page</a>。</p></div><h2>章节与附录总目录（31 篇）</h2><div class="table-wrap spec-table"><table class="spec"><thead><tr><th>章</th><th>标题 / English title</th><th>性质</th></tr></thead><tbody><tr><td class="num">0</td><td><a href="00-scope.html"><b>范围、用语与一致性</b></a><span class="sp-en">Scope, terms and conformance</span></td><td class="kind">正文</td></tr><tr><td class="num">1</td><td><a href="01-syntax.html"><b>文件标记、词法与语法</b></a><span class="sp-en">File marker, lexis and syntax</span></td><td class="kind">正文</td></tr><tr><td class="num">2</td><td><a href="02-values.html"><b>值与类型</b></a><span class="sp-en">Values and types</span></td><td class="kind">正文</td></tr><tr><td class="num">3</td><td><a href="03-evaluation.html"><b>名字、语句与求值</b></a><span class="sp-en">Names, statements and evaluation</span></td><td class="kind">正文</td></tr><tr><td class="num">4</td><td><a href="04-modules.html"><b>模块、包与版本</b></a><span class="sp-en">Modules, packages and versions</span></td><td class="kind">正文</td></tr><tr><td class="num">5</td><td><a href="05-cells.html"><b>函数、cell 与入口</b></a><span class="sp-en">Functions, cells and entries</span></td><td class="kind">正文</td></tr><tr><td class="num">6</td><td><a href="06-geometry.html"><b>几何值与区域</b></a><span class="sp-en">Geometric values and regions</span></td><td class="kind">正文</td></tr><tr><td class="num">7</td><td><a href="07-layers.html"><b>层：GDS 编号、别名与系统层</b></a><span class="sp-en">Layers: GDS numbers, aliases and system layers</span></td><td class="kind">正文</td></tr><tr><td class="num">8</td><td><a href="08-placement.html"><b>放置、网格与负片</b></a><span class="sp-en">Placement, grid and negative layers</span></td><td class="kind">正文</td></tr><tr><td class="num">9</td><td><a href="09-readback.html"><b>回读与摊平</b></a><span class="sp-en">Readback and flattening</span></td><td class="kind">正文</td></tr><tr><td class="num">10</td><td><a href="10-gds-output.html"><b>GDS 数据模型与输出</b></a><span class="sp-en">The GDS data model and output</span></td><td class="kind">正文</td></tr><tr><td class="num">11</td><td><a href="11-structure-names.html"><b>结构名与合并</b></a><span class="sp-en">Structure names and merging</span></td><td class="kind">正文</td></tr><tr><td class="num">12</td><td><a href="12-external-gds.html"><b>外部 GDS 与层映射</b></a><span class="sp-en">External GDS and layer maps</span></td><td class="kind">正文</td></tr><tr><td class="num">13</td><td><a href="13-nets-pins.html"><b>网络、引脚与器件关联</b></a><span class="sp-en">Nets, pins and device association</span></td><td class="kind">正文</td></tr><tr><td class="num">14</td><td><a href="14-netlist.html"><b>网表查询接口</b></a><span class="sp-en">The netlist query interface</span></td><td class="kind">正文</td></tr><tr><td class="num">15</td><td><a href="15-connectivity.html"><b>连通规则</b></a><span class="sp-en">Connectivity rules</span></td><td class="kind">正文</td></tr><tr><td class="num">16</td><td><a href="16-assertions.html"><b>断言、检查器与豁免</b></a><span class="sp-en">Assertions, the checker and waivers</span></td><td class="kind">正文</td></tr><tr><td class="num">17</td><td><a href="17-reports.html"><b>报告</b></a><span class="sp-en">Reports</span></td><td class="kind">正文</td></tr><tr><td class="num">18</td><td><a href="18-tech.html"><b>工艺接口与工艺实现</b></a><span class="sp-en">Process interfaces and implementations</span></td><td class="kind">正文</td></tr><tr><td class="num">19</td><td><a href="19-conformance.html"><b>等价与一致性</b></a><span class="sp-en">Equivalence and conformance</span></td><td class="kind">规范性</td></tr><tr><td class="num">20</td><td><a href="20-errors.html"><b>基本错误清单</b></a><span class="sp-en">The list of basic errors</span></td><td class="kind">规范性汇总</td></tr><tr><td class="num">21</td><td><a href="21-starlark-diff.html"><b>与 Starlark 的差别</b></a><span class="sp-en">Differences from Starlark</span></td><td class="kind">规范性汇总</td></tr><tr><td class="num">A</td><td><a href="appendix-a-builtins.html"><b>内置函数、常数与类型方法清单</b></a><span class="sp-en">Built-in functions, constants and methods</span></td><td class="kind">规范性汇总</td></tr><tr><td class="num">B</td><td><a href="appendix-b-assertions.html"><b>内置断言类别目录</b></a><span class="sp-en">Catalogue of assertion kinds</span></td><td class="kind">规范性</td></tr><tr><td class="num">C</td><td><a href="appendix-c-format.html"><b>格式化</b></a><span class="sp-en">Formatting</span></td><td class="kind">C.1 规范性，其余资料性</td></tr><tr><td class="num">D</td><td><a href="appendix-d-release.html"><b>（已删除）</b></a><span class="sp-en">(deleted)</span></td><td class="kind">已删除</td></tr><tr><td class="num">E</td><td><a href="appendix-e-delivery.html"><b>交付格式</b></a><span class="sp-en">Delivery formats</span></td><td class="kind">资料性</td></tr><tr><td class="num">F</td><td><a href="appendix-f-implementation.html"><b>实现建议</b></a><span class="sp-en">Advice to implementers</span></td><td class="kind">资料性</td></tr><tr><td class="num">G</td><td><a href="appendix-g-spice-cdl.html"><b>SPICE/CDL 网表方言读取规则</b></a><span class="sp-en">Reading SPICE and CDL netlists</span></td><td class="kind">规范性</td></tr><tr><td class="num">H</td><td><a href="appendix-h-spectre.html"><b>Spectre 网表方言读取规则</b></a><span class="sp-en">Reading Spectre netlists</span></td><td class="kind">规范性</td></tr><tr><td class="num">I</td><td><a href="appendix-i-prelude.html"><b>预声明前导库</b></a><span class="sp-en">The predeclared prelude</span></td><td class="kind">规范性</td></tr></tbody></table></div>
+  </article>
+</main>
+
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

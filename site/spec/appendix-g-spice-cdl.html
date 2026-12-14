@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>附录 G SPICE/CDL 网表方言读取规则 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 附录 G：SPICE/CDL 网表方言读取规则（Reading SPICE and CDL netlists）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a class="here" href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（12 节）</summary><ul><li class="lv2"><a href="#s-g-1">G.1 范围与方言名</a></li>
+    <li class="lv2"><a href="#s-g-2">G.2 词法</a></li>
+    <li class="lv2"><a href="#s-g-3">G.3 数值与尾缀</a></li>
+    <li class="lv2"><a href="#s-g-4">G.4 语句</a></li>
+    <li class="lv2"><a href="#s-g-5">G.5 参数作用域、同名优先与求值</a></li>
+    <li class="lv2"><a href="#s-g-6">G.6 模型库与选段</a></li>
+    <li class="lv2"><a href="#s-g-7">G.7 器件种类、端子角色与已知几何参数</a></li>
+    <li class="lv2"><a href="#s-g-8">G.8 倍率键与 .count</a></li>
+    <li class="lv2"><a href="#s-g-9">G.9 总线与阵列</a></li>
+    <li class="lv2"><a href="#s-g-10">G.10 全局网络</a></li>
+    <li class="lv2"><a href="#s-g-11">G.11 必须报错的情形</a></li>
+    <li class="lv2"><a href="#s-g-12">G.12 示例</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>附录 G</span><span class="chip">规范性</span></p><h1>附录 G　SPICE/CDL 网表方言读取规则（规范性）</h1><p class="spec-en-sub">Reading SPICE and CDL netlists · <code>docs/spec/appendix-g-spice-cdl.md</code></p></header>
+<p>本附录是规范性附录，规定方言名 <code>&quot;spice&quot;</code> 与 <code>&quot;cdl&quot;</code> 的网表适配器怎样读取网表：支持的词法、语句与各项读取规则。条文规定可观察的读取结果（例如续行上的参数是否生效、从被包含文件返回后按哪种方言读下一行），不规定解析步骤，解析方法由实现决定。Laylark 一侧的查询接口、按需取值、精确求值、单位换算、方言声明与入口声明见第 14 章；本附录只写方言细则，不重复第 14 章的规则。</p>
+<p>本附录要求报错的情形都是适配器诊断（G.11）：标识、具体错误码及其含义由实现定义（第 20 章 20.2.1 第 4 项），但必须停止求值、不输出。第 14 章规定了语言错误码的情形（路径与配置 <code>E14-1</code>、访问 <code>E14-5</code>、取值失败 <code>E14-6</code>）即使在读取本方言时发生，也报该语言错误码（第 14 章 14.3.5）。</p>
+<h2 id="s-g-1">G.1 范围与方言名<a class="h-anchor" href="#s-g-1" aria-label="#">#</a></h2>
+<p>G.1.1 <strong>方言名</strong>：<code>&quot;spice&quot;</code> 表示本附录规定的 SPICE 方言；<code>&quot;cdl&quot;</code> 表示 CDL 方言，在 <code>&quot;spice&quot;</code> 的规则之上，另按本附录中标明“仅 <code>&quot;cdl&quot;</code>”的条文处理（<code>*.</code> 元指令、<code>/</code> 分隔符、<code>$</code> 参数前缀、<code>par</code> 倍率键与名字大小写）。入口怎样声明方言、省略声明时怎样读取，见第 14 章 14.1.4。</p>
+<p>G.1.2 <strong><code>&quot;spice&quot;</code> 只规定变体一致的写法</strong>：<code>&quot;spice&quot;</code> 规定常见 SPICE 变体（例如 HSPICE、ngspice、Xyce 风格的仿真器）读出相同结果的写法。变体之间结果不同的写法（参数作用域与同名优先见 G.5.3），<code>&quot;spice&quot;</code> 适配器报错而不择一；需要按某一变体读取时，使用实现定义的方言名（第 14 章 14.1.4）。<code>&quot;spice&quot;</code> 不是省略方言声明时的默认方言。</p>
+<p>G.1.3 <strong>结构性子集与跳过的语句</strong>：适配器只读取决定电路层次、连接与器件几何参数的结构性语句（G.4.1）。下列仿真分析、测量、控制与输出语句属于非结构性内容，适配器跳过，不因此中断读取：<code>.tran</code>、<code>.ac</code>、<code>.dc</code>、<code>.op</code>、<code>.noise</code>、<code>.tf</code>、<code>.pz</code>、<code>.meas</code>、<code>.measure</code>、<code>.save</code>、<code>.probe</code>、<code>.print</code>、<code>.plot</code>、<code>.ic</code>、<code>.nodeset</code>、<code>.temp</code>、<code>.alter</code>、<code>.control</code> … <code>.endc</code> 块、<code>.end</code>。<code>.model</code> 只登记模型名与类型（G.7.2），不求值模型体；<code>.option</code> 只读取 <code>scale</code>（G.7.4），其余选项跳过。</p>
+<h2 id="s-g-2">G.2 词法<a class="h-anchor" href="#s-g-2" aria-label="#">#</a></h2>
+<p>G.2.1 <strong>编码与行</strong>：按第 14 章 14.3.2 解码与编号物理行。诊断中的行号是物理行号；跨续行的逻辑语句报告其首行行号。</p>
+<p>G.2.2 <strong>大小写</strong>：</p>
+<ul>
+<li><strong><code>&quot;spice&quot;</code></strong>：不区分大小写。子电路名、实例名、器件名、参数名、模型名、网络名、段名与关键字一律折叠为小写；视图中的这些名字（集合的键、<code>.ports</code>、<code>.port_nets</code>、<code>.globals</code>、<code>.model</code>、<code>.subckt</code>）都是折叠后的小写形式。Laylark 源码按名查询时，键先按同样方式折叠再查找，因此 <code>sub.devices[&quot;M1&quot;]</code> 与 <code>sub.devices[&quot;m1&quot;]</code> 取到同一器件（第 14 章 14.2.2）。
+</li><li><strong>仅 <code>&quot;cdl&quot;</code></strong>：关键字（<code>.SUBCKT</code>、<code>.ENDS</code>、<code>.PARAM</code>、<code>.GLOBAL</code>、<code>.INCLUDE</code>、<code>.LIB</code> 等）、数值倍率与参数名不区分大小写，参数名折叠为小写；子电路名、实例名、器件名、模型名、网络名与段名区分大小写，保留原写法，按名查询时精确匹配；<code>X</code> 行的主名精确匹配不到任何定义、但忽略大小写后能匹配某个子电路或模型定义时，适配器报错（G.11），不读作黑盒。同一实例行上仅大小写不同的参数（如 <code>w=1u W=2u</code>）是同名参数，按 G.5.2 第 3 项处理。
+</li></ul>
+<p>G.2.3 <strong>标题行</strong>：顶层主网表文件的第一行若不以 <code>.</code>、<code>*</code> 开头，且不是合法的器件行或语句，按 SPICE 惯例视为标题行而忽略。被包含的文件与 <code>&quot;cdl&quot;</code> 文件没有标题行。</p>
+<p>G.2.4 <strong>注释</strong>：</p>
+<ul>
+<li>去掉前导空白后以 <code>*</code> 开头的物理行是整行注释；仅 <code>&quot;cdl&quot;</code> 中以 <code>*.</code> 开头的元指令（G.4.1 第 5 项）不是注释。
+</li><li>其余物理行上，引号（<code>&#x27;…&#x27;</code>、<code>&quot;…&quot;</code>）与花括号（<code>{…}</code>）之外的 <code>;</code> 至行尾是注释；空白之后的 <code>$</code> 至行尾也是注释，但仅 <code>&quot;cdl&quot;</code> 中构成参数前缀的 <code>$</code>（如 <code>$W=</code>、<code>$L=</code>、<code>$SUB=</code>，G.4.2）除外。
+</li><li>注释按物理行去除，先于续行拼接（G.2.5）。因此注释所在行之后的续行参数照常生效：<code>.param x=1 ; note</code> 与下一行 <code>+ y=2</code> 定义 <code>x</code> 与 <code>y</code> 两个参数。引号内的 <code>;</code> 与 <code>$</code> 是普通字符。
+</li></ul>
+<p>G.2.5 <strong>续行</strong>：去掉前导空白后以 <code>+</code> 开头的物理行是续行，去掉 <code>+</code> 后以一个空格接到前一条逻辑语句末尾。续行之间的空行与整行注释被跳过；只含空白的 <code>+</code> 行合法。文件中第一个非空、非注释的物理行就是续行时报错（G.11）。</p>
+<p>G.2.6 <strong>方言切换</strong>：<code>simulator lang=spectre</code> 一行使本文件从下一物理行起按附录 H 读取，直到 <code>simulator lang=spice</code> 一行或文件结束；<code>simulator lang=spice</code> 使其后按 <code>&quot;spice&quot;</code> 读取（在 <code>&quot;cdl&quot;</code> 文件中亦然）。切换只作用于所在文件：从被包含文件返回后，调用方文件恢复包含前的方言（附录 H H.2.5）。</p>
+<p>G.2.7 <strong>记号切分</strong>：语句在括号、花括号与引号之外按空白切分。参数写作 <code>键=值</code>，<code>=</code> 两侧可有空白；未加引号的值可以含空白，在括号、花括号与引号之外，空白之后紧跟“标识符、可选空白、<code>=</code>”处开始下一个参数。例如 <code>M1 d g s b nch l = 2u w = 3u</code> 读出 <code>l=2u</code> 与 <code>w=3u</code> 两个参数，<code>r = a + b l=1u</code> 读出 <code>r</code> 的值 <code>a + b</code> 与 <code>l=1u</code>。</p>
+<h2 id="s-g-3">G.3 数值与尾缀<a class="h-anchor" href="#s-g-3" aria-label="#">#</a></h2>
+<p>G.3.1 <strong>字面量</strong>：数值字面量按十进制原文直接解释为精确有理数，不经浮点中转（第 14 章 14.4.2）。文法为 <code>[+-]? (DIGITS (&#x27;.&#x27; DIGITS?)? | &#x27;.&#x27; DIGITS) ([eE] [+-]? DIGITS)? 倍率? 尾缀?</code>。指数部分先于倍率解释，例如 <code>2.5e-3k == (25/10000) * 1000 == 5/2</code>；<code>e</code> 或 <code>E</code> 之后必须有数字，<code>1e</code> 报错（G.11）。</p>
+<p>G.3.2 <strong>倍率</strong>：倍率不区分大小写，按最长匹配识别：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>倍率</th><th>精确值</th></tr></thead><tbody><tr><td><code>t</code></td><td><span class="math">10<sup>12</sup></span></td></tr><tr><td><code>g</code></td><td><span class="math">10<sup>9</sup></span></td></tr><tr><td><code>meg</code></td><td><span class="math">10<sup>6</sup></span></td></tr><tr><td><code>k</code></td><td><span class="math">10<sup>3</sup></span></td></tr><tr><td><code>mil</code></td><td><span class="math">254 / 10<sup>7</sup></span>（即 <span class="math">25.4 × 10<sup>−6</sup></span>）</td></tr><tr><td><code>m</code></td><td><span class="math">1 / 10<sup>3</sup></span>（仅 <code>&quot;cdl&quot;</code> 在 <code>*.MEGA</code> 之后为 <span class="math">10<sup>6</sup></span>，G.3.4）</td></tr><tr><td><code>u</code></td><td><span class="math">1 / 10<sup>6</sup></span></td></tr><tr><td><code>n</code></td><td><span class="math">1 / 10<sup>9</sup></span></td></tr><tr><td><code>p</code></td><td><span class="math">1 / 10<sup>12</sup></span></td></tr><tr><td><code>f</code></td><td><span class="math">1 / 10<sup>15</sup></span></td></tr><tr><td><code>a</code></td><td><span class="math">1 / 10<sup>18</sup></span></td></tr></tbody></table></div>
+<p>G.3.3 <strong>单位尾缀</strong>：数字（及可选倍率）之后紧跟的其余字母按 SPICE 惯例视为单位说明，不改变数值，例如 <code>1kohm == 1000</code>、<code>1pF == 1/10^12</code>、<code>10v == 10</code>。由于倍率按最长匹配先行识别，<code>1F</code> 与 <code>1f</code> 都是 <span class="math">1/10<sup>15</sup></span>，<code>1M</code> 与 <code>1mohm</code> 都是 <span class="math">1/10<sup>3</sup></span>，<code>1meg</code> 才是 <span class="math">10<sup>6</sup></span>；<code>1mega</code> 读作倍率 <code>meg</code> 加尾缀 <code>a</code>，值为 <span class="math">10<sup>6</sup></span>。Laylark 不为网表数值另设单位白名单。</p>
+<p>G.3.4 <strong><code>*.MEGA</code>（仅 <code>&quot;cdl&quot;</code>）</strong>：<code>*.MEGA</code> 之后、同一文件内的物理行中，倍率 <code>m</code>（不论大小写）表示 <span class="math">10<sup>6</sup></span>。该指令只作用于所在文件：被包含文件不继承调用方的 <code>*.MEGA</code>，从被包含文件返回后调用方恢复自己的状态。例如被包含文件写 <code>*.MEGA</code> 后接 <code>.PARAM inside=1M</code>，调用方在包含之后写 <code>.PARAM outside=1M</code>，则 <code>inside</code> 为 <span class="math">10<sup>6</sup></span>、<code>outside</code> 为 <span class="math">1/10<sup>3</sup></span>。</p>
+<p>G.3.5 <strong>示例</strong>：<code>1M == 1m == 1/1000</code>、<code>1MeG == 1000000</code>、<code>1mil == 254/10000000</code>、<code>2.5e-3k == 5/2</code>、<code>1pF == 1/10^12</code>、<code>1kOhm == 1000</code>、<code>1F == 1/10^15</code>；仅 <code>&quot;cdl&quot;</code> 在 <code>*.MEGA</code> 之后 <code>1M == 1000000</code>；<code>1e</code> 报错。</p>
+<h2 id="s-g-4">G.4 语句<a class="h-anchor" href="#s-g-4" aria-label="#">#</a></h2>
+<p>G.4.1 <strong>支持的结构性语句</strong>：参数写法按 G.2.7（<code>=</code> 两侧可有空白，如 <code>w = 2u</code>）。</p>
+<ol>
+<li><strong>子电路定义</strong>：<code>.subckt &lt;名&gt; &lt;端口1&gt; … [/] [k1=v1 …]</code> 至 <code>.ends [名]</code>。端口按书写次序排列，总线端口按 G.9.1 展开；定义头上的 <code>k=v</code> 是带默认值的形参；仅 <code>&quot;cdl&quot;</code> 允许用 <code>/</code> 分隔端口区与参数区。子电路体内可写局部 <code>.param</code>。<code>.ends</code> 给出的名字与当前打开的子电路不同，或文件结束时仍有未闭合的子电路，报错。
+</li><li><strong>参数</strong>：<code>.param k1=v1 k2=v2 …</code>，可写在顶层或子电路体内；值可用单引号、双引号或花括号包裹为表达式（G.5.4）。
+</li><li><strong>全局网络</strong>：<code>.global n1 n2 …</code>；仅 <code>&quot;cdl&quot;</code> 另有 <code>*.GLOBAL n1 n2 …</code>（G.10）。
+</li><li><strong>包含与模型库</strong>：<code>.include &quot;路径&quot;</code>（单引号、双引号或不含空白的裸路径）；<code>.lib &quot;路径&quot; &lt;段名&gt;</code>；库文件中的段 <code>.lib &lt;段名&gt;</code> … <code>.endl [段名]</code>（G.6）。
+</li><li><strong>尺度与 CDL 元指令</strong>：<code>.option scale=&lt;值&gt;</code>（G.7.4）；仅 <code>&quot;cdl&quot;</code>：<code>*.SCALE METER</code>、<code>*.SCALE MICRON</code>（G.7.4）、<code>*.MEGA</code>（G.3.4）、<code>*.BUSDELIMITER &lt;开&gt;&lt;闭&gt;</code>（G.9.1）、<code>*.PININFO &lt;端口&gt;:&lt;方向&gt; …</code>（只记录端口方向，不改变端口次序，也不进入任何视图）。
+</li><li><strong>模型声明</strong>：<code>.model &lt;名&gt; &lt;类型&gt; …</code>，只登记模型名与类型（G.7.2）。
+</li><li><strong>器件行与实例行</strong>：原生器件行见 G.7.1，<code>X</code> 行见 G.4.2。
+</li></ol>
+<p>G.4.2 <strong><code>X</code> 行</strong>：<code>X&lt;名&gt; &lt;节点1&gt; … &lt;节点k&gt; [/] &lt;主名&gt; [k=v …]</code>。仅 <code>&quot;cdl&quot;</code> 允许用 <code>/</code> 分隔节点区与主名，并把参数前缀 <code>$W=</code>、<code>$L=</code>、<code>$SUB=</code> 去掉 <code>$</code> 读作 <code>w</code>、<code>l</code>、<code>sub</code>。主名按第 14 章 14.3.3 归类：有可见的子电路定义（可写在实例之后）就是子电路实例，端口按 G.9.3 绑定；有可见的模型声明就是叶器件，种类见 G.7.2；两者都没有就是黑盒叶器件，不因未展开其模型文件而报错（常见于开源 PDK 把 MOS、电阻、电容封装为 <code>XM*</code>、<code>XR*</code>、<code>XC*</code> 调用）。</p>
+<p>G.4.3 <strong>子电路之外的器件行与实例行</strong>：写在所有子电路定义之外的器件行与 <code>X</code> 行不进入任何视图（0.1 只能经 <code>nl.subckts[...]</code> 取视图，第 14 章 14.2.2）。适配器检查它们的语句格式，不检查端口宽度与主名。</p>
+<p>G.4.4 <strong>拒绝的语句</strong>：下列写法报错（G.11），因为跳过它们可能改变结构或参数值：G.1.3 与 G.4.1 都没有列出的点语句（例如 <code>.if</code>、<code>.func</code>）；子电路体内首字母不是 <code>M</code>、<code>R</code>、<code>C</code>、<code>D</code>、<code>Q</code>、<code>L</code>、<code>X</code> 的器件行（例如电源 <code>V</code>、<code>I</code> 与受控源）。子电路之外的独立源行（首字母 <code>V</code>、<code>I</code>）属于仿真激励，跳过；子电路之外首字母为其他字母、且不属于 G.4.1 与 G.2.6 的行报错。</p>
+<p>G.4.5 <strong>结构约束</strong>：同一逻辑网表内（不含未选中的段，G.6）不得重复定义同名子电路；同一子电路体内不得有同名的器件或实例，阵列展开后的元素名、以及阵列基名与其他器件或实例名也不得重复（G.9.2；第 14 章 14.2.2）。违者报错（G.11）。</p>
+<h2 id="s-g-5">G.5 参数作用域、同名优先与求值<a class="h-anchor" href="#s-g-5" aria-label="#">#</a></h2>
+<p>G.5.1 <strong>参数的来源</strong>：顶层 <code>.param</code>；子电路定义头上的形参默认值；子电路体内的局部 <code>.param</code>；实例行（<code>X</code> 行与器件行）上的 <code>k=expr</code>。视图 <code>.params</code> 中出现哪些键见第 14 章 14.2.1。</p>
+<p>G.5.2 <strong>各变体一致的规则</strong>：</p>
+<ol>
+<li>实例行上的 <code>k=expr</code> 在调用方的作用域中求值（实例行所在子电路的形参与局部参数，以及顶层参数），并取代被调子电路中同名的形参默认值与局部参数。
+</li><li>被调子电路其余的默认值与局部参数在被调子电路自身的作用域中求值（本子电路的形参与局部参数，以及顶层参数），不读取调用方的局部参数；同名的局部 <code>.param</code> 取代定义头默认值。
+</li><li>顶层重复声明同名参数时以后写者为准；同一实例行或同一条 <code>.param</code> 中重复写同名参数（含 <code>&quot;cdl&quot;</code> 大小写折叠后同名，如 <code>w=1u W=2u</code>）时以后写者为准。实例行上写出、而被调子电路没有声明的参数保留为该实例的参数，出现在其 <code>.params</code> 中。
+</li><li>参数可以引用写在其后的参数（如 <code>.subckt unit d g s b wide=&#x27;2*w&#x27; w=1u</code>），书写次序不影响结果；依赖成环在读取时报 <code>E14-6</code>（第 14 章 14.4.1）。
+</li><li>在本子电路与顶层的作用域中都找不到的名字是未定义名字，读到时报 <code>E14-6</code>；若调用方定义了该名字，诊断须指出 <code>&quot;spice&quot;</code> 不在调用方中查找（G.5.3）。
+</li></ol>
+<p>G.5.3 <strong>变体分歧时报错</strong>：常见 SPICE 变体在下列情形可能取不同的值，<code>&quot;spice&quot;</code> 与 <code>&quot;cdl&quot;</code> 适配器在该值被读取或被依赖时报错（G.11），不择一：</p>
+<ol>
+<li>某名字在当前子电路中的绑定来自形参默认值或局部 <code>.param</code>（不是由实例行显式传入），而实例路径上更高一层——任一调用方子电路的形参或局部参数，或顶层参数——也定义了同名参数。有的变体按局部优先，有的变体（例如带层次参数选项的 HSPICE 风格读法）让更高层的同名参数优先。
+</li><li>G.5.2 第 5 项的情形：有的变体（例如 HSPICE 风格）会在调用方中查找本子电路没有定义的名字，另一些（例如 Xyce 风格）不查找。<code>&quot;spice&quot;</code> 不查找，按未定义名字报 <code>E14-6</code>。
+</li></ol>
+<p>需要按某一变体读取时，使用实现定义的方言名（第 14 章 14.1.4）。</p>
+<p>G.5.4 <strong>表达式</strong>：参数值可以是字面量、名字或表达式；表达式可用单引号 <code>&#x27;…&#x27;</code>、花括号 <code>{…}</code> 或双引号 <code>&quot;…&quot;</code> 包裹，不含空白的表达式也可不加引号（含空白时按 G.2.7 切分）。运算在精确有理数上进行（第 14 章 14.4.2）；条件中非零为真、<code>0</code> 为假。运算符按优先级由高到低：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>优先级</th><th>运算符</th><th>结合性</th><th>语义</th></tr></thead><tbody><tr><td>1（最高）</td><td><code>(expr)</code>、<code>f(...)</code></td><td>—</td><td>括号与函数调用</td></tr><tr><td>2</td><td><code>**</code>、<code>^</code></td><td>右结合</td><td>精确整数幂；优先级高于一元负号，故 <code>-2^2 == -4</code>、<code>(-2)^2 == 4</code>、<code>2^3^2 == 512</code>；<code>0^0 == 1</code>；<code>0</code> 的负整数次幂报 <code>E14-6</code>；非整数指数要求底数为正，取数学值 <span class="math">x<sup>y</sup></span> 并按 G.5.5 的精确性规则处理，底数非正时报 <code>E14-6</code></td></tr><tr><td>3</td><td>一元 <code>+</code>、<code>-</code>、<code>!</code></td><td>右结合</td><td>取正、取负与逻辑非（<code>!0 == 1</code>，非零取 <code>0</code>）</td></tr><tr><td>4</td><td><code>*</code>、<code>/</code></td><td>左结合</td><td>精确乘与真除法（除零报 <code>E14-6</code>）</td></tr><tr><td>5</td><td><code>+</code>、<code>-</code></td><td>左结合</td><td>精确加减</td></tr><tr><td>6</td><td><code>&lt;</code>、<code>&lt;=</code>、<code>&gt;</code>、<code>&gt;=</code></td><td>左结合</td><td>比较，真得 <code>1</code>、假得 <code>0</code></td></tr><tr><td>7</td><td><code>==</code>、<code>!=</code></td><td>左结合</td><td>判等，真得 <code>1</code>、假得 <code>0</code></td></tr><tr><td>8</td><td><code>&amp;&amp;</code></td><td>左结合</td><td>短路与：左操作数为 <code>0</code> 时得 <code>0</code>，不求值右操作数，也不读取其依赖（<code>0 &amp;&amp; (1/0)</code> 得 <code>0</code>）</td></tr><tr><td>9</td><td><code>||</code></td><td>左结合</td><td>短路或：左操作数非零时得 <code>1</code>，不求值右操作数（<code>1 || (1/0)</code> 得 <code>1</code>）</td></tr><tr><td>10（最低）</td><td><code>cond ? a : b</code></td><td>右结合</td><td>只求值选中的分支，未选中分支中的除零、成环或统计函数不报错（<code>1 ? 2 : 1/0</code> 得 <code>2</code>）</td></tr></tbody></table></div>
+<p>G.5.5 <strong>内建函数</strong>：函数名不区分大小写。</p>
+<ul>
+<li><code>abs(x)</code>、<code>min(a, b, …)</code>、<code>max(a, b, …)</code>、<code>int(x)</code>（向零截断）、<code>floor(x)</code>、<code>ceil(x)</code>、<code>sgn(x)</code>（返回 <code>-1</code>、<code>0</code> 或 <code>1</code>）：结果总是精确有理数。
+</li><li><code>sqrt(x)</code>、<code>pwr(x, y)</code> 与 <code>pow(x, y)</code>（<span class="math">x<sup>y</sup></span>，适用范围见下一项）、<code>exp(x)</code>、<code>ln(x)</code> 与 <code>log(x)</code>（自然对数）、<code>log10(x)</code>、<code>sin(x)</code>、<code>cos(x)</code>、<code>tan(x)</code>、<code>atan(x)</code>：有确定的数学值；结果是有理数时返回精确值（如 <code>sqrt(9/4) == 3/2</code>、<code>pwr(4, 1/2) == 2</code>、<code>exp(0) == 1</code>），否则按第 14 章 14.4.2 处理（保守模式报 <code>E14-6</code>，宽松模式可按配置舍入）；实参超出定义域（如负数开方）时报 <code>E14-6</code>。
+</li><li><code>pow</code> 与 <code>pwr</code> 只取变体一致的范围（G.1.2）：常见变体中有的 <code>pow</code> 先截去 <code>y</code> 的小数部分，有的按实数幂计算，因此 <code>pow(x, y)</code> 的 <code>y</code> 不是整数时报 <code>E14-6</code>；各变体对 <code>pwr</code> 负底数的符号处理不同，因此 <code>pwr(x, y)</code> 的 <code>x &lt; 0</code> 时报 <code>E14-6</code>。
+</li><li>统计函数 <code>agauss</code>、<code>gauss</code>、<code>aunif</code>、<code>unif</code>：没有确定值，按第 14 章 14.4.3 处理。
+</li><li>其他函数（含仿真器专有函数）：读到时报 <code>E14-6</code>，未读取时不影响读取其余参数。
+</li></ul>
+<h2 id="s-g-6">G.6 模型库与选段<a class="h-anchor" href="#s-g-6" aria-label="#">#</a></h2>
+<p>G.6.1 <strong>普通包含</strong>：<code>.include &quot;路径&quot;</code> 只接受不含任何命名段的文件，在包含处按顺序展开整份文件。目标文件只要含有命名段（<code>.lib &lt;段名&gt;</code> … <code>.endl</code>），即使另有段外语句，也报错。</p>
+<p>G.6.2 <strong>显式选段</strong>：<code>.lib &quot;路径&quot; &lt;段名&gt;</code> 必须给出段名，省略段名报错。只展开目标文件中 <code>.lib &lt;段名&gt;</code> … <code>.endl [段名]</code> 块内的语句；同一文件中其他段与段外语句都不展开，其中的参数与子电路不可见，未选中段里的同名子电路也不参与重名检查（G.4.5）。段内可再用 <code>.include</code> 或 <code>.lib</code> 包含其他文件或段。段名的大小写按 G.2.2。</p>
+<p>G.6.3 <strong>选段错误</strong>：所选段在目标文件中不存在、同一库文件中重复定义同名段、<code>.lib</code> 块未闭合或 <code>.endl</code> 给出的段名与当前块不同，以及按 <code>(规范路径, 段名或无段)</code> 形成的包含环，均报错（G.11）。被包含文件不存在、路径越界或在多个搜索根下重复命中，属于第 14 章 14.6.1 的路径规则，报 <code>E14-1</code>。</p>
+<p>G.6.4 <strong>入口的 <code>section</code> 键</strong>：主网表文件含命名段时，入口网表配置必须用 <code>&quot;section&quot;</code> 选定一段（第 14 章 14.6.1），效果与 G.6.2 相同；省略 <code>&quot;section&quot;</code> 报错。主网表文件不含命名段而给了 <code>&quot;section&quot;</code>，也报错。</p>
+<p>G.6.5 <strong>示例</strong>：设 <code>mixed.lib</code> 含段外的 <code>.param base=1</code> 与命名段 <code>.lib TT</code> / <code>.param corner=2</code> / <code>.endl TT</code>。主文件写 <code>.include &quot;mixed.lib&quot;</code> 报错；写 <code>.lib &quot;mixed.lib&quot; TT</code> 只展开 <code>corner=2</code>，<code>nl.params[&quot;corner&quot;]</code> 为 <code>2</code>，<code>nl.params.get(&quot;base&quot;)</code> 为 <code>None</code>；写 <code>.lib &quot;mixed.lib&quot;</code> 或 <code>.lib &quot;mixed.lib&quot; SS</code>（无此段）报错。</p>
+<h2 id="s-g-7">G.7 器件种类、端子角色与已知几何参数<a class="h-anchor" href="#s-g-7" aria-label="#">#</a></h2>
+<p>G.7.1 <strong>原生器件行</strong>：按首字母识别，节点按下列位置次序排列（<code>.port_nets</code> 的次序）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>行格式</th><th><code>.device_kind</code></th><th>说明</th></tr></thead><tbody><tr><td><code>M&lt;名&gt; &lt;d&gt; &lt;g&gt; &lt;s&gt; &lt;b&gt; &lt;模型&gt; [k=v …]</code></td><td><code>&quot;mos&quot;</code></td><td>四端 MOS</td></tr><tr><td><code>R&lt;名&gt; &lt;n1&gt; &lt;n2&gt; [&lt;n3&gt;] &lt;值或模型&gt; [k=v …]</code></td><td><code>&quot;res&quot;</code></td><td>两端或三端电阻；第三、四个位置能读作数值或表达式且没有独立模型名时，读作参数 <code>r</code></td></tr><tr><td><code>C&lt;名&gt; &lt;n1&gt; &lt;n2&gt; [&lt;n3&gt;] &lt;值或模型&gt; [k=v …]</code></td><td><code>&quot;cap&quot;</code></td><td>两端或三端电容；位置上的值读作参数 <code>c</code></td></tr><tr><td><code>D&lt;名&gt; &lt;阳极&gt; &lt;阴极&gt; &lt;模型&gt; [k=v …]</code></td><td><code>&quot;diode&quot;</code></td><td>二极管</td></tr><tr><td><code>Q&lt;名&gt; &lt;c&gt; &lt;b&gt; &lt;e&gt; [&lt;s&gt;] &lt;模型&gt; [k=v …]</code></td><td><code>&quot;bjt&quot;</code></td><td>三端或四端双极晶体管</td></tr><tr><td><code>L&lt;名&gt; &lt;n1&gt; &lt;n2&gt; &lt;值或模型&gt; [k=v …]</code></td><td><code>&quot;ind&quot;</code></td><td>电感；位置上的值读作参数 <code>l</code></td></tr></tbody></table></div>
+<p><code>.model</code> 取行中的模型名；没有模型名时为 <code>None</code>。电容与电感位置值的参数名 <code>c</code>、<code>l</code>。</p>
+<p>G.7.2 <strong>按模型声明归类的实例</strong>：<code>X</code> 行的主名是可见的 <code>.model</code> 名时（常见 SPICE 变体的 <code>X</code> 行只引用子电路，本条是为 CDL 与工艺包惯例保留的读法），该实例是叶器件，种类按模型类型（不区分大小写）确定：<code>nmos</code>、<code>pmos</code>、以 <code>bsim</code> 开头的类型为 <code>&quot;mos&quot;</code>；<code>r</code>、<code>res</code> 为 <code>&quot;res&quot;</code>；<code>c</code>、<code>cap</code> 为 <code>&quot;cap&quot;</code>；<code>d</code>、<code>diode</code> 为 <code>&quot;diode&quot;</code>；<code>npn</code>、<code>pnp</code> 为 <code>&quot;bjt&quot;</code>；<code>l</code>、<code>ind</code> 为 <code>&quot;ind&quot;</code>；其他类型为 <code>&quot;other&quot;</code>。适配器不按参数名（如含 <code>w</code>）或端口数推断种类。既没有子电路定义也没有模型声明的 <code>X</code> 实例是黑盒（第 14 章 14.3.3）。</p>
+<p>G.7.3 <strong>端子角色</strong>：<code>&quot;mos&quot;</code> 叶器件恰有四个节点时，<code>.terminals</code> 为 <code>{&quot;d&quot;: …, &quot;g&quot;: …, &quot;s&quot;: …, &quot;b&quot;: …}</code>，按 G.7.1 的位置对应；其余情形（其他种类、节点数不是四个的 MOS、黑盒）<code>.terminals</code> 为 <code>None</code>，按 <code>.port_nets</code> 的位置读取。</p>
+<p>G.7.4 <strong>有效尺度</strong>：原生器件与按模型声明归类的器件，其已知几何参数（G.7.5）按 SPICE 惯例以米与平方米为单位。<code>.option scale=&lt;S&gt;</code> 使这些参数的书写值乘 <span class="math">S</span> 得到米（面积乘 <span class="math">S<sup>2</sup></span> 得到平方米）；仅 <code>&quot;cdl&quot;</code> 的 <code>*.SCALE MICRON</code> 等同于 <span class="math">S = 1/10<sup>6</sup></span>，<code>*.SCALE METER</code> 等同于 <span class="math">S = 1</span>；未声明时 <span class="math">S = 1</span>。尺度只作用于已知几何参数，不作用于 <code>nf</code>、倍率键或其他参数，也不作用于子电路实例与黑盒实例的参数。同一逻辑网表中给出两个不同的尺度报错。</p>
+<p>G.7.5 <strong>已知几何参数与换算</strong>：适配器按第 14 章 14.5.1 向 Laylark 暴露下列参数时换算一次，长度换算为 μm（乘 <span class="math">S · 10<sup>6</sup></span>），面积换算为 μm²（乘 <span class="math">S<sup>2</sup> · 10<sup>12</sup></span>）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th><code>.device_kind</code></th><th>长度</th><th>面积</th></tr></thead><tbody><tr><td><code>&quot;mos&quot;</code></td><td><code>w</code>、<code>l</code>、<code>ps</code>、<code>pd</code></td><td><code>as</code>、<code>ad</code></td></tr><tr><td><code>&quot;res&quot;</code></td><td><code>w</code>、<code>l</code></td><td>—</td></tr><tr><td><code>&quot;cap&quot;</code></td><td><code>w</code>、<code>l</code></td><td>—</td></tr><tr><td><code>&quot;diode&quot;</code>、<code>&quot;bjt&quot;</code>、<code>&quot;ind&quot;</code>、<code>&quot;other&quot;</code></td><td>—</td><td>—</td></tr></tbody></table></div>
+<p>表外的参数（含 <code>nf</code>、倍率键、二极管与双极晶体管的 <code>area</code> 因子）保留求值后的数值。经 <code>.params</code> 向 Laylark 暴露的全部数值参数运行时类型统一为精确有理数 <code>&quot;num&quot;</code>（不按参数名猜测离散/连续，也不对分母为 1 的值隐式降级为 <code>int</code>；依托第 2 章 2.5.3 <code>1 == 1.0</code> 跨类型数学值判等，下例 <code>params[&quot;w&quot;] == 2</code>、<code>params[&quot;nf&quot;] == 2</code> 仍直接成立），而离散并联份数 <code>.count</code> 为 <code>&quot;int&quot;</code>、阵列编号 <code>.indices</code> 为 <code>tuple[int, ...]</code>（第 14 章 14.2.2–14.2.3）。例：<code>M0 d g s b nch w=2u l=0.5u as=1p</code> 暴露 <code>w</code> 为 <code>2</code>、<code>l</code> 为 <code>1/2</code>、<code>as</code> 为 <code>1</code>；在 <code>.option scale=1u</code> 或 <code>&quot;cdl&quot;</code> 的 <code>*.SCALE MICRON</code> 下，<code>M0 d g s b nch w=2 l=0.5</code> 同样暴露 <code>2</code> 与 <code>1/2</code>。</p>
+<h2 id="s-g-8">G.8 倍率键与 <code>.count</code><a class="h-anchor" href="#s-g-8" aria-label="#">#</a></h2>
+<p>G.8.1 <strong>倍率键</strong>：<code>&quot;spice&quot;</code> 的倍率键为 <code>m</code>、<code>mult</code>、<code>multi</code>；<code>&quot;cdl&quot;</code> 另有 <code>par</code>。实例行上写出的倍率键作为普通参数按原名出现在 <code>.params</code> 中，值为源参数自身的值（第 14 章 14.2.3）。</p>
+<p>G.8.2 <strong><code>.count</code></strong>：子电路实例与叶器件的 <code>.count</code> 是各倍率键因子的乘积。某键的因子取实例行上写出的值；实例行没有写、而被调子电路声明了同名形参时，取该形参的值（G.8.3）；没有任何因子时为方言默认值 <code>1</code>，此时 <code>.params</code> 中也没有 <code>&quot;m&quot;</code>。每个倍率因子必须是正整数，读取 <code>.count</code> 时发现不是正整数则报错（G.11）；因子的值无法确定（例如引用未定义名字）报 <code>E14-6</code>。例：<code>X1 a b unit m=2 mult=3</code> 中 <code>params[&quot;m&quot;] == 2</code>、<code>params[&quot;mult&quot;] == 3</code>、<code>count == 6</code>；<code>M1 d g s b nch w=1u</code> 中 <code>count == 1</code>，<code>&quot;m&quot; not in params</code>。</p>
+<p>G.8.3 <strong>子电路声明的倍率键形参</strong>：子电路在定义头或局部 <code>.param</code> 中声明了名为倍率键的参数（如 <code>.subckt unit d g s b m=2</code>）时，该参数按普通参数取值（实例行传入的值，否则为默认值，G.5.2），其值作为该键的因子参与 <code>.count</code>；同时它作为普通参数出现在 <code>.params</code> 中。</p>
+<p>G.8.4 <strong>与 <code>nf</code> 无关</strong>：<code>nf</code> 是普通参数，与倍率键互不影响；适配器不把 <code>w</code> 乘以或除以 <code>nf</code> 或 <code>.count</code>（第 14 章 14.5.1）。</p>
+<h2 id="s-g-9">G.9 总线与阵列<a class="h-anchor" href="#s-g-9" aria-label="#">#</a></h2>
+<p>G.9.1 <strong>总线写法</strong>：<code>net&lt;a:b&gt;</code> 与 <code>net&lt;a:b:step&gt;</code> 按 <code>a</code> 到 <code>b</code> 展开为标量网络 <code>net&lt;a&gt;</code>、<code>net&lt;a+step&gt;</code> … （<code>a &lt;= b</code> 时升序，<code>a &gt; b</code> 时降序），<code>a</code>、<code>b</code> 为非负整数，<code>step</code> 为正整数（默认 <code>1</code>）；仅 <code>&quot;cdl&quot;</code> 可用 <code>*.BUSDELIMITER</code> 改用其他成对定界符（如 <code>net[a:b]</code>），默认 <code>&lt;&gt;</code>。逗号可把多个标量或总线拼成一个实参，如 <code>in&lt;0:1&gt;,clk</code> 展开为 <code>(&quot;in&lt;0&gt;&quot;, &quot;in&lt;1&gt;&quot;, &quot;clk&quot;)</code>。端点或步长不合法报错。</p>
+<p>G.9.2 <strong>阵列实例</strong>：实例名可带范围后缀 <code>&lt;a:b&gt;</code> 或 <code>&lt;a:b:step&gt;</code>（如 <code>Xbuf&lt;3:0&gt;</code>、<code>M&lt;1:0&gt;</code>），按 G.9.1 的次序展开为编号序列 <span class="math">[i<sub>0</sub>, i<sub>1</sub>, …, i<sub>N-1</sub>]</span>，元素名为 <code>基名&lt;i_k&gt;</code>。阵列声明在所属集合中只占一个键（基名），其值是阵列实例组视图（第 14 章 14.2.2、14.2.3）。</p>
+<p>G.9.3 <strong>端口分配</strong>：实例（标量或阵列）按下列步骤绑定端口，结果按元素给出：子电路实例的端口连接、叶器件的 <code>.port_nets</code> 都由此确定。</p>
+<ol>
+<li><strong>展开形式端口</strong>：把被调子电路定义头的 <span class="math">K</span> 个端口项依次展开，标量端口宽 <span class="math">m<sub>c</sub> = 1</span>，总线端口如 <code>d&lt;1:0&gt;</code> 宽 <span class="math">m<sub>c</sub> = 2</span>，总宽 <span class="math">M = ∑<sub>c</sub> m<sub>c</sub></span>。
+</li><li><strong>展开实参</strong>：把实例行节点区中每个以空白分隔的实参（标量、总线或逗号拼接）展开为标量网络序列 <span class="math">A<sub>j</sub></span>，长度 <span class="math">w<sub>j</sub></span>。
+</li><li><strong>标量实例</strong>（<span class="math">N = 1</span>）：把全部实参顺次展平为长 <span class="math">∑<sub>j</sub> w<sub>j</sub></span> 的序列，长度必须等于 <span class="math">M</span>，按位置绑定 <span class="math">M</span> 个标量端口。
+</li><li><strong>阵列实例</strong>（<span class="math">N ≥ 1</span>）：实参个数必须等于端口项数 <span class="math">K</span>。对第 <span class="math">c</span> 列：若 <span class="math">w<sub>c</sub> = m<sub>c</sub></span>，把这 <span class="math">m<sub>c</sub></span> 个网络分给全部 <span class="math">N</span> 个元素（共用）；若 <span class="math">w<sub>c</sub> = N · m<sub>c</sub></span>，按声明次序切分，第 <span class="math">k</span> 个元素（<span class="math">0 ≤ k &lt; N</span>，按 <span class="math">i<sub>0</sub>, i<sub>1</sub>, …</span> 的次序）取 <span class="math">A<sub>c</sub>[k · m<sub>c</sub> : (k+1) · m<sub>c</sub>]</span>；其他宽度报错，不循环取模。每个元素随后与 <span class="math">M</span> 个标量端口一一对应，并共用实例行上的参数。
+</li><li><strong>叶器件阵列</strong>（无子电路定义）：每列视为 <span class="math">m<sub>c</sub> = 1</span>，要求 <span class="math">w<sub>c</sub> ∈ {1, N}</span>。
+</li></ol>
+<p>不满足上述宽度要求报错（G.11）。</p>
+<p>G.9.4 <strong>示例</strong>：设 <code>.subckt buf in out vdd vss</code>（<span class="math">K = M = 4</span>）。</p>
+<ul>
+<li><code>Xbuf&lt;3:0&gt; in&lt;3:0&gt; out&lt;3:0&gt; vdd vss buf</code>：<code>Xbuf&lt;3&gt;</code> 接 <code>(in&lt;3&gt;, out&lt;3&gt;, vdd, vss)</code>，…，<code>Xbuf&lt;0&gt;</code> 接 <code>(in&lt;0&gt;, out&lt;0&gt;, vdd, vss)</code>；不会在分配前按 <span class="math">4+4+1+1 ≠ 4</span> 拒绝。
+</li><li><code>Xbuf&lt;0:6:2&gt; in&lt;0:6:2&gt; out&lt;0:3&gt; vdd vss buf</code>（编号 <code>0, 2, 4, 6</code>）：编号 <code>2</code> 的元素（第 <span class="math">k = 1</span> 个）接 <code>(in&lt;2&gt;, out&lt;1&gt;, vdd, vss)</code>。
+</li><li>设 <code>.subckt mux d&lt;1:0&gt; sel out</code>（<span class="math">M = 4</span>），<code>X1 a,b s y mux</code> 合法，绑定 <code>d&lt;1&gt;=a</code>、<code>d&lt;0&gt;=b</code>、<code>sel=s</code>、<code>out=y</code>。
+</li><li><code>Xbuf&lt;3:0&gt; in&lt;1:0&gt; out&lt;3:0&gt; vdd vss buf</code>：第 0 列宽 <span class="math">2 ∉ {1, 4}</span>，报错。
+</li></ul>
+<h2 id="s-g-10">G.10 全局网络<a class="h-anchor" href="#s-g-10" aria-label="#">#</a></h2>
+<p>G.10.1 <strong>声明</strong>：<code>.global n1 n2 …</code>，仅 <code>&quot;cdl&quot;</code> 另有 <code>*.GLOBAL n1 n2 …</code>。节点 <code>0</code> 是地，恒为全局网络。全局网络不经端口即在各层按名相连，并列入各视图的 <code>.globals</code>（第 14 章 14.2.4）。</p>
+<p>G.10.2 <strong>端口与全局网络同名</strong>：子电路的端口名与某全局网络同名时，在该子电路内按端口处理，接实例行在该位置给出的网络，不接到全局网络；适配器宜给出不阻断求值的提示。</p>
+<h2 id="s-g-11">G.11 必须报错的情形<a class="h-anchor" href="#s-g-11" aria-label="#">#</a></h2>
+<p>G.11.1 <strong>适配器诊断</strong>：本附录要求报错的下列情形都是适配器诊断，标识与错误码由实现定义（第 20 章 20.2.1 第 4 项；第 14 章 14.3.5）。实现必须拒绝这些输入、停止求值且不输出，诊断给出网表文件与物理行号，适用时给出实例路径与参数名。在读取开始即可判定的情形（词法、语句、包含与结构）使该文件无法按本方言读取（第 14 章 14.1.4）；只在读取某个值时才能判定的情形（第 7、8 项）在该值被读取或被依赖时报错。</p>
+<ol>
+<li><strong>词法</strong>：非有效 UTF-8（第 14 章 14.3.2）；文件第一个非空、非注释的物理行是续行（G.2.5）；指数缺少数字（如 <code>1e</code>，G.3.1）；引号或花括号未闭合。
+</li><li><strong>语句</strong>：<code>.subckt</code> 未闭合或 <code>.ends</code> 名字不符；结构性语句格式不合法；被拒绝的语句（G.4.4）；仅 <code>&quot;cdl&quot;</code>：<code>X</code> 行的主名只在忽略大小写后才匹配某个定义（G.2.2）。
+</li><li><strong>包含与选段</strong>：<code>.include</code> 含命名段的文件；<code>.lib</code> 省略段名；所选段不存在；同一库文件重复定义同名段；<code>.lib</code> 块未闭合或 <code>.endl</code> 段名不符；包含环；入口 <code>section</code> 键与主文件不符（G.6）。
+</li><li><strong>重名</strong>：同一逻辑网表重复定义同名子电路；同一子电路体内器件或实例重名，含阵列展开后与阵列基名冲突（G.4.5）。
+</li><li><strong>总线与端口宽度</strong>：总线或阵列范围的端点、步长不合法；标量实例实参总宽与形式端口总宽不等；阵列实例实参个数与端口项数不等或某列宽度不在允许值中（G.9）。
+</li><li><strong>尺度</strong>：同一逻辑网表给出两个不同的尺度（G.7.4）。
+</li><li><strong>倍率</strong>：读取 <code>.count</code> 时某倍率因子不是正整数（G.8.2）。
+</li><li><strong>变体分歧</strong>：读取或依赖的值落入 G.5.3 第 1 项。
+</li></ol>
+<p>G.11.2 <strong>报语言错误码的情形</strong>：主网表或被包含文件不存在、路径越界、多搜索根重复命中或主网表的 MD5 与网表配置 <code>&quot;md5&quot;</code> 不符报 <code>E14-1</code>；访问不存在的视图成员报 <code>E14-5</code>；读取的值无法确定（未定义名字、成环、除零、保守模式下不能精确表示、统计参数、未知函数、因子值无法确定等）报 <code>E14-6</code>（第 14 章 14.7.2）。</p>
+<h2 id="s-g-12">G.12 示例<a class="h-anchor" href="#s-g-12" aria-label="#">#</a></h2>
+<p>G.12.1 <strong>单位换算</strong>：自写网表 <code>units_demo.spi</code>，按 <code>&quot;spice&quot;</code> 读取：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>spice</figcaption><pre><code>* units_demo.spi (self-written example)
+.subckt si d g s b
+M0 d g s b nmos_mock w=2u l=0.5u nf=2 m=4 as=1p
+.ends si
+.subckt boxed d g s b
+XM0 d g s b um_mock w=2 l=0.5 nf=2
+.ends boxed
+.subckt wrap d g s b w=2u l=0.5u
+XM0 d g s b um_mock w=&#x27;w*1e6&#x27; l=&#x27;l*1e6&#x27;
+.ends wrap
+.subckt top a b c e
+X1 a b c e wrap w=4u
+.ends top</code></pre></figure>
+<ul>
+<li><code>nl.subckts[&quot;si&quot;].devices[&quot;M0&quot;]</code>：<code>params[&quot;w&quot;] == 2</code>、<code>params[&quot;l&quot;] == 1/2</code>、<code>params[&quot;as&quot;] == 1</code>（μm²）、<code>params[&quot;nf&quot;] == 2</code>、<code>params[&quot;m&quot;] == 4</code>、<code>count == 4</code>。
+</li><li><code>nl.subckts[&quot;boxed&quot;].devices[&quot;XM0&quot;]</code> 是黑盒：<code>device_kind == &quot;other&quot;</code>、<code>model == &quot;um_mock&quot;</code>、<code>port_nets == (&quot;d&quot;, &quot;g&quot;, &quot;s&quot;, &quot;b&quot;)</code>、<code>terminals is None</code>，<code>params[&quot;w&quot;] == 2</code> 保留原值，<code>count == 1</code>。
+</li><li><code>nl.subckts[&quot;wrap&quot;].devices[&quot;XM0&quot;].params[&quot;w&quot;] == 2</code>：包装器内的 <code>w*1e6</code> 按源语义求得 <code>2</code>，黑盒参数保留该值。
+</li><li><code>x1 = nl.subckts[&quot;top&quot;].instances[&quot;X1&quot;]</code>：<code>x1.params[&quot;w&quot;] == 4/1000000</code>（子电路实例参数保留源单位，第 14 章 14.5.2），而 <code>x1.devices[&quot;XM0&quot;].params[&quot;w&quot;] == 4</code>。
+</li></ul>
+<p>G.12.2 <strong>注释与续行</strong>：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>spice</figcaption><pre><code>.param a=1 ; 注释只到物理行尾
++ b=2</code></pre></figure>
+<p>注释先按物理行去除，续行再拼接，<code>nl.params[&quot;a&quot;] == 1</code>、<code>nl.params[&quot;b&quot;] == 2</code>。若文件第一个非注释行就是 <code>+ b=2</code>，报错。</p>
+<p>G.12.3 <strong>作用域与变体分歧</strong>：</p>
+<figure class="code spec-code spec-code-plain"><figcaption>spice</figcaption><pre><code>.param trim=1u
+.subckt mirror in out src bulk
+.param trim=3u
+XREF in in src bulk unit w=trim
+.ends mirror
+.subckt unit d g s b wide=&#x27;2*w&#x27; w=1u l=1u
+M0 d g s b nmos_mock w=w l=l
+.ends unit</code></pre></figure>
+<p>读取 <code>nl.subckts[&quot;mirror&quot;].instances[&quot;XREF&quot;].params[&quot;w&quot;]</code> 时，<code>w=trim</code> 在 <code>mirror</code> 中求值，而 <code>trim</code> 在 <code>mirror</code> 中由局部 <code>.param</code> 定义、在顶层也有定义，落入 G.5.3 第 1 项，<code>&quot;spice&quot;</code> 报错。把顶层参数改名为 <code>trim_top</code> 后：<code>params[&quot;w&quot;] == 3/1000000</code>，<code>params[&quot;wide&quot;] == 6/1000000</code>，<code>devices[&quot;M0&quot;].params[&quot;w&quot;] == 3</code>。若实例行改为 <code>w=gone</code>，读取 <code>w</code> 报 <code>E14-6</code>，不退回默认值 <code>1u</code>。</p>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="appendix-f-implementation.html"><span class="sp-dir">← 上一章</span><b>附录 F · 实现建议</b></a><a class="sp-next" href="appendix-h-spectre.html"><span class="sp-dir">下一章 →</span><b>附录 H · Spectre 网表方言读取规则</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-g-1">G.1 范围与方言名</a></li>
+    <li class="lv2"><a href="#s-g-2">G.2 词法</a></li>
+    <li class="lv2"><a href="#s-g-3">G.3 数值与尾缀</a></li>
+    <li class="lv2"><a href="#s-g-4">G.4 语句</a></li>
+    <li class="lv2"><a href="#s-g-5">G.5 参数作用域、同名优先与求值</a></li>
+    <li class="lv2"><a href="#s-g-6">G.6 模型库与选段</a></li>
+    <li class="lv2"><a href="#s-g-7">G.7 器件种类、端子角色与已知几何参数</a></li>
+    <li class="lv2"><a href="#s-g-8">G.8 倍率键与 .count</a></li>
+    <li class="lv2"><a href="#s-g-9">G.9 总线与阵列</a></li>
+    <li class="lv2"><a href="#s-g-10">G.10 全局网络</a></li>
+    <li class="lv2"><a href="#s-g-11">G.11 必须报错的情形</a></li>
+    <li class="lv2"><a href="#s-g-12">G.12 示例</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

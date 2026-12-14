@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 13 章 网络、引脚与器件关联 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 13 章：网络、引脚与器件关联（Nets, pins and device association）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a class="here" href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（7 节）</summary><ul><li class="lv2"><a href="#s-13-1">13.1 电气声明的一般原则</a></li>
+    <li class="lv2"><a href="#s-13-2">13.2 网络声明与层次换名</a></li>
+    <li class="lv2"><a href="#s-13-3">13.3 器件声明、器件体端与放置网表对应</a></li>
+    <li class="lv2"><a href="#s-13-4">13.4 引脚：pin 对象的构造、放置、渲染与查询</a></li>
+    <li class="lv2"><a href="#s-13-5">13.5 端口检查（资料性草案）</a></li>
+    <li class="lv2"><a href="#s-13-6">13.6 对外接口字段、锚点与 LEF 导出</a></li>
+    <li class="lv2"><a href="#s-13-7">13.7 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 13 章</span><span class="chip">正文</span></p><h1>第 13 章　网络、引脚与器件关联</h1><p class="spec-en-sub">Nets, pins and device association · <code>docs/spec/13-nets-pins.md</code></p></header>
+<p>本章规定 Laylark 中的可选电气声明与对外接口体系：附着在几何值放置上的网络声明与层次换名、器件声明与网表关联、器件体端、结构放置的网表对应、pin 对象的构造、放置、渲染与查询、负片与引脚渲染输出的关系、显式结构外框与锚点的公开及查询、对外接口字段与 LEF 导出的分工，以及资料性的端口检查草案。网表读取器的词法与求值规则见第 14 章，连通规则见第 15 章，断言与豁免见第 16 章与规范性附录 B，工艺接口契约见第 18 章。</p>
+<h2 id="s-13-1">13.1 电气声明的一般原则<a class="h-anchor" href="#s-13-1" aria-label="#">#</a></h2>
+<p>13.1.1 <strong>电气信息全是声明，不写进 GDS</strong>：网络声明、器件声明与器件关联、放置网表对应以及逻辑引脚登记均属于设计意图声明，保存在所属逻辑生成的标注中，<strong>绝不</strong>写进输出 GDS 几何或 GDS <code>PROPATTR</code> 属性（第 8 章 8.3.7）。GDS 仅表达物理图形事实；检查器以最终版图几何经第 15 章连通规则算出的连通块为事实，与本章声明比对。本条的唯一受控写出例外是 <code>place(p)</code> 调用所绑定实现的 <code>render_pin</code> 渲染引脚图形与标签，该渲染属于照常写出的几何放置（13.4.2）；工艺需要在这些 GDS 元素上附加属性时，由其渲染实现决定。</p>
+<p>13.1.2 <strong>仅限活动 <code>@cell</code> 上下文</strong>：本章规定的网络声明、器件声明、放置网表对应、引脚放置 <code>place(p)</code> 以及对外接口声明（<code>set_bbox</code>、<code>anchor</code>、<code>obstruction</code>），<strong>只能</strong>在调用栈上存在活动 <code>@cell</code> 帧且不处于默认参数、断言参数或豁免参数求值期时执行；在模块加载阶段、入口无活动 cell 的函数链、默认参数表达式或断言/豁免参数求值期执行上述任一声明，一律报基本错误（<code>E3-6</code>，第 3 章 3.4.5、3.5.2，第 16 章 16.2.1；在 <code>@entry</code> 定义体中 <code>place(p)</code> 按第 5 章 5.6.3 报 <code>E5-5</code>）。构造 pin 对象（<code>pin(...)</code>）不是声明，只计算一个值，可以在任何上下文执行（13.4.1）。只登记信息的声明（含 <code>set_bbox</code>、<code>anchor</code>、<code>obstruction</code>、<code>device</code>）成功后均返回 <code>None</code>。</p>
+<p>13.1.3 <strong>与同名合并、试生成及摊平的关系</strong>：</p>
+<ul>
+<li><strong>同名合并</strong>：两个由本语言生成的同名结构合并时，仅合并输出 GDS 母版；全部内部网络声明、器件声明与器件关联按每次逻辑生成独立保存（第 11 章 11.3.3），而 13.6.1 列出的对外接口字段必须完全相同方可合并（第 11 章 11.4.1）；
+</li><li><strong>试生成</strong>：未从输出根可达的试生成结构不写出 GDS，其内部全部电气声明不参与检查（第 5 章 5.5.2）；
+</li><li><strong>摊平</strong>：按第 9 章 9.4.3，摊平放置只拷元素，源结构上的网络、引脚、锚点、器件声明与关联一律不跟随，引脚渲染出的文字标签也不拷（9.4.2 第 4 项）；回读再放置（9.4.7）同样只得几何。
+</li></ul>
+<h2 id="s-13-2">13.2 网络声明与层次换名<a class="h-anchor" href="#s-13-2" aria-label="#">#</a></h2>
+<p>13.2.1 <strong>附着在几何值放置上的网络声明</strong>：在活动 <code>@cell</code> 内放置几何值时，可通过可选关键字参数 <code>net=&quot;...&quot;</code> 声明该次放置的图形属于本 cell 的指定本地网络（第 8 章 8.1.2）：</p>
+<ul>
+<li><code>net</code> 必须为非空 <code>string</code>（空串或非 <code>string</code> 报基本错误 <code>E13-1</code>）；
+</li><li><code>net</code> 只能附着在<strong>可精确区域化的非空面积几何放置</strong>上——白名单严格限定为：<code>Box</code>、非自相交正面积 <code>Polygon</code>、非空 <code>Region</code>、第 6 章 6.2.5 类别 <strong>P5</strong> 的非空可区域化路径，以及对应的非自相交正面积 <code>boundary_rec</code> 与 P5 <code>path_rec</code>；且目标层必须为普通层（<code>0 &lt;= L, D &lt;= 65535</code>）或非输出特殊层（<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>，第 7 章 7.1.2、7.2.3）；
+</li><li>禁止向负片层、文字（<code>Text</code>/<code>text_rec</code>）、<code>node_rec</code>、<code>box_rec</code>、零面积 <code>Box</code>、共线零面积 <code>Polygon</code>、自相交多边形、空区域 <code>∅</code>，以及第 6 章 6.2.5 类别 <strong>P1/P2/P3/P4/P6/P7 路径</strong>（包含全部退化路径以及不可精确区域化的负宽、圆端、单段无理斜向与多段非轴向路径）附着 <code>net</code> 声明，违者立即报基本错误（<code>E13-1</code>）。
+</li></ul>
+<p>注：按第 6 章 6.2.5，P2 圆端路径与 P6 无理斜向路径均无法转为精确有理 <code>Region</code>（<code>E6-2</code>），因而排除在 <code>net=</code> 白名单之外（例如在 <code>dbu = 1</code> 下将宽 2 的单段平端斜向路径 <code>(0, 0)→(3, 3)</code> 直接附 <code>net=&quot;a&quot;</code> 必报 <code>E13-1</code>）；若设计中使用此类原生透传路径走线，应将 <code>net=&quot;...&quot;</code> 声明附着在其两端或重叠处的可区域化导体图形上，由第 15 章 15.5.3 与第 16 章 16.4.4 按看不透内容统一处理该路径对连通的影响。</p>
+<p>13.2.2 <strong>网络声明的归属与负片裁剪</strong>：网络声明登记在当前逻辑生成上，关联该次放置经本 cell 负片裁剪后留存的几何区域，并随所在结构的每一次放置产生对应实例（第 8 章 8.3.7）。依据第 8 章 8.3.8：</p>
+<ul>
+<li>附带显式 <code>net=&quot;...&quot;</code> 声明的普通层放置被同层负片切分为多片时，留存的整块结果区域仍保持<strong>唯一一次原始逻辑网络声明</strong>；
+</li><li>附带显式 <code>net=&quot;...&quot;</code> 声明的放置若被同层负片裁剪成空集 <code>∅</code>，构成基本错误（<code>E8-6</code>）；
+</li><li><strong>与引脚渲染输出的区分</strong>：<code>place(p)</code> 渲染出的图形与标签属于引脚渲染输出（13.4.2），按第 8 章 8.3.8 被负片整块切空时<strong>不</strong>触发 <code>E8-6</code>；逻辑引脚保留其声明（13.4.4）。
+</li></ul>
+<p>13.2.3 <strong>本地网络名、放置换名与实例独立性</strong>：</p>
+<ul>
+<li>每个 <code>@cell</code> 内声明的网络名均为该结构的<strong>本地名字</strong>；
+</li><li>父 cell 放置子结构时，可通过关键字参数 <code>netmap={&quot;child_net&quot;: &quot;parent_net&quot;, ...}</code> 将子结构的本地网络名（含引脚名，13.4.2）映射到父 cell 的本地网络名（键与值均须为非空 <code>string</code>，否则报 <code>E13-4</code>）；放置同时给出网表实例对应 <code>inst=</code>（13.3.4）时，网表子电路端口连接隐含建立对应端口的网络映射，若与显式 <code>netmap</code> 对同一子网络给出不同父网络名，报基本错误（<code>E13-4</code>）；
+</li><li><strong>逐层复合与实例独立性</strong>：在断言检查阶段，网络名沿从检查顶层 <span class="math">T</span> 到标注所属逻辑生成的放置路径 <span class="math">π</span> 逐层复合换名；凡在某层放置处未给出上层对应的本地网络名，自动绑定该段放置路径作为唯一作用域前缀，<strong>在不同放置实例之间相互独立</strong>（例如同一结构放置两次、内部均声明未映射的本地网络 <code>&quot;mid&quot;</code>，两实例中的 <code>&quot;mid&quot;</code> 绝不视为同一网络，若被上层金属意外短接即为两个不同网络短接，<code>assert_isolated</code> 断言据此报违例，第 16 章 16.4.4、附录 B B.3.1）；
+</li><li><strong>阵列放置（<code>AREF</code>）的网络对应</strong>：对 <code>cols × rows</code> 阵列放置，<code>netmap</code> 须为字典，接受三类等价统一的字典键写法（不另设列表形态）：（a）纯公共映射 <code>dict[string, string]</code>，对阵列中全部展开元素 <code>(col, row)</code> 施加相同映射（如共用电源网 <code>{&quot;vdd&quot;: &quot;VDD&quot;, &quot;vss&quot;: &quot;VSS&quot;}</code>）；（b）纯逐元素映射 <code>dict[(int, int), dict[string, string]]</code>，其中整数二元组键 <code>(col, row)</code> 须满足 <code>0 &lt;= col &lt; cols</code> 且 <code>0 &lt;= row &lt; rows</code>；（c）同一字典内混用字符串公共键与 <code>(col, row)</code> 逐元素键，其中公共键作用于全部元素，若某元素的逐元素子字典与公共键对同一子网络名给出不同的父网络名（或坐标越界、键/值类型非法），一律报 <code>E13-4</code>（给出相同父网络名允许去重）；未在某元素生效映射中出现的本地网络在该元素上独立。
+</li></ul>
+<h2 id="s-13-3">13.3 器件声明、器件体端与放置网表对应<a class="h-anchor" href="#s-13-3" aria-label="#">#</a></h2>
+<p>13.3.1 <strong>器件来自显式声明，不做几何识别</strong>：Laylark 标准不要求、也不规定从 GDS 掩膜图形自动识别晶体管、电阻、电容等器件。检查器所见的全部器件身份、器件类别、区域、体端与参数均来源于源码的器件声明与放置对应；完整的电路拓扑与器件提取等价验证由交付 GDS 后的官方 LVS 签核工具承担。</p>
+<p>13.3.2 <strong>器件声明与器件端子的唯一写法</strong>：在活动 <code>@cell</code> 内通过内置函数 <code>device(...)</code> 声明一个本地器件标注：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-bi">device</span>(
+    name,              <span class="c-com"># string，必填：本地器件名，本 cell 生成内唯一</span>
+    cls,               <span class="c-com"># string，必填：器件类别名（词汇由工艺接口或包提供，如 "nmos"、"pmos"、"res"）</span>
+    <span class="c-bi">region</span>=<span class="c-const">None</span>,       <span class="c-com"># Box | Polygon | Region，可选：器件代表性区域（供 assert_inside_ring 与选择条件使用）</span>
+    terminals=<span class="c-const">None</span>,    <span class="c-com"># dict[string, string]，可选：端子角色名 -&gt; 本 cell 本地网络名（如 {"g": "g", "d": "d", "s": "s", "b": "b"}）</span>
+    body=<span class="c-const">None</span>,         <span class="c-com"># string，可选：体端本地网络名（若 terminals 含 "b" 且同时给 body 须一致，否则报 E13-3）</span>
+    params=<span class="c-const">None</span>,       <span class="c-com"># dict[string, Any]，可选：生成时参数快照（按第 2 章 2.6.4 取快照，供 assert_param_match 核对）</span>
+    netlist_dev=<span class="c-const">None</span>,  <span class="c-com"># 非空 string、携带父侧绑定句柄的器件 NetlistView，或由其组成的非空 list/tuple（第 14 章 14.2.1、14.6.3）</span>
+)</code></pre></figure>
+<ul>
+<li><strong>返回值</strong>：<code>device(...)</code> 只登记器件标注，成功后返回 <code>None</code>；
+</li><li><strong>本地名唯一性与 <code>netlist_dev</code> 校验</strong>：同一逻辑生成内重复声明相同的本地器件名 <code>name</code>，或 <code>name</code>/<code>cls</code> 为空串或非 <code>string</code>，或 <code>netlist_dev</code> 为空串/空序列/非法元素类型，报基本错误（<code>E13-3</code>；<code>netlist_dev</code> 中传入不携带父侧放置绑定句柄的视图或非器件视图报 <code>E14-4</code>）；
+</li><li><strong>器件端子的唯一写法（0.1 最简模型）</strong>：Laylark 0.1 <strong>仅规定一种器件端子挂接连通图的方法</strong>——器件的各个电气端子（栅、源、漏、体、电阻两端等）一律写成<strong>附带网络声明的几何值放置</strong>（13.2.1）；需要对上层公开的端子（如体端 <code>b</code>，13.3.3）另外构造并放置 pin 对象（13.4）。不论该器件封装为独立 <code>@cell</code> 生成器，还是在父 cell 中不另建 cell 直接绘制图形，均通过将端子图形按 <code>place(geom, layer=..., net=&quot;...&quot;)</code> 放置并由 <code>device(..., terminals=...)</code> 声明该器件拥有这些本地网络端子来挂入第 15 章连通图；当同一器件的多个端子角色故意短接并映射到同一个本地网络名（如二极管接法 <code>terminals={&quot;g&quot;: &quot;n1&quot;, &quot;d&quot;: &quot;n1&quot;, &quot;s&quot;: &quot;vss&quot;}</code>）时，0.1 连通提取按网络名归属合并处理，不按端子角色再拆分物理图形（精细的器件端子级识别留给官方 LVS）；
+</li><li><strong>默认器件区域与求值时点</strong>：省略 <code>region</code> 时，取本 cell <strong>封口完成并执行本 cell 负片裁剪之后</strong>的最终结构外框（第 8 章 8.5 节，不在执行 <code>device(...)</code> 当场截取半成品外框；若封口后外框为空或不可算，则回退取 <code>terminals</code> 所列本地网络在本 cell 中直接放置且经负片裁剪后留存图形之并；仍为空时仅可参与无位置参数检查，<code>assert_inside_ring</code> 对它报“未检查”，附录 B B.2.5）。注意：同一 cell 内声明了多个器件且均省略 <code>region</code> 时，各器件会得到相同的整 cell 外框；需对该 cell 内各器件分别做 <code>assert_inside_ring</code> 检查时，应为每个器件显式传入各自的 <code>region</code>；
+</li><li><strong>参数快照</strong>：<code>params</code> 在执行 <code>device(...)</code> 那一刻按第 5 章 5.3.1 对象图快照算法捕获不可变副本（<strong>不冻结</strong>调用方原字典，第 2 章 2.6.4），禁止在任意深度携带函数/闭包（报 <code>E13-3</code>）。
+</li></ul>
+<p>13.3.3 <strong>器件体端复用普通 pin</strong>：器件生成器用普通 <code>pin(...)</code> 构造并放置体端 <code>b</code>（13.4），pin 的几何标明本实例体端所在的位置；上层通过放置句柄读取，例如 <code>inst.pins[&quot;b&quot;][0]</code> 取第一个体端 pin（13.4.6）。</p>
+<ul>
+<li>工艺实现决定如何把该 pin 关联到阱或衬底；语言不规定专用的体端层，也不要求把体端网络声明挂在特殊层图形上；
+</li><li>跨实例的体端是否导通，由工艺实现交付的连通规则表（第 15 章）与最终版图几何决定。例如单阱 CMOS 工艺可在检查顶层用 <code>chip_bounds() - NWELL</code> 派生衬底并列入连通表，使位于同一衬底连通块上的体端能相互追踪（第 15 章 15.4）；
+</li><li>未接 tap 的孤立浮空阱交由官方 DRC/LVS 签核。
+</li></ul>
+<p>13.3.4 <strong>器件关联（一对一、多对一、一对多）与放置的网表对应（引用第 14 章 14.2、14.6 节）</strong>：</p>
+<ul>
+<li><strong>影响几何的值在生成时传入</strong>：决定版图几何的器件参数（如宽、长、指宽、倍乘因子）在调用 <code>@cell</code> 生成结构时作为普通参数或第 14 章网表实例相对视图（<code>netlist_view</code>）传入；相对视图仅包含 <code>(子电路定义, 代入后的有效参数)</code>，不含实例名与外部连接，因此有效参数相同的两个网表实例生成同一几何结构（第 5 章、第 14 章）；
+</li><li><strong>对应关系在放置时给出</strong>：结构放置时通过可选关键字参数声明与第 14 章网表对象的对应关系（不影响几何，同一结构的多次放置可对应不同网表对象）：
+<ul>
+<li><code>inst</code>：指向网表中的一个子电路实例或器件实例（<code>netlist_view</code> 成员），隐含声明本次放置对应于该网表实例、将子电路端口对到父层对应网络，并为第 11 章 11.6.2 的 LVS <code>hcell</code> 表提供该放置对应的源子电路定义（若同一最终输出 <code>STRNAME</code> 在不同放置处对应到不同源子电路定义，生成 <code>hcell</code> 表时报 <code>E11-7</code>）；
+</li><li><code>devmap</code>：<code>dict[string, string | NetlistView]</code>，用于版图层次与原理图层次不一致（例如仅在版图存在的对称分组或共享结构）时，将子结构的本地器件名逐个映射到本层本地器件名或携带父侧放置绑定句柄的单个网表器件视图（传入已跨过 <code>@cell</code> 入口剥离句柄的视图、非器件视图或阵列组视图报 <code>E14-4</code>，第 14 章 14.2.1）；
+</li><li><code>netmap</code>：按 13.2.3 将子结构的本地网络/端口名映射到本层本地网络名（放置同时给出 <code>inst=</code> 时，子电路实例按 <code>.ports</code>、叶器件按非空 <code>.terminals</code> 隐含端口映射，子网络名按网表方言大小写规则折叠后若与显式 <code>netmap</code> 给出不同父网络名报 <code>E13-4</code>）；
+</li></ul>
+</li><li><strong>一对多与多对一关联及参数比对口径</strong>：
+<ul>
+<li><strong>多对一</strong>（多个版图器件或多次放置并联对应单个网表器件，如 <code>m=4</code> 拆成 4 个单元放置）：多个放置的 <code>inst</code>/<code>devmap</code> 或多条 <code>device(..., netlist_dev=...)</code> 可共同指向同一个网表器件，并由声明显式标明归属同一网表器件；在参数核对中，0.1 <strong>不做隐式归约猜测</strong>（不自动决定对 <code>m</code> 求和、对 <code>w</code> 求和还是对 <code>l</code> 判等）——调用规范性内置断言 <code>assert_param_match</code>（第 16 章、附录 B B.4.1）时，单单元内按器件形式调用将本放置的 <code>params</code> 快照直接与所指向网表器件的同名有效参数逐项比对（适合单管相同的 <code>w</code>/<code>l</code>）；对于跨多个并联单元的聚合参数（例如 4 个 <code>m=1</code> 单元合计对应网表 <code>m=4</code>），必须在父层通过直接值形式显式写出归约后比对（如 <code>assert_param_match(&quot;M1.m_total&quot;, actual=4, expected=sub.devices[&quot;M1&quot;].count)</code>，<code>.count</code> 为本层有效并联份数，第 14 章；断言写法见附录 B B.4.1）；
+</li><li><strong>一对多</strong>（单个整排/叉指/共质心版图生成器对应多个网表器件，如一个差分对生成器对应 <code>M1</code> 与 <code>M2</code>；这类整排生成器属于工艺包，多行排布与走线在上层，第 18 章 18.2.4）：推荐做法是在生成器内部为各逻辑器件分别调用 <code>device(...)</code> 声明互异本地器件名，放置时经 <code>devmap</code> 或 <code>inst</code> 分别形成一对一对应；若单个 <code>device</code> 声明经 <code>netlist_dev=[d1, d2, ...]</code> 关联了多个网表器件，按附录 B B.4.1，调用 <code>assert_param_match</code> 器件形式时须显式指定 <code>target_netlist_dev</code>（确定唯一比对目标），否则因缺少唯一期望值而在检查期报 <code>unchecked</code>；
+</li><li><strong>跨结构共享的单个器件</strong>：0.1 不另设跨结构拼接单个器件的专用语法，可通过父层放置子结构并在父层 <code>devmap</code> 中将各部分共同对应到同一目标网表器件（多对一）表达。
+</li></ul>
+</li><li><strong>逐层复合、多层器件映射优先级与参数核对</strong>：放置对应的实例、器件与网络映射沿从检查顶层 <span class="math">T</span> 出发的放置路径 <span class="math">π</span> 逐层复合。当同一器件实例沿 <span class="math">π</span> 存在多层关联声明时，<strong>严格按外层优先次序解析唯一目标网表器件</strong>：（1）沿放置路径从外向内（或由子向父逐层改写时外层覆盖内层）<strong>外层放置最近显式给出的 <code>place(..., devmap=...)</code> 优先</strong>；（2）继续向顶层解析父器件名，直至顶层入口根绑定 <code>place(..., subckt=..., devmap=...)</code> 或器件自身的 <code>device(..., netlist_dev=...)</code> 声明；（3）无更高层显式器件关联时，回退取叶结构放置的 <code>place(..., inst=...)</code>。若源码引用的网表对象不存在或影响几何的网表参数无法解析，按第 14 章 14.7.2 报基本错误（<code>E14-5</code>、<code>E14-6</code>）；检查期无法解析出唯一网表器件时，<code>assert_param_match</code> 报 <code>unchecked</code> 并列出原因；结构生成时记录的 <code>params</code> 快照与最终复合所得网表实例有效参数不一致时，不报基本错误，由 <code>assert_param_match</code>（附录 B B.4.1）判定违例。
+</li></ul>
+<h2 id="s-13-4">13.4 引脚：pin 对象的构造、放置、渲染与查询<a class="h-anchor" href="#s-13-4" aria-label="#">#</a></h2>
+<p>13.4.1 <strong>pin 对象与构造器 <code>pin(...)</code></strong>：<code>pin(...)</code> 是构造器，返回一个只读的 pin 对象（<code>type()</code> 为 <code>&quot;pin&quot;</code>，第 2 章 2.1.3）。签名为：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-bi">pin</span>(name, *, <span class="c-bi">layer</span>=<span class="c-const">None</span>, shape=<span class="c-const">None</span>, label_pos=<span class="c-const">None</span>, direction=<span class="c-const">None</span>, <span class="c-bi">use</span>=<span class="c-const">None</span>, from_pin=<span class="c-const">None</span>)</code></pre></figure>
+<p>实参按 Starlark 规则绑定：<code>name</code> 可按位置或按名传入，其余参数只能按名传入。pin 对象提供与前六个参数同名的只读属性 <code>name</code>、<code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code>，取值为构造结果；未给出且未从 <code>from_pin</code> 继承的项为 <code>None</code>：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>参数与属性</th><th>类型</th><th>语义</th></tr></thead><tbody><tr><td><code>name</code></td><td>非空 <code>string</code>（必填）</td><td>引脚名，即逻辑端口名，同时是该端口所属的本地网络名（13.4.2）</td></tr><tr><td><code>layer</code></td><td><code>Layer</code></td><td>引脚所属的逻辑层（如 <code>tech().l_m1</code>）；必须为普通层（<code>0 &lt;= L, D &lt;= 65535</code>），不得为负片层或特殊层（<code>L &lt;= -1</code>）；构造完成时（含经 <code>from_pin</code> 继承）必须非 <code>None</code></td></tr><tr><td><code>shape</code></td><td>正面积 <code>Box</code>、非自相交正面积 <code>Polygon</code>、非空 <code>Region</code> 或 <code>None</code></td><td>声明的引脚图形，可由多块互不相连的几何组成</td></tr><tr><td><code>label_pos</code></td><td>精确有理点 <code>(x, y)</code>（长度为 2 的 <code>tuple</code>，分量接受 <code>int</code> 或 <code>num</code> 并在构造时提升存储为 <code>(num, num)</code>；传入列表报 <code>E2-2</code>）或 <code>None</code></td><td>标签注册点；与 <code>shape</code> 同时存在时须落在闭集 <code>shape</code> 内</td></tr><tr><td><code>direction</code></td><td><code>None</code> 或 <code>&quot;input&quot;</code>、<code>&quot;output&quot;</code>、<code>&quot;inout&quot;</code>、<code>&quot;tristate&quot;</code>、<code>&quot;feedthru&quot;</code> 之一</td><td>端口方向</td></tr><tr><td><code>use</code></td><td><code>None</code> 或 <code>&quot;signal&quot;</code>、<code>&quot;power&quot;</code>、<code>&quot;ground&quot;</code>、<code>&quot;clock&quot;</code>、<code>&quot;analog&quot;</code> 之一</td><td>端口用途</td></tr><tr><td><code>from_pin</code></td><td>pin 对象或 <code>None</code>（不成为属性）</td><td>从已有 pin 对象复制声明字段（13.4.5）</td></tr></tbody></table></div>
+<ul>
+<li><strong><code>shape</code> 与 <code>label_pos</code> 至少一项</strong>：两者（含经 <code>from_pin</code> 继承所得）都没有时不能构成可放置的 pin，报 <code>E13-2</code>。
+</li><li><strong>构造检查</strong>：参数类型、枚举值、层类别或形状非法，<code>layer</code> 缺失，<code>label_pos</code> 不在 <code>shape</code> 内，或 <code>from_pin</code> 不是 pin 对象，均在构造处报 <code>E13-2</code>（13.7）。合法 pin 渲染出的图形或标签后来被负片裁剪，按第 8 章规则处理，不追溯为构造错误。
+</li><li><strong>构造只计算值</strong>：构造 pin 对象不放置图形，也不登记端口，可以在活动 cell 之外执行；构造时不做网格检查（渲染时按第 8 章判网格，13.4.2）。原草案的 <code>place</code>、<code>access</code> 与 <code>props</code> 参数均已取消（13.4.3、13.6.3）。
+</li><li><strong>值语义</strong>：pin 对象不可变，给它的属性赋值（例如 <code>p.name = &quot;x&quot;</code>）报 <code>E2-2</code>。两个 pin 对象当且仅当六个属性逐项相等时 <code>==</code> 为真（<code>shape</code> 按第 2 章 2.5.4 比较几何值，<code>layer</code> 按 2.5.3 比较）；不支持有序比较（<code>E2-5</code>）；可哈希，可作字典键与集合元素；布尔上下文中恒为真。
+</li><li><strong>按值传给 <code>@cell</code></strong>：<code>pin(...)</code> 构造的值与 <code>.pins[name]</code> 元组中的每个元素都是 pin 对象，均可直接作为 <code>@cell</code> 实参（含嵌套在容器中）。传参保留调用时的值与坐标，不再施加坐标变换；传参本身不放置 pin，接收方要将它公开为自己的引脚，必须显式 <code>place(...)</code>（13.4.2）。
+</li></ul>
+<p>13.4.2 <strong><code>place(p)</code>：登记逻辑端口并渲染</strong>：在活动 <code>@cell</code> 内执行 <code>place(p)</code>（第 8 章 8.1.2 第 3 项）时，依次完成两项动作：</p>
+<ol>
+<li><strong>登记</strong>：把 pin 对象 <code>p</code> 作为当前 cell 名为 <code>p.name</code> 的逻辑引脚的一个接入点登记，追加到 <code>.pins[p.name]</code> 元组的末尾（13.4.6）。只有 <code>place(p)</code> 使 pin 成为当前 cell 的对外引脚；构造与传参都不登记。同名引脚已经登记过时，先按 13.4.3 检查 <code>direction</code> 与 <code>use</code> 是否一致；
+</li><li><strong>渲染</strong>：调用本次运行所绑定实现的 <code>render_pin</code> 方法（签名与契约见第 18 章 18.1.7），由它在当前 cell 内用普通的放置写出引脚图形与标签。pin 一律由所绑定实现的 <code>render_pin</code> 渲染；实现未覆盖它时，用 <code>BaseTech</code> 的缺省画法（附录 I I.3）：
+</li></ol>
+<div class="table-wrap spec-table"><table><thead><tr><th>pin 对象提供的内容</th><th><code>place(p)</code> 的物理输出</th></tr></thead><tbody><tr><td>只有 <code>shape</code></td><td>按工艺放置引脚图形，不放标签</td></tr><tr><td>只有 <code>label_pos</code></td><td>按工艺在 <code>label_pos</code> 处放置内容为 <code>name</code> 的标签，不放图形</td></tr><tr><td>两者都有</td><td>按工艺放置引脚图形与标签</td></tr></tbody></table></div>
+<p><code>layer</code> 是逻辑层：工艺实现消费这个值，决定图形实际放到绘图层还是专用的引脚标记层、标签写到哪一层、是否在 GDS 元素上附加属性。设计源码不直接引用工艺私有的引脚标记层与标签层（第 18 章）。</p>
+<ul>
+<li><strong>缺省画法</strong>：<code>BaseTech.render_pin</code>（附录 I I.3）有 <code>shape</code> 则把 <code>shape</code> 放置到 <code>layer</code>，有 <code>label_pos</code> 则在 <code>layer</code> 上于 <code>label_pos</code> 处放置内容为 <code>name</code> 的普通 <code>Text</code>。实现覆盖 <code>render_pin</code> 时按实现的画法。
+</li><li><strong>引脚渲染输出</strong>：渲染期间产生的全部放置称为该接入点的引脚渲染输出。它们是本 cell 的普通放置，照常判网格（第 8 章 8.2，例如离网的 <code>label_pos</code> 在渲染时报 <code>E8-1</code>）并受同层负片裁剪（第 8 章 8.3、8.4）；被切或被切空不是错误，也不触发 <code>E8-6</code>（第 8 章 8.3.8）。哪些放置是引脚渲染输出，按放置时的事实判定，由实现在放置时记下，不从 GDS 推断；摊平放置含引脚的结构时，渲染出的形状照常拷贝、文字不拷，拷进当前 cell 的元素不再算引脚渲染输出（第 9 章 9.4.2 第 4 项）。省略 <code>label_pos</code> 时不放标签，也不为此自动选点。
+</li><li><strong>端口名与本地网络</strong>：登记的逻辑端口名同时是当前 cell 的本地网络名，父层放置子结构时可用 <code>netmap</code> 或 <code>inst</code> 对应（13.2.3、13.3.4）。
+</li><li><code>place(p)</code> 返回 <code>None</code>。
+</li></ul>
+<p>注：依据 cell 封闭性（第 5 章 5.2 节），每个 cell 在生成时无法预知自己将来是否会被选作检查顶层或输出根，因此每次 <code>place(p)</code> 均当场渲染。实测表明子结构内渲染的标签在 KLayout LVS 与 Magic 展平提取下均不会污染顶层端口。</p>
+<p>13.4.3 <strong>同名引脚与多接入点</strong>：</p>
+<ul>
+<li><strong>同名即同一逻辑引脚</strong>：同一 cell 可以多次放置同名 pin；同名 pin 表示同一个逻辑引脚，各次放置的 <code>direction</code> 与 <code>use</code> 必须分别相等（<code>None</code> 只与 <code>None</code> 相等），冲突时在后一次 <code>place(p)</code> 处报 <code>E13-2</code>。每个接入点可有自己的 <code>layer</code>、<code>shape</code> 与 <code>label_pos</code>。例如 M1、M2 可各放一个 <code>VDD</code>，但不能一个声明为 <code>&quot;power&quot;</code>、另一个声明为 <code>&quot;signal&quot;</code>；
+</li><li><strong>不设 <code>access</code> 参数，连通要求由断言表达</strong>：同一逻辑引脚的几块图形（同一接入点 <code>shape</code> 中的多块，或不同接入点）可以互不连通，仅凭共用一个引脚名不会产生连通性错误。要求在子单元内部连通，就在子单元层级写断言；要求集成后连通，就在父层写断言（第 16 章）。例如左右两块 <code>VDD</code> 由父层电源环连接：子单元独立使用时两块分开是合法的，由父层的断言检查电源环有无漏接；
+</li><li><strong>写法建议</strong>：<code>src = inst.pins[&quot;VDD&quot;][0]</code> 取第一个放置的 <code>VDD</code>，适用于有意选择首个接入点的代码，有多个接入点时也能使用；<code>(src,) = inst.pins[&quot;VDD&quot;]</code> 表示调用者要求恰好一个 <code>VDD</code>，有多个时解包报错（<code>E2-10</code>），可及时发现库的接口与调用者预期不符；需要全部接入点时，用 <code>for src in inst.pins[&quot;VDD&quot;]</code> 逐个处理。
+</li></ul>
+<p>13.4.4 <strong>逻辑 pin 保留声明，负片只裁剪渲染输出</strong>：</p>
+<ul>
+<li><strong>逻辑 pin 保留完整声明</strong>：pin 对象保留构造时的 <code>shape</code>、<code>label_pos</code> 等声明值，不记录负片切割后的形状或标签状态。负片只作用于实际放置层上的引脚渲染输出（第 8 章 8.3.6、8.4）：渲染图形被切开时，剩余各块仍归属同一逻辑端口；标签的注册点落在同编号负片内部时，该标签在 cell 结束时被删除，若工艺把标签写在独立编号的标签层，绘图层负片切不到它。父层负片不切子结构（第 8 章 8.3.3）；
+</li><li><strong>读到的是声明</strong>：即使渲染出的矩形被负片从中间切断或全部切掉，上层从 <code>inst.pins[&quot;q&quot;][0].shape</code> 读到的仍是原矩形经该次放置变换后的形状；把该 pin 传给另一个 cell 时不再变换。<code>pin.shape.components()</code> 只分解声明几何（第 6 章 6.6.4）。需要切后的实际图形时，按渲染层回读版图（第 9 章）；
+</li><li><strong>物理连通按最终几何</strong>：渲染图形被切成几块、标签被删除，本身都不是错误；没有相应断言时，分成多块是合法的（13.4.3）；
+</li><li><strong>已知问题与使用建议</strong>：父层读到的 pin 可以覆盖子层 GDS 中已经挖空的区域；若上层直接从该 pin 继承形状并再次放置（13.4.5），工艺实现会按完整声明重新渲染。强烈建议避免用负片裁切 pin 渲染出的图形；解释器宜在实际切到渲染图形（包括全切空）或删除其标签时给出非阻断警告，指出引脚名和实际层（第 8 章 8.4.3）。
+</li></ul>
+<p>示例（所绑定实现未覆盖 <code>render_pin</code>，按 <code>BaseTech.render_pin</code> 的缺省画法渲染，标签与图形同层；虚构层号 <code>M1 = layer(20, 0)</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-dec">@cell</span>(<span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>, name=<span class="c-str">"tap_q"</span>)
+<span class="c-kw">def</span> <span class="c-def">TAP_Q</span>():
+    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"q"</span>, <span class="c-bi">layer</span>=M1, shape=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">8</span>, <span class="c-num">2</span>)), label_pos=(<span class="c-num">1</span>, <span class="c-num">1</span>)))
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">2</span>, <span class="c-num">2</span>)), <span class="c-bi">layer</span>=M1.neg)   <span class="c-com"># 渲染出的 M1 矩形只剩 [2, 8]×[0, 2]；</span>
+                                               <span class="c-com"># (1, 1) 落在负片内部，标签 "q" 在 cell 结束时被删除</span>
+<span class="c-com"># 父层：place(TAP_Q(), x=10).pins["q"][0].shape == box((10, 0), (18, 2))（声明形状经平移）</span></code></pre></figure>
+<p>13.4.5 <strong>复用已有引脚：<code>from_pin</code></strong>：父层复用子结构的引脚，可以用 <code>from_pin</code> 继承已有 pin 对象，也可以逐项取值构造新对象；两种写法都要再调用 <code>place(...)</code> 才生效。语言不提供单独的 <code>export_pin()</code>。</p>
+<ul>
+<li><strong>复制规则</strong>：<code>pin(name, from_pin=src, ...)</code> 复制 <code>src</code> 的 <code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code> 与 <code>use</code>；本次调用显式给出的参数覆盖复制值，值为 <code>None</code> 的实参视为未给出、沿用 <code>src</code> 的值。<code>name</code> 总须给出，不从 <code>src</code> 复制。复制后的结果照常按 13.4.1 检查（例如覆盖 <code>shape</code> 后继承来的 <code>label_pos</code> 不在新形状内，报 <code>E13-2</code>）；
+</li><li><strong>只复制值，不建立网络对应</strong>：新 pin 与 <code>src</code> 所属子结构的端口之间不隐含任何网络映射；需要网络对应时，在结构放置上用 <code>netmap</code> 或 <code>inst</code> 给出（13.2.3、13.3.4）；
+</li><li><strong>坐标</strong>：<code>src</code> 取自放置句柄的 <code>.pins[...]</code> 时已经是父 cell 坐标（13.4.6），复制与 <code>place</code> 都不再施加变换；渲染时按第 8 章 8.2.2 在当前 cell 判网格（例如经透传放置（第 8 章 8.1.5）变换后的注册点若离网，渲染时报 <code>E8-1</code>）。
+</li></ul>
+<p>示例：父层把放置句柄 <code>gm</code> 的子引脚 <code>p</code> 公开为自己的引脚（两种写法相互独立）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>gm = <span class="c-bi">place</span>(GM_STAGE(), x=<span class="c-num">10</span>, y=<span class="c-num">0</span>)
+src = gm.pins[<span class="c-str">"p"</span>][<span class="c-num">0</span>]                     <span class="c-com"># 父层坐标</span>
+<span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"inp"</span>, from_pin=src))           <span class="c-com"># 写法一：继承全部声明字段</span></code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>gm = <span class="c-bi">place</span>(GM_STAGE(), x=<span class="c-num">10</span>, y=<span class="c-num">0</span>)
+src = gm.pins[<span class="c-str">"p"</span>][<span class="c-num">0</span>]
+out = <span class="c-bi">pin</span>(<span class="c-str">"out"</span>, <span class="c-bi">layer</span>=<span class="c-bi">tech</span>().m1, shape=src.shape, direction=<span class="c-str">"output"</span>)   <span class="c-com"># 写法二：逐项取值</span>
+<span class="c-bi">place</span>(out)</code></pre></figure>
+<p>示例（放置变换只施加一次）：子结构引脚 <code>&quot;a&quot;</code> 的 <code>label_pos</code> 在子坐标系为 <code>(1, 1)</code>，父 cell 将子结构平移 <code>(10, 0)</code> 得放置句柄 <code>p</code>；<code>p.pins[&quot;a&quot;][0].label_pos</code> 已是父坐标 <code>(11, 1)</code>，<code>place(pin(&quot;A&quot;, from_pin=p.pins[&quot;a&quot;][0]))</code> 在父 cell 的 <code>(11, 1)</code> 处渲染标签，不会再叠加平移到 <code>(21, 1)</code>。阵列元素句柄 <code>arr[col, row].pins[...]</code> 的元素偏移同理只施加一次。</p>
+<p>注：父层重新放置的 pin 在父层获得工艺渲染的引脚图形与标签；当该父 cell 被选作顶层输出并送交官方 LVS 时，端口具备顶层标记，避免内部端口识别与官方工具链之间的背离。</p>
+<p>13.4.6 <strong>引脚查询 <code>.pins</code></strong>：结构 <code>s</code> 与单个放置句柄 <code>p</code>（<code>SREF</code> 句柄或阵列元素句柄 <code>arr[col, row]</code>，第 8 章 8.1.7）提供只读属性 <code>.pins</code>：</p>
+<ul>
+<li><strong>返回值</strong>：<code>.pins</code> 是按名索引的只读集合——一个已冻结的 <code>dict</code>（第 2 章 2.6）。键为该 cell 中显式放置过的引脚名，按首次放置的顺序排列；值为只读 <code>tuple</code>，按该 cell 内显式 <code>place</code> 的顺序列出同名 pin 对象，一次放置对应一个元素。即使只放置一次也返回单元素元组；一个 pin 的声明形状含多块几何时仍只占一个元素；
+</li><li><strong>用法</strong>：支持 <code>c[name]</code>、<code>name in c</code>、<code>len(c)</code>、<code>c.keys()</code> 与 <code>for name in c</code>（顺序同上）；名字不存在时 <code>c[name]</code> 报 <code>E2-7</code>；修改集合报冻结值修改错误（第 2 章 2.6）。例如 PDK 测试可用 <code>&quot;g&quot; in cell.pins</code> 检查生成器是否公开了承诺的引脚（第 18 章）；
+</li><li><strong>范围</strong>：只包含本 cell 显式 <code>place</code> 的 pin；子结构的引脚不会自动进入父结构的 <code>.pins</code>（需要时按 13.4.5 重新放置）；外部 GDS 结构的 <code>.pins</code> 为空；
+</li><li><strong>坐标</strong>：<code>s.pins</code> 中的 pin 对象就是构造时的声明值，采用结构局部坐标；<code>p.pins</code> 中的每个 pin 对象是对应声明值的副本，其 <code>shape</code> 与 <code>label_pos</code> 已按该次放置的有效变换精确换算到父 cell 坐标（变换按第 6 章 6.4 节保型规则施加，放大倍率按比例缩放全部坐标），其余属性不变。经透传放置读取时按条目换算：只有读到某个不能精确表示的条目时，保守模式才报 <code>E9-1</code>，宽松模式按配置取整；<code>len</code>、<code>keys</code>、<code>in</code> 不报错（第 9 章 9.3.3）；对整个阵列句柄 <code>arr</code> 查询 <code>.pins</code> 报 <code>E13-5</code>（第 8 章 8.1.7）。
+</li></ul>
+<p>示例（纯数，<code>tech().NMOS</code> 见 13.6 节末尾示例）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>u = <span class="c-bi">tech</span>().NMOS(w=<span class="c-num">2</span>, l=<span class="c-num">1</span>)
+<span class="c-bi">len</span>(u.pins[<span class="c-str">"g"</span>])                  <span class="c-com"># 1：只放置一次也返回单元素元组</span>
+<span class="c-str">"b"</span> <span class="c-kw">in</span> u.pins                     <span class="c-com"># True</span>
+p = <span class="c-bi">place</span>(u, x=<span class="c-num">10</span>, y=<span class="c-num">0</span>)
+g = p.pins[<span class="c-str">"g"</span>][<span class="c-num">0</span>]                <span class="c-com"># 父 cell 坐标：g.shape == u.pins["g"][0].shape.moved(10, 0)</span>
+<span class="c-com"># u.pins["x"]                     # 名字不存在：E2-7</span></code></pre></figure>
+<h2 id="s-13-5">13.5 端口检查（资料性草案）<a class="h-anchor" href="#s-13-5" aria-label="#">#</a></h2>
+<p>本节是资料性草案，不属于 0.1 一致性要求（第 16 章与附录 B 的 10 个内置断言已纳入 0.1 规范，而顶层端口三态健康报告仍作为可选资料性草案保留）。本节以外仍属规范的只有：放置 pin 对象即登记当前 cell 的逻辑端口（13.4.2），并按第 15 章 15.5.1–15.5.2 参与连通提取与 <code>assert_connected</code> / <code>assert_isolated</code> 检查。原草案中以 <code>place=False</code> 只声明引脚的覆盖核验、按 <code>access</code> 模式的单岛与同网核验，以及依赖本层裁剪标志的端口状态，随 pin 模型的修订一并撤去（13.4.3、13.4.4）。下列条目保留草案的检查思路，供工具扩展参考。</p>
+<p>13.5.1 <strong>检查顶层端口集合（子结构引脚不穿透）</strong>：在一次以选定检查顶层 <span class="math">T</span>（第 16 章 16.1.2）为准的检查中，只有 <span class="math">T</span> 自身显式放置的 pin（含按 13.4.5 从子引脚复制后重新放置的 pin）构成该次检查的顶层端口集合。子结构内放置的 pin 不向上穿透成为 <span class="math">T</span> 的端口，只作为子结构的本地声明参与该子结构层级的断言。</p>
+<p>13.5.2 <strong>不检查 GDS 标签文字</strong>：检查器不检查输出 GDS 中的 <code>TEXT</code> 标签能否被特定外部 LVS 工具认出，也不提供基于 GDS 文字标签的端口标签断言。标签写在哪一层、以何种字体或标记层呈现，由工艺实现的 pin 渲染方法负责并由官方 LVS 验收；标签是否因负片被删除按第 8 章 8.3.6 处理。内部端口检查结论可能与最终官方 LVS 端口提取结论不一致，检查报告须将二者清晰区隔（第 17 章 17.4.1、17.6.1）。</p>
+<p>13.5.3 <strong>注册点与最终导体（草案思路）</strong>：对检查顶层 <span class="math">T</span> 的每个接入点（按第 15 章 15.5.2 在最终版图 <span class="math">F</span> 的确定连通图 <span class="math">G<sub><span class="m-txt">known</span></sub></span> 与乐观连通图 <span class="math">G<sub><span class="m-txt">opt</span></sub></span> 上附着），草案曾按下列思路核验：</p>
+<ol>
+<li><strong>注册点三态</strong>：以最终版图 <span class="math">F</span> 上声明的 <code>label_pos</code> 处是否存在有效承载导体为唯一判据，每个有 <code>label_pos</code> 的接入点归入互斥三态之一：
+<ul>
+<li><strong>有效（<code>valid</code>）</strong>：连通规则可用，且 <code>label_pos</code> 落入其 <code>layer</code> 按第 15 章 15.5.2 承载规则（显式 <code>connectivity.pin_map</code> 优先，未命中时回退 <span class="math"><span class="m-op">pos_src</span>(C)</span>）对应的至少一个有效导体层 <span class="math">C</span> 的确定下界导体块 <span class="math">r ⊆ C<sup>↓</sup></span> 闭集内（本层渲染图形被负片切掉、但子结构等其他层次的导体在该处垫底时，仍为有效）；
+</li><li><strong>已证实丢失（<code>lost</code>）</strong>：连通规则可用且相关导体派生层均可求值，但在乐观上界 <span class="math">C<sup>↑</sup></span> 上，<code>label_pos</code> 仍不落在任何有效导体块闭集内（例如本层负片切掉注册点处的渲染图形且无其他导体覆盖）；
+</li><li><strong>未能判定（<code>unknown</code>）</strong>：确定下界在 <code>label_pos</code> 处无导体，但存在不确定因素：（a）缺少工艺连通规则；（b）相关导体派生层依赖不可算的 <code>chip_bounds()</code>（第 15 章 15.4.1）；（c）<code>label_pos</code> 落在乐观上界 <span class="math">C<sup>↑</sup></span> 闭集内（例如下方仅有透传引用或不透明图形可能提供导体）；
+</li></ul>
+</li><li><strong>声明形状覆盖</strong>：比较接入点声明的 <code>shape</code> 与最终版图对应导体，报告声明形状超出实际导体的部分（父层读到的 pin 可能覆盖子层已挖空的区域，13.4.4）；是否设为断言及其判据随原型再定；
+</li><li><strong>网表顶层端口对照（可选）</strong>：当检查顶层关联了第 14 章 14.6.2 网表子电路时，将有效顶层端口名集合与网表子电路端口名集合比对，分别列出已证实丢失、未能判定、缺失与多余的端口。
+</li></ol>
+<p>同名接入点之间是否连通不在端口检查之列，按 13.4.3 由相应层级的断言表达。</p>
+<p>13.5.4 <strong>端口丢失的报告（草案思路）</strong>：负片切掉引脚渲染图形或删除其标签时，解释器正常输出 GDS 而不报基本错误（第 8 章 8.3.8、8.4）；草案要求检查器把在最终版图上核验为已证实丢失的接入点记入断言检查报告的端口专项（列出引脚名、层、注册点坐标、所属结构及放置路径，第 17 章 17.4.2），未能判定者单列并附原因。</p>
+<h2 id="s-13-6">13.6 对外接口字段、锚点与 LEF 导出<a class="h-anchor" href="#s-13-6" aria-label="#">#</a></h2>
+<p>13.6.1 <strong>语言定义的对外接口字段（与第 11 章 11.4.1 对应）</strong>：每个 <code>@cell</code> 生成的结构除 GDS 几何外，还有下列由语言定义的对外接口字段；两个同名结构只有 GDS 几何等价且这些字段全部一致时才可合并（第 11 章 11.3.2、11.4.1）：</p>
+<ol>
+<li><strong>结构外框</strong>：第 8 章 8.5 节计算得到的已取整 <code>Box</code>（或 <code>None</code>；由显式声明 <code>set_bbox(box)</code> 最后一次有效调用向外取整得到，或未调用 <code>set_bbox</code> 时由几何内容与子结构外框并集得到，与任何普通层或特殊层图形无关）；
+</li><li><strong>引脚</strong>：逻辑引脚名的集合（<code>.pins</code> 的键顺序不是对外字段，不参与比较）；对每个逻辑引脚，按该 cell 内显式 <code>place</code> 的顺序取各接入点 pin 对象声明的 <code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code> 组成的有序元组，逐项比较（与 <code>.pins[name]</code> 返回的元组顺序一致，上层可按下标读到，因此放置顺序不同即判不同）。比较的是 pin 对象的声明值（13.4.4），不是负片裁剪后的渲染结果：即使标签后来被负片删除、两份 GDS 输出相同，<code>label_pos</code> 不同仍判对外接口不同。例如甲声明 <code>(4, 3)</code>、乙声明 <code>(6, 3)</code>，两处文字都被删也不能合并；
+</li><li><strong>阻挡区</strong>：通过内置声明 <code>obstruction(layer, shape)</code>（要求普通层或非输出特殊层 <code>L &lt;= -1</code>，非空可区域化几何，否则报 <code>E13-2</code>；成功后返回 <code>None</code>）以及直接放置在非输出特殊层（<code>L &lt;= -1</code>）上的图形（与第 11 章 11.4.1 第 3 项一致）汇总得到的、按底层 <code>(L, D)</code> 编号索引的精确 <code>Region</code> 集合；
+</li><li><strong>锚点</strong>：通过 <code>anchor(name, target)</code> 公开的锚点名到二维点 <code>(num, num)</code> 或 <code>Shape</code>（<code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code>、<code>Region</code>）的映射（13.6.2）。
+</li></ol>
+<p>引脚渲染产生的 GDS 图形、标签与工艺附加的 GDS 属性已由 GDS 几何等价比较覆盖（第 11 章 11.3.2）。LEF 的 <code>PORT</code> 分组、<code>CLASS</code>、<code>SITE</code>、<code>SYMMETRY</code>、<code>ORIGIN</code> 与 <code>FOREIGN</code> 属于导出器或导出配置（13.6.3），不是语言定义的对外接口字段，合并时不比较；仅由 LEF 导出器产生的分组差异不构成语言层面的冲突。原草案的对外接口字段“对称性”与声明函数 <code>symmetry(*flags)</code> 已删去：它只有标志而没有规定对称轴与含义，也没有使用方。要检查图形是否对称，用规范性内置断言 <code>assert_symmetric(target, axis)</code>（第 16 章、附录 B B.2.4）。</p>
+<p>13.6.2 <strong>锚点：<code>anchor(name, target)</code> 与 <code>.anchors</code></strong>：</p>
+<ul>
+<li><strong>声明</strong>：cell 用 <code>anchor(name, target)</code> 显式公开一个点或图形：<code>name</code> 为非空 <code>string</code>，<code>target</code> 为精确有理二维点 <code>(x, y)</code>（长度为 2 的 <code>tuple</code>，分量接受 <code>int</code> 或 <code>num</code> 并在登记时提升存储为 <code>(num, num)</code>；传入列表报 <code>E2-2</code>）或任意 <strong><code>Shape</code></strong>（<code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Text</code> 或非空 <code>Region</code>；空 <code>Region</code>、<code>RecordShape</code> 或其他非法目标类型报 <code>E13-2</code>）。<strong>本扩展不联动改变 <code>pin(..., shape=...)</code>（13.4.1）或 <code>obstruction(layer, shape)</code>（13.6.1）的有面积几何要求</strong>（例如将 <code>Text</code> 或第 6 章 6.2.5 类别 P3 零宽 <code>Path</code> 传给 <code>pin(..., shape=...)</code> 仍报 <code>E13-2</code>；按第 6 章 6.2.2、6.2.4，<code>Path</code>——含 P3 零宽中心线 <code>Path</code>——与 <code>Polygon</code> 均暴露只读折点属性 <code>.points -&gt; tuple[tuple[num, num], ...]</code>，因此将 P3 零宽 <code>Path</code> 公开为锚点后，上层经 <code>p.anchors[name].points</code> 即可读取随放置变换同步换算至父坐标系的中心线折点序列，而 P3 零宽 <code>Path</code> 自身的 <code>.bbox()</code> 仍保持 <code>None</code>、区域贡献仍为空集 <code>∅</code>、<code>.contours()</code> 仍保持 <code>[]</code>）。只能在活动 <code>@cell</code> 内调用（13.1.2）；同一 cell 内重复公开同名锚点、名字或目标类型非法，报 <code>E13-2</code>。<code>anchor(...)</code> 只登记信息，成功后返回 <code>None</code>，例如 <code>r = anchor(&quot;axis&quot;, (4, 0))</code> 公开该点，<code>r</code> 为 <code>None</code>；
+</li><li><strong>查询</strong>：结构 <code>s</code> 与单个放置句柄 <code>p</code> 提供只读属性 <code>.anchors</code>，与 <code>.pins</code> 一样是按名索引的已冻结 <code>dict</code>（键按声明顺序，值为点 <code>(num, num)</code> 或 <code>Shape</code>；名字不存在报 <code>E2-7</code>）。<code>s.anchors[name]</code> 采用 cell 局部坐标；<code>p.anchors[name]</code> 返回经该次放置变换的父 cell 坐标（有效正交单位缩放放置对全部 <code>Shape</code> 精确保型变换；透传放置的处理同 13.4.6；整个阵列句柄报 <code>E13-5</code>）。例如 <code>anchor(&quot;axis&quot;, (4, 0))</code> 在结构上读得 <code>(4, 0)</code>（两分量为 <code>num</code>）；实例只向右平移 100 时读得 <code>(104, 0)</code>；
+</li><li><strong>锚点不产生输出</strong>：cell 体内的普通赋值只建立局部变量，上层读不到；锚点只公开几何值，向 GDS 放置图形仍只由 <code>place(...)</code> 控制。
+</li></ul>
+<p>13.6.3 <strong>LEF 是可选的工具输出（资料性说明）</strong>：GDS 是 Laylark 的标准版图输出，LEF 属于可选的工具输出。语言定义逻辑引脚及其图形；LEF 的 <code>PORT</code> 分组、<code>CLASS</code>、<code>SITE</code>、<code>SYMMETRY</code>、<code>ORIGIN</code> 与 <code>FOREIGN</code> 由 LEF 导出器或其导出配置决定，语言不规定，原草案的 <code>macro_attr(...)</code> 与 <code>symmetry(...)</code> 已取消。首版 LEF 导出器的约定如下（不属于语言一致性要求）：</p>
+<ul>
+<li>同一逻辑引脚的全部接入图形写在同一个 <code>PORT</code> 下，各图形保留自己所属的层；例如 <code>q</code> 的物理接入图形被负片切成 A、B 两块，仍在 <code>PIN q</code> 的同一个 <code>PORT</code> 下写出两块。该约定不在 Laylark 中新增连通性断言；
+</li><li><code>CLASS</code> 与 <code>SITE</code> 由 LEF 导出配置提供；例如两个项目为同一份 <code>OTA</code> 指定不同的放置站点，仍可复用同一份 GDS；
+</li><li><code>SYMMETRY</code> 与 <code>CLASS</code>、<code>SITE</code> 一样由 LEF 导出配置提供，语言不提供声明它的函数；
+</li><li><code>ORIGIN</code> 取 <code>(0, 0)</code>；<code>FOREIGN</code> 使用最终写进 GDS 的 cell 名，偏移为 <code>(0, 0)</code>，例如 <code>OTA</code> 经改名后写出为 <code>ana_OTA</code>，则 <code>FOREIGN</code> 也填 <code>ana_OTA</code>；
+</li><li><code>direction</code> 为 <code>&quot;tristate&quot;</code> 时可导出为 LEF <code>OUTPUT TRISTATE</code>；<code>direction</code> 或 <code>use</code> 为 <code>None</code> 时写什么由导出器决定。
+</li></ul>
+<p>示例：网络声明、器件声明、体端 pin、<code>from_pin</code> 复用与锚点（扩展名 <code>.lyk</code>，纯数，层号与包名均为虚构）。器件 cell 属于虚构工艺包 <code>mock180</code>，跨工艺的 <code>STAGE_TOP</code> 经接口的生成器方法取得它（第 18 章 18.2.4）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：mock180/pkg.lyk（虚构工艺实现包 mock180：直接在实现类内定义 @cell 方法 NMOS）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+<span class="c-bi">package</span>(name=<span class="c-str">"mock180"</span>, version=<span class="c-str">"1.0.0"</span>, exports=[<span class="c-str">"tech_impl"</span>])
+
+CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"1.0.0"</span>)
+
+<span class="c-kw">class</span> <span class="c-def">Mock180</span>(CMOS.tech_interface):
+    dbu = <span class="c-num">1</span> * <span class="c-bi">nm</span>
+    grid = <span class="c-num">5</span> * <span class="c-bi">nm</span>
+    l_diff: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">11</span>, <span class="c-num">0</span>)
+    l_poly: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">12</span>, <span class="c-num">0</span>)
+    l_m1: <span class="c-bi">Layer</span> = <span class="c-bi">layer</span>(<span class="c-num">20</span>, <span class="c-num">0</span>)
+
+    <span class="c-dec">@cell</span>(name=<span class="c-str">"nmos_u_w{floor(w * 1000)}"</span>)
+    <span class="c-kw">def</span> <span class="c-def">NMOS</span>(self, w: <span class="c-bi">num</span>, l: <span class="c-bi">num</span>) -&gt; <span class="c-bi">Structure</span>:
+        <span class="c-com"># 端子写成带网络声明的几何值放置（13.3.2 唯一写法）</span>
+        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0.6</span>, w)), <span class="c-bi">layer</span>=self.l_diff, net=<span class="c-str">"s"</span>)
+        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0.6</span>, -<span class="c-num">0.2</span>), (<span class="c-num">0.6</span> + l, w + <span class="c-num">0.2</span>)), <span class="c-bi">layer</span>=self.l_poly, net=<span class="c-str">"g"</span>)
+        <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0.6</span> + l, <span class="c-num">0</span>), (<span class="c-num">1.2</span> + l, w)), <span class="c-bi">layer</span>=self.l_diff, net=<span class="c-str">"d"</span>)
+        <span class="c-com"># 对外引脚：构造 pin 对象，place 后才登记并由工艺渲染</span>
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"g"</span>, <span class="c-bi">layer</span>=self.l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">0.6</span>, -<span class="c-num">0.2</span>), (<span class="c-num">0.6</span> + l, <span class="c-num">0.2</span>)), label_pos=(<span class="c-num">0.6</span>, <span class="c-num">0</span>), direction=<span class="c-str">"input"</span>))
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"s"</span>, <span class="c-bi">layer</span>=self.l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">0.4</span>, w)), direction=<span class="c-str">"inout"</span>))
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"d"</span>, <span class="c-bi">layer</span>=self.l_m1, shape=<span class="c-bi">box</span>((<span class="c-num">0.8</span> + l, <span class="c-num">0</span>), (<span class="c-num">1.2</span> + l, w)), direction=<span class="c-str">"inout"</span>))
+        <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"b"</span>, <span class="c-bi">layer</span>=self.l_m1, label_pos=(<span class="c-num">0.6</span> + l / <span class="c-num">2</span>, w + <span class="c-num">0.2</span>)))   <span class="c-com"># 体端：普通 pin，只放标签（13.3.3）</span>
+        <span class="c-bi">device</span>(
+            name=<span class="c-str">"M0"</span>,
+            cls=<span class="c-str">"nmos"</span>,
+            <span class="c-bi">region</span>=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">1.2</span> + l, w)),
+            terminals={<span class="c-str">"g"</span>: <span class="c-str">"g"</span>, <span class="c-str">"d"</span>: <span class="c-str">"d"</span>, <span class="c-str">"s"</span>: <span class="c-str">"s"</span>, <span class="c-str">"b"</span>: <span class="c-str">"b"</span>},
+            body=<span class="c-str">"b"</span>,
+            params={<span class="c-str">"w"</span>: w, <span class="c-str">"l"</span>: l},
+        )
+        <span class="c-bi">anchor</span>(<span class="c-str">"gate_axis"</span>, (<span class="c-num">0.6</span> + l / <span class="c-num">2</span>, <span class="c-num">0</span>))
+
+tech_impl = Mock180</code></pre></figure>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># 文件：stage.lyk（跨工艺的设计代码；虚构接口 std_cmos 约定了抽象类内 @cell 方法 NMOS(self, w: num, l: num)）</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+CMOS = <span class="c-bi">use</span>(<span class="c-str">"std_cmos"</span>, version=<span class="c-str">"1.0.0"</span>)      <span class="c-com"># 虚构的标准工艺接口包</span>
+
+<span class="c-dec">@cell</span>(name=<span class="c-str">"stage_top"</span>, <span class="c-bi">tech</span>=CMOS.tech_interface)
+<span class="c-kw">def</span> <span class="c-def">STAGE_TOP</span>(sub: <span class="c-bi">NetlistView</span>) -&gt; <span class="c-bi">Structure</span>:
+    l_m1 = <span class="c-bi">tech</span>().l_m1
+    dev = sub.devices[<span class="c-str">"M1"</span>]
+    u = <span class="c-bi">tech</span>().NMOS(w=dev.params[<span class="c-str">"w"</span>], l=dev.params[<span class="c-str">"l"</span>])   <span class="c-com"># 经接口的类内 @cell 方法取得器件 cell；网表几何参数已换算为 μm（第 14 章）</span>
+    p = <span class="c-bi">place</span>(u, x=<span class="c-num">0</span>, y=<span class="c-num">0</span>, inst=dev, netmap={<span class="c-str">"g"</span>: <span class="c-str">"vin"</span>, <span class="c-str">"d"</span>: <span class="c-str">"vout"</span>, <span class="c-str">"s"</span>: <span class="c-str">"vss"</span>, <span class="c-str">"b"</span>: <span class="c-str">"vss"</span>})
+    <span class="c-com"># 复用子引脚：从父坐标的 pin 对象复制，覆盖方向后重新放置（13.4.5）</span>
+    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"vin"</span>, from_pin=p.pins[<span class="c-str">"g"</span>][<span class="c-num">0</span>], direction=<span class="c-str">"input"</span>))
+    <span class="c-com"># 要求恰好一个体端接入点；有多个时解包报错（13.4.3）</span>
+    (body,) = p.pins[<span class="c-str">"b"</span>]
+    <span class="c-com"># 在电源轨上放置电源引脚：shape 与 label_pos 都给出，按工艺渲染图形与标签</span>
+    rail = <span class="c-bi">box</span>((-<span class="c-num">2</span>, -<span class="c-num">2</span>), (<span class="c-num">10</span>, -<span class="c-num">1</span>))
+    <span class="c-bi">place</span>(rail, <span class="c-bi">layer</span>=l_m1, net=<span class="c-str">"vss"</span>)
+    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"vss"</span>, <span class="c-bi">layer</span>=l_m1, shape=rail, label_pos=(<span class="c-num">0</span>, -<span class="c-num">1.5</span>), <span class="c-bi">use</span>=<span class="c-str">"ground"</span>))</code></pre></figure>
+<h2 id="s-13-7">13.7 本章基本错误<a class="h-anchor" href="#s-13-7" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E13-1（非法的网络声明）</strong>：<code>net</code> 参数非非空 <code>string</code>，或将 <code>net</code> 附着在负片层、文字/<code>NODE</code>/<code>BOX</code>、零面积/空/自相交几何，或第 6 章 6.2.5 类别 P1/P2/P3/P4/P6/P7 不可区域化或退化路径放置上（13.2.1）。
+</li><li><strong>E13-2（非法的引脚或对外接口声明）</strong>：显式传入非法的 pin 参数——<code>pin(...)</code> 的参数类型、枚举值或层类别非法，<code>shape</code> 非法（空、零面积、无面积如 <code>Text</code>/P3 零宽 <code>Path</code>、自相交），<code>layer</code> 缺失，<code>label_pos</code> 不在 <code>shape</code> 内，<code>shape</code> 与 <code>label_pos</code> 均缺失，或 <code>from_pin</code> 不是 pin 对象（13.4.1、13.4.5）；同一 cell 内同名 pin 的 <code>direction</code> 或 <code>use</code> 不一致（在后一次 <code>place(p)</code> 处报，13.4.3）；<code>set_bbox(box)</code> 的参数不是正面积 <code>Box</code>（传入非 <code>Box</code> 类型或零面积退化 <code>Box</code>，第 8 章 8.5.1）；<code>obstruction()</code>、<code>anchor()</code> 的参数非法（含锚点目标为空区域），或同一 cell 内重复公开同名锚点（13.6.1、13.6.2）；在 <code>render_pin</code> 执行期间于当前 cell 放置 pin 对象（第 18 章 18.1.7）。合法 pin 渲染出的图形或标签后来遇到负片，按第 8 章处理，不追溯为本错误。
+</li><li><strong>E13-3（非法的器件声明）</strong>：<code>device()</code> 的 <code>name</code> 或 <code>cls</code> 非非空 <code>string</code>、同一逻辑生成内重复声明同名器件、<code>body</code> 与 <code>terminals[&quot;b&quot;]</code> 冲突，或 <code>params</code> 在任意深度携带函数/闭包（13.3.2）。
+</li><li><strong>E13-4（非法的放置网络或器件对应）</strong>：<code>netmap</code>/<code>devmap</code> 键值非法、阵列放置元素坐标 <code>(col, row)</code> 越界，或显式 <code>netmap</code> 与 <code>inst</code> 隐含端口映射之间对同一子网络产生冲突对应（13.2.3、13.3.4）。
+</li><li><strong>E13-5（非法的引脚或锚点查询）</strong>：对整个阵列放置句柄 <code>arr</code> 查询 <code>.pins</code> 或 <code>.anchors</code>（应改用元素句柄 <code>arr[col, row]</code>，13.4.6、13.6.2；第 8 章 8.1.7）。引脚名或锚点名不存在报 <code>E2-7</code>；透传放置句柄上的换算结果不能精确表示报 <code>E9-1</code>。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="12-external-gds.html"><span class="sp-dir">← 上一章</span><b>第 12 章 · 外部 GDS 与层映射</b></a><a class="sp-next" href="14-netlist.html"><span class="sp-dir">下一章 →</span><b>第 14 章 · 网表查询接口</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-13-1">13.1 电气声明的一般原则</a></li>
+    <li class="lv2"><a href="#s-13-2">13.2 网络声明与层次换名</a></li>
+    <li class="lv2"><a href="#s-13-3">13.3 器件声明、器件体端与放置网表对应</a></li>
+    <li class="lv2"><a href="#s-13-4">13.4 引脚：pin 对象的构造、放置、渲染与查询</a></li>
+    <li class="lv2"><a href="#s-13-5">13.5 端口检查（资料性草案）</a></li>
+    <li class="lv2"><a href="#s-13-6">13.6 对外接口字段、锚点与 LEF 导出</a></li>
+    <li class="lv2"><a href="#s-13-7">13.7 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

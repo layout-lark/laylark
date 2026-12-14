@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>附录 E 交付格式 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 附录 E：交付格式（Delivery formats）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a class="here" href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（7 节）</summary><ul><li class="lv2"><a href="#s-e-1">E.1 通用 JSON 编码约定</a></li>
+    <li class="lv2"><a href="#s-e-2">E.2 结构清单与 hcell/黑盒输入（structure-manifest.json）</a></li>
+    <li class="lv2"><a href="#s-e-3">E.3 非输出检查证据包（check-evidence.json）</a></li>
+    <li class="lv2"><a href="#s-e-4">E.4 求值报告与断言检查报告（eval-report.json / check-report.json）</a></li>
+    <li class="lv3"><a href="#s-e-4-1">E.4.1 求值报告（eval-report.json，对照第 17 章 17.2 节）</a></li>
+    <li class="lv3"><a href="#s-e-4-2">E.4.2 断言检查报告（check-report.json，对照第 17 章 17.3–17.4 节与第 19 章 19.5.2）</a></li>
+    <li class="lv2"><a href="#s-e-5">E.5 锁定文件与求值配置推荐格式</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>附录 E</span><span class="chip">资料性</span></p><h1>附录 E　交付格式（资料性）</h1><p class="spec-en-sub">Delivery formats · <code>docs/spec/appendix-e-delivery.md</code></p></header>
+<p>第 11 章与第 17 章规定了结构清单、非输出检查证据与两类报告必须包含的<strong>语义内容</strong>，但未将具体序列化格式锁定为 0.1 强制规范（第 17 章 17.1.1）。本附录提供一组推荐的 <strong>UTF-8 JSON</strong> 交付模式，覆盖解释器输出交付物、检查器输入证据包、求值与检查报告，以及锁定文件与求值配置，并按第 11 章 11.6 与第 17 章 17.2–17.5 建立“必需语义内容 → 推荐 JSON 键”对照表。本附录在 0.1 中为<strong>资料性</strong>推荐；待第二个独立实现完成互通验证后，可在后续版本中将其中核心模式（尤其是检查证据包）升格为规范性交换格式。</p>
+<h2 id="s-e-1">E.1 通用 JSON 编码约定<a class="h-anchor" href="#s-e-1" aria-label="#">#</a></h2>
+<p>推荐全部 JSON 交付文件遵循以下统一编码约定，避免浮点精度损失与原始 GDS 字节损毁：</p>
+<ul>
+<li><strong>版本标记</strong>：每个顶层 JSON 对象均携带 <code>&quot;schema&quot;</code> 与 <code>&quot;schema_version&quot;: &quot;0.1&quot;</code> 字段（独立检查器读入证据文件时先核对受支持的 <code>schema_version</code>，版本不受支持或结构缺失按无效证据工具错误拒绝，退出码 <code>4</code>，第 17 章 17.7.1）；
+</li><li><strong>精确有理数</strong>：所有精确有理坐标、面积、阈值与 <code>dbu</code> 统一表示为对象 <code>{&quot;num&quot;: &quot;&lt;十进制整数串&gt;&quot;, &quot;den&quot;: &quot;&lt;正十进制整数串&gt;&quot;, &quot;text&quot;: &quot;&lt;2.3.2 规范写法&gt;&quot;}</code>（大整数用字符串表示以避免 JSON 解析器 IEEE-754 53 位截断；<code>text</code> 字段便于人工阅读）；
+</li><li><strong>原始 GDS 逻辑字节编码（覆盖全部合法值，含内嵌 NUL 的合法 UTF-8，第 10 章 10.4.3）</strong>：GDS 中的原始 <code>STRNAME</code>/<code>STRING</code>/<code>PROPVALUE</code>/<code>LIBNAME</code> 逻辑字节序列统一采用二选一编码：
+<ul>
+<li><strong><code>{&quot;bytes_hex&quot;: &quot;&lt;小写十六进制&gt;&quot;}</code></strong>：通用编码，<strong>允许表示任意合法逻辑字节序列</strong>——既覆盖非 UTF-8 原始字节，也覆盖<strong>合法 UTF-8 但内含 NUL 字节</strong>的逻辑字节串（例如第 10 章 10.4.3 的逻辑字节 <code>41 00 00</code> 写作 <code>{&quot;bytes_hex&quot;: &quot;410000&quot;}</code>）；
+</li><li><strong><code>{&quot;utf8&quot;: &quot;...&quot;}</code></strong>：可读简写，仅用于<strong>不含 NUL 字节的合法 UTF-8</strong> 逻辑字节序列；
+</li><li>两种编码所承载的均为<strong>逻辑字节序列</strong>（不含 GDS 偶数字节对齐补齐零）；实际写出 GDS 记录时的偶字节补齐零（如将逻辑字节 <code>41 00 00</code> 编码为 4 字节 GDS 载荷 <code>41 00 00 00</code>）由 GDS 编码器按 10.4.3 处理；
+</li></ul>
+</li><li><strong>摘要</strong>：全部摘要（包内容哈希、源输入与产物摘要、前导库标识等）都是 MD5，统一写成 32 位小写十六进制字符串，键名中用 <code>md5</code> 标明；
+</li><li><strong>几何点集序列化</strong>：二维 <code>Region</code> 按第 6 章 6.3.4–6.3.5 规范轮廓序列化为连通块数组 <code>[{&quot;outer&quot;: [[x, y], ...], &quot;holes&quot;: [[[x, y], ...], ...]}]</code>；线段违例标记为 <code>{&quot;kind&quot;: &quot;segment&quot;, &quot;p&quot;: [x1, y1], &quot;q&quot;: [x2, y2]}</code>，孤立点标记为 <code>{&quot;kind&quot;: &quot;point&quot;, &quot;p&quot;: [x, y]}</code>。
+</li></ul>
+<h2 id="s-e-2">E.2 结构清单与 <code>hcell</code>/黑盒输入（<code>structure-manifest.json</code>）<a class="h-anchor" href="#s-e-2" aria-label="#">#</a></h2>
+<p>对应第 11 章 11.6 节与第 17 章 17.2.5，供下游 LVS/DRC 签核脚本生成 <code>hcell</code> 表、黑盒表、诊断 <code>E11-7</code> 冲突及回溯改名来源。结构名没有兼容改名模式：新生成或显式改写的结构名由第 11 章唯一确定，导出工具为其他目标另行构造的替代名属于导出工具自己的记录，不进入本清单。每条母版记录同时包含 <code>@cell</code> 生成实参快照 <code>args</code>、合并次数 <code>merge_count</code>、逐引用放置数组 <code>referencing_placements</code>（每处引用单列自身 <code>netlist_subckt</code>，使同一母版若被两处放置分别指向 <code>subckt</code> <code>A</code> 与 <code>B</code> 时可按 11.6.2 完整列出冲突来源，而不局限于单个母版级字段），以及同名合并时比较的对外字段 <code>merge_fields</code>。</p>
+<p><strong>放置序号（<code>place_seq</code>）</strong>：<code>referencing_placements[].place_seq</code> 与证据包（E.3）<code>placements[].place_seq</code> 都是第 8 章 8.2.5 的动态放置序号：父结构当次生成里的全部 <code>place(...)</code> 调用按实际调用顺序编号，从 0 起，循环里的每次调用各有一个号，不按语句分别计数。同一记录中的 <code>loc</code> 是该次 <code>place(...)</code> 调用的源码位置，供人阅读。</p>
+<p><strong>同名合并比较的对外字段（<code>merge_fields</code>，第 11 章）</strong>：由本语言生成的同名 cell，只有 GDS 几何等价且全部对外字段一致时才合并。<code>merge_fields</code> 记录语言定义的对外字段：结构外框（<code>bbox</code>，含显式 <code>set_bbox(box)</code> 末次声明向外取整后的 <code>declared_bbox</code>）、阻挡区与特殊层图形（<code>obstruction(layer, shape)</code> 与全部非输出特殊层 <code>L &lt;= -1</code> 上的图形，按层比较精确点集）、公开锚点（<code>anchor(name, target)</code>），以及按引脚名分组的 pin 声明——每个引脚名对应一个按该 cell 内 <code>place</code> 顺序排列的元组，每个元素是该次放置的 pin 所声明的 <code>layer</code>、<code>shape</code>、<code>label_pos</code>、<code>direction</code>、<code>use</code>（声明值，不是负片切割后的几何；按引脚名比较有序元组、锚点仍为合并字段）；<code>label_pos</code> 即使对应标签已被负片删除也照常比较。<code>@cell(..., check_flatten=False)</code> 不属于 <code>merge_fields</code>（仅 <code>check_flatten</code> 不同不触发 <code>E11-1</code>，但记入 <code>check-evidence.json</code> 每个逻辑生成的必填字段并参与 11.5.1 选顶标注语义等价核对 <code>E11-6</code>）。LEF 的 <code>PORT</code> 分组、<code>CLASS</code>、<code>SITE</code>、<code>SYMMETRY</code>、<code>ORIGIN</code>、<code>FOREIGN</code> 由 LEF 导出器及其导出配置决定，不是清单中的合并比较字段；原 <code>symmetry</code> 字段已随 <code>symmetry()</code> 删去。</p>
+<p><strong>顶层网表绑定（<code>top_netlist_binding</code>）</strong>：记录入口 <code>place(..., subckt=...)</code> 绑定的网表名与子电路名、<code>netmap</code> 与 <code>devmap</code>；<code>params</code> 只记录按源方言求得的原始参数（即 <code>.params[...]</code> 的键值），不归一化出 <code>&quot;m&quot;</code> 等倍率键；需要记录并联份数时另列 <code>.count</code> 的值（第 14 章）。</p>
+<ol>
+<li><strong>示例一：由本语言生成的母版与合并比较字段</strong>（虚构层号与尺寸；<code>layer</code> 写作底层 <code>(L, D)</code> 编号）：
+</li></ol>
+<figure class="code spec-code spec-code-plain"><figcaption>json</figcaption><pre><code>{
+  &quot;schema&quot;: &quot;laylark.structure_manifest&quot;,
+  &quot;schema_version&quot;: &quot;0.1&quot;,
+  &quot;gds_md5&quot;: &quot;&lt;32-hex&gt;&quot;,
+  &quot;master_count&quot;: 2,
+  &quot;total_merge_count&quot;: 1,
+  &quot;output_roots&quot;: [
+    {
+      &quot;logical_root_id&quot;: &quot;root:0&quot;,
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;AMP_TOP&quot;},
+      &quot;top_netlist_binding&quot;: {
+        &quot;netlist_name&quot;: &quot;main&quot;,
+        &quot;subckt&quot;: &quot;amp_top&quot;,
+        &quot;params&quot;: {},
+        &quot;netmap&quot;: {},
+        &quot;devmap&quot;: {}
+      }
+    }
+  ],
+  &quot;masters&quot;: [
+    {
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;NMOS_W2000_NF4&quot;},
+      &quot;source_kind&quot;: &quot;generated&quot;,
+      &quot;merge_count&quot;: 2,
+      &quot;logical_generations&quot;: [
+        {
+          &quot;gen_id&quot;: &quot;gen:12&quot;,
+          &quot;package&quot;: &quot;analog_lib@1.0.0&quot;,
+          &quot;module&quot;: &quot;mos.lyk&quot;,
+          &quot;cell&quot;: &quot;NMOS&quot;,
+          &quot;args&quot;: {
+            &quot;w&quot;: {&quot;num&quot;: &quot;2&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;2&quot;},
+            &quot;nf&quot;: {&quot;num&quot;: &quot;4&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;4&quot;}
+          },
+          &quot;effective_rename_env&quot;: {}
+        }
+      ],
+      &quot;referencing_placements&quot;: [
+        {
+          &quot;parent_gen_id&quot;: &quot;gen:0&quot;,
+          &quot;place_seq&quot;: 0,
+          &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 42, &quot;col&quot;: 5},
+          &quot;netlist_inst&quot;: &quot;X1&quot;,
+          &quot;netlist_subckt&quot;: &quot;nmos_unit&quot;
+        },
+        {
+          &quot;parent_gen_id&quot;: &quot;gen:0&quot;,
+          &quot;place_seq&quot;: 1,
+          &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 43, &quot;col&quot;: 5},
+          &quot;netlist_inst&quot;: &quot;X2&quot;,
+          &quot;netlist_subckt&quot;: &quot;nmos_unit&quot;
+        }
+      ],
+      &quot;hcell_subckt&quot;: &quot;nmos_unit&quot;,
+      &quot;merge_fields&quot;: {
+        &quot;bbox&quot;: [[{&quot;num&quot;: &quot;0&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;0&quot;}, {&quot;num&quot;: &quot;0&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;0&quot;}],
+                 [{&quot;num&quot;: &quot;4&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;4&quot;}, {&quot;num&quot;: &quot;6&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;6&quot;}]],
+        &quot;declared_bbox&quot;: null,
+        &quot;obstructions&quot;: [],
+        &quot;anchors&quot;: {},
+        &quot;pins&quot;: {
+          &quot;g&quot;: [
+            {
+              &quot;layer&quot;: [20, 0],
+              &quot;shape&quot;: {&quot;kind&quot;: &quot;box&quot;,
+                        &quot;p0&quot;: [{&quot;num&quot;: &quot;0&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;0&quot;}, {&quot;num&quot;: &quot;2&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;2&quot;}],
+                        &quot;p1&quot;: [{&quot;num&quot;: &quot;1&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;1&quot;}, {&quot;num&quot;: &quot;3&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;3&quot;}]},
+              &quot;label_pos&quot;: null,
+              &quot;direction&quot;: &quot;input&quot;,
+              &quot;use&quot;: &quot;signal&quot;
+            }
+          ]
+        }
+      },
+      &quot;external_sources&quot;: []
+    }
+  ]
+}</code></pre></figure>
+<ol>
+<li><strong>示例二：外部 GDS 结构的原名保留与显式改名</strong>：设虚构文件 <code>ip/legacy.gds</code> 只含一个结构，原名 <code>A.B</code>。入口先以 <code>gds_file(&quot;ip/legacy.gds&quot;, root=&quot;A.B&quot;, layers=m)</code> 引用一次（未改名、未加前缀，保留原名 <code>A.B</code>），再以 <code>gds_file(&quot;ip/legacy.gds&quot;, root=&quot;A.B&quot;, rename={&quot;A.B&quot;: &quot;A_B&quot;}, prefix=&quot;IP_&quot;, layers=m)</code> 引用一次（完整新名 <code>IP_A_B</code> 按第 11 章检查通过）；若只加前缀 <code>IP_</code> 而不改名，<code>IP_A.B</code> 报 <code>E11-3</code>。下例只列这两个外部母版，省略顶层母版 <code>TOP</code> 的记录：
+</li></ol>
+<figure class="code spec-code spec-code-plain"><figcaption>json</figcaption><pre><code>{
+  &quot;schema&quot;: &quot;laylark.structure_manifest&quot;,
+  &quot;schema_version&quot;: &quot;0.1&quot;,
+  &quot;gds_md5&quot;: &quot;&lt;32-hex&gt;&quot;,
+  &quot;master_count&quot;: 3,
+  &quot;total_merge_count&quot;: 0,
+  &quot;output_roots&quot;: [
+    {
+      &quot;logical_root_id&quot;: &quot;root:0&quot;,
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;TOP&quot;},
+      &quot;top_netlist_binding&quot;: null
+    }
+  ],
+  &quot;masters&quot;: [
+    {
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;A.B&quot;},
+      &quot;source_kind&quot;: &quot;external&quot;,
+      &quot;merge_count&quot;: 1,
+      &quot;logical_generations&quot;: [
+        {&quot;gen_id&quot;: &quot;gen:1&quot;, &quot;external_path&quot;: &quot;ip/legacy.gds&quot;, &quot;original_strname&quot;: {&quot;utf8&quot;: &quot;A.B&quot;}}
+      ],
+      &quot;referencing_placements&quot;: [
+        {&quot;parent_gen_id&quot;: &quot;gen:0&quot;, &quot;place_seq&quot;: 0, &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 12, &quot;col&quot;: 5}}
+      ],
+      &quot;hcell_subckt&quot;: null,
+      &quot;external_sources&quot;: [
+        {&quot;path&quot;: &quot;ip/legacy.gds&quot;, &quot;original_strname&quot;: {&quot;utf8&quot;: &quot;A.B&quot;}, &quot;rename&quot;: {}, &quot;prefix&quot;: &quot;&quot;}
+      ]
+    },
+    {
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;IP_A_B&quot;},
+      &quot;source_kind&quot;: &quot;external&quot;,
+      &quot;merge_count&quot;: 1,
+      &quot;logical_generations&quot;: [
+        {&quot;gen_id&quot;: &quot;gen:2&quot;, &quot;external_path&quot;: &quot;ip/legacy.gds&quot;, &quot;original_strname&quot;: {&quot;utf8&quot;: &quot;A.B&quot;}}
+      ],
+      &quot;referencing_placements&quot;: [
+        {&quot;parent_gen_id&quot;: &quot;gen:0&quot;, &quot;place_seq&quot;: 1, &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 14, &quot;col&quot;: 5}}
+      ],
+      &quot;hcell_subckt&quot;: null,
+      &quot;external_sources&quot;: [
+        {&quot;path&quot;: &quot;ip/legacy.gds&quot;, &quot;original_strname&quot;: {&quot;utf8&quot;: &quot;A.B&quot;}, &quot;rename&quot;: {&quot;A.B&quot;: &quot;A_B&quot;}, &quot;prefix&quot;: &quot;IP_&quot;}
+      ]
+    }
+  ]
+}</code></pre></figure>
+<h2 id="s-e-3">E.3 非输出检查证据包（<code>check-evidence.json</code>）<a class="h-anchor" href="#s-e-3" aria-label="#">#</a></h2>
+<p>对应第 17 章 17.5.1 与第 14 章，由合规解释器随输出 GDS 一并交付给独立检查器，承载所有未写入 GDS 二进制流的逻辑语义证据。0.1 的证据包不含豁免的版本绑定，不含引脚的接入模式、是否放置金属、用户侧附加属性或本层裁剪标志，<strong>亦不再交付预聚合缓存字段 <code>interface_summary</code></strong>。特别注意四点无损重建与前置校验要求：</p>
+<ol>
+<li><strong>必填 <code>cell_source</code>、<code>check_flatten</code>、<code>declared_bbox</code>、<code>content_envelope</code> 与不透明记录及自底向上包络完整性前置校验（第 5 章 5.2.3、第 8 章 8.5、第 11 章 11.5.1、第 16 章 16.2.4、16.5.1、17.5.1(1)–(2)、17.7.1）</strong>：随内置外框层 <code>BOUNDARY</code> 与 <code>boundary_output</code> 的移除，不再需要原同号输出消歧字段；证据为每个逻辑生成条目<strong>必填</strong>记录四项元数据键——<strong><code>cell_source</code></strong>（产生该生成的 <code>@cell</code> 词法定义来源对象 <code>{&quot;package&quot;: ..., &quot;module&quot;: ..., &quot;cell&quot;: ...}</code>，类内 <code>@cell</code> 方法的 <code>&quot;cell&quot;</code> 为 <code>&quot;DefClass.Method&quot;</code>；外部 <code>gds_file</code> 结构必须显式为 <code>null</code>，不得省略该键）、布尔字段 <strong><code>check_flatten</code></strong>（取 <code>@cell(..., check_flatten=False)</code> 生效布尔值；<strong>外部 <code>gds_file</code> 结构的 <code>check_flatten</code> 必须为 <code>false</code></strong>，否则判为 <code>invalid_evidence</code>）、显式 <code>set_bbox</code> 外取整后的 <strong><code>declared_bbox</code></strong>（未声明时显式为 <code>null</code>，不得省略该键）、按层的实际几何内容包络 <strong><code>content_envelope</code></strong>（对象，必含 <code>&quot;overall&quot;</code> 与 <code>&quot;by_layer&quot;</code> 数组，可超出 <code>declared_bbox</code>；某层仅有 <code>TEXT</code> 或零面积图形时该层条目 <code>bounds</code> 为 <code>null</code> 且不贡献外框，全生成无非空层包络时 <code>overall</code> 为 <code>null</code>，<code>by_layer</code> 可为空数组或仅含 <code>bounds: null</code> 条目；不可算包络显式写 <code>&quot;unknown&quot;</code>；<strong>停止交付 <code>interface_summary</code></strong>），以及全部非输出特殊层（<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>）几何、看不透图形记录 <code>opaque_shapes</code> 与本结构自身直接放置归属（供 <code>sel.own</code> 与 <code>scope=&quot;own&quot;</code> 使用）。<strong>独立检查器在运行任意 <code>check_level</code>（含 <code>0</code>、<code>&lt;k&gt;</code>、<code>&quot;auto&quot;</code>、<code>&quot;full&quot;</code>）之前，必须先校验 <code>opaque_shapes</code> 与输出 GDS 母版中的普通层不透明记录完整一致（缺失、清空或篡改 <code>opaque_shapes</code> 立即报 <code>invalid_evidence</code> 退出码 <code>4</code>，严禁静默丢弃 GDS 不透明记录），并沿逻辑生成 DAG 自底向上校验全部有限 <code>content_envelope</code> 边界框</strong>：逐层核验每个非 <code>&quot;unknown&quot;</code> 的边界框（及 <code>null</code> 空包络）完整覆盖该生成自身在输出 GDS 母版上的直接正面积记录、<code>non_output_layers</code>（或 <code>special_layer_shapes</code>）中非文字有面积图形、看不透面积包络（<code>opaque_shapes</code>；含全平面无界图形的层不得记为有限框或 <code>null</code>），以及<strong>全部子 <code>SREF</code>/<code>AREF</code> 引用不仅按物理几何、而且按子生成在证据中声明的 <code>content_envelope</code> 经该放置变换后的包络</strong>（子层声明包络为 <code>&quot;unknown&quot;</code> 时父层对应层与 <code>overall</code> 不得伪报为有限框或 <code>null</code>；子层声明包络为有限外扩盒时父层有限框仍须完整覆盖变换后的该子声明盒），且 <code>overall</code> 完整覆盖 <code>by_layer</code> 全部非空层边界框；若 <code>cell_source</code>、<code>declared_bbox</code>、<code>check_flatten</code>（含外部 GDS 非 <code>false</code>）或 <code>content_envelope</code> 缺失、类型非法、<code>overall</code> 为 <code>null</code> 却含 <code>bounds != null</code> 条目、<code>opaque_shapes</code> 与 GDS 失配或前置包络覆盖校验失配，必须立即按损坏证据 <code>invalid_evidence</code>（退出码 <code>4</code>）拒绝，置报告 <code>completed = false</code>、未算完计数标 <code>&quot;unknown&quot;</code>，严禁信任未校验的虚假空包络；
+</li><li><strong>连通规则表 <code>connectivity_rules</code> 的 <code>stop</code>/<code>within</code>/<code>pin_map</code> 与共享派生层 DAG 局部引用（第 15 章 15.1.2、17.5.1(7)）</strong>：<code>connectivity_rules</code> 保存 <code>conductors</code>、<code>derive</code>、<code>connect</code>（含可选规则级 <code>stop</code>、<code>within</code>）、表级 <code>stop</code> 与表级 <code>pin_map</code>。为满足 17.5.1(7) 防止菱形共享匿名派生层子表达式指数级树展开的要求，推荐在<strong>每棵顶层序列化层表达式内部</strong>对首次完成的匿名运算节点 <code>{&quot;op&quot;: ..., &quot;args&quot;: [...], &quot;distance&quot;?: [...]}</code> 按后序完成次序从 <code>0</code> 起隐式编号，同一顶层表达式内再次命中同一结构等价匿名节点时编码为局部回指对象 <code>{&quot;expr_ref&quot;: &lt;int&gt;}</code>（无共享的普通表达式树不产生任何额外字段；该键属本资料性附录的推荐 JSON 表示，其索引作用域严格局限于单棵顶层序列化表达式之内，不跨表达式共享；独立检查器解码时若遇到非整数、负数、越界或前向/成环的 <code>expr_ref</code>，必须按损坏证据工具错误 <code>invalid_evidence</code> 退出码 <code>4</code> 拒绝，置报告 <code>completed = false</code>、未知量标 <code>&quot;unknown&quot;</code>）；
+</li><li><strong>阵列放置 <code>AREF</code>（含逐元素身份）与摊平复制引用 <code>flatten_copy</code></strong>：保存 <code>cols</code>、<code>rows</code>、三个原生点 <code>p0</code>/<code>p1</code>/<code>p2</code>（精确有理坐标）、逐元素 <code>(col, row)</code> 的逻辑实例身份与网表映射，以及由 <code>place(..., flatten=True)</code> 复制进来的下层引用的 <code>flatten_copy</code> 序号（第 16 章 16.1.3）；
+</li><li><strong>完整源输入摘要、断言/豁免快照与未执行断言语句</strong>：一并承载全部工作区源码、显式版本包、传递网表与外部 GDS 的 MD5 摘要，以及全部 10 类规范性断言与豁免的登记快照和未执行语句清单。
+</li></ol>
+<figure class="code spec-code spec-code-plain"><figcaption>json</figcaption><pre><code>{
+  &quot;schema&quot;: &quot;laylark.check_evidence&quot;,
+  &quot;schema_version&quot;: &quot;0.1&quot;,
+  &quot;gds_md5&quot;: &quot;&lt;32-hex&gt;&quot;,
+  &quot;effective_dbu_um&quot;: {&quot;num&quot;: &quot;1&quot;, &quot;den&quot;: &quot;1000&quot;, &quot;text&quot;: &quot;0.001&quot;},
+  &quot;effective_grid_um&quot;: {&quot;num&quot;: &quot;1&quot;, &quot;den&quot;: &quot;200&quot;, &quot;text&quot;: &quot;0.005&quot;},
+  &quot;eval_mode&quot;: &quot;conservative&quot;,
+  &quot;bound_tech_impl&quot;: {
+    &quot;package&quot;: &quot;mock180&quot;,
+    &quot;version&quot;: &quot;revA&quot;,
+    &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;,
+    &quot;class&quot;: &quot;Mock180&quot;,
+    &quot;source&quot;: &quot;entry&quot;
+  },
+  &quot;source_inputs&quot;: {
+    &quot;workspace_sources&quot;: [
+      {&quot;rel_path&quot;: &quot;top.lyk&quot;, &quot;lang_version&quot;: &quot;0.1&quot;, &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;}
+    ],
+    &quot;packages&quot;: [
+      {&quot;name&quot;: &quot;analog_lib&quot;, &quot;version&quot;: &quot;1.0.0&quot;, &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;}
+    ],
+    &quot;netlists&quot;: [
+      {
+        &quot;logical_name&quot;: &quot;main&quot;,
+        &quot;dialect&quot;: null,
+        &quot;participating_dialects&quot;: [&quot;spice&quot;, &quot;cdl&quot;],
+        &quot;files&quot;: [
+          {&quot;rel_path&quot;: &quot;netlist/top.sp&quot;, &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;},
+          {&quot;rel_path&quot;: &quot;netlist/sub.sp&quot;, &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;}
+        ]
+      }
+    ],
+    &quot;external_gds&quot;: [
+      {
+        &quot;path&quot;: &quot;ip/hard_a.gds&quot;,
+        &quot;found_in&quot;: {&quot;kind&quot;: &quot;search_path&quot;, &quot;index&quot;: 0},
+        &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;,
+        &quot;md5_expected&quot;: null
+      }
+    ]
+  },
+  &quot;connectivity_source&quot;: &quot;tech().connectivity&quot;,
+  &quot;connectivity_md5&quot;: &quot;&lt;32-hex-or-null&gt;&quot;,
+  &quot;connectivity_rules&quot;: {
+    &quot;conductors&quot;: [[20, 0], [22, 0]],
+    &quot;derive&quot;: [],
+    &quot;stop&quot;: [],
+    &quot;pin_map&quot;: [],
+    &quot;connect&quot;: [{&quot;via&quot;: [21, 0], &quot;joins&quot;: [[20, 0]], &quot;to&quot;: [22, 0], &quot;stop&quot;: null, &quot;within&quot;: null}]
+  },
+  &quot;logical_roots&quot;: [
+    {
+      &quot;logical_root_id&quot;: &quot;root:0&quot;,
+      &quot;gen_id&quot;: &quot;gen:0&quot;,
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;AMP_TOP&quot;},
+      &quot;top_netlist_binding&quot;: {
+        &quot;netlist_name&quot;: &quot;main&quot;,
+        &quot;subckt&quot;: &quot;amp_top&quot;,
+        &quot;params&quot;: {},
+        &quot;netmap&quot;: {},
+        &quot;devmap&quot;: {},
+        &quot;expected_ports&quot;: [&quot;INP&quot;, &quot;INN&quot;, &quot;OUT&quot;, &quot;VDD&quot;, &quot;VSS&quot;]
+      }
+    }
+  ],
+  &quot;generations&quot;: [
+    {
+      &quot;gen_id&quot;: &quot;gen:0&quot;,
+      &quot;final_strname&quot;: {&quot;utf8&quot;: &quot;AMP_TOP&quot;},
+      &quot;cell_source&quot;: {&quot;package&quot;: null, &quot;module&quot;: &quot;top.lyk&quot;, &quot;cell&quot;: &quot;AMP_TOP&quot;},
+      &quot;check_flatten&quot;: false,
+      &quot;declared_bbox&quot;: null,
+      &quot;content_envelope&quot;: {
+        &quot;overall&quot;: [[{&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}],
+                    [{&quot;num&quot;:&quot;18&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;18&quot;}, {&quot;num&quot;:&quot;8&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;8&quot;}]],
+        &quot;by_layer&quot;: [
+          {&quot;layer&quot;: [20, 0], &quot;bounds&quot;: [[{&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}],
+                                        [{&quot;num&quot;:&quot;18&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;18&quot;}, {&quot;num&quot;:&quot;8&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;8&quot;}]]}
+        ]
+      },
+      &quot;opaque_shapes&quot;: [],
+      &quot;non_output_layers&quot;: [
+        {&quot;layer&quot;: -1, &quot;datatype&quot;: 0, &quot;role&quot;: &quot;special&quot;, &quot;shapes&quot;: []},
+        {&quot;layer&quot;: -2, &quot;datatype&quot;: 0, &quot;role&quot;: &quot;special&quot;, &quot;shapes&quot;: []}
+      ],
+      &quot;placements&quot;: [
+        {
+          &quot;place_seq&quot;: 0,
+          &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 42, &quot;col&quot;: 5},
+          &quot;target_gen_id&quot;: &quot;gen:12&quot;,
+          &quot;kind&quot;: &quot;SREF&quot;,
+          &quot;transform&quot;: {&quot;x&quot;: {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, &quot;y&quot;: {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, &quot;orient&quot;: &quot;R0&quot;, &quot;opaque&quot;: false},
+          &quot;netmap&quot;: {&quot;g&quot;: &quot;INP&quot;},
+          &quot;devmap&quot;: {},
+          &quot;netlist_inst&quot;: &quot;X1&quot;
+        },
+        {
+          &quot;place_seq&quot;: 1,
+          &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 45, &quot;col&quot;: 5},
+          &quot;target_gen_id&quot;: &quot;gen:15&quot;,
+          &quot;kind&quot;: &quot;AREF&quot;,
+          &quot;transform&quot;: {&quot;orient&quot;: &quot;R0&quot;, &quot;opaque&quot;: false},
+          &quot;aref&quot;: {
+            &quot;cols&quot;: 3,
+            &quot;rows&quot;: 2,
+            &quot;p0&quot;: [{&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}],
+            &quot;p1&quot;: [{&quot;num&quot;:&quot;6&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;6&quot;}, {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}],
+            &quot;p2&quot;: [{&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, {&quot;num&quot;:&quot;4&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;4&quot;}],
+            &quot;element_bindings&quot;: [
+              {&quot;col&quot;: 0, &quot;row&quot;: 0, &quot;netmap&quot;: {&quot;a&quot;: &quot;N0&quot;}, &quot;netlist_inst&quot;: &quot;U&lt;0&gt;&quot;},
+              {&quot;col&quot;: 1, &quot;row&quot;: 0, &quot;netmap&quot;: {&quot;a&quot;: &quot;N1&quot;}, &quot;netlist_inst&quot;: &quot;U&lt;1&gt;&quot;}
+            ]
+          }
+        }
+      ],
+      &quot;net_declarations&quot;: [],
+      &quot;devices&quot;: [],
+      &quot;pins&quot;: [
+        {
+          &quot;pin_name&quot;: &quot;INP&quot;,
+          &quot;place_index&quot;: 0,
+          &quot;layer&quot;: [20, 0],
+          &quot;shape&quot;: null,
+          &quot;label_pos&quot;: [{&quot;num&quot;: &quot;1&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;1&quot;}, {&quot;num&quot;: &quot;2&quot;, &quot;den&quot;: &quot;1&quot;, &quot;text&quot;: &quot;2&quot;}],
+          &quot;direction&quot;: &quot;input&quot;,
+          &quot;use&quot;: &quot;signal&quot;,
+          &quot;rendered_layers&quot;: [[20, 10]]
+        }
+      ],
+      &quot;assertions&quot;: [
+        {
+          &quot;exec_seq&quot;: 0,
+          &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 50, &quot;col&quot;: 5},
+          &quot;cls&quot;: &quot;keepout&quot;,
+          &quot;name&quot;: &quot;no_outside_m2&quot;,
+          &quot;params&quot;: {
+            &quot;layer&quot;: [22, 0],
+            &quot;region&quot;: [
+              {&quot;outer&quot;: [[{&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}],
+                         [{&quot;num&quot;:&quot;8&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;8&quot;}, {&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}],
+                         [{&quot;num&quot;:&quot;8&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;8&quot;}, {&quot;num&quot;:&quot;4&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;4&quot;}],
+                         [{&quot;num&quot;:&quot;0&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;0&quot;}, {&quot;num&quot;:&quot;4&quot;,&quot;den&quot;:&quot;1&quot;,&quot;text&quot;:&quot;4&quot;}]], &quot;holes&quot;: []}
+            ],
+            &quot;scope&quot;: &quot;outside&quot;
+          }
+        }
+      ],
+      &quot;waivers&quot;: [
+        {
+          &quot;waiver_seq&quot;: 0,
+          &quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 52, &quot;col&quot;: 5},
+          &quot;reason&quot;: &quot;abstract hard IP power grid; review before swapping the macro&quot;,
+          &quot;target&quot;: &quot;no_outside_m2&quot;,
+          &quot;cls&quot;: null,
+          &quot;params&quot;: null,
+          &quot;region&quot;: null,
+          &quot;path&quot;: null,
+          &quot;max_hits&quot;: 2
+        }
+      ]
+    }
+  ],
+  &quot;unexecuted_assertions&quot;: [
+    {&quot;loc&quot;: {&quot;file&quot;: &quot;top.lyk&quot;, &quot;line&quot;: 68, &quot;col&quot;: 9}, &quot;cls&quot;: &quot;keepout&quot;, &quot;name&quot;: &quot;debug_keepout&quot;}
+  ],
+  &quot;external_gds_provenance&quot;: [
+    {
+      &quot;gen_id&quot;: &quot;gen:99&quot;,
+      &quot;source_root&quot;: &quot;HARD_IP_A&quot;,
+      &quot;path&quot;: &quot;ip/hard_a.gds&quot;,
+      &quot;md5&quot;: &quot;&lt;32-hex&gt;&quot;
+    }
+  ],
+  &quot;netlist_snapshots&quot;: []
+}</code></pre></figure>
+<p>字段说明：<code>eval_mode</code> 为本次求值模式（<code>&quot;conservative&quot;</code> \| <code>&quot;lenient&quot;</code>，第 0 章 0.4.3）；<code>bound_tech_impl</code> 记录本次绑定的实现类及其包内容哈希 <code>md5</code>：<code>source</code> 为 <code>&quot;entry&quot;</code> 时是所选入口以 <code>@entry(tech=...)</code> 指定的实现类；为 <code>&quot;run_config&quot;</code> 时是单 cell 测试入口从该次运行的求值配置取得的类，它同样必须是实现类（第 5 章 5.7 节、第 18 章）；<code>generations[].cell_source</code> 为必填定义来源字段（本语言生成记录所属包/版本、模块路径与顶层 <code>@cell</code> 名或类内定义名 <code>DefClass.Method</code>，外部 <code>gds_file</code> 结构必须为 <code>null</code>），<code>generations[].check_flatten</code> 为必填布尔字段，记录该逻辑生成生效的 <code>@cell(..., check_flatten=False)</code> 取值（外部 <code>gds_file</code> 结构必须为 <code>false</code>，否则 <code>invalid_evidence</code>，第 5 章 5.2.3、第 16 章 16.5.1、第 17 章 17.5.1），<code>generations[].declared_bbox</code> 为必填显式外框键（未声明为 <code>null</code>），<code>generations[].opaque_shapes</code> 须与输出 GDS 母版普通层不透明记录完整一致；<code>external_gds[].found_in</code> 记录实际命中位置（<code>{&quot;kind&quot;: &quot;caller_dir&quot;}</code> 表示写下该调用的 <code>.lyk</code> 文件所在目录，<code>{&quot;kind&quot;: &quot;search_path&quot;, &quot;index&quot;: n}</code> 表示解释器搜索路径列表的第 <code>n</code> 项，从 <code>0</code> 起计），<code>md5_expected</code> 为调用声明的 <code>md5</code>（未声明为 <code>null</code>）；<code>netlists[].dialect</code> 为入口配置声明的方言名，省略 <code>&quot;format&quot;</code> 时为 <code>null</code>（报告中写作“未声明”），此时 <code>participating_dialects</code> 列出参与比较的标准方言，未列出的方言因无法读取而不参与（第 14 章 14.1.4）；<code>pins</code> 按引脚名与放置顺序列出每个接入点的声明值，<code>shape</code> 与 <code>label_pos</code> 至少一项非空，<code>rendered_layers</code> 为工艺实现渲染写入的实际层（例中标签写在虚构的独立标签层 <code>(20, 10)</code>）；<code>connectivity_rules</code> 为工艺实现类的 <code>connectivity</code> 属性按第 15 章规范化后的规则表（含 <code>stop</code>、<code>pin_map</code>、规则级 <code>stop</code>/<code>within</code> 及按需保持共享 DAG 的后序局部回指 <code>expr_ref</code>），该属性为 <code>None</code> 时 <code>connectivity_rules</code> 与 <code>connectivity_md5</code> 均为 <code>null</code>；<code>assertions</code> 与 <code>waivers</code> 承载全部 10 类规范性断言与豁免登记快照。</p>
+<h2 id="s-e-4">E.4 求值报告与断言检查报告（<code>eval-report.json</code> / <code>check-report.json</code>）<a class="h-anchor" href="#s-e-4" aria-label="#">#</a></h2>
+<p>下表将第 17 章 17.2–17.4 节与第 19 章 19.5.2 规定的全部必需内容逐项映射至推荐 JSON 键（JSON 仅作推荐交付格式，满足 17.1.1；第 17 章 17.4 端口检查属资料性草案，对应行仅供实现端口检查时参考）：</p>
+<h3 id="s-e-4-1">E.4.1 求值报告（<code>eval-report.json</code>，对照第 17 章 17.2 节）<a class="h-anchor" href="#s-e-4-1" aria-label="#">#</a></h3>
+<div class="table-wrap spec-table"><table><thead><tr><th>17.2 节必需内容</th><th>推荐 JSON 键</th><th>阶段哨兵与必填说明</th></tr></thead><tbody><tr><td>解释器标识与版本号（17.2.1(1)）</td><td><code>tool.name</code>、<code>tool.version</code></td><td>必填字符串</td></tr><tr><td>选定入口标识与单 cell 实参（17.2.1(1)）</td><td><code>entry.kind</code>（<code>&quot;entry&quot;</code> | <code>&quot;single_cell&quot;</code>）、<code>entry.selection_mode</code>、<code>entry.target</code>、<code>entry.args</code>、<code>entry.failed_before_load</code></td><td>入口加载前失败时明示失败阶段</td></tr><tr><td>绑定的工艺实现、前导库标识、显式包、锁定校验、根工作区 <code>.lyk</code> 清单（17.2.1(2)）</td><td><code>inputs.bound_tech_impl.{package, version, md5, class, source}</code>、<code>inputs.prelude.md5</code>（附录 I I.4.1，0.1 为 <code>&quot;5ed1f90002c14c8cc21ba981302bcc17&quot;</code>）、<code>inputs.packages[]</code>、<code>inputs.lockfile_check</code>、<code>inputs.workspace_sources[]</code></td><td>每次运行恰好绑定一个实现，<code>bound_tech_impl</code> 不为 <code>null</code>；入口加载前即失败、尚未确定实现时标 <strong><code>&quot;not_applicable&quot;</code></strong>；源文件读取失败标 <code>&quot;read_failed&quot;</code> 并附诊断</td></tr><tr><td>外部输入与三份输出产物摘要（17.2.1(3)）</td><td><code>inputs.netlists[]</code>（含 <code>dialect</code>、<code>participating_dialects</code>）、<code>inputs.gds_search_paths[]</code>、<code>inputs.external_gds[]</code>；<code>outputs.gds_md5</code>、<code>outputs.structure_manifest_md5</code>、<code>outputs.check_evidence_md5</code></td><td>求值失败/中止时三份产物摘要一律标 <strong><code>&quot;not_generated&quot;</code></strong>（绝不填 <code>0</code> 或空串）；输入读取失败标 <strong><code>&quot;read_failed&quot;</code></strong></td></tr><tr><td>五项“由实现定义”实际取值（17.2.2）</td><td><code>implementation_defined.{supported_lang_versions, loaded_file_versions, resource_limits, boundary_split_algo, lenient_rules, netlist_dialects, adapter_diagnostic_ids}</code></td><td>全部 5 项齐备；保守模式下 <code>lenient_rules</code> 标 <code>&quot;not_applicable&quot;</code></td></tr><tr><td>求值模式与实际放宽（17.2.3(1)）</td><td><code>modes.eval_mode</code>（<code>&quot;conservative&quot;</code> | <code>&quot;lenient&quot;</code>）、<code>modes.lenient.{settings, equivalence_excluded, counts.{placement_rounding, readback_rounding, gds_unmapped_drop, netlist_rounding, measure_global_grid}, events[]}</code></td><td>宽松模式下五类计数齐备（未发生记 <code>0</code>），<code>equivalence_excluded == true</code>，<code>events[]</code> 逐次列位置；离网舍入事件另含原精确值与舍入后网格值</td></tr><tr><td><code>dbu</code>、<code>GRID</code> 与 <code>UNITS</code> 原始 16 字节及解码值（17.2.3(2)）</td><td><code>units.effective_dbu_um</code>、<code>units.effective_grid_um</code>、<code>units.source</code>（固定为 <code>&quot;entry&quot;</code>，单 cell 测试为 <code>&quot;eval_config&quot;</code>）、<code>units.gds_units.{raw_hex_16b, user_unit_per_dbu, meters_per_dbu}</code></td><td>入口加载前失败 <code>effective_dbu_um</code> 与 <code>effective_grid_um</code> 都标 <strong><code>&quot;not_applicable&quot;</code></strong>；未产出 GDS 时 <code>gds_units</code> 标 <strong><code>&quot;not_generated&quot;</code></strong></td></tr><tr><td>未写出的非输出特殊层清单（17.2.3(3)）</td><td><code>modes.skipped_non_output_layers[]</code></td><td>未达输出阶段标 <strong><code>&quot;not_generated&quot;</code></strong></td></tr><tr><td>外部 GDS 双层统计表（17.2.4）</td><td><code>external_gds.source_files[]</code>（按实际选中文件去重，含 <code>path</code>、<code>found_in</code>、<code>md5</code>、<code>src_dbu</code>、<code>md5_expected</code>、<code>md5_ok</code>，或 <code>&quot;read_failed&quot;</code>/<code>&quot;unavailable&quot;</code>）、<code>external_gds.reference_contexts[]</code>（按 4 元组配置键分列，含 <code>call_sites[]</code>、<code>reuse_count</code>、<code>root</code>、<code>used_entries[]</code>、<code>dropped_entries[]</code>，丢弃原因 <code>&quot;explicit_none&quot;</code> | <code>&quot;lenient_auto_drop&quot;</code>）</td><td>不同配置键绝不混并</td></tr><tr><td>结构母版摘要与按调用试生成清单（17.2.5）</td><td><code>masters_summary.{master_count, output_roots[], merge_count}</code>、<code>trial_generations[]</code>（按源码生成调用单列，不去重，含 <code>cell_source</code>/<code>loc</code>/<code>candidate_strname</code>/<code>skipped_decl_counts</code>）</td><td>冷热复用均须按源码调用单列</td></tr><tr><td>未执行断言语句与求值终止状态（17.2.6）</td><td><code>unexecuted_assertions.{workspace_items[], package_summaries[]}</code>、<code>status</code>（<code>&quot;ok&quot;</code> | <code>&quot;error&quot;</code> | <code>&quot;resource_abort&quot;</code>）、<code>completed</code>、<code>diagnostics[]</code>（仅承载导致求值终止的基本错误/适配器错误/资源中止诊断，含 3.6.3 上下文与资源中止热点位置；成功运行时恒为 <code>[]</code>）</td><td>失败/中止时 <code>completed == false</code></td></tr><tr><td>非阻断运行期警告：标签删除、pin 渲染被切、<code>int(num)</code> 整数强转与 <code>set_bbox</code> 重复声明（17.2.7）</td><td><code>warnings.label_deleted.{enabled, items[]}</code>、<code>warnings.pin_render_cut.{enabled, items[]}</code>（每条含 <code>strname</code>、<code>gen_id</code>、<code>pin_name</code>、<code>place_index</code>、<code>layer_ld</code>、注册点或切前外框、<code>surviving_area</code>、<code>fully_cut</code>、可选 <code>negative_locs</code>）、<code>warnings.int_from_num.{enabled, items[]}</code>（每条按全局动态发生顺序记录，含 <code>loc</code>、<code>phase</code>（<code>&quot;module_load&quot;</code> | <code>&quot;entry&quot;</code> | <code>&quot;cell&quot;</code>）、<code>gen_id</code>、<code>strname</code>、<code>value</code>（E.1 精确整数对象））、<code>warnings.bbox_redefined.{enabled, items[]}</code>（每条按全局动态发生顺序记录同次生成第二次起的有效 <code>set_bbox</code>，固定含 <code>loc</code>、<code>previous_loc</code>、<code>gen_id</code>、<code>strname</code>、<code>previous_bbox</code>、<code>new_bbox</code>——后两者均为两点嵌套数组 <code>[[xmin, ymin], [xmax, ymax]]</code> 承载未取整原始 <code>Box</code> 的 E.1 精确有理数，绝不使用扁平四元组或单字段 <code>&quot;bbox&quot;</code>）；<strong>全部警告均不重复写入 <code>diagnostics[]</code></strong>，<code>status</code> 为 <code>&quot;error&quot;</code> 或 <code>&quot;resource_abort&quot;</code> 的未完成运行亦保留终止前已产生的 <code>items</code></td><td>未启用的类别 <code>enabled == false</code>（新读者读缺少新增分类键的旧报告须按未采集/未启用处理，不得当作已启用零触发；旧读者须允许未知警告子键方兼容），不得以空 <code>items</code> 冒充“未发生”；全部启用且无告警运行时四类 <code>items</code> 均为空数组 <code>[]</code></td></tr></tbody></table></div>
+<h3 id="s-e-4-2">E.4.2 断言检查报告（<code>check-report.json</code>，对照第 17 章 17.3–17.4 节与第 19 章 19.5.2）<a class="h-anchor" href="#s-e-4-2" aria-label="#">#</a></h3>
+<p>报告顶层对象携带 <code>&quot;schema&quot;: &quot;laylark.check_report&quot;</code>、<code>&quot;schema_version&quot;: &quot;0.1&quot;</code>、本次运行的统一检查层级 <strong><code>&quot;check_level&quot;</code></strong>（非负整数 <code>0</code> / <code>1</code> / <code>&lt;k&gt;</code>、默认 <code>&quot;auto&quot;</code> 或 <code>&quot;full&quot;</code>；不再使用 <code>check_mode</code>）、<code>check_level == &quot;auto&quot;</code> 时的实现策略元数据 <code>&quot;auto_policy&quot;</code>（<code>{name, version, thresholds}</code>）、顶层 <code>&quot;completed&quot;</code> 标志及按检查顶层严格隔离的 <code>&quot;tops&quot;</code> 数组（对每个检查顶层输出一份独立对象，严禁混并不同检查顶层）：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>17.3–17.4 / 19.5.2 必需内容</th><th>推荐 JSON 键</th><th>关键字段与哨兵说明</th></tr></thead><tbody><tr><td>禁止误导性签核声明（17.6.1）</td><td><code>disclaimer</code></td><td>固定声明“本检查为设计意图级早筛，不替代官方 DRC/LVS 签核”</td></tr><tr><td>检查顶层、选定方式、检查层级 <code>check_level</code> 与 <code>&quot;auto&quot;</code> 策略/展开摘要（17.3.1(1)、16.5.1）</td><td>报告根与 <code>tops[].summary.check_level</code>（非负整数 <code>0</code> / <code>&lt;k&gt;</code> | <code>&quot;auto&quot;</code> 默认 | <code>&quot;full&quot;</code>）、<code>tops[].check_top.{final_strname, logical_root_id, selection_mode}</code>；<code>check_level == &quot;auto&quot;</code> 时必填 <code>auto_policy.{name, version, thresholds}</code> 与 <code>tops[].auto_expansion_summary.{expanded_generations, truncated_placements, max_expanded_depth}</code></td><td><code>selection_mode</code>: <code>&quot;default_all_roots&quot;</code> | <code>&quot;config_selected&quot;</code>；非 <code>&quot;auto&quot;</code> 层级下 <code>auto_policy</code> / <code>auto_expansion_summary</code> 可为 <code>null</code> 或 <code>&quot;not_applicable&quot;</code></td></tr><tr><td>五项检查输入摘要绑定（17.3.1(2)）</td><td><code>inputs_md5.{gds, check_evidence, connectivity, netlists, external_waivers}</code></td><td>未提供/缺失标 <code>&quot;not_provided&quot;</code> 或 <code>&quot;missing&quot;</code>，绝不填空串</td></tr><tr><td>完成标志、主动跳过计数、截断计数与覆盖范围（17.3.1(3)、17.3.2）</td><td><code>completed</code>、<code>diagnostics[]</code>、<code>summary.{check_level, expected_instances, completed_instances, unvisited_instances, skipped_subcell_assertions, abort_location, unexecuted_statements, covered_classes[], covered_named_assertions[], state_counts}</code></td><td><code>skipped_subcell_assertions</code>（非 <code>&quot;full&quot;</code> 层级 <code>0</code>、<code>&lt;k&gt;</code>、<code>&quot;auto&quot;</code> 下主动跳过的全树子结构断言实例数，<code>&quot;full&quot;</code> 下为 <code>0</code>）与 <code>unvisited_instances</code>、<code>unexecuted_statements</code>、<code>state_counts</code> 严格分栏；枚举或自底向上包络前置校验完成前因 <code>resource_abort</code>/<code>invalid_evidence</code> 中止时 <code>completed == false</code> 且未知计数标 <strong><code>&quot;unknown&quot;</code></strong>；<strong>检查期确定混网 <code>E16-2</code> 中止该顶层时</strong>：仅该顶层 <code>completed == false</code>、<code>diagnostics</code> 记 <code>E16-2</code>、<code>completed_instances == 0</code>、<code>unvisited_instances == expected_instances</code>，且必填 <code>state_counts</code> 保留四键全零 <code>{&quot;satisfied&quot;: 0, &quot;violation&quot;: 0, &quot;unchecked&quot;: 0, &quot;waived&quot;: 0}</code>，其余健康顶层保留 <code>completed == true</code> 与真实计数</td></tr><tr><td>按断言语句汇总（17.3.2）</td><td><code>by_statement[]</code>（<code>loc</code>/<code>name</code>/<code>cls</code>/<code>exec_count</code>/<code>instance_count</code>/<code>skipped_count</code>/<code>state_counts</code>/<code>unvisited_count</code>/<code>unexecuted</code>）</td><td><code>exec_count</code>（按本检查顶层可达逻辑生成计）与 0 次执行的 <code>unexecuted</code> 语句在所有 <code>check_level</code> 下严格一致；<code>skipped_count</code> 按完整展开放置树子实例（含 <code>AREF</code> <code>cols * rows</code> 重数）统计非 <code>&quot;full&quot;</code> 主动跳过数</td></tr><tr><td>逐断言实例明细（17.3.3、19.5.2 第 2–5、7 组）</td><td><code>instances[]</code>：<code>instance_id</code>（含 <code>flatten_copy</code>）、<code>cls</code>、<code>name</code>、<code>effective_params</code>、<code>status</code>、<code>selected_exact</code>、<code>selected_interval</code> / <code>selected_unknown</code>、<code>empty_selection_kind</code>、<code>dangling_declarations</code>、<code>confirmed_violation_count</code>、<code>unwaived_violation_count</code>、<code>violations[]</code>（含 <code>unit_id</code>、<code>bbox</code>、<code>area</code>、完整 <code>outer</code>/<code>holes</code> 或线段/孤立点几何、或无位置判别键）、<code>unchecked_scope</code>（含非空 <code>reason</code> 与 <code>sources[]</code> 看不透/未展开子结构放置/配额竞争来源；混合态 <code>violation</code>、已豁免但余 <code>unchecked</code> 及有限配额竞争 <code>unchecked</code> 同样必填）、<code>waived_by[]</code></td><td><code>selected_exact</code> 未知时标 <code>&quot;unknown&quot;</code>（有限对象集合同步给 <code>selected_interval</code>），绝不填 <code>0</code>；<code>unwaived_violation_count</code> 计未被确定压制的已证实违例数</td></tr><tr><td>豁免审计与被压完整几何（17.3.4、19.5.2 第 6 组）</td><td><code>waivers[]</code>：<code>waiver_id</code>、<code>loc</code>、<code>target</code>、<code>cls</code>、<code>params</code>、<code>reason</code>、<code>scope.{region, path, unrestricted_scope}</code>、<code>max_hits</code>、<code>hit_count</code>、<code>suppressed_count</code>、<code>overflow_count</code>、<code>hit_units[]</code>（配对 <code>{&quot;instance_id&quot;: ..., &quot;unit_id&quot;: ...}</code>）、<code>suppressed_geometry[]</code>（逐条完整轮廓含外轮廓与内洞、外框、面积）、<code>unused</code>、<code>unused_reason</code></td><td>仅写断言名的豁免须显式标 <code>&quot;unrestricted_scope&quot;: true</code>；目标简称多义失效（按全树可达断言声明索引判定，类内 <code>@cell</code> 定义名为 <code>DefClass.Method</code>，16.2.4）与 <code>max_hits == 0</code> 确定 <code>unused == true</code>；有效非零配额豁免仅当 <code>suppressed_count == 0</code> 且无任何配额竞争未定命中及可能匹配的跳过子断言/<code>unchecked</code> 候选时 <code>unused == true</code>，否则 <code>unused == false</code></td></tr><tr><td>内部端口三态汇总与负片切割明细（17.4.1–17.4.2，资料性草案）</td><td><code>ports.{disclaimer, counts, valid[], lost[], unknown[], render_cut_but_valid_hints[], netlist_port_compare}</code>；每条接入点含 <code>pin_name</code>、<code>place_index</code>、<code>layer_ld</code>、<code>rendered_layer_ld</code>、<code>label_pos</code>、<code>label_deleted</code>、<code>surviving_area</code>、<code>lost_reason</code>、<code>coverage_evidence_kind</code>、<code>split_piece_count</code>、<code>split_bbox</code></td><td><code>ports.disclaimer</code> 须明示“基于 Laylark 内部引脚登记，不等同于官方 LVS 提取”；同一 <code>valid</code> 状态亦记录 <code>split_piece_count</code> 与 <code>split_bbox</code></td></tr></tbody></table></div>
+<h2 id="s-e-5">E.5 锁定文件与求值配置推荐格式<a class="h-anchor" href="#s-e-5" aria-label="#">#</a></h2>
+<ul>
+<li><strong>锁定文件（<code>laylark.lock.json</code>，对应第 4 章 4.7.2）</strong>：以 <code>packages</code> 数组列出每个依赖包的 <code>name</code>、<code>version</code> 与 <code>md5</code>（第 4 章 4.2.3 包内容哈希），供构建系统固定依赖版本与内容完整性；
+</li><li><strong>求值与检查配置（<code>eval-config.json</code>，对应第 0 章 0.4.1、第 5 章 5.7 节、第 12 章、第 16 章 16.5.1）</strong>：建议字段包括 <code>entry_file</code>、<code>entry_name</code>（或 <code>single_cell: {&quot;cell&quot;: ..., &quot;args&quot;: ..., &quot;tech&quot;: ..., &quot;dbu&quot;: ..., &quot;grid&quot;: ...}</code>，<code>tech</code> 指定单 cell 测试入口绑定的类，必须是实现类；<code>dbu</code>、<code>grid</code> 必填，给出本次的 <code>DBU</code>、<code>GRID</code>，规则同 <code>@entry</code>（第 5 章 5.6.2、5.7 节、第 18 章））、<code>workspace_root</code>、<code>package_search_paths</code>、<code>gds_search_paths</code>（有序列表；也可由解释器从路径文件读取，传入语法由解释器决定）、<code>lockfile</code>、<code>check_tops</code>（可选逻辑根标识列表）、<code>check_level</code>（非负整数 <code>0</code> / <code>&lt;k&gt;</code> \| <code>&quot;auto&quot;</code> 默认 \| <code>&quot;full&quot;</code>）、<code>mode</code>（<code>&quot;conservative&quot;</code> 默认 \| <code>&quot;lenient&quot;</code>）、<code>lenient</code>（宽松模式的放宽配置，如 <code>{&quot;grid&quot;: &quot;0.001&quot;, &quot;rounding&quot;: &quot;floor&quot;}</code>，规则由实现定义）与 <code>resource_limits</code>。常规入口的工艺实现由所选入口的 <code>@entry(tech=...)</code> 指定，求值配置不另设工艺实现字段；求值报告记录实际绑定的实现（E.4.1）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="appendix-d-release.html"><span class="sp-dir">← 上一章</span><b>附录 D · （已删除）</b></a><a class="sp-next" href="appendix-f-implementation.html"><span class="sp-dir">下一章 →</span><b>附录 F · 实现建议</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-e-1">E.1 通用 JSON 编码约定</a></li>
+    <li class="lv2"><a href="#s-e-2">E.2 结构清单与 hcell/黑盒输入（structure-manifest.json）</a></li>
+    <li class="lv2"><a href="#s-e-3">E.3 非输出检查证据包（check-evidence.json）</a></li>
+    <li class="lv2"><a href="#s-e-4">E.4 求值报告与断言检查报告（eval-report.json / check-report.json）</a></li>
+    <li class="lv3"><a href="#s-e-4-1">E.4.1 求值报告（eval-report.json，对照第 17 章 17.2 节）</a></li>
+    <li class="lv3"><a href="#s-e-4-2">E.4.2 断言检查报告（check-report.json，对照第 17 章 17.3–17.4 节与第 19 章 19.5.2）</a></li>
+    <li class="lv2"><a href="#s-e-5">E.5 锁定文件与求值配置推荐格式</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

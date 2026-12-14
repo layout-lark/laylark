@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>进度 · Laylark</title>
+<meta name="description" content="Laylark 从原则到完整 Python 原型、开源工艺案例、WebGL2 查看器、Rust 核心基础层与 0.1 规范冻结基线的里程碑及下一步候选。">
+
+<link rel="alternate" hreflang="en" href="../en/timeline.html">
+<link rel="alternate" hreflang="zh-CN" href="../zh/timeline.html">
+<link rel="alternate" hreflang="x-default" href="../en/timeline.html">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="llms.txt">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/languages.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="timeline">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面"><a href="./">首页</a>
+      <a href="language.html">语言</a>
+      <a href="gallery.html">案例</a>
+      <a href="tools.html">工具</a>
+      <a href="agents.html">Agent</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a></nav>
+    <details class="language-menu"><summary class="lang-link" aria-label="选择语言: 简体中文">中文<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><nav class="language-options" aria-label="选择语言"><a href="../en/timeline.html" hreflang="en" lang="en" data-lang-link data-language="en">English<span aria-hidden="true"></span></a><a href="../zh/timeline.html" hreflang="zh-CN" lang="zh-CN" data-lang-link data-language="zh" aria-current="true">简体中文<span aria-hidden="true">✓</span></a></nav></details>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<section class="hero tour-hero" id="top" aria-labelledby="timeline-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · PROGRESS</span></p>
+      <h1 id="timeline-title" class="tour-h1">进度</h1>
+      <p class="lead">从原则到完整 Python 原型、开源工艺案例、WebGL2 查看器、Rust 核心基础层与 0.1 冻结基线的已完成里程碑，前附未排期的下一步候选。</p>
+    </div>
+  </div>
+</section>
+
+<main id="main">
+
+<section id="timeline" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · 时间线</p>
+      <h2>时间线</h2>
+    </header>
+    <ol class="tl">
+        <li class="tl-sep">下一步</li>
+        <li class="next"><b>Rust 求值记录与解释器</b><p>完成 <code>laylark-record</code>，推进 Rust 版图模型、解释器、网表适配器、检查器与命令行。</p></li>
+        <li class="next"><b>原则第八稿</b><p>后续决定写回原则文档。</p></li>
+        <li class="next"><b>公开发布准备</b><p>完成首批公开发布（0.1 语言规范、官方标志与网站；MIT / CC-BY-4.0）并推进英文规范正文。</p></li>
+        <li class="now"><time>2026-12</time><b>Laylark 0.1 规范冻结基线</b><p>经三轮审阅冻结 0.1 基线（<code>laylark_0_1</code>）：<code>layer()</code>、<code>int</code>/<code>num</code> 分立、<code>trunc</code> 与 <code>fixed_num_str</code>、可选类型、<code>@abstract</code>、<code>set_bbox()</code>、<code>stop</code>/<code>within</code> 连通、10 类规范性断言、<code>check_flatten=True</code> 与统一 <code>--check-level 0|&lt;k&gt;|auto|full</code>。</p></li>
+        <li><time>2026-12</time><b>Rust 核心基础层</b><p>冻结 7 份内部接口，建成无浮点纯 Rust 基础 crate（诊断、宿主、精确数、几何 v0、GDS、证据、KLayout 核验比对与语法），原生与 <code>wasm32-wasip1</code> 逐字节一致。</p></li>
+        <li><time>2026-12</time><b>WebGL2 查看器与层样式标准</b><p>建成 WebGL2 / Canvas 2D 查看器与 <code>laylark-layer-styles/1</code>，配 KLayout <code>.lyp</code> / Virtuoso DRF 转换、原位下钻、编辑重算与静态导出。</p></li>
+        <li><time>2026-12</time><b>开源工艺案例、双工艺 OTA2 与 PCell 研究</b><p>完成 SKY130 与 GF180MCU 综合展示及绑定 <code>ota.spi</code> 的双工艺 <code>OTA2</code>（25 条断言通过），推进开源 PDK PCell 直译研究与 <code>stdlib/geometry</code> 标准包。</p></li>
+        <li><time>2026-12</time><b>完整原型检查与一致性测试包</b><p>补齐 SPICE/CDL/Spectre 网表、连通提取、全部 10 类断言、离线证据复算，建成 1330+ 用例一致性测试包。</p></li>
+        <li><time>2026-12</time><b>入口声明 DBU/GRID、arg_hash 与器件边界</b><p>入口须写 <code>dbu=</code> 与 <code>grid=</code>，新增 <code>name_num()</code> 与 <code>arg_hash()</code>；定下器件 cell 归各 PDK、共用代码在其之上。</p></li>
+        <li><time>2026-12</time><b>Python 参考原型核心功能</b><p>实现核心、精确几何、放置、GDS 读写、回读、摊平、外部 GDS 与引脚，跑通 6 个场景案例。</p></li>
+        <li><time>2026-12</time><b>初版规范草稿</b><p>写出第 0–21 章与附录，定下 <code>BaseTech</code> 与 <code>@entry(tech=...)</code>。</p></li>
+        <li><time>2026-11</time><b>原则第七稿，定名 Laylark</b><p>定为 Starlark 改造方言（Python 语法），采用显式 future-import 文件标记。</p></li>
+    </ol>
+  <p class="prose">日期记到月。</p>
+  </div>
+</section>
+
+<section id="method" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · 方式</p>
+      <h2>推进方式</h2>
+    </header>
+  <ul class="prose">
+    <li><b>先定后改。</b>待定项先记录裁定，再改规范。</li>
+    <li><b>实验立卡。</b>假设、否证条件与预算运行前提交且不事后改动，否定结论照留。</li>
+    <li><b>原型对标。</b>原型实现暴露的歧义裁定后写回规范。</li>
+  </ul>
+  </div>
+</section>
+
+</main>
+
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>另见</h4>
+      <ul>
+        <li><a href="timeline.html">完整进度</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li><a href="https://github.com/layout-lark/laylark">GitHub</a></li>
+        <li>代码与站点 MIT · 规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/languages.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

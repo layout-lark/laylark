@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>附录 I 预声明前导库 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 附录 I：预声明前导库（The predeclared prelude）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a class="here" href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（4 节）</summary><ul><li class="lv2"><a href="#s-i-1">I.1 定位与加载</a></li>
+    <li class="lv2"><a href="#s-i-2">I.2 BaseTech 源码</a></li>
+    <li class="lv2"><a href="#s-i-3">I.3 成员说明</a></li>
+    <li class="lv2"><a href="#s-i-4">I.4 标识、缓存与版本演进</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>附录 I</span><span class="chip">规范性</span></p><h1>附录 I　预声明前导库（规范性）</h1><p class="spec-en-sub">The predeclared prelude · <code>docs/spec/appendix-i-prelude.md</code></p></header>
+<p>本附录是规范性附录，逐字给出 Laylark 0.1 的预声明前导库，并规定它的加载方式、成员、标识与版本演进。前导库目前只定义抽象工艺基类 <code>BaseTech</code>。工艺接口与工艺实现怎样继承和使用它见第 18 章，<code>@abstract</code> 与 <code>ABSTRACT</code> 见第 3 章 3.7.6；预声明块其余内置类型与函数的只读声明桩文件 <code>docs/spec/laylark_builtins.pyi</code> 由工具链配套提供，不参与运行时前导库加载（第 2 章 2.7.2）。</p>
+<h2 id="s-i-1">I.1 定位与加载<a class="h-anchor" href="#s-i-1" aria-label="#">#</a></h2>
+<p>I.1.1 <strong>前导库是一段 Laylark 源码</strong>：前导库是用 Laylark 写成的一个模块，源码见 I.2。它向预声明块（第 3 章 3.1.1）只公开一个名字 <code>BaseTech</code>；以 <code>_</code> 开头的名字不公开。<code>ABSTRACT</code> 是语言的原生占位系统常量，不由前导库定义（第 3 章 3.1.9、3.7.6）。</p>
+<p>I.1.2 <strong>自动加载，无须导入</strong>：每次运行在加载任何用户模块之前加载前导库。前导库属于语言本身，不是包：用户不能也不需要用 <code>use</code> 或 <code>load</code> 导入它，它不出现在包搜索路径、锁定文件与包清单中。<code>BaseTech</code> 与其他预声明名字一样可以在每个模块中直接读取，也可以被模块顶层的同名绑定遮蔽（第 3 章 3.1.8）；遮蔽只影响该模块中这个名字指向什么，判定“是否继承 <code>BaseTech</code>”时始终以前导库定义的类为准（第 18 章 18.1.2）。遮蔽按第 3 章 3.1 的静态解析处理：模块中只要有对 <code>BaseTech</code> 的顶层绑定，整个模块中的 <code>BaseTech</code> 都指这个模块全局。例如 <code>class BaseTech(BaseTech): ...</code> 的基类表达式读到的是尚未赋值的模块全局，报 <code>E3-2</code>。</p>
+<p>I.1.3 <strong>每个解释器原样提供</strong>：每个合规解释器都必须提供 I.2 的源码，一字不改，并按普通 Laylark 源码的语义执行它：模块顶层执行完毕后冻结，<code>BaseTech</code> 参加类的加载收尾（第 3 章 3.7.5）。实现可以预先编译或缓存前导库，但可观察的行为必须与执行 I.2 的源码相同。实现不得选择性地内置其中一部分，也不得增删或改写成员。</p>
+<p>I.1.4 <strong><code>BaseTech</code> 是抽象类</strong>：<code>BaseTech</code> 显式标有 <code>@abstract</code>，且其 <code>dbu</code> 与 <code>grid</code> 为 <code>ABSTRACT</code>，按第 3 章 3.7.6 是抽象类，因此不单独作为接收类初始化，也不能作为入口的 <code>tech=</code>（第 18 章 18.4.2，<code>E18-11</code>）。全部工艺接口类与工艺实现类都必须继承 <code>BaseTech</code>（第 18 章 18.1.2）。不需要任何工艺数据的模块顶层 cell 写 <code>@cell(tech=BaseTech)</code>，它与任何具体实现都兼容。</p>
+<h2 id="s-i-2">I.2 <code>BaseTech</code> 源码<a class="h-anchor" href="#s-i-2" aria-label="#">#</a></h2>
+<p>下列源码按 UTF-8 编码、LF 换行，末尾有一个换行符，不含其他空白差异。I.4.1 的标识按这些字节计算。</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-com"># Laylark 0.1 predeclared prelude. Every interpreter provides this text verbatim.</span>
+<span class="c-kw">from</span> __future__ <span class="c-kw">import</span> laylark_0_1
+
+_EMPTY_LAYER_MAP = <span class="c-bi">layer_map</span>({})
+
+<span class="c-dec">@abstract</span>
+<span class="c-kw">class</span> <span class="c-def">BaseTech</span>:
+    <span class="c-str">"""Root class of every process interface and process implementation."""</span>
+
+    dbu = <span class="c-const">ABSTRACT</span>                   <span class="c-com"># process database unit in um</span>
+    grid = <span class="c-const">ABSTRACT</span>                  <span class="c-com"># manufacturing grid in um</span>
+    <span class="c-bi">layer_map</span> = _EMPTY_LAYER_MAP     <span class="c-com"># source GDS layer map</span>
+    <span class="c-bi">connectivity</span> = <span class="c-const">None</span>              <span class="c-com"># connectivity rule table, or None</span>
+    tool_config = <span class="c-const">None</span>               <span class="c-com"># tool name -&gt; file in the package, or None</span>
+
+    <span class="c-kw">def</span> <span class="c-def">BaseTech</span>(self):
+        <span class="c-kw">if</span> <span class="c-bi">type</span>(self.dbu) <span class="c-kw">not</span> <span class="c-kw">in</span> (<span class="c-str">"int"</span>, <span class="c-str">"num"</span>) <span class="c-kw">or</span> self.dbu &lt;= <span class="c-num">0</span>:
+            <span class="c-bi">fail</span>(<span class="c-str">"dbu must be a positive number"</span>)
+        <span class="c-kw">if</span> <span class="c-bi">type</span>(self.grid) <span class="c-kw">not</span> <span class="c-kw">in</span> (<span class="c-str">"int"</span>, <span class="c-str">"num"</span>) <span class="c-kw">or</span> self.grid &lt;= <span class="c-num">0</span>:
+            <span class="c-bi">fail</span>(<span class="c-str">"grid must be a positive number"</span>)
+        <span class="c-kw">if</span> <span class="c-bi">floor</span>(self.grid / self.dbu) != self.grid / self.dbu:
+            <span class="c-bi">fail</span>(<span class="c-str">"grid must be a positive integer multiple of dbu"</span>)
+
+    <span class="c-kw">def</span> <span class="c-def">render_pin</span>(self, p):
+        <span class="c-kw">if</span> p.shape <span class="c-kw">is</span> <span class="c-kw">not</span> <span class="c-const">None</span>:
+            <span class="c-bi">place</span>(p.shape, <span class="c-bi">layer</span>=p.<span class="c-bi">layer</span>)
+        <span class="c-kw">if</span> p.label_pos <span class="c-kw">is</span> <span class="c-kw">not</span> <span class="c-const">None</span>:
+            <span class="c-bi">place</span>(<span class="c-bi">text</span>(p.label_pos, p.name), <span class="c-bi">layer</span>=p.<span class="c-bi">layer</span>)</code></pre></figure>
+<h2 id="s-i-3">I.3 成员说明<a class="h-anchor" href="#s-i-3" aria-label="#">#</a></h2>
+<p>下表中 <code>dbu</code>、<code>grid</code> 以外的成员是语言按约定名从所绑定实现读取的标准成员（第 18 章 18.1.3）。所绑定实现的这些成员（含从 <code>BaseTech</code> 继承的缺省值），取值须符合第 18 章 18.1.3 的约定，否则在兼容性检查时报 <code>E18-9</code>（第 18 章 18.4.3 第 3 项）。<code>dbu</code>、<code>grid</code> 由每个实现给值，语言不读它们；它们的取值由 <code>BaseTech</code> 的初始化方法检查（见下）。</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>成员</th><th><code>BaseTech</code> 中的值</th><th>含义</th></tr></thead><tbody><tr><td><code>dbu</code></td><td><code>ABSTRACT</code></td><td>工艺的数据库单位，正数（<code>int</code> 或 <code>num</code>），单位 μm。设计代码经 <code>tech().dbu</code> 读取；本次输出的 <code>DBU</code> 由入口的 <code>dbu=</code> 声明，通常写 <code>dbu=Sky130.dbu</code>（第 3 章 3.1.9、第 5 章 5.6.2）</td></tr><tr><td><code>grid</code></td><td><code>ABSTRACT</code></td><td>制造网格，正数（<code>int</code> 或 <code>num</code>），单位 μm，是 <code>dbu</code> 的正整数倍。设计代码经 <code>tech().grid</code> 读取；离网判定用的 <code>GRID</code> 由入口的 <code>grid=</code> 声明（第 3 章 3.1.9、第 18 章 18.1.3）</td></tr><tr><td><code>layer_map</code></td><td>空的 <code>layer_map</code></td><td>工艺提供的源 GDS 层映射（第 12 章 12.4）</td></tr><tr><td><code>connectivity</code></td><td><code>None</code></td><td>连通规则表；为 <code>None</code> 时依赖连通图的检查按第 15 章 15.1.1 处理</td></tr><tr><td><code>tool_config</code></td><td><code>None</code></td><td>工具名到包内文件相对路径的字典，或 <code>None</code>：把包内的工具配置文件（例如版图查看器的显示样式）指给工具。语言不读这些文件，也不规定格式；只在兼容性检查时核对所绑定实现的取值形状、路径留在包根之内与文件存在（第 18 章 18.1.3、18.4.3），<code>BaseTech</code> 的初始化方法不检查它</td></tr><tr><td>初始化方法 <code>BaseTech(self)</code></td><td>检查 <code>dbu</code>、<code>grid</code></td><td>加载收尾时对每个继承 <code>BaseTech</code> 的实现类执行（第 3 章 3.7.5）：<code>dbu</code>、<code>grid</code> 不是正精确有理数，或 <code>grid / dbu</code> 不是整数，由 <code>fail(...)</code> 报 <code>E2-9</code>。项目为多个工艺各写一个入口时，已加载而未被绑定的实现类同样检查</td></tr><tr><td><code>render_pin(self, p)</code></td><td>缺省画法（见下）</td><td><code>place(p)</code> 放置 pin 对象时调用的渲染方法（第 13 章 13.4.2、第 18 章 18.1.7）；覆盖时<code>self</code> 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 <code>*args</code>），且没有必填的仅关键字形参，否则报 <code>E18-9</code>（第 18 章 18.1.7）</td></tr></tbody></table></div>
+<p><strong><code>render_pin</code> 的缺省画法</strong>：pin 一律由所绑定实现的 <code>render_pin</code> 渲染；实现没有覆盖时，使用 <code>BaseTech</code> 的缺省画法：<code>p</code> 有 <code>shape</code> 时把 <code>shape</code> 放到 <code>p.layer</code> 上；有 <code>label_pos</code> 时在 <code>p.layer</code> 上于 <code>label_pos</code> 处放置内容为 <code>p.name</code> 的普通文字。pin 的 <code>layer</code> 必定是普通层（第 13 章 13.4.1），因此缺省画法总能写出。这些放置是当前 cell 的普通放置，照常判网格并受同层负片裁剪（第 8 章）。</p>
+<h2 id="s-i-4">I.4 标识、缓存与版本演进<a class="h-anchor" href="#s-i-4" aria-label="#">#</a></h2>
+<p>I.4.1 <strong>标识</strong>：前导库的标识是 I.2 源码字节的 MD5，写成 32 位小写十六进制。Laylark 0.1 前导库的标识为 <strong><code>5ed1f90002c14c8cc21ba981302bcc17</code></strong>（此前依次为 <code>38619a76d188ad015f378dad4b8362dc</code>、<code>72803249e1eecf35877ae741850ae7fa</code>、<code>398c08dd0227aa8e9b3777577aa87dca</code>、<code>366cca3353cdd4609e4c7ced9eb43e8e</code>、<code>654ce445ced26d2c39b30ffd20603cda</code>）。求值报告记录本次运行所用前导库的标识（第 17 章）。实现所提供的前导库算出的标识与此不同，即不符合本附录。</p>
+<p>I.4.2 <strong>缓存</strong>：前导库的内容是每个 <code>@cell</code> 的隐式输入，缓存键必须覆盖它（第 5 章 5.4.2）。缓存键使用什么哈希算法，规范不作规定。</p>
+<p>I.4.3 <strong>版本演进</strong>：前导库随语言版本发布。一次运行使用入口所在文件声明的语言版本（第 5 章 5.6.2）对应的前导库；单 cell 测试没有入口，取目标 cell 所在文件声明的语言版本（第 5 章 5.7.1）。后续语言版本只能给 <code>BaseTech</code> 增加带缺省值的具体成员：新增的属性不能是 <code>ABSTRACT</code>，新增的方法须有具体方法体。已有成员与它们的缺省值不变。因此按较早版本写成的接口与实现在较新版本下仍然完整。</p>
+<p>I.4.4 <strong>相关错误</strong>：本附录不另设错误码。类不继承 <code>BaseTech</code> 却出现在 <code>tech=</code> 中报 <code>E18-7</code>；非 <code>@abstract</code> 具体类漏实现 <code>ABSTRACT</code> 成员在加载收尾报 <code>E2-12</code>（第 3 章 3.7.5）；入口的 <code>tech=</code> 绑定了 <code>@abstract</code> 抽象类报 <code>E18-11</code>；标准成员取值不符合约定报 <code>E18-9</code>（第 18 章）；读取值为 <code>ABSTRACT</code> 的成员报 <code>E2-12</code>（第 3 章 3.7.6）。</p>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="appendix-h-spectre.html"><span class="sp-dir">← 上一章</span><b>附录 H · Spectre 网表方言读取规则</b></a><a class="sp-next" href="builtins.html"><span class="sp-dir">配套参考 →</span><b>laylark_builtins.pyi 只读类型桩</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-i-1">I.1 定位与加载</a></li>
+    <li class="lv2"><a href="#s-i-2">I.2 BaseTech 源码</a></li>
+    <li class="lv2"><a href="#s-i-3">I.3 成员说明</a></li>
+    <li class="lv2"><a href="#s-i-4">I.4 标识、缓存与版本演进</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

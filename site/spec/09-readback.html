@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>第 9 章 回读与摊平 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 第 9 章：回读与摊平（Readback and flattening）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a class="here" href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（6 节）</summary><ul><li class="lv2"><a href="#s-9-1">9.1 面积几何回读与三种对象</a></li>
+    <li class="lv2"><a href="#s-9-2">9.2 文字回读与规范顺序</a></li>
+    <li class="lv2"><a href="#s-9-3">9.3 透传引用的精确回读与看不透内容的精确判定</a></li>
+    <li class="lv2"><a href="#s-9-4">9.4 摊平放置与回读再放置</a></li>
+    <li class="lv2"><a href="#s-9-5">9.5 回读依赖与顺序取舍</a></li>
+    <li class="lv2"><a href="#s-9-6">9.6 本章基本错误</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>第 9 章</span><span class="chip">正文</span></p><h1>第 9 章　回读与摊平</h1><p class="spec-en-sub">Readback and flattening · <code>docs/spec/09-readback.md</code></p></header>
+<p>本章规定 Laylark 中面积几何回读与文字回读的语义、三种可回读对象、按 GDS 编号匹配与回读区域的精确外框查询、文字回读的规范顺序、透传引用的精确回读、看不透内容的精确判定式、摊平放置与回读再放置的规则及回读依赖记录。</p>
+<h2 id="s-9-1">9.1 面积几何回读与三种对象<a class="h-anchor" href="#s-9-1" aria-label="#">#</a></h2>
+<p>9.1.1 <strong>回读的本质与无电气属性原则</strong>：面积几何回读按指定层与可选窗口查询目标的几何内容，返回该层与窗口交集的精确 <code>Region</code>（二维正则闭集，第 6 章 6.3 节）。回读不返回 GDS 图形元素，不需要先写出 GDS 文件，也<strong>不携带</strong>网络、引脚、器件关联、断言或 GDS <code>props</code> 等声明信息（“回读不带网络”）。</p>
+<p>9.1.2 <strong>窗口参数</strong>：回读的可选参数 <code>window</code> 默认为 <code>None</code>（表示全平面 <span class="math"><span class="m-bb">ℝ</span><sup>2</sup></span>）；显式给出时接受轴对齐矩形 <code>Box</code> 或任意有理 <code>Region</code>（传入其他类型报 <code>E9-3</code>）。在<strong>面积回读</strong>中，若传入的 <code>window</code> 为空区域或零面积退化矩形（<span class="math">w<sub>x0</sub> == w<sub>x1</sub></span> 或 <span class="math">w<sub>y0</sub> == w<sub>y1</sub></span>，内部为空 <span class="math"><span class="m-op">int</span>(W) = ∅</span>），结果直接短路返回空区域 <code>∅</code>（可通过 <code>region([])</code> 或 <code>region()</code> 构造，9.1.4），且<strong>不</strong>触发任何看不透内容报错（<code>E9-1</code>/<code>E9-2</code>）；在<strong>文字回读</strong>中，点框与线段框按未正则化的闭矩形选点（9.2.2）。</p>
+<p>9.1.3 <strong>逻辑运行时层视图、按 GDS 编号匹配与可读层范围</strong>：回读定义在<strong>逻辑运行时层视图</strong>之上——即各 cell 完成各自负片裁剪（第 8 章 8.3 节）之后、执行非输出特殊层过滤之前的按底层 <code>(L, D)</code> 编号展开视图。回读一律按层的底层 <code>(L, D)</code> 编号匹配（第 7 章 7.3.2），因此回读某层会包含经所有别名层名放置到同一 <code>(L, D)</code> 编号上的全部图形。普通层（<code>0 &lt;= L, D &lt;= 65535</code>）与全部非输出特殊层（<code>L &lt;= -1, 0 &lt;= D &lt;= 65535</code>，含已释放的 <code>(-1, 0)</code> 及工艺分配阻挡层，第 7 章 7.1.2）均可回读；禁止直接回读负片层（<code>D &lt; 0</code>，报 <code>E9-4</code>）。设计代码持有的任何非负片层值都可以回读：直接构造的 <code>layer(L, D)</code>、经 <code>tech()</code> 读到的实现类属性，以及工艺实现方法返回的层值（第 7 章 7.4.2）。</p>
+<p>9.1.4 <strong>全局 <code>region(...)</code> 重载分派与三种可回读对象</strong>：全局内置名 <code>region</code> 同时承担<strong>纯几何转区域/空区域构造</strong>与<strong>当前活动 cell 图层回读</strong>两项职责，按首参形式与类型严格分派（无二义性）：</p>
+<ul>
+<li><strong>纯几何构造与空区域重载（不要求活动 <code>@cell</code>；禁止传入 <code>window</code> 关键字参数，否则报 <code>E3-8</code>）</strong>：
+<ul>
+<li><code>region()</code>（无实参）或 <code>region([])</code>（空列表）：返回空区域 <code>∅</code>；
+</li><li><code>region(components)</code>（符合第 6 章 6.3.7 <code>repr</code> 格式的 <code>(outer_pts, hole_pts_list)</code> 列表，允许空列表 <code>[]</code>）：按第 6 章 6.3.4–6.3.5 规范化重建 <code>Region</code>（与 <code>repr(r)</code> 严格往返；含自相交或不足 3 点环时报 <code>E6-1</code>/<code>E6-3</code>）；
+</li><li><code>region(geom)</code>（<code>geom</code> 为 <code>Box</code>、<code>Polygon</code>、<code>Path</code>、<code>Region</code>、<code>boundary_rec</code>、<code>path_rec</code>）：按第 6 章 6.2–6.3 节转为精确 <code>Region</code>（自相交多边形报 <code>E6-1</code>，类别 P1/P2/P6/P7 路径报 <code>E6-2</code>）；若 <code>geom</code> 为 <code>Text</code>、<code>text_rec</code>、<code>box_rec</code>、<code>node_rec</code>，按第 6 章 6.2.6–6.2.7 报 <code>E6-4</code>；
+</li></ul>
+</li><li><strong>图层回读重载（首参为 <code>layer</code> 值）</strong>：进入下述第 1 项当前 cell 面积回读（须存在活动 <code>@cell</code>，否则报 <code>E3-6</code>；负片层报 <code>E9-4</code>；支持可选 <code>window=</code>，非法窗口报 <code>E9-3</code>）；
+</li><li><strong>其他首参类型</strong>：向全局 <code>region(...)</code> 传入既非上述几何/列表构造输入亦非 <code>layer</code> 的值，报类型错误（<code>E2-2</code>）。接收者方法 <code>s.region(layer, window=None)</code> 与 <code>p.region(layer, window=None)</code> 仅作图层回读，首参非 <code>layer</code> 或为负片层均报 <code>E9-4</code>。
+</li></ul>
+<p>面积回读支持下列三种对象（对于输出 GDS 中的普通层 <code>0 &lt;= L, D &lt;= 65535</code>，其逻辑运行时视图结果与展平后查询输出 GDS 相同；对非输出特殊层 <code>L &lt;= -1</code>，以 9.1.3 逻辑运行时层视图为准）：</p>
+<ol>
+<li><strong>正在生成的本 cell（<code>region(layer, window=None)</code>）</strong>：只能在活动 <code>@cell</code> 上下文中调用（否则报 <code>E3-6</code>，第 3 章 3.5.2）。返回截至<strong>当前语句为止</strong>的本 cell 逻辑运行时视图在层 <code>(L, D)</code> 上的展开结果：
+<ul>
+<li>对普通层 <code>(L, D)</code>：截至当前语句本 cell 放置在 <code>(L, D)</code> 上的正片面积图形之并，减去截至当前语句本 cell 放置在 <code>(L, ~D)</code> 上的负片图形之并，再与截至当前语句已执行的全部结构放置展开并换算到本 cell 坐标系后的 <code>(L, D)</code> 内容求并，最后与 <code>window</code> 求正则交；
+</li><li>对特殊层（<code>L &lt; 0, D &gt;= 0</code>）：不存在负片层，仅取截至当前语句的本 cell 放置与子结构展开之并与 <code>window</code> 求交；
+</li></ul>
+</li><li><strong>自己生成的或外部 GDS 的结构（<code>s.region(layer, window=None)</code>）</strong>：不论结构 <code>s</code> 是否已被放置（含试生成结构与外部 GDS 结构），均使用 <code>s</code> 自身的局部坐标系返回 <code>s</code> 完整封口后在 <code>(L, D)</code> 上逐级展开的全部内容（<code>s</code> 自身正片减自身负片，再并上 <code>s</code> 内全部 <code>SREF</code>/<code>AREF</code> 逐级展开内容）与 <code>window</code> 的交集，与调用语句先后顺序无关；
+</li><li><strong>自己的放置句柄（<code>p.region(layer, window=None)</code>）</strong>：对单个有效正交单位缩放的 <code>SREF</code> 放置句柄 <code>p</code>、有效正交单位缩放 <code>AREF</code> 的单元素虚拟句柄 <code>arr[col, row]</code> 或整个有效正交单位缩放 <code>AREF</code> 句柄 <code>arr</code>（第 8 章 8.1.4–8.1.5；<code>AREF</code> 各元素平移量 <span class="math">P<sub>0</sub> + i · <span class="m-txt">col_step</span> + j · <span class="m-txt">row_step</span></span> 为精确有理数，故可精确回读；语言写出的阵列平移量都在网格上，外部 GDS 中的阵列步距可以是分数，同样精确），将所放置结构的展开内容变换到<strong>本 cell 坐标系</strong>后与 <code>window</code> 求交；若 <code>p</code> 本身属透传放置（8.1.5），同样把展开内容按其有效变换精确变换到本 cell 坐标系，按 9.3.2 计算（结果不能精确表示时保守模式报 <code>E9-1</code>，宽松模式按配置取整）。
+</li></ol>
+<p>三种对象的逐级展开都包括透传 <code>SREF</code>/<code>AREF</code>（第 8 章 8.1.5）：其内容按 9.3.2 精确变换后计入，语言只约定成功返回的 <code>Region</code> 是精确几何值。</p>
+<p>9.1.5 <strong>不计入面积回读的元素</strong>：文字（<code>Text</code>/<code>text_rec</code>）、<code>NODE</code>（<code>node_rec</code>）、透传 <code>BOX</code>（<code>box_rec</code>，第 6 章 6.2.7、第 10 章 10.3.3）、零面积 <code>Box</code>、共线零面积 <code>Polygon</code> 以及第 6 章 6.2.5 类别 P3/P4 的退化路径均无面积贡献（在面积回读中贡献 <code>∅</code>）。</p>
+<p>9.1.6 <strong>回读区域的外框查询</strong>：面积回读的返回值是普通几何值 <code>Region</code>（第 6 章 6.3 节），因此对其调用 <code>.bbox()</code> 严格遵循第 6 章 6.5.1：<strong>返回精确有理坐标的 <code>Box</code> 几何值（空区域返回 <code>None</code>），具备只读字段且可直接放置或参与几何运算，对本条返回的 <code>Region</code> 绝不按网格向外取整</strong>（第 6 章 6.5.1 对未耗尽 P6 无理斜向路径自身调用 <code>.bbox()</code> 的向外取整例外，以及第 8 章 8.5 节结构外框统一向外取整到网格 <code>GRID</code> 的规则均保持不变）。</p>
+<h2 id="s-9-2">9.2 文字回读与规范顺序<a class="h-anchor" href="#s-9-2" aria-label="#">#</a></h2>
+<p>9.2.1 <strong>文字回读接口与展开</strong>：文字没有面积，不在面积回读结果中；文字通过单独的文字回读接口按层查询：本 cell 的 <code>texts(layer, window=None)</code>（需活动 <code>@cell</code>，否则 <code>E3-6</code>）、结构的 <code>s.texts(layer, window=None)</code> 与放置句柄的 <code>p.texts(layer, window=None)</code>。文字回读在 9.1.3 逻辑运行时层视图上按底层 <code>(L, D)</code> 编号匹配（含别名，对应 GDS <code>TEXTTYPE</code>；首参非 <code>layer</code> 或为负片层报 <code>E9-4</code>），逐级展开全部 <code>SREF</code> 与 <code>AREF</code>（含外部 GDS 中步距为分数的阵列；透传引用按 9.3.3），收集全部 <code>Text</code> 与 <code>text_rec</code> 元素（含引脚渲染放置的标签），并将每条文字的注册点位置 <code>(x, y)</code> 精确变换到回读者的坐标系。</p>
+<p>文字不被负片几何裁剪，但注册点落在同 cell 同编号负片内部的标签会被删除（第 8 章 8.3.6 第 1 项）。文字回读对删除的处理与 9.1.4 面积回读对负片的处理一致：对已封口的结构 <code>s</code> 与放置句柄 <code>p</code>，每个结构的删除已在其 cell 结束时完成，回读结果不含被删除的标签；对正在生成的本 cell，<code>texts(layer, ...)</code> 返回截至当前语句本 cell 已放置的文字中注册点不落在截至当前语句已放置的同编号负片之并内部的那些，再并上截至当前语句已执行的结构放置中（已完成删除的）展开文字。因此本 cell 中途的文字回读同样只反映截至当前语句的状态，后续放置的负片可能使已读到的标签在 cell 结束时被删除（9.5.1）。</p>
+<p>9.2.2 <strong>文字回读的窗口选点</strong>：文字是否被窗口选中按其注册点在回读者坐标系中的精确位置 <span class="math">(x, y)</span> 判定（透传引用内文字位置的精确性见 9.3.3）：</p>
+<ul>
+<li>当 <code>window is None</code> 时保留全部展开的文字；
+</li><li>当 <code>window</code> 为 <code>Box</code>（含点框 <span class="math">w<sub>x0</sub> == w<sub>x1</sub> ∧ w<sub>y0</sub> == w<sub>y1</sub></span> 与线段框 <span class="math">w<sub>x0</sub> == w<sub>x1</sub></span> 或 <span class="math">w<sub>y0</sub> == w<sub>y1</sub></span>）时，按<strong>未正则化的闭矩形</strong>判定注册点包含（<span class="math">w<sub>x0</sub> ≤ x ≤ w<sub>x1</sub> ∧ w<sub>y0</sub> ≤ y ≤ w<sub>y1</sub></span>）；
+</li><li>当 <code>window</code> 为 <code>Region</code> 时，按第 6 章 6.5.2 闭集包含 <code>window.contains_point((x, y))</code> 判定（空区域不选中任何文字，直接返回 <code>[]</code>）。
+</li></ul>
+<p>9.2.3 <strong>返回项形式与统一 UTF-8 返回类型</strong>：文字回读返回无容器标签的列表，每项为混合二元组 <code>((x, y), text_val)</code>，其中 <code>(x, y)</code> 为回读者坐标系下的精确有理坐标对（两分量运行时类型<strong>恒为 <code>num</code></strong>），<code>text_val</code> 的类型<strong>不分文字来源</strong>（统一适用于源码 <code>Text</code>、源码 <code>text_rec</code> 与外部 GDS <code>TEXT</code>）按字节内容决定：凡内容为合法 UTF-8 字节序列者一律返回 <code>string</code>（例如 <code>text_rec(..., b&quot;OK&quot;)</code> 与外部 <code>TEXT</code> <code>b&quot;OK&quot;</code> 均返回 <code>&quot;OK&quot;</code>），仅当内容为非法 UTF-8 原始字节序列时按 <code>bytes</code> 原样保留。</p>
+<p>9.2.4 <strong>标准规定的文字回读顺序与重数保留（位置、字符串、层次路径）</strong>：文字回读<strong>完整保留全部命中文字的重数</strong>（不得对位置与内容相同的多条文字去重），返回的列表必须严格按下列三级复合键升序排列：</p>
+<ol>
+<li><strong>位置 <code>(x, y)</code></strong>：先按精确有理坐标 <span class="math">x</span> 升序，再按精确有理坐标 <span class="math">y</span> 升序；
+</li><li><strong>字符串内容</strong>：按 Unicode 码点字典序升序（第 2 章 2.3.1；若存在非法 UTF-8 原始 <code>bytes</code>，则统一按 UTF-8 编码字节序列与原始字节序列的逐字节字典序比较）；
+</li><li><strong>层次路径</strong>：从回读目标根出发到达该文字所属结构的放置路径元组（回读目标自身为空元组 <code>()</code>；每一级放置段记为三元组 <code>(placement_seq, col, row)</code>，其中 <code>placement_seq</code> 为该次放置在所在结构当次生成中的零基动态放置序号（第 8 章 8.2.5：按全部 <code>place(...)</code> 调用的实际顺序编号，不按语句分别计数），外部 GDS 取其结构内元素序号；<code>SREF</code> 取 <code>(seq, 0, 0)</code>，<code>AREF</code> 取 <code>(seq, col, row)</code>）。
+</li></ol>
+<p>若同一结构内存在多条位置、字符串与层次路径完全相同的文字，全部条数均予保留，且因对应二元组 <code>((x, y), text_val)</code> 完全相同，它们之间的相对顺序差异不可观察。</p>
+<h2 id="s-9-3">9.3 透传引用的精确回读与看不透内容的精确判定<a class="h-anchor" href="#s-9-3" aria-label="#">#</a></h2>
+<p>9.3.1 <strong>回读中需要专门判定的四类内容</strong>：以下内容可能使回读结果无法表示为有理顶点的直边正则区域（第 0 章 0.6.22），按 9.3.2–9.3.6 规定的精确规则判定是否触发回读错误：</p>
+<ol>
+<li>按第 8 章 8.1.5 判定的<strong>透传引用</strong>（<code>mag != 1</code>、<code>angle % 90 != 0</code>、<code>abs_mag == True</code> 或 <code>abs_angle == True</code> 的 <code>SREF</code>/<code>AREF</code>）：其内容按 9.3.2–9.3.3 精确变换后计入回读，不按外接范围整体拒绝；
+</li><li>查询层 <code>(L, D)</code> 上第 6 章 6.2.5 类别 <strong>P6</strong> 的未耗尽单段斜向无理长路径；
+</li><li>查询层 <code>(L, D)</code> 上第 6 章 6.2.5 类别 <strong>P2</strong> 的非负宽非退化圆端路径（<code>pathtype == 1</code>）；
+</li><li>查询层 <code>(L, D)</code> 上的<strong>自相交多边形</strong>（第 6 章 6.2.3）及类别 <strong>P1</strong>（负绝对宽 <code>path_rec</code>）/<strong>P7</strong>（多段非轴向方端路径）。
+</li></ol>
+<p>9.3.2 <strong>透传引用的精确面积回读</strong>：面积回读的展开内容含透传引用时，按下列规则计算：</p>
+<ol>
+<li><strong>精确变换</strong>：透传引用的内容按 GDS 语义的有效变换（镜像、放大倍率 <code>mag</code>、旋转角 <code>angle</code>，含逐级嵌套的透传引用）精确变换到回读者坐标系。带 <code>abs_mag</code> 或 <code>abs_angle</code> 位的引用，其有效变换以回读者坐标系为层次根计算，即回读结果不取决于回读者所在结构今后被怎样放置；
+</li><li><strong>判定对象</strong>：先按放置路径精确合成有效变换（放大倍率相乘，旋转角相加，经过镜像时按 GDS 语义取相应的符号），再判定；例如嵌套的 30° 与 60° 合成 90°，按正交处理。回读结果是窗口 <span class="math">W</span>（<code>window is None</code> 时为全平面）与查询层上全部展开内容之并的正则交——一个精确点集 <span class="math">X</span>。若 <span class="math">X</span> 能表示为 <code>Region</code>（全部规范轮廓顶点均为有理坐标，第 6 章 6.3），返回该 <code>Region</code>；
+</li><li><strong>保守模式（默认，第 0 章 0.4.3）</strong>：<span class="math">X</span> 不能由 <code>Region</code> 精确表示时报 <code>E9-1</code>，不得舍入；
+</li><li><strong>宽松模式（第 0 章 0.4.3）</strong>：<span class="math">X</span> 不能精确表示时按求值配置取整，返回值精确描述依该配置取整后的几何；取整规则与计算步骤由实现定义，并按 0.4.3 记入求值报告；
+</li><li><strong>只看实际贡献</strong>：判定以实际交集 <span class="math">X</span> 为准。透传引用及其全部后代在查询层上没有图形，或其变换后内容与窗口内部不相交时，它对 <span class="math">X</span> 没有贡献，也不引起本条错误；实现必须精确判断，不得以外接矩形、外接圆或其他保守范围近似代替。例如一个旋转 30° 的宏只有 M1 图形，即使窗口落入它的外框，回读 M2 也不受它影响；
+</li><li><strong>例</strong>：顶点 <code>(2, 0)</code> 绕引用原点旋转 30° 后为 <span class="math">(√3, 1)</span>。若该顶点保留在回读结果中，保守模式报 <code>E9-1</code>，宽松模式按配置取整。只放大不旋转的引用（如 <code>mag = 2</code>、<code>angle = 0</code>）变换后坐标仍为有理数，回读总能精确完成；
+</li><li><strong>与看不透图形的关系</strong>：透传引用内部、位于查询层上的 P1/P2/P6/P7 路径与自相交多边形仍按 9.3.4–9.3.6 判定，以其变换后的真实轮廓精确判断是否与窗口内部相交（变换后端点不再是有理数时，9.3.4–9.3.5 的有理判定式不能直接套用，由实现以等价的精确方法判断）；同一次回读既触发 <code>E9-2</code> 又触发 <code>E9-1</code> 时，主错误码为 <code>E9-2</code>。宽松模式不放宽 <code>E9-2</code>。
+</li></ol>
+<p>计算步骤由实现决定；语言只约定成功返回的 <code>Region</code> 是精确几何值。按 9.1.2，零面积窗口直接返回空区域，不进入本条判定。</p>
+<p>9.3.3 <strong>透传引用中的文字、锚点与引脚</strong>：</p>
+<ul>
+<li><strong>文字回读</strong>：透传引用内文字的注册点按 9.3.2 第 1 项精确变换到回读者坐标系，再按 9.2.2 判定是否被窗口选中（精确判定，含落在窗口边界上的情形）。被选中文字的位置不能表示为精确有理坐标时，保守模式报 <code>E9-1</code>，宽松模式按配置取整；未被选中的文字不引起错误；
+</li><li><strong>锚点与引脚查询</strong>：在透传放置句柄上读取 <code>p.anchors[name]</code> 与 <code>p.pins[name]</code>（第 8 章 8.1.7，第 13 章 13.4.6、13.6.2）时，锚点、pin 的 <code>shape</code> 与 <code>label_pos</code> 按同一有效变换逐条目精确换算：只有读到某个不能精确表示的条目（例如 <code>p.pins[&quot;g&quot;]</code> 或 <code>p.anchors[&quot;axis&quot;]</code>）时，保守模式才报 <code>E9-1</code>，宽松模式按配置取整（第 0 章 0.4.3 的回读放宽同样适用）；<code>len(p.pins)</code>、<code>p.pins.keys()</code>、<code>name in p.pins</code> 等不读条目值的操作不报错。放置原点 <code>p.pos</code> 由放置参数直接给出，不受本条影响。
+</li></ul>
+<p>9.3.4 <strong>窗口碰到无理斜向路径轮廓（P6）的精确二次根式判定式</strong>：设查询层 <code>(L, D)</code> 上（已变换至回读者坐标系）存在第 6 章 6.2.5 类别 P6 的未耗尽单段斜向无理长路径，合并同向共线线段后唯一线段为 <span class="math">a → b</span>，令 <span class="math"><span class="m-vec">u</span> = b − a = (u<sub>x</sub>, u<sub>y</sub>) ∈ <span class="m-bb">ℚ</span><sup>2</sup></span>，<span class="math">s = u<sub>x</sub><sup>2</sup> + u<sub>y</sub><sup>2</sup> ∈ <span class="m-bb">ℚ</span><sub>&gt;0</sub></span>（<span class="math">√s ∉ <span class="m-bb">ℚ</span></span>），<span class="math"><span class="m-vec">p</span> = (−u<sub>y</sub>, u<sub>x</sub>)</span>，半宽 <span class="math">h = <span class="m-txt">width</span>/2 ∈ <span class="m-bb">ℚ</span><sub>&gt;0</sub></span>，有效起止延伸 <span class="math">(e<sub>b</sub>, e<sub>e</sub>)</span>（第 6 章 6.2.4）：</p>
+<ol>
+<li><strong>精确轮廓四角</strong>：该路径的真实闭合矩形轮廓 <span class="math">O</span> 的四个顶点为 <span class="math">Q<sub>k</sub> = P<sub>k</sub> + <span class="m-frac-in"><span class="m-num">V<sub>k</sub></span><span class="m-slash">/</span><span class="m-den">s</span></span>√s</span>（<span class="math">k = 1, 2, 3, 4</span>），其中 <span class="math">(P<sub>k</sub>, V<sub>k</sub>)</span> 依次为：
+<ul>
+<li><span class="math">(a,  −e<sub>b</sub><span class="m-vec">u</span> − h<span class="m-vec">p</span>)</span>
+</li><li><span class="math">(b,  +e<sub>e</sub><span class="m-vec">u</span> − h<span class="m-vec">p</span>)</span>
+</li><li><span class="math">(b,  +e<sub>e</sub><span class="m-vec">u</span> + h<span class="m-vec">p</span>)</span>
+</li><li><span class="math">(a,  −e<sub>b</sub><span class="m-vec">u</span> + h<span class="m-vec">p</span>)</span>
+</li></ul>
+</li><li><strong>精确二次根式符号函数</strong>：对任意有理数 <span class="math">A, B ∈ <span class="m-bb">ℚ</span></span> 与固定 <span class="math">s ∈ <span class="m-bb">ℚ</span><sub>&gt;0</sub></span>，定义 <span class="math"><span class="m-op">sgn</span><sub>√s</sub>(A, B) = <span class="m-op">sgn</span>(A + B√s) ∈ {-1, 0, +1}</span> 仅以精确有理运算求值：
+<ul>
+<li>若 <span class="math">B = 0</span>，返回 <span class="math"><span class="m-op">sgn</span>(A)</span>；
+</li><li>若 <span class="math">A = 0</span> 或 <span class="math"><span class="m-op">sgn</span>(A) = <span class="m-op">sgn</span>(B)</span>，返回 <span class="math"><span class="m-op">sgn</span>(B)</span>；
+</li><li>若 <span class="math"><span class="m-op">sgn</span>(A) = −<span class="m-op">sgn</span>(B)</span>，计算 <span class="math">Δ = A<sup>2</sup> − B<sup>2</sup> s ∈ <span class="m-bb">ℚ</span></span>：<span class="math">Δ = 0</span> 返回 <code>0</code>，<span class="math">Δ &gt; 0</span> 返回 <span class="math"><span class="m-op">sgn</span>(A)</span>，<span class="math">Δ &lt; 0</span> 返回 <span class="math"><span class="m-op">sgn</span>(B)</span>；
+</li></ul>
+</li><li><strong>精确分离轴内部相交判定式</strong>：对具有非空内部的有理凸多边形窗口 <span class="math">W</span>（轴对齐矩形 <span class="math">W = [w<sub>x0</sub>, w<sub>x1</sub>] × [w<sub>y0</sub>, w<sub>y1</sub>]</span> 为其特例；对一般非凸 <code>Region</code> 窗口，先用已有顶点剖分为有理凸多边形集合，当且仅当至少一片满足下式时判定为相交），取分离轴法向集合 <span class="math"><span class="m-cal">M</span> = {<span class="m-vec">u</span>,  <span class="m-vec">p</span>} ∪ {W <span class="m-txt"> 的全部边法向</span>}</span>（轴对齐矩形时即 <span class="math"><span class="m-cal">M</span> = {<span class="m-vec">u</span>,  <span class="m-vec">p</span>,  (1, 0),  (0, 1)}</span>）。对每条轴 <span class="math"><span class="m-vec">m</span> ∈ <span class="m-cal">M</span></span>：
+<ul>
+<li>计算 <span class="math">O</span> 的四个投影 <span class="math">π<sub>k</sub> = A<sub>k</sub> + B<sub>k</sub>√s</span>，其中 <span class="math">A<sub>k</sub> = P<sub>k</sub> · <span class="m-vec">m</span></span>、<span class="math">B<sub>k</sub> = (V<sub>k</sub> · <span class="m-vec">m</span>) / s</span>，并以 <span class="math"><span class="m-op">sgn</span><sub>√s</sub>(A<sub>i</sub> − A<sub>j</sub>,  B<sub>i</sub> − B<sub>j</sub>)</span> 精确求出最小投影 <span class="math"><span class="m-txt">lo</span><sub>1</sub> = A<sub><span class="m-txt">lo</span><sub>1</sub></sub> + B<sub><span class="m-txt">lo</span><sub>1</sub></sub>√s</span> 与最大投影 <span class="math"><span class="m-txt">hi</span><sub>1</sub> = A<sub><span class="m-txt">hi</span><sub>1</sub></sub> + B<sub><span class="m-txt">hi</span><sub>1</sub></sub>√s</span>；
+</li><li>计算 <span class="math">W</span> 顶点的有理投影区间 <span class="math">[<span class="m-txt">lo</span><sub>2</sub>, <span class="m-txt">hi</span><sub>2</sub>] = [<span class="m-op">min</span><sub>v ∈ W</sub>(v · <span class="m-vec">m</span>),  <span class="m-op">max</span><sub>v ∈ W</sub>(v · <span class="m-vec">m</span>)]</span>；
+</li><li>当且仅当对<strong>全部</strong> <span class="math"><span class="m-vec">m</span> ∈ <span class="m-cal">M</span></span> 同时成立：
+</li></ul>
+</li></ol>
+<div class="math-block"><span class="m-op">sgn</span><sub>√s</sub>(A<sub><span class="m-txt">hi</span><sub>1</sub></sub> − <span class="m-txt">lo</span><sub>2</sub>,  B<sub><span class="m-txt">hi</span><sub>1</sub></sub>) &gt; 0   ∧   <span class="m-op">sgn</span><sub>√s</sub>(A<sub><span class="m-txt">lo</span><sub>1</sub></sub> − <span class="m-txt">hi</span><sub>2</sub>,  B<sub><span class="m-txt">lo</span><sub>1</sub></sub>) &lt; 0</div>
+<p>则判定窗口与该 P6 路径真实轮廓<strong>内部相交</strong>（<span class="math"><span class="m-op">int</span>(O) ∩ <span class="m-op">int</span>(W) ≠ ∅</span>）。</p>
+<p>当 <code>window is None</code> 或上述精确判定式成立时，回读报基本错误（<code>E9-2</code>）；否则（包括仅在边界接触）不得报错，且实现不得用轴对齐外接矩形近似替代上述精确判定式。</p>
+<p>9.3.5 <strong>窗口碰到圆端路径（P2）与自相交多边形的精确判定</strong>：</p>
+<ul>
+<li><strong>P2 非负宽圆端路径（<code>pathtype == 1</code>）</strong>：若 <code>width == 0</code> 则其面积回读贡献为 <code>∅</code>、不报错（直接将其转区域仍按 6.2.5 报 <code>E6-2</code>）；当半宽 <span class="math">h = <span class="m-txt">width</span>/2 &gt; 0</span> 时，设 <span class="math">S</span> 为其中心线折线段集合（全部顶点重合时为单点）。对非空内部正则闭窗口 <span class="math">W</span>（可含洞），圆端路径真实轮廓 <span class="math">S ⊕ <span class="m-over">B</span>(0, h)</span> 与 <span class="math">W</span> <strong>内部相交</strong>当且仅当点集 <span class="math">S</span> 与实心闭点集 <span class="math">W</span> 的最小欧氏平方距离严格小于 <span class="math">h<sup>2</sup></span>，即 <span class="math">d<sup>2</sup>(S, W) &lt; h<sup>2</sup></span>，其中 <span class="math">d<sup>2</sup>(S, W)</span> 按下列精确有理规则计算：
+<ol>
+<li>若 <span class="math">S</span> 的任一顶点满足 <code>W.contains_point(v)</code>（第 6 章 6.5.2，已计入洞）或 <span class="math">S</span> 的任一线段与 <span class="math">W</span> 的任一规范边界边（含全部外轮廓边与全部洞轮廓边）相交，则点集交 <span class="math">S ∩ W ≠ ∅</span>，故 <span class="math">d<sup>2</sup>(S, W) = 0</span>（注意：当 <span class="math">S</span> 完全落在实心 <span class="math">W</span> 内部时，不得仅计算 <span class="math">S</span> 到 <span class="math">W</span> 边界边的距离）；
+</li><li>否则，<span class="math">S</span> 与 <span class="math">W</span> 不相交（可能完全位于 <span class="math">W</span> 外部或完全位于 <span class="math">W</span> 某一洞的开内部），此时 <span class="math">d<sup>2</sup>(S, W) = <span class="m-op">min</span><sub>e<sub>1</sub> ∈ S,  e<sub>2</sub> ∈ ∂ W</sub> d<sup>2</sup>(e<sub>1</sub>, e<sub>2</sub>)</span>（<span class="math">∂ W</span> 遍历 <span class="math">W</span> 全部规范外轮廓边与全部规范洞轮廓边，按第 6 章 6.5.3 线段间有理平方距离求最小）。
+</li></ol>
+</li></ul>
+<p>当 <code>window is None</code> 或 <span class="math">d<sup>2</sup>(S, W) &lt; h<sup>2</sup></span> 时报 <code>E9-2</code>；否则（含 <span class="math">d<sup>2</sup>(S, W) = h<sup>2</sup></span> 仅边界相切）不报错；</p>
+<ul>
+<li><strong>自相交多边形（第 6 章 6.2.3）</strong>：由于自相交多边形不选定填充规则，令 <span class="math">B<sub>P</sub></span> 为其全部顶点的精确有理轴对齐外接矩形；当 <code>window is None</code> 或 <code>W.intersects(B_P)</code>（内部相交）时，面积回读以 <strong><code>E9-2</code></strong> 为唯一主错误码报基本错误（直接调用 <code>region(poly)</code> 或区域布尔运算仍按第 6 章 6.2.3 报 <code>E6-1</code>），否则不报错。
+</li></ul>
+<p>9.3.6 <strong>P1 与 P7 路径在回读中的保守拒绝</strong>：第 6 章 6.2.5 类别 P1（负绝对宽 <code>path_rec</code>）与 P7（多段非轴向方端路径）在 0.1 中轮廓未定义；若回读目标的展开内容在查询层 <code>(L, D)</code> 上包含任何 P1 或 P7 路径，任何非退化窗口或全层面积回读一律保守报基本错误（<code>E9-2</code>）。</p>
+<h2 id="s-9-4">9.4 摊平放置与回读再放置<a class="h-anchor" href="#s-9-4" aria-label="#">#</a></h2>
+<p>9.4.1 <strong>摊平放置 <code>place(s, ..., flatten=True)</code></strong>：在活动 <code>@cell</code> 内以 <code>flatten=True</code> 放置结构 <code>s</code>（第 8 章 8.1.2 第 2 项），称为<strong>摊平放置</strong>，简称<strong>摊平</strong>（flattening）。它不写出引用，而是在执行这次放置的那一刻把 <code>s</code> 的元素逐个拷进当前 cell：每个拷贝保留元素自己的类型（矩形、多边形、路径、文字、记录级构造、结构引用），施加这次放置的姿态与平移，变换规则与几何值放置的 <code>obj.oriented(orient).moved(x, y)</code> 相同（第 6 章 6.4.2–6.4.4）。此后这些拷贝就是当前 cell 自己的元素：</p>
+<ul>
+<li>当前 cell 的负片按第 8 章 8.3.6 切它们，文字按注册点删除；
+</li><li>本 cell 回读（9.1.4 第 1 项、9.2.1）与当前结构封口后的回读都把它们算作当前 cell 自己的图形与文字；
+</li><li>当前 cell 的隐式外框按第 8 章 8.5.2 第 1 项计入它们。
+</li></ul>
+<p>本规范中“摊平”只指摊平放置。按层回读子结构、再把所得几何作为本 cell 的几何值放置，称为<strong>回读再放置</strong>（9.4.7），不叫摊平。</p>
+<p>9.4.2 <strong>拷贝 <code>s</code> 封口后的元素，只拷一层</strong>：拷进当前 cell 的是 <code>s</code> 封口时写进其 GDS 的那组元素，引脚渲染出的文字除外（第 4 项），按 <code>s</code> 中的元素次序。<code>s</code> 自己的负片裁剪与文字删除都已完成（第 8 章 8.3.6），拷贝不再重做：</p>
+<ol>
+<li><strong>几何与文字</strong>：
+<ul>
+<li>没有被 <code>s</code> 的负片切到、且写出时与放置的值一一对应的放置，按放置时的值拷贝，保留类型与字段：<code>Box</code> 仍是 <code>Box</code>，<code>Polygon</code> 仍是 <code>Polygon</code>，<code>Path</code> 仍是 <code>Path</code>，文字与记录级构造仍是同类的值；
+</li><li>写出的 GDS 元素与放置的值不是一一对应的放置，按 <code>s</code> 为它写出的每个 <code>BOUNDARY</code> 拷成一个 <code>Polygon</code>，顶点序列与写出的相同。这包括被 <code>s</code> 的负片切到的放置、<code>Region</code> 值的放置（怎样切成多边形由实现决定，第 6 章 6.7.2），以及写出时要拆分的其他值（如超过 8191 点、按区域拆分写出的普通 <code>Polygon</code>，第 10 章 10.3.2）。这样拷贝的结果不取决于当前 cell 的姿态，写出时展开（附录 F F.2 第 4 项）才能逐字节相同；
+</li><li>被 <code>s</code> 的负片删除的文字不拷。
+</li></ul>
+</li><li><strong>结构引用只拷引用，不往下摊</strong>：<code>s</code> 中的每条 <code>SREF</code> 或 <code>AREF</code> 拷成当前 cell 的一条同类引用，被引用的结构不变。原点与阵列步距向量按这次放置的姿态变换后再平移；镜像位与旋转角按 GDS 语义与这次放置的姿态复合，<code>mag</code> 不变；复合后的 <code>angle</code> 规整到 <code>[0, 360)</code>，这次放置是恒等姿态时也一样，再按第 10 章 10.3.8 判定，不能由正规 <code>REAL8</code> 精确表示时报 <code>E10-3</code>。规整的做法与第 6 章 6.4.3 对 <code>text_rec</code> 复合角度的处理相同。其余记录字段（<code>elflags</code>、<code>plex</code>）照抄。需要摊得更深时，在 <code>s</code> 的定义体里对它自己的子结构摊平放置。
+</li><li><strong>特殊层与显式外框</strong>：
+<ul>
+<li>负片层上的图形不是 <code>s</code> 的元素，不拷；它们的作用已体现在第 1 项的结果里；
+</li><li>非输出特殊层（<code>L &lt;= -1</code>，含已释放的 <code>(-1, 0)</code> 及工艺分配的阻挡层，第 7 章 7.1.2）上的图形照常拷贝；
+</li><li><code>s</code> 自身的 <code>set_bbox(box)</code> 显式外框声明属于结构级声明（9.4.3），<strong>不随摊平继承</strong>到当前 cell（第 8 章 8.5.1）。
+</li></ul>
+</li><li><strong>引脚的渲染输出只拷形状，不拷文字</strong>：<code>s</code> 中 <code>place(p)</code> 由 <code>render_pin</code> 渲染出的放置是引脚渲染输出（第 13 章 13.4.2），分两类处理：
+<ul>
+<li>文字以外的放置（矩形、多边形、路径、区域、记录级的面积构造等）按第 1 项照常拷贝，不论画在绘图层还是工艺专用的引脚标记层；
+</li><li>文字（<code>Text</code> 与 <code>text_rec</code>）不拷，不论内容是不是引脚名、写在哪一层：端口不随摊平带过来（9.4.3），留下的标签就成了没有端口的标签；
+</li><li>来源按放置时的事实判定：<code>s</code> 生成时在 <code>render_pin</code> 执行期间产生的放置就是引脚渲染输出（第 8 章 8.3.8），实现在放置时记下，不从 GDS 的层号、文字内容或属性推断。<code>s</code> 用 <code>text()</code> 自己放的文字照常按第 1 项拷贝，即使内容与引脚名相同、写在同一层；
+</li><li>拷进当前 cell 的元素不再算引脚渲染输出：当前 cell 没有那个引脚，第 8 章 8.3.8 对引脚渲染输出的说明与第 17 章 17.2.7 的“pin 渲染图形被切”警告都不适用于它们；拷贝不带声明，被切空时按 9.4.5 不报 <code>E8-6</code>；拷进来的文字被当前 cell 的负片删除时，按普通文字给出 17.2.7 的“标签被删除”警告。
+</li></ul>
+</li></ol>
+<p>逻辑引脚本身按 9.4.3 不跟随。两种少见的情形同样按放置时的事实判定：这次摊平放置本身在当前 cell 的 <code>render_pin</code> 执行期间执行时，拷贝是当前 cell 那个引脚的渲染输出（13.4.2）；<code>s</code> 的 <code>render_pin</code> 放置的结构引用不是文字，按第 2 项拷贝。</p>
+<p>拷贝不改变 <code>s</code>：<code>s</code> 仍是不可变结构，可以再被摊平，也可以按引用放置。</p>
+<p>9.4.3 <strong>只拷元素，不带声明</strong>：<code>s</code> 上的 <code>set_bbox</code> 显式外框声明、逻辑引脚、锚点、障碍（<code>obstruction</code>）、网络声明、器件声明与器件关联、断言与豁免一律不跟随摊平；<code>s</code> 中引用上的网表对应（<code>inst</code>、<code>netmap</code>、<code>devmap</code>）同样不跟随。Laylark 0.1 不提供让引脚或锚点随摊平带过来的选项。拷贝不带 GDS <code>props</code>；记录级构造的其余字段保留。当前 cell 需要对外公开引脚或锚点时，另行 <code>place(pin(...))</code>、<code>anchor(...)</code>：可以先读 <code>s.pins</code>、<code>s.anchors</code>（第 13 章 13.4.6、13.6.2），按这次放置的变换换算后再放置，例如用 <code>from_pin</code>（13.4.5）。</p>
+<p>9.4.4 <strong>能摊平的结构与放置参数</strong>：</p>
+<ul>
+<li>只有本语言生成的结构可以摊平。以 <code>flatten=True</code> 放置外部 GDS 结构（第 12 章）报 <code>E9-5</code>；要取外部结构的几何，用 9.4.7 的回读再放置。<code>s</code> 中含带 <code>abs_mag</code> 或 <code>abs_angle</code> 位的引用时，同样报 <code>E9-5</code>；
+</li><li>摊平放置的有效变换必须是有效正交单位缩放（第 8 章 8.1.5）。可以写 <code>orient</code>，也可以写有效变换相同的原生字段，例如 <code>angle=90</code>。<code>mag != 1</code>、<code>angle</code> 不是 90 的整数倍、<code>abs_mag</code> 或 <code>abs_angle</code> 为真，报 <code>E8-10</code>；
+</li><li>摊平放置不写出引用，因此不接受阵列参数 <code>cols</code>、<code>rows</code>、<code>col_step</code>、<code>row_step</code>，不接受引用记录字段 <code>elflags</code>、<code>plex</code>、<code>props</code>，也不接受网表对应 <code>inst</code>、<code>netmap</code>、<code>devmap</code>，给出非 <code>None</code> 的值报 <code>E8-10</code>；显式传 <code>None</code> 与省略相同（第 8 章 8.1.2）。要摊成阵列，在循环里逐个摊平放置；
+</li><li><code>flatten</code> 只属于结构放置。几何值放置、引脚放置与入口级 <code>place</code> 的签名里没有 <code>flatten</code>，传入就是错误，不论取值，<code>flatten=False</code> 也算：对几何值或 pin 对象报 <code>E8-10</code>（第 8 章 8.1.2），<code>@entry</code> 定义体中的入口级 <code>place</code> 报 <code>E5-5</code>（第 5 章 5.6.3）。在结构放置中，<code>flatten</code> 不是 <code>bool</code> 报 <code>E2-2</code>，<code>flatten=False</code> 与省略相同。
+</li></ul>
+<p>一次摊平放置的放置时错误按 <code>E8-10</code> → <code>E9-5</code> → <code>E8-1</code> → <code>E8-2</code> 的次序报告。</p>
+<p>9.4.5 <strong>网格、负片与诊断</strong>：</p>
+<ul>
+<li><strong>放置时判网格</strong>：每个拷贝按自己的类型在这次放置时判网格（第 8 章 8.2.2）：几何按其写进 GDS 的字段，引用按原点与步距。这次放置的平移 <code>(x, y)</code> 本身不另判。网格上的 <code>s</code> 经正交姿态与网格上的平移得到的拷贝仍在网格上；
+</li><li><strong>cell 结束时</strong>：拷贝与当前 cell 自己放置的图形一样，受当前 cell 同层负片裁剪，并按第 8 章 8.2.3、8.3.6 判定（含 <code>E8-3</code>、<code>E8-4</code>、<code>E8-5</code>）。拷贝不带网络声明，被切空时不报 <code>E8-6</code>；
+</li><li><strong>序号与诊断</strong>：一次摊平放置占一个动态放置序号（第 8 章 8.2.5），它的各个拷贝按 <code>s</code> 中的元素次序排在这个序号之下。cell 结束时的检测按这个次序逐个进行；放置时离网，报告按这个次序第一个离网的拷贝，以及该拷贝按 8.2.5 排序键取的最小项与离网字段总数。拷进来的文字是当前 cell 自己的文字，文字回读的层次路径为空元组（9.2.4）。
+</li></ul>
+<p>9.4.6 <strong>返回值与输出</strong>：</p>
+<ul>
+<li><strong>返回值</strong>：摊平放置返回 <code>None</code>，不产生放置句柄。需要外框、引脚或锚点时从 <code>s</code> 读取，再按这次放置的变换换算，例如 <code>s.bbox().oriented(o).moved(x, y)</code>；
+</li><li><strong>输出可达</strong>：摊平不建立放置引用，因此不使 <code>s</code> 输出可达（第 5 章 5.5.1）。只被摊平、从未按引用放进输出可达结构的 <code>s</code> 是试生成：不写进 GDS（第 10 章 10.5.1），不参与第 11 章的同名冲突检查与合并，不进入结构清单（11.6.1），它登记的断言与豁免不产生断言实例（第 5 章 5.5.2）；
+</li><li><strong>拷成引用的子结构</strong>：9.4.2 第 2 项拷进来的引用属于当前 cell，所引用的结构经当前 cell 照常输出可达。
+</li></ul>
+<p>9.4.7 <strong>回读再放置</strong>：只要子结构的部分层几何、或者对象不能摊平时，可以按层回读（9.1 节），按需施加正交姿态与平移（第 6 章 6.4.2–6.4.3），再作为本 cell 自己的几何值放置（第 8 章 8.1.2 第 1 项）。这样放置的图形同样是本 cell 自己的图形，本 cell 的负片可以切到（第 8 章 8.3.3）。它与摊平放置的区别：</p>
+<ul>
+<li>只得到被显式回读的各层几何点集，是 <code>Region</code> 值，不保留元素类型；
+</li><li>源结构上的网络声明、引脚、锚点、器件关联、断言、豁免以及 GDS <code>props</code> 一律不跟随（Laylark 0.1 不提供保留声明的带属性图形集合复制）；
+</li><li>回读对象可以是外部 GDS 结构与透传放置句柄，全过程照常受 9.3 节回读限制；
+</li><li>设计代码持有的任何层值都可以回读再放置：直接构造的 <code>layer(L, D)</code>、经 <code>tech()</code> 读到的实现类属性，以及工艺实现方法返回的层值（第 7 章 7.4.2）。放置照常按第 8 章 8.2 节判网格。
+</li></ul>
+<p>9.4.8 <strong>摊平用在哪里（资料性说明）</strong>：摊平放置是为工艺包自己的器件 pcell 设的：把通孔、焊盘、电阻头这类自成一块的小辅助 cell 在原点画好，再摊平并入器件，使器件的负片与回读把它们当作器件自己的图形。pcell 以上（阵列、布线、模块）的生成逻辑跨工艺共用，按引用放置子 cell：先生成子 cell，读它的引脚、锚点、图形与外框，算出位置与连线，再按引用放置，不摊平（第 18 章 18.2.4）。这是写法建议，语言不限制摊平放置用在哪里。</p>
+<p>与引脚相关的两条写法说明：</p>
+<ul>
+<li><strong>给摊平用的辅助 cell 用锚点标连接点</strong>：pin 的逻辑端口与标签都不随摊平带过来，只留下渲染出的形状（9.4.2 第 4 项）。专门给摊平用的辅助 cell 宜用锚点（第 13 章 13.6.2）而不是 pin 标出连接点：锚点不产生输出，器件读 <code>s.anchors</code> 按这次放置的变换换算即可；
+</li><li><strong>引脚标记层上的形状照常拷贝</strong>：工艺的 <code>render_pin</code> 若在专用的引脚标记层上另画一份形状（例如开源工艺 SKY130 的 <code>met1.pin</code>），这份形状照常拷进当前 cell，成为没有端口、没有标签的形状。语言分不出它与普通形状，不为此报错；用锚点标连接点的辅助 cell 不会有这类形状。
+</li></ul>
+<p>示例：摊平放置一个小辅助 cell，再用本 cell 的负片切拷贝（纯数，虚构层号 <code>M1 = layer(20, 0)</code>、<code>V12 = layer(21, 0)</code>、<code>M2 = layer(22, 0)</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-dec">@cell</span>(<span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>, name=<span class="c-str">"via12"</span>)
+<span class="c-kw">def</span> <span class="c-def">VIA12</span>():                                   <span class="c-com"># 在原点画好的小辅助 cell</span>
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">4</span>, <span class="c-num">4</span>)), <span class="c-bi">layer</span>=M1)
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">1</span>), (<span class="c-num">3</span>, <span class="c-num">3</span>)), <span class="c-bi">layer</span>=V12)
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">4</span>, <span class="c-num">4</span>)), <span class="c-bi">layer</span>=M2)
+
+<span class="c-dec">@cell</span>(<span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>, name=<span class="c-str">"strap"</span>)
+<span class="c-kw">def</span> <span class="c-def">STRAP</span>():
+    v = VIA12()
+    <span class="c-kw">for</span> i <span class="c-kw">in</span> <span class="c-bi">range</span>(<span class="c-num">3</span>):
+        <span class="c-bi">place</span>(v, x=<span class="c-num">6</span> * i, y=<span class="c-num">0</span>, flatten=<span class="c-const">True</span>)   <span class="c-com"># 三份拷贝都是本 cell 自己的 Box；返回 None</span>
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">0</span>), (<span class="c-num">3</span>, <span class="c-num">1</span>)), <span class="c-bi">layer</span>=M1.neg)   <span class="c-com"># 本 cell 的负片切到第一份拷贝的 M1</span>
+    <span class="c-com"># via12 只被摊平，是试生成，不写进 GDS；strap 的 GDS 中没有 SREF</span></code></pre></figure>
+<p>示例：摊平一个带 pin 与 <code>text()</code> 文字的辅助 cell（纯数，虚构层号同上，<code>render_pin</code> 用 <code>BaseTech</code> 的缺省画法）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code><span class="c-dec">@cell</span>(<span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>, name=<span class="c-str">"via12p"</span>)
+<span class="c-kw">def</span> <span class="c-def">VIA12P</span>():
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">4</span>, <span class="c-num">4</span>)), <span class="c-bi">layer</span>=M1)
+    <span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">1</span>, <span class="c-num">1</span>), (<span class="c-num">3</span>, <span class="c-num">3</span>)), <span class="c-bi">layer</span>=V12)
+    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"top"</span>, <span class="c-bi">layer</span>=M2, shape=<span class="c-bi">box</span>((<span class="c-num">0</span>, <span class="c-num">0</span>), (<span class="c-num">4</span>, <span class="c-num">4</span>)), label_pos=(<span class="c-num">2</span>, <span class="c-num">2</span>)))   <span class="c-com"># 渲染出 M2 上的 Box 与标签 "top"</span>
+    <span class="c-bi">place</span>(<span class="c-bi">text</span>((<span class="c-num">2</span>, <span class="c-num">2</span>), <span class="c-str">"v12"</span>), <span class="c-bi">layer</span>=M1)      <span class="c-com"># text() 自己放的文字</span>
+    <span class="c-bi">anchor</span>(<span class="c-str">"c"</span>, (<span class="c-num">2</span>, <span class="c-num">2</span>))                        <span class="c-com"># 给摊平用的连接点</span>
+
+<span class="c-dec">@cell</span>(<span class="c-bi">tech</span>=<span class="c-bi">BaseTech</span>, name=<span class="c-str">"pair"</span>)
+<span class="c-kw">def</span> <span class="c-def">PAIR</span>():
+    v = VIA12P()
+    <span class="c-bi">place</span>(v, x=<span class="c-num">0</span>, y=<span class="c-num">0</span>, flatten=<span class="c-const">True</span>)
+    <span class="c-bi">place</span>(v, x=<span class="c-num">10</span>, y=<span class="c-num">0</span>, flatten=<span class="c-const">True</span>)
+    <span class="c-com"># 本 cell 得到两份 M1、V12 图形、两份 pin 渲染出的 M2 形状与两条 "v12" 文字；</span>
+    <span class="c-com"># 两条 "top" 标签不拷，pair 没有引脚 top。via12p 若另按引用放置，它的 GDS 里照常有 "top" 标签</span>
+    cx, cy = v.anchors[<span class="c-str">"c"</span>]                    <span class="c-com"># 要公开端口时读锚点，按放置的平移换算后另放 pin</span>
+    <span class="c-bi">place</span>(<span class="c-bi">pin</span>(<span class="c-str">"a"</span>, <span class="c-bi">layer</span>=M2, shape=<span class="c-bi">box</span>((<span class="c-num">10</span>, <span class="c-num">0</span>), (<span class="c-num">14</span>, <span class="c-num">4</span>)), label_pos=(cx + <span class="c-num">10</span>, cy)))</code></pre></figure>
+<p>示例：回读再放置后用本 cell 负片开槽（纯数，虚构层号 <code>M3 = layer(30, 0)</code>）：</p>
+<figure class="code spec-code"><figcaption>python</figcaption><pre><code>seg = BUS_SEG(w=<span class="c-num">4</span>, l=<span class="c-num">20</span>)                        <span class="c-com"># 试生成，不作为引用放置</span>
+<span class="c-bi">place</span>(seg.<span class="c-bi">region</span>(M3).moved(<span class="c-num">10</span>, <span class="c-num">0</span>), <span class="c-bi">layer</span>=M3)    <span class="c-com"># 回读再放置：成为本 cell 自己的 M3 图形</span>
+<span class="c-bi">place</span>(<span class="c-bi">box</span>((<span class="c-num">12</span>, <span class="c-num">1</span>), (<span class="c-num">18</span>, <span class="c-num">3</span>)), <span class="c-bi">layer</span>=M3.neg)      <span class="c-com"># 本 cell 的负片可切到它</span></code></pre></figure>
+<h2 id="s-9-5">9.5 回读依赖与顺序取舍<a class="h-anchor" href="#s-9-5" aria-label="#">#</a></h2>
+<p>9.5.1 <strong>承认顺序依赖</strong>：本 cell 回读（9.1.4 第 1 项）只包含执行到该回读语句之前已放置的图形与结构，后续放置语句可能使更早一次回读得到的区域“过期”。顺序依赖是本语言的有意取舍；语言不把过期回读定义为错误，防线是在最终版图上统一检查的断言（第 16 章；实现级提示归资料性附录 F）。</p>
+<p>9.5.2 <strong>运行时回读依赖记录</strong>：上层回读子结构或外部 GDS 会建立对被回读结构真实几何内容的依赖；实现在求值期间记录回读依赖以支持增量重算（附录 F），但增量缓存必须严格遵守第 5 章 5.4.3 的冷热等价验收要求。</p>
+<h2 id="s-9-6">9.6 本章基本错误<a class="h-anchor" href="#s-9-6" aria-label="#">#</a></h2>
+<p>本章规定下列基本错误（第 20 章统一编号）：</p>
+<ul>
+<li><strong>E9-1（经透传引用的回读结果无法精确表示）</strong>：保守模式下，面积回读、文字回读或在透传放置句柄上查询锚点与引脚时，经透传 <code>SREF</code>/<code>AREF</code>（非正交、非单位缩放或带绝对变换位）精确变换后的结果不能精确表示——面积回读结果不能由 <code>Region</code> 精确表示，被选中文字的位置或查询到的锚点、引脚坐标不是精确有理值（9.1.4、9.3.2、9.3.3；第 8 章 8.1.7）。宽松模式按配置取整，不报本错误（第 0 章 0.4.3）；透传引用对结果没有实际贡献时不报本错误。
+</li><li><strong>E9-2（回读窗口碰到无理轮廓、自相交或未定义轮廓图形）</strong>：面积回读在查询层上（含透传引用内部）碰到满足精确判定式的 P6 无理斜向路径或 P2 圆端路径、顶点外框与窗口内部相交的自相交多边形（自相交多边形无法回读为面积，面积回读的唯一主错误码为本码；直接几何转区域仍用 <code>E6-1</code>），或存在 P1/P7 未定义轮廓路径（9.3.2 第 7 项、9.3.4、9.3.5、9.3.6）。与 <code>E9-1</code> 同时出现时以本码为主错误码；宽松模式不放宽本错误。
+</li><li><strong>E9-3（非法回读窗口参数）</strong>：向 <code>region()</code> 或 <code>texts()</code> 传入既非 <code>None</code> 亦非 <code>Box</code>/<code>Region</code> 的 <code>window</code> 参数（9.1.2）。
+</li><li><strong>E9-4（回读负片层或非法层）</strong>：向图层回读接口传入负片层（<code>D &lt; 0</code>），或向 <code>s.region()</code>、<code>p.region()</code>、<code>texts()</code>/<code>s.texts()</code>/<code>p.texts()</code> 传入非层值（全局 <code>region(x)</code> 首参既非合法几何/列表构造输入亦非层值时按 9.1.4 报 <code>E2-2</code>）（9.1.3、9.1.4、9.2.1）。
+</li><li><strong>E9-5（对象不能摊平）</strong>：以 <code>flatten=True</code> 放置外部 GDS 结构，或被摊平的结构中含带 <code>abs_mag</code> 或 <code>abs_angle</code> 位的引用（9.4.4）。
+</li></ul>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="08-placement.html"><span class="sp-dir">← 上一章</span><b>第 8 章 · 放置、网格与负片</b></a><a class="sp-next" href="10-gds-output.html"><span class="sp-dir">下一章 →</span><b>第 10 章 · GDS 数据模型与输出</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-9-1">9.1 面积几何回读与三种对象</a></li>
+    <li class="lv2"><a href="#s-9-2">9.2 文字回读与规范顺序</a></li>
+    <li class="lv2"><a href="#s-9-3">9.3 透传引用的精确回读与看不透内容的精确判定</a></li>
+    <li class="lv2"><a href="#s-9-4">9.4 摊平放置与回读再放置</a></li>
+    <li class="lv2"><a href="#s-9-5">9.5 回读依赖与顺序取舍</a></li>
+    <li class="lv2"><a href="#s-9-6">9.6 本章基本错误</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN" data-locale="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>附录 F 实现建议 · Laylark 0.1 规范</title>
+<meta name="description" content="Laylark 0.1 规范 附录 F：实现建议（Advice to implementers）。">
+<link rel="icon" type="image/svg+xml" href="../zh/assets/favicon.svg">
+<link rel="stylesheet" href="../zh/assets/site.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('laylark-site-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="spec-page" data-page="spec">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html"><span class="brand-logo"><svg class="mark" width="24" height="24" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg></span><span class="brand-mark">Lay<span>lark</span></span></a>
+    <span class="brand-sub">0.1 规范</span>
+    <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="页面导航" aria-expanded="false" aria-controls="primary-nav"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <nav class="pages" id="primary-nav" aria-label="页面导航">
+      <a href="index.html">规范目录</a>
+      <a href="20-errors.html">错误总表</a>
+      <a href="builtins.html">类型桩</a>
+      <a href="../zh/language.html">中文官网</a>
+      <a href="../en/language.html">English site</a>
+      <a href="https://github.com/layout-lark/laylark">GitHub</a>
+    </nav>
+    <button class="icon-btn toc-btn" id="toc-btn" type="button" aria-label="规范章节目录" aria-expanded="false" aria-controls="toc"><svg class="ico"><use href="#i-list"/></svg></button>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="切换配色主题"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<div class="layout spec-layout has-rail">
+<nav id="toc" class="spec-nav" aria-label="规范章节目录">
+  <p class="toc-title">Laylark 0.1 规范</p>
+  <ul>
+    <li><a href="index.html">总目录 · 0.1 冻结基线</a></li>
+    <li><a href="00-scope.html"><span class="sp-n">0</span><span>范围、用语与一致性</span></a></li>
+    <li><a href="01-syntax.html"><span class="sp-n">1</span><span>文件标记、词法与语法</span></a></li>
+    <li><a href="02-values.html"><span class="sp-n">2</span><span>值与类型</span></a></li>
+    <li><a href="03-evaluation.html"><span class="sp-n">3</span><span>名字、语句与求值</span></a></li>
+    <li><a href="04-modules.html"><span class="sp-n">4</span><span>模块、包与版本</span></a></li>
+    <li><a href="05-cells.html"><span class="sp-n">5</span><span>函数、cell 与入口</span></a></li>
+    <li><a href="06-geometry.html"><span class="sp-n">6</span><span>几何值与区域</span></a></li>
+    <li><a href="07-layers.html"><span class="sp-n">7</span><span>层：GDS 编号、别名与系统层</span></a></li>
+    <li><a href="08-placement.html"><span class="sp-n">8</span><span>放置、网格与负片</span></a></li>
+    <li><a href="09-readback.html"><span class="sp-n">9</span><span>回读与摊平</span></a></li>
+    <li><a href="10-gds-output.html"><span class="sp-n">10</span><span>GDS 数据模型与输出</span></a></li>
+    <li><a href="11-structure-names.html"><span class="sp-n">11</span><span>结构名与合并</span></a></li>
+    <li><a href="12-external-gds.html"><span class="sp-n">12</span><span>外部 GDS 与层映射</span></a></li>
+    <li><a href="13-nets-pins.html"><span class="sp-n">13</span><span>网络、引脚与器件关联</span></a></li>
+    <li><a href="14-netlist.html"><span class="sp-n">14</span><span>网表查询接口</span></a></li>
+    <li><a href="15-connectivity.html"><span class="sp-n">15</span><span>连通规则</span></a></li>
+    <li><a href="16-assertions.html"><span class="sp-n">16</span><span>断言、检查器与豁免</span></a></li>
+    <li><a href="17-reports.html"><span class="sp-n">17</span><span>报告</span></a></li>
+    <li><a href="18-tech.html"><span class="sp-n">18</span><span>工艺接口与工艺实现</span></a></li>
+    <li><a href="19-conformance.html"><span class="sp-n">19</span><span>等价与一致性</span></a></li>
+    <li><a href="20-errors.html"><span class="sp-n">20</span><span>基本错误清单</span></a></li>
+    <li><a href="21-starlark-diff.html"><span class="sp-n">21</span><span>与 Starlark 的差别</span></a></li>
+    <li><a href="appendix-a-builtins.html"><span class="sp-n">A</span><span>内置函数、常数与类型方法清单</span></a></li>
+    <li><a href="appendix-b-assertions.html"><span class="sp-n">B</span><span>内置断言类别目录</span></a></li>
+    <li><a href="appendix-c-format.html"><span class="sp-n">C</span><span>格式化</span></a></li>
+    <li><a href="appendix-d-release.html"><span class="sp-n">D</span><span>（已删除）</span></a></li>
+    <li><a href="appendix-e-delivery.html"><span class="sp-n">E</span><span>交付格式</span></a></li>
+    <li><a class="here" href="appendix-f-implementation.html"><span class="sp-n">F</span><span>实现建议</span></a></li>
+    <li><a href="appendix-g-spice-cdl.html"><span class="sp-n">G</span><span>SPICE/CDL 网表方言读取规则</span></a></li>
+    <li><a href="appendix-h-spectre.html"><span class="sp-n">H</span><span>Spectre 网表方言读取规则</span></a></li>
+    <li><a href="appendix-i-prelude.html"><span class="sp-n">I</span><span>预声明前导库</span></a></li>
+    <li class="sp-sep"><a href="builtins.html"><span class="sp-n">.pyi</span><span>内置类型桩</span></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content spec-main">
+  <article class="spec-article">
+    <details class="spec-toc-inline"><summary>本页小节目录（5 节）</summary><ul><li class="lv2"><a href="#s-f-1">F.1 求值器与精确几何引擎建议</a></li>
+    <li class="lv2"><a href="#s-f-2">F.2 回读、增量计算与检查器扩展性建议</a></li>
+    <li class="lv2"><a href="#s-f-3">F.3 解释器实现路线与原型暴露的典型陷阱</a></li>
+    <li class="lv2"><a href="#s-f-4">F.4 推荐配套工具与辅助工作流</a></li>
+    <li class="lv2"><a href="#s-f-5">F.5 关键性能与正确性验收检查表</a></li></ul></details>
+<header class="spec-head"><p class="spec-crumb"><a href="index.html">Laylark 0.1 规范</a> / <span>附录 F</span><span class="chip">资料性</span></p><h1>附录 F　实现建议（资料性）</h1><p class="spec-en-sub">Advice to implementers · <code>docs/spec/appendix-f-implementation.md</code></p></header>
+<p>本附录汇集工程实现建议、性能关键路径优化、原型暴露的典型实现陷阱以及推荐的配套工具模式。本附录为资料性内容，任何合规实现均可自由选择满足第 19 章等价与一致性要求的内部数据结构与算法。</p>
+<p><strong>性能优先</strong>：每条特性都不能妨碍三件事：按 cell 流式写出 GDS、少占内存、cell 之间并行生成。这是 agent 快速出 GDS 或图片、借此做版图的前提。评估一条特性时说明三点：cell 封口后它要用的数据放在哪里；是否逼实现把几何留在内存里；是否妨碍 cell 之间并行。本附录的建议按这个口径写，F.1 第 1 项与 F.2 第 4 项给出摊平放置的说明。</p>
+<h2 id="s-f-1">F.1 求值器与精确几何引擎建议<a class="h-anchor" href="#s-f-1" aria-label="#">#</a></h2>
+<ol>
+<li><strong>流式层次输出与按 cell 刷盘</strong>：
+<ul>
+<li>每个 <code>@cell</code> 生成结束时立即完成本 cell 的负片裁剪与切后网格检查（第 8 章 8.2.3、8.3 节），并将其定稿的 GDS 元素流序列化写入临时段文件或按内容寻址的段存储，仅在内存中保留该结构的元数据（外框、引脚、锚点、按需回读索引与输出可达引用边）；
+</li><li><strong>摊平放置要用的段信息</strong>：结构刷盘后，摊平放置（第 9 章 9.4）还要用两样信息：每个元素的原值类型（9.4.2 第 1 项：写成 <code>BOUNDARY</code> 的元素原是 <code>Box</code>、<code>Polygon</code>、记录级构造，还是从一次放置切分出来的一块，后者拷成 <code>Polygon</code>；文字原是 <code>Text</code> 还是 <code>text_rec</code>），以及引脚渲染文字在元素流中的序号（9.4.2 第 4 项，按放置时的事实记下）。实现在写段时把它们记进结构元数据，或随段保存；摊平时据此顺序读段、恢复类型并跳过这些文字。结构自己写进 GDS 时照常写出这些文字。按性能优先的三点：封口后的数据在段与它的元数据里；摊平按段顺序读，不逼实现把被摊平结构的几何留在内存；摊平只依赖被摊平结构已经封口，与按引用放置对子结构的依赖相同，不妨碍互不依赖的 cell 并行生成。
+</li><li>全部入口求值零错误完成后，再从输出根集合做一次可达性遍历，将可达结构段流式拼接为最终无压缩 GDS 文件。这样既避免了整颗芯片几何常驻内存，也自然保证出错时零有效输出（第 10 章 10.5.4）。
+</li></ul>
+</li><li><strong>区域按需合并与不可变共享</strong>：
+<ul>
+<li>对连续的 <code>a | b</code> 与几何构造，延迟执行昂贵的平面扫描布尔合并：在尚未查询 <code>.area()</code>、<code>.components()</code>、<code>.contours()</code>、<code>.edges()</code>、负片裁剪或最终写出前，可以将 <code>Region</code> 内部表示为不可变的多边形/矩形列表（带外框缓存），并在 <code>moved</code>/<code>oriented</code> 与冻结快照中以引用计数共享底层不可变节点，显著减少大型阵列与深层重复放置时的内存复制。
+</li></ul>
+</li><li><strong>数在整数时保持整数（E1 性能经验）</strong>：
+<ul>
+<li>第 2 章 2.2.1 要求全部数值表现为任意精度精确有理数，但绝大部分版图坐标与循环计数在运行期实际为小整数（或以公共 <code>dbu</code> 为分母的整数倍）。建议在数值表示中使用<strong>标记联合（tagged union）快路径</strong>：<code>i64</code> 小整数 → 大整数 <code>BigInt</code> → 约分有理数 <code>BigRational</code>，仅在真正出现非整除法或有理小数时升级，并在运算结果为整数时及时回落。E1 基准实测表明，整数快路径可将纯有理几何运算的额外开销从约 <strong>7×–9×</strong> 降至约 <strong>0.92×–1.15×</strong>，同时对语言语义完全透明。
+</li></ul>
+</li><li><strong>不要使用 KLayout 将 <code>Region</code> 写出为 <code>BOUNDARY</code>（E1 实测陷阱）</strong>：
+<ul>
+<li>E1 实验发现，KLayout 将带洞区域通过锁孔桥边转为单条 <code>BOUNDARY</code> 时，在部分斜边或非整数交点场景下会对锁孔桥边执行隐式网格对齐或微小偏移，破坏第 6 章 6.7.1“写出不改点集、仅用规范轮廓顶点”的硬不变式；
+</li><li>推荐在精确有理内核中自实现单调多边形切分或带洞耳切/梯形分解（严格仅使用规范轮廓原有顶点，遇 <span class="math">&gt; 8191</span> 点多边形按确定规则拆分为若干子多边形），并按第 6 章 6.7.2 为该切分算法赋予稳定名称与版本号写入求值报告。
+</li></ul>
+</li><li><strong>斜向路径回读的精确二次根式符号判定（直接遵循第 9 章 9.3.4 第 2 项）</strong>：
+<ul>
+<li>对第 9 章 9.3.4 类别 P6 未耗尽单段斜向无理长路径，不需要也不可采用浮点近似宽度来判定窗口相交；直接利用第 9 章 9.3.4 第 2 项给出的有理系数二次根式 <span class="math">A + B√s</span>（<span class="math">A, B ∈ <span class="m-bb">ℚ</span>, s ∈ <span class="m-bb">ℚ</span><sub>&gt;0</sub></span>）唯一精确符号判定分支：
+<ul>
+<li><span class="math">A = 0</span> 或 <span class="math">B = 0</span> 时直接取非零项符号（同为 <span class="math">0</span> 时值为 <span class="math">0</span>）；
+</li><li><span class="math">A</span> 与 <span class="math">B</span> <strong>同号</strong>时直接取其共同符号（例如 <span class="math">A = B = 1, s = 2</span> 时 <span class="math">1 + √2 &gt; 0</span>，绝不可对同号情形取 <span class="math">A<sup>2</sup> − B<sup>2</sup> s = 1 − 2 = −1</span> 判号！）；
+</li><li>仅当 <span class="math">A</span> 与 <span class="math">B</span> <strong>异号</strong>时，计算精确有理数 <span class="math">Δ = A<sup>2</sup> − B<sup>2</sup> s</span>：<span class="math">Δ &gt; 0</span> 取 <span class="math">A</span> 的符号，<span class="math">Δ &lt; 0</span> 取 <span class="math">B</span> 的符号，<span class="math">Δ = 0</span> 值为 <span class="math">0</span>。
+</li></ul>
+</li><li>在分离轴与精确外框上按此三分支求解，既保证零误差又避免引入通用代数数库。
+</li></ul>
+</li><li><strong>确定性逐字节输出（推荐）</strong>：
+<ul>
+<li>虽然第 19 章仅强制要求实现间几何等价（外部 GDS 记录等价），但推荐实现固定输出 <code>BGNLIB</code>/<code>BGNSTR</code> 零时间戳（或可配置固定时间戳）、按确定拓扑/字典序写出结构与元素，使相同输入在同一实现上逐字节一致，极大方便 CI 缓存与回归比对。
+</li></ul>
+</li></ol>
+<h2 id="s-f-2">F.2 回读、增量计算与检查器扩展性建议<a class="h-anchor" href="#s-f-2" aria-label="#">#</a></h2>
+<ol>
+<li><strong>按层惰性空间索引、实际内容包络 <code>content_envelope</code> 与 <code>stop</code> 局域截断</strong>：
+<ul>
+<li>不要为每个结构预先给所有层建立空间索引；仅在某结构或外部 GDS 首次遭遇对层 <code>(L, D)</code> 的窗口回读或断言查询时，按需构建 R-tree 或二维网格空间索引并缓存；同一结构在父层以不同正交姿态放置多次时，可将查询窗口逆变换到子结构局部坐标后复用同一份局部索引；
+</li><li><strong>空间索引与查看器视口必须基于 <code>content_envelope</code> 而非 <code>s.bbox()</code></strong>：由于 <code>set_bbox(box)</code> 只声明逻辑结构外框 <code>s.bbox()</code> 且允许外延阱、注入层或护环等物理图形伸出 <code>s.bbox()</code>，回读、检查器 R-tree 剔除以及版图查看器渲染剔除<strong>必须使用该结构在相应层上的实际几何内容包络 <code>content_envelope</code></strong>，绝不得用 <code>s.bbox()</code> 裁剪空间查询；
+</li><li><strong>连通提取在 <code>stop</code> 阻断边界的局域截断</strong>：当工艺连通表配置了表级导体 <code>stop={C: blocker}</code> 或规则级 <code>connect(..., stop=..., within=...)</code>（第 15 章 15.1.2）时，空间追踪与连通块切分可在扣除 <code>blocker</code> / 求交 <code>within</code> 后的有效区域上局域建图，避免整片衬底或大面积阱无界合并无关区域。
+</li></ul>
+</li><li><strong>冷热缓存与外部输入重验</strong>：
+<ul>
+<li><code>@cell</code> 复用缓存必须严格纳入第 5 章 5.4.2 全部键要素（含有效改名环境、模块语言版本、逻辑网表传递包含指纹、求值实际能读到的文件——经 <code>load</code>、<code>use</code> 可达的 <code>.lyk</code> 源码与该 cell 读过的外部文件，不用整包内容哈希（5.4.2 第 1、5 项）——所选入口绑定的工艺实现——实现类及其经 <code>load</code>、<code>use</code> 可达的源码，对全部 cell 纳入（5.4.2 第 4 项）——预声明前导库的内容（附录 I I.4.2），以及求值模式和宽松模式的放宽配置）。缓存键用什么哈希算法，规范不作规定，由实现自选；规范只规定键覆盖哪些输入；
+</li><li>外部 GDS 缓存必须按第 12 章重验搜索顺序：即使上次命中的文件内容哈希未变，每次求值仍须按“调用方 <code>.lyk</code> 所在目录 → 解释器搜索路径列表”的顺序重新确定首个命中的文件——在更靠前的目录新增同名文件会改变命中；后续目录中的同名文件不构成歧义。命中文件改变后，<code>md5</code> 校验与读入结果都按新文件重算。
+</li></ul>
+</li><li><strong>大阵列、有界 <code>check_level</code> 包络截断与层次化检查扩展性及跨电气上下文缓存陷阱</strong>：
+<ul>
+<li><strong>有界 <code>check_level</code>（<code>0</code> / <code>&lt;k&gt;</code> / <code>&quot;auto&quot;</code>，第 16 章 16.5.1）与 <code>check_flatten</code> 逐边展开</strong>：建议在每个结构封口刷盘时，随元数据一并写出其 <code>check_flatten</code> 布尔标志、按层的实际几何内容包络 <code>content_envelope</code> 以及公开引脚/阻挡区/锚点（独立检查器读入离线证据时先在逻辑生成 DAG 上自底向上校验 <code>content_envelope</code> 包络覆盖完整性，17.5.1(1)）；对连接/通孔阵列等轻量辅助单元标 <code>@cell(..., check_flatten=True)</code> 使其以 <code>0</code> 深度代价透明展开，而对深度预算耗尽的普通子结构（<code>check_flatten=False</code>）无需加载内部多边形段，遇到包络不足以证明确定结论或可能合并/改变违例单元与豁免配额时按 16.5.1(4) 保守回退 <code>unchecked</code>；
+</li><li><strong>完整复核（<code>check_level = &quot;full&quot;</code>）下的大阵列与层次化缓存</strong>：面对 64×64 等大规模 <code>AREF</code> 阵列，按第 16 章 16.5.2 逐实例展开检查的语义基准，检查器可自由选择任意不违反逐实例语义等价的内部缓存策略：例如最简单的保守策略（以全部检查输入的完整标识加实例放置路径作键，任一输入变化即重算），或更高复用率的优化策略（对只看本结构自身或本实例子树的检查——如 <code>sel.own</code>、<code>assert_keepout(..., scope=&quot;own&quot; | &quot;self&quot;)</code>——按 <code>(结构, 断言)</code> 缓存；<code>scope=&quot;outside&quot;</code> 与 <code>scope=&quot;global&quot;</code> 依赖子树以外的图形，须按实例所处的最终版图环境区分；对连通类断言 <code>assert_isolated</code> / <code>assert_connected</code>，按“子树各声明落入的最终连通块划分 + 这些连通块上的外部网络集合”这一最终版图连通等价类作缓存键，将复杂度从实例数降为互异环境类数）；
+</li><li><strong>避免朴素外框缓存</strong>：需要杜绝的是<strong>在不同电气上下文之间错误复用连通结果</strong>——仅检查子结构外框内有无上层金属遮挡即复用子结构连通结果是<strong>错误</strong>的，因为上层金属可能完全位于子结构外框之外，却从外部绕行将子结构伸出的两个引脚桥接短路。无论是采用上述最终版图连通等价类缓存键，还是采用保守的全输入+放置路径缓存键，只要绝不跨不同最终电气上下文复用，即可避免跨电气上下文误复用错误。
+</li></ul>
+</li><li><strong>摊平放置的写出时展开</strong>：摊平放置的语义是求值时逐元素拷贝（第 9 章 9.4）。实现可以把它当作加速手段改写为“放置时照常记一条内部引用，拼 GDS 时在原处展开”，前提是任何可观察的结果都与逐元素拷贝相同：
+<ul>
+<li>写出的元素、元素次序与字段逐字节相同：展开时按 9.4.2 取被摊平结构封口后的元素，跳过负片层，跳过引脚渲染出的文字（按 F.1 第 1 项记下的序号，9.4.2 第 4 项），去掉 <code>props</code>，按 6.4.2–6.4.4 变换并按当前 cell 自己的元素写出。区域与其他写出时拆分的值，按被摊平结构已经写出的 <code>BOUNDARY</code> 逐个变换，不在当前 cell 中按变换后的区域重新拆分，否则元素的切法与个数都可能不同；
+</li><li>当前 cell 在拷贝所在的层编号上没有负片（负片会切图形、删文字），求值中没有读到这些层的回读（本 cell 回读、对当前结构或经其放置句柄的回读、上层回读与检查），外框与诊断（<code>E8-1</code>、<code>E8-2</code> 及其次序）按逐元素拷贝的结果给出；
+</li><li>被摊平结构只被摊平时，照常按试生成处理，不写进 GDS（9.4.6）。
+</li></ul>
+</li></ol>
+<p>不满足这些条件时按逐元素拷贝求值。写出时展开只是实现建议，不是语义。</p>
+<h2 id="s-f-3">F.3 解释器实现路线与原型暴露的典型陷阱<a class="h-anchor" href="#s-f-3" aria-label="#">#</a></h2>
+<ol>
+<li><strong>解释器工程路线与双来源许可决定</strong>：
+<ul>
+<li>两条可行工程路线为：（a）基于 <code>meta/starlark-rust</code> 改造，或（b）用 Rust 从零编写针对 Laylark 语法子集的字节码/树遍历解释器。动手前强烈建议用小型冒烟验证评估改造 <code>starlark-rust</code> 在四处关键差异上的成本：<strong>顶层装饰器</strong>、<strong>模块顶层控制流与 <code>while</code>/递归</strong>、<strong>精确十进制字面量词法保真（绕过 <code>f64</code> 中转）</strong>以及 <strong><code>@cell</code> 非破坏式对象图冻结快照</strong>；若改造成本高于自写核心，应果断采用独立解释器；
+</li><li><strong>参考实现许可规则（按代码来源分别处理）</strong>：
+<ul>
+<li>凡改自或派生自 <code>meta/starlark-rust</code> 的代码部分，必须继续采用 <strong>Apache-2.0</strong> 许可，完整保留上游许可全文、版权声明、<code>NOTICE</code> 文件以及明确的修改标记；
+</li><li>由本项目全新编写的 Laylark 代码（规范实现核心、几何引擎、GDS 编解码器、独立检查器等）统一采用 <strong><code>MIT OR Apache-2.0</code></strong> 双许可。
+</li></ul>
+</li></ul>
+</li><li><strong>原型实验暴露的实现陷阱清单</strong>：
+<ul>
+<li><em>多边形洞被静默丢弃</em>：提取网络承载区或构建连通导体块时，若仅取外轮廓而丢弃洞轮廓，会误把闭合保护环填满并漏报或误报连通/间距；
+</li><li><em>无条件将斜向路径区域化</em>：把 45° 或一般斜向 <code>PATH</code> 提前离散为多边形会破坏原生 <code>PATH</code> 保真与无理轮廓 <code>E6-2</code>/<code>E8-5</code>/<code>E9-2</code> 判定；
+</li><li><em>混淆逻辑 pin 与渲染结果</em>：逻辑 pin 保留构造时的完整声明（<code>shape</code>、<code>label_pos</code> 等），负片只裁剪工艺实现渲染写出的图形与标签（第 13 章）。实现易犯两类错误：一是把负片切后的渲染几何回写进 pin 对象，使上层从 <code>inst.pins[name]</code> 读到被切过的形状；二是把输出 GDS 的 <code>TEXT</code> 当作端口登记的依据。登记端口应以 <code>place(p)</code> 为准；标签是否被删除只按其实际层与注册点判定，并据此给出第 17 章 17.2.7 的警告；
+</li><li><em>将精确区域参数退化为外接矩形 <code>bbox</code></em>：<code>assert_keepout</code> 的禁布区 <code>region</code>、<code>device</code> 的 <code>region</code>、<code>waiver</code> 的 <code>region</code> 以及 <code>window</code> 必须保留精确 <code>Region</code> 多边形快照，退化为 <code>bbox</code> 会在 L 形/U 形禁布区与硬 IP 引脚扣除区上制造大量误报；
+</li><li><em>按几何差而非来源判定 <code>scope=&quot;outside&quot;</code></em>：<code>assert_keepout</code> 的 <code>&quot;outside&quot;</code> 范围按图形来自哪棵放置子树归属，而不是先减去本实例图形再检查——外来金属与本实例金属完全重合时仍须命中（第 16 章）；
+</li><li><em>在加载阶段访问 <code>tech()</code></em>：工艺实现类的同名初始化方法在加载收尾执行，只能通过 <code>self</code> 读取自身属性，不写类属性（第 3 章 3.7.4 第 2 项）；实现须在加载阶段（含模块顶层调用、<code>def</code> 时求值的默认参数与类初始化方法）直接或间接执行到 <code>tech()</code> 时报错，而不是返回一个尚未绑定的值（第 18 章）；<code>tech()</code> 只在求值阶段返回所绑定实现的工艺视图；
+</li><li><em>按所绑定实现放行 <code>tech()</code> 的成员读取或私有可选参数</em>：在 cell 中经 <code>tech()</code> 读取的成员必须属于该 cell 所声明工艺类（含祖先；元组取并集），否则报 <code>E18-12</code>；且经 <code>tech()</code> 取得的方法与类内 <code>@cell</code> 方法必须永久携带所声明类可见的签名 <code>gate_sig</code>，拦截调用方（含经局部变量、辅助函数回调或 <code>*args</code>/<code>**kwargs</code> 解包）传入所声明接口未公开的实现类尾部私有可选参数（报 <code>E3-8</code>），防止写出换绑另一 PDK 才失败的假可移植代码；入口体中不受此限，方法与类内 <code>@cell</code> 体内经 <code>self</code> 的读取也不受此限（第 18 章 18.2.4、18.4.4）；
+</li><li><em><code>@cell</code> 嵌套内层函数遗漏封闭校验</em>：递归检查 <code>@cell</code> 实参禁止值（5.2.2）或冻结模块全局对象图（2.6.2）时，容易漏掉容器嵌套或闭包捕获槽/绑定方法接收者中藏匿的未冻结容器与函数值；
+</li><li><em>Magic 等外部签核工具的展平边界</em>：部分开源 LVS/DRC 流程（如 Magic 对共享扩散或跨层次手绘阱的处理）在特定层级边界上需要展平输入；这是外部签核工具链适配问题，应由签核导出脚本处理，不应破坏 Laylark 自身的层次 <code>SREF</code>/<code>AREF</code> 输出。
+</li></ul>
+</li></ol>
+<h2 id="s-f-4">F.4 推荐配套工具与辅助工作流<a class="h-anchor" href="#s-f-4" aria-label="#">#</a></h2>
+<ol>
+<li><strong>缺失外部输入收集模式</strong>：交互开发或迁移旧项目时，工具可提供辅助“预检/依赖收集”模式，一次性扫描全部缺失的外部 GDS、网表与包依赖并汇总清单，而不必在遇首个 <code>E4-3</code>/<code>E12-1</code>/<code>E14-1</code> 时中断（该模式不产出合规 GDS，也不是第 0 章 0.4.3 的求值模式）。其中 <code>E14-1</code> 只覆盖 Laylark 侧的网表配置错误（如主网表文件缺失、路径越界）；网表内部 <code>include</code>、选段等由方言适配器读取时发现的问题属于适配器诊断（第 14 章、第 20 章 20.2.1 第 4 项），收集模式可一并汇总，但应标明其诊断来源；
+</li><li><strong>谨慎的负片与回读诊断提示</strong>：对一切顺序回读或未切到东西的负片层发出告警会产生大量无效噪声；若实现提供可选诊断提示，建议<strong>仅在</strong>本 cell 的负片层未切到本 cell 任何正片却与已放置子结构的同层图形重叠时（常见误以为父负片能切子结构的笔误）给出低干扰提示；
+</li><li><strong>工艺实现包自带的测试</strong>：工艺接口与实现都是类（第 18 章）。规则值之间的关系（如 <code>m1_pitch &gt;= m1_w + m1_s</code>）写在接口类的同名初始化方法里，由解释器在加载收尾第 4 步对每个已加载的非 <code>@abstract</code> 具体实现类（作为接收类）执行，排在无残留 <code>ABSTRACT</code> 核对（<code>E2-12</code>）、属性类型核对（<code>E2-2</code>）与方法/类内 <code>@cell</code> 覆盖签名兼容核对（<code>E3-13</code>）之后，不论该实现类是否被本次所选入口绑定；标有 <code>@abstract</code> 的抽象接口类不单独作为接收类初始化，因此接口自己的检查只在各具体实现类上运行。任一检查失败即 <code>fail(...)</code>（<code>E2-9</code>），整次运行失败（第 3 章 3.7.5–3.7.6）。初始化方法只做检查，不写类属性（<code>E3-10</code>）；派生值只用本类常量就能算的写在类体里，接口为每个实现统一算的写成方法（第 3 章 3.7.4 第 2 项）；生成器的尺寸合法性由 PDK 在生成器内用 <code>if</code> 与 <code>fail(...)</code> 检查，语言不提供参数范围声明。因此建议工艺实现包作者为自己的包编写普通测试入口：对各生成器在 PDK 支持的尺寸边界与典型组合上调用（例如某虚构 PDK 支持 <code>w</code> 为 3 到 8 μm 时，分别调用 <code>tech().PMOS(w=3.0)</code>、<code>tech().PMOS(w=8.0)</code> 并确认 <code>tech().PMOS(w=9.0)</code> 在生成器内报错），检查 <code>cell.pins</code> 中是否含有该 PDK 承诺的引脚名（如 <code>g</code>、<code>s</code>、<code>d</code>），以及标准单元/硬宏需要固定拼接边界时是否调用了 <code>set_bbox(box)</code> 声明预期的逻辑结构外框（若下游流程另要求物理 <code>PRBOUNDARY</code> 标记层，则同时检查是否在该物理层放置了相应矩形）；
+</li><li><strong>查看器显示样式、源码回标与旧 GDS 迁移工作流</strong>：显示样式归显示工具，格式不在本规范内；工艺实现可以经标准成员 <code>tool_config</code>（第 18 章 18.1.3）把包内的样式文件指给工具，例如查看器按 <code>&quot;viewer&quot;</code> 键取得样式文件渲染图层配色，这些文件不进 <code>@cell</code> 缓存键，改样式不必重新求值（第 5 章 5.4.2）。查看器还可经 <code>tech().connectivity</code> 从选中的 M1 沿搭接的通孔追踪并高亮相连的上层金属，并借助检查证据中的放置位置与生成链实现“点击版图图形反查源码行号”；从既有遗留 GDS 迁移至参数化 Laylark 源码时，推荐采用“先用记录级构造/外部引用逐元素提升并通过 19.2.2 记录等价验证 → 再分模块重构为参数化 <code>@cell</code> 并以 19.2.1 几何 XOR 门禁护航”的渐进路线。
+</li></ol>
+<h2 id="s-f-5">F.5 关键性能与正确性验收检查表<a class="h-anchor" href="#s-f-5" aria-label="#">#</a></h2>
+<p>实现团队在对接第 19 章一致性测试包前，建议对照下表完成内部回归自测：</p>
+<div class="table-wrap spec-table"><table><thead><tr><th>关注点</th><th>推荐做法</th><th>易踩陷阱（实验来源）</th></tr></thead><tbody><tr><td>精确有理算术</td><td><code>i64</code> → <code>BigInt</code> → <code>BigRational</code> 标记联合快路径</td><td>全程用大有理数导致 7×–9× 性能劣化</td></tr><tr><td><code>Region</code> → <code>BOUNDARY</code> 写出</td><td>自实现精确有理切分器，仅用规范轮廓顶点</td><td>用 KLayout 写锁孔桥边引入隐式网格偏移</td></tr><tr><td>P6 无理斜向路径回读</td><td>按 9.3.4(2) 三分支精确判号（同号取共同符号，异号判 <span class="math">A<sup>2</sup> − B<sup>2</sup> s</span>）</td><td>用浮点近似宽度判定窗口相交或对同号误用平方差</td></tr><tr><td>外部 GDS 缓存</td><td>每次运行按“调用方 <code>.lyk</code> 所在目录 → 解释器搜索路径”顺序重新确定首个命中的文件</td><td>只核对上次命中文件的哈希，漏掉更靠前目录新增的同名文件，导致冷热结果不同</td></tr><tr><td>层次化连通检查缓存与有界 <code>check_level</code> 截断</td><td>完整复核（<code>&quot;full&quot;</code>）禁止跨不同最终电气上下文复用；非 <code>&quot;full&quot;</code> 检查层级先做生成 DAG 自底向上 <code>content_envelope</code> 校验与全树可达断言声明索引，在未展开包络可能合并/改变违例单元或豁免配额时回退 <code>unchecked</code>；空间索引按 <code>content_envelope</code> 而非 <code>s.bbox()</code> 裁剪</td><td>按局部外框有无上层金属缓存漏检外框外绕行短路，或用 <code>set_bbox</code> 缩小的 <code>s.bbox()</code> 裁剪漏掉外延阱/注入图形</td></tr><tr><td>精确区域标注</td><td><code>assert_keepout</code> 禁布区、<code>device</code>/<code>waiver</code> 区域保留精确 <code>Region</code></td><td>退化为 <code>bbox</code> 在 L 形禁布区和硬 IP 引脚上产生大量误报</td></tr><tr><td><code>tech()</code> 访问时点、成员范围与签名守门</td><td>只在求值阶段返回所绑定实现的工艺视图；cell 中只放行所声明类的成员，且经视图取出的方法与类内 <code>@cell</code> 永久携带所声明类可见签名 <code>gate_sig</code></td><td>在加载阶段（模块顶层、默认参数、类初始化方法）放行 <code>tech()</code>；按所绑定实现而不是 cell 的声明判定可读成员（漏报 <code>E18-12</code>），或在把 <code>tech().NMOS</code> 赋给变量/<code>**kwargs</code> 调用时丢失可见签名守门（漏报 <code>E3-8</code>）</td></tr><tr><td>带类型容器标签与 <code>@cell</code> 缓存键</td><td>容器对象自带元素类型标签，传参/赋值做 <span class="math">O(1)</span> 标签核对、单元素写入做 <span class="math">O(1)</span> 校验；缓存键完整编码标量 <code>int</code>/<code>num</code> 运行时种类、字典代表键种类与各级容器标签</td><td>传参时做 <span class="math">O(n)</span> 全容器扫描；或仅按数学值/元素内容做 <code>@cell</code> 缓存键，导致 <code>1</code> 与 <code>1.0</code>、<code>[]</code> 与 <code>list[int]()</code> 串缓存（5.4.2）</td></tr></tbody></table></div>
+<nav class="spec-pager" aria-label="章节导航"><a class="sp-prev" href="appendix-e-delivery.html"><span class="sp-dir">← 上一章</span><b>附录 E · 交付格式</b></a><a class="sp-next" href="appendix-g-spice-cdl.html"><span class="sp-dir">下一章 →</span><b>附录 G · SPICE/CDL 网表方言读取规则</b></a></nav>
+  </article>
+</main>
+<aside class="spec-toc-rail" aria-label="本页小节目录">
+  <p class="toc-title">本页小节</p>
+  <ul>
+    <li class="lv2"><a href="#s-f-1">F.1 求值器与精确几何引擎建议</a></li>
+    <li class="lv2"><a href="#s-f-2">F.2 回读、增量计算与检查器扩展性建议</a></li>
+    <li class="lv2"><a href="#s-f-3">F.3 解释器实现路线与原型暴露的典型陷阱</a></li>
+    <li class="lv2"><a href="#s-f-4">F.4 推荐配套工具与辅助工作流</a></li>
+    <li class="lv2"><a href="#s-f-5">F.5 关键性能与正确性验收检查表</a></li>
+  </ul>
+</aside>
+</div>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <span class="brand-mark foot-mark"><svg class="mark" width="22" height="22" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><path class="mk-m1" d="M4 -6 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L14 -21 L13 -21 L13 -15Z M6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5Z M15 -15.5 L15 -17.5 L17 -17.5 L17 -15.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5Z" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke-width="0.288" stroke-linecap="square"/></svg>Lay<span>lark</span></span>
+      <p>Laylark 0.1 规范冻结基线（中文工作文本，正式发布时以英文文本为准）。代码与站点采用 MIT 许可证，语言规范采用 CC-BY-4.0。首批公开涵盖规范、官方标志与网站，尚无正式命令行发布。最小示例使用虚构层号；开源工艺案例使用 SKY130 与 GF180MCU。</p>
+    </div>
+    <div>
+      <h4>返回与资源</h4>
+      <ul>
+        <li><a href="index.html">Laylark 0.1 规范总目录</a></li>
+        <li><a href="20-errors.html">128 项基本错误总表</a></li>
+        <li><a href="builtins.html">laylark_builtins.pyi 只读类型桩</a></li>
+        <li><a href="../zh/">中文官网</a> · <a href="../en/">English site</a></li>
+        <li><a href="../llms.txt">llms.txt</a></li>
+        <li>代码与站点 MIT · 语言规范 CC-BY-4.0</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="../zh/assets/site.js"></script>
+</body>
+</html>

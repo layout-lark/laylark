@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Laylark viewer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Laylark viewer</h1>
+  <label>项目 <select id="project" aria-label="项目"></select></label>
+  <label>入口 <select id="entry" aria-label="入口"></select></label>
+  <button id="edit" type="button" title="编辑源码（Ctrl+E）；退出编辑时按改动重算" aria-pressed="false">编辑</button>
+  <button id="apply" type="button" title="应用修改并退出编辑（Ctrl+Enter）" hidden>应用并退出</button>
+  <button id="discard" type="button" title="放弃上次应用之后的修改，退出编辑" hidden>放弃修改</button>
+  <button id="save" type="button" title="保存有改动的文件（Ctrl+S）" disabled>保存</button>
+  <span id="dirty" class="dirty"></span>
+  <span id="busy" class="busy" hidden>求值中……</span>
+  <span id="status" role="status"></span>
+  <span id="renderer" class="renderer" title="渲染器"></span>
+</header>
+
+<main class="app" id="app">
+  <section class="pane code" aria-label="源码">
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="editor" id="editor"></div>
+    <div class="cursor-info" id="cursor-info"></div>
+  </section>
+
+  <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" title="拖动调整宽度"></div>
+
+  <section class="pane lay" aria-label="版图">
+    <div class="tools">
+      <button id="fit" type="button" title="适应当前层次（F）">适应窗口</button>
+      <button id="mode" type="button" aria-pressed="false">穿透选择</button>
+      <button id="back" type="button" title="返回上一层（Backspace 或 Alt+↑）">返回</button>
+      <nav id="crumbs" class="crumbs" aria-label="结构路径"></nav>
+      <span id="coord" class="coord"></span>
+      <button id="help" type="button" title="快捷键一览（?）" aria-label="快捷键一览">?</button>
+    </div>
+    <div class="lay-body">
+      <div class="stage" id="stage">
+        <canvas id="gl" aria-label="版图画布"></canvas>
+        <canvas id="ov" aria-hidden="true"></canvas>
+        <div id="stale" class="stale" hidden></div>
+        <div id="empty" class="empty">正在打开……</div>
+      </div>
+      <aside class="side">
+        <div class="side-tabs" role="tablist">
+          <button type="button" data-side="layers" aria-selected="true">层</button>
+          <button type="button" data-side="tree" aria-selected="false">结构</button>
+        </div>
+        <div id="side-layers" class="side-body">
+          <div class="layer-head">
+            <button id="all-on" type="button">全显</button>
+            <button id="all-off" type="button">全隐</button>
+          </div>
+          <div id="layer-source" class="layer-source"></div>
+          <ul id="layers" class="layers"></ul>
+          <p id="layer-impl" class="hint"></p>
+        </div>
+        <div id="side-tree" class="side-body" hidden>
+          <ul id="tree" class="tree"></ul>
+        </div>
+      </aside>
+    </div>
+    <div class="bottom">
+      <div class="side-tabs" role="tablist">
+        <button type="button" data-bottom="info" aria-selected="true">详情</button>
+        <button type="button" data-bottom="problems" aria-selected="false">问题 <span id="nprob"></span></button>
+        <button type="button" data-bottom="warnings" aria-selected="false">告警 <span id="nwarn"></span></button>
+      </div>
+      <div id="info" class="bottom-body"></div>
+      <div id="problems" class="bottom-body" hidden></div>
+      <div id="warnings" class="bottom-body" hidden></div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
