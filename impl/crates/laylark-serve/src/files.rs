@@ -27,6 +27,15 @@ fn local_component(part: Component<'_>) -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn macos_system_root_target(path: &Path) -> Option<&'static str> {
+    match path.to_str() {
+        Some("/tmp") => Some("/private/tmp"),
+        Some("/var") => Some("/private/var"),
+        _ => None,
+    }
+}
+
 pub(crate) fn inspect(path: &Path) -> io::Result<fs::Metadata> {
     let meta = fs::symlink_metadata(path)?;
     #[cfg(windows)]
@@ -36,7 +45,17 @@ pub(crate) fn inspect(path: &Path) -> io::Result<fs::Metadata> {
     };
     #[cfg(not(windows))]
     let link = meta.is_symlink();
-    if link || !local(&fs::canonicalize(path)?) {
+    if link {
+        #[cfg(target_os = "macos")]
+        if let Some(expected) = macos_system_root_target(path) {
+            let target = fs::canonicalize(path)?;
+            if target == Path::new(expected) && local(&target) {
+                return fs::metadata(&target);
+            }
+        }
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    if !local(&fs::canonicalize(path)?) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Ok(meta)

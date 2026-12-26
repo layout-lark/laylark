@@ -1141,7 +1141,11 @@ fn six_thousand_independent_roots_open_in_linear_time() {
     let t0 = Instant::now();
     let d = GdsDesign::new(&b, f.0.clone()).unwrap();
     let elapsed = t0.elapsed();
-    assert!(elapsed.as_secs_f64() < 3.0, "6,000 roots took too long: {elapsed:?}");
+    let limit_secs = if cfg!(debug_assertions) { 30.0 } else { 3.0 };
+    assert!(
+        elapsed.as_secs_f64() < limit_secs,
+        "6,000 roots took too long ({elapsed:?} >= {limit_secs}s)"
+    );
     let bytes = d.query_sidecar().unwrap();
     let side = Sidecar::open(&bytes, u64::MAX).unwrap();
     let stored = side.load_graph(u64::MAX).unwrap();

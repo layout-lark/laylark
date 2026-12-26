@@ -46,10 +46,27 @@ pub(crate) fn spelling(path: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn macos_system_root_target(path: &Path) -> Option<&'static str> {
+    match path.to_str() {
+        Some("/tmp") => Some("/private/tmp"),
+        Some("/var") => Some("/private/var"),
+        _ => None,
+    }
+}
+
 fn inspect(path: &Path) -> Result<Option<fs::Metadata>, Failure> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
             if linked(&meta) {
+                #[cfg(target_os = "macos")]
+                if let Some(expected) = macos_system_root_target(path) {
+                    let target = fs::canonicalize(path)?;
+                    if target == Path::new(expected) {
+                        spelling(&target)?;
+                        return Ok(Some(fs::metadata(&target)?));
+                    }
+                }
                 return Err(Failure::usage("output link"));
             }
             // Check the physical spelling too, including Windows short names.
