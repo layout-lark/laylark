@@ -1,0 +1,327 @@
+@@ frontend-review/f1-box-alias success 0 0
+from __future__ import laylark_0_2
+# expect: success
+# clauses: 2.1.7, 3.1.10, 3.4.3
+
+class C:
+    T = Box
+    def f(self, x: T):
+        return 1
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    if C.f(box((0, 0), (1, 1))) != 1:
+        fail("call")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f1-reject-number E2-2 16 5
+from __future__ import laylark_0_2
+# expect: error E2-2
+# clauses: 2.1.7, 3.1.10, 3.4.3
+
+class C:
+    T = Box
+    def f(self, x: T):
+        return 1
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    C.f(1)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f1-direct-control E2-2 16 5
+from __future__ import laylark_0_2
+# expect: error E2-2
+# clauses: 2.1.7, 3.1.10, 3.4.3
+
+class C:
+    T = Box
+    def f(self, x: Box):
+        return 1
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    C.f(1)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f2-captured-use success 0 0
+from __future__ import laylark_0_2
+# expect: success
+# clauses: 3.1.1, 3.1.4, 4.3.1
+
+class C:
+    xs = [(lambda: use)() for use in [1]]
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    if C.xs != [1]:
+        fail("capture")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f2-local-control success 0 0
+from __future__ import laylark_0_2
+# expect: success
+# clauses: 3.1.1, 3.1.4, 4.3.1
+
+class C:
+    xs = [(lambda: i)() for i in [1]]
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    if C.xs != [1]:
+        fail("capture")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f2-free-use E3-1 6 0
+from __future__ import laylark_0_2
+# expect: error E3-1
+# clauses: 3.1.1, 3.1.4, 4.3.1
+
+class C:
+    xs = [(lambda: use)() for i in [1]]  # <- error
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f3-body-first E2-8 5 27
+from __future__ import laylark_0_2
+# expect: error E3-1
+# clauses: 1.4.2, 3.1.1, 3.1.10, 3.4.4
+
+def f(x=[Missing for i in float]):  # <- error
+    pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f3-reverse-order E3-1 5 25
+from __future__ import laylark_0_2
+# expect: error E2-8
+# clauses: 1.4.2, 3.1.1, 3.1.10, 3.4.4
+
+def f(x=[float for i in Missing]):  # <- error
+    pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f3-legal-binding success 0 0
+from __future__ import laylark_0_2
+# expect: success
+# clauses: 1.4.2, 3.1.1, 3.1.10, 3.4.4
+
+def f(x=[float for float in [1]]):
+    return x
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    if f() != [1]:
+        fail("binding")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f3-outer-iterable E3-1 5 21
+from __future__ import laylark_0_2
+# expect: error E3-1
+# clauses: 1.4.2, 3.1.1, 3.1.10, 3.4.4
+
+def f(x=[i for i in i]):  # <- error
+    pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f4-missing-root E1-5 6 8
+from __future__ import laylark_0_2
+# expect: error E3-1
+# clauses: 1.3.7, 3.1.10
+
+if False:
+    x: Missing.T[int] = []  # <- error
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f4-bound-root E1-5 9 8
+from __future__ import laylark_0_2
+# expect: success
+# clauses: 1.3.7, 3.1.10
+
+class Known:
+    pass
+
+if False:
+    x: Known.T[int] = []
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f4-no-subscript E3-1 6 8
+from __future__ import laylark_0_2
+# expect: error E3-1
+# clauses: 1.3.7, 3.1.10
+
+if False:
+    x: Missing.T = []  # <- error
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f4-invalid-target E1-5 6 0
+from __future__ import laylark_0_2
+# expect: error E1-5
+# clauses: 1.3.7, 3.1.10
+
+xs = [0]
+xs[0]: int = 1  # <- error
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f5-grid-first E3-12 9 27
+from __future__ import laylark_0_2
+# expect: error E3-12
+# clauses: 1.2.4, 3.1.9, 3.6.3, 5.2.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="X{[[0 for GRID in [0]] for DBU in [0]][0][0]}")  # <- error
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f5-dbu-first E3-12 9 27
+from __future__ import laylark_0_2
+# expect: error E3-12
+# clauses: 1.2.4, 3.1.9, 3.6.3, 5.2.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="X{[[0 for DBU in [0]] for GRID in [0]][0][0]}")  # <- error
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+@@ frontend-review/f5-ordinary success 0 0
+from __future__ import laylark_0_2
+# expect: success
+# clauses: 1.2.4, 3.1.9, 3.6.3, 5.2.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="X{[[0 for i in [0]] for j in [0]][0][0]}")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

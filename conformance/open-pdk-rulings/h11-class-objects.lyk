@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: classes are written by their definition identity
+# expect: success
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+# files: cells/kinds.lyk
+# hash text of one_71c0a783026f: cell("cells/kinds.lyk", "ONE")(v=class("cells/kinds.lyk", "Opt"))
+# hash text of one_add841c0f456: cell("cells/kinds.lyk", "ONE")(v=class("BaseTech"))
+# hash text of one_96c9922d6028: cell("cells/kinds.lyk", "ONE")(v=[class("h11-class-objects.lyk", "lyk_Tech")])
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE", "Opt")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE(Opt)), "one_71c0a783026f")
+    assert_eq(str(ONE(BaseTech)), "one_add841c0f456")
+    assert_eq(str(ONE([lyk_Tech])), "one_96c9922d6028")
+    place(TOP())

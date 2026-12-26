@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: annotated slots are checked on loop writes
+# expect: error E2-2
+# clauses: REVIEW-R1 3.3
+# ruling: provisional, slot persistence
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    x: int = 2
+    for x in [1, 2.0]:  # <- error
+        pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+
+# error-column: 5

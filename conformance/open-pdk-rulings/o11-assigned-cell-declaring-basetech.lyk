@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: an inherited class cell retains its defining interface view
+# expect: error E18-12
+# clauses: 18.4.4
+# ruling: review R1 L3, section 9.25
+
+@abstract
+class lyk_Iface(BaseTech):
+    height = 2
+
+    @cell(name="lyk_ptap_{l}")
+    def PTAP(self, l):
+        place(box((0, 0), (l, tech().rise)), layer=layer(20, 0))  # <- error
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    rise = 4
+
+@cell(name="lyk_top", tech=lyk_Impl)
+def TOP():
+    place(tech().PTAP(3))
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+load("./support/other.lyk", OTHER="TOP")
+
+M = layer(1, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(OTHER())
+    assert_count(sel.self_pins(), 1, name="A")
+    waiver("ambiguous", target="TOP:A")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

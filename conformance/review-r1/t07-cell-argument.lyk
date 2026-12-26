@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: cell arguments must satisfy annotations before the body runs
+# expect: error E2-2
+# clauses: 5.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="count", tech=BaseTech)
+def COUNT(nf: int = 1):
+    fail("body must not run")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    COUNT(nf=4.0)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+
+# error-column: 5

@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: untyped formals do not infer a tag from literal contents
+# expect: success
+# clauses: 2.4.6, 3.4.3, R8-4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def identity(xs):
+    return xs
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = identity([1])
+    xs.append("x")
+    assert_eq(xs, [1, "x"])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

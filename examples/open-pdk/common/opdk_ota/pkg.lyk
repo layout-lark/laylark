@@ -1,0 +1,170 @@
+from __future__ import laylark_0_1
+package(name="opdk_ota", version="0.1.0", exports=["OTA", "REFMIM"])
+
+# Standalone five-transistor OTA (first version, single transistors) and MIM reference wrapper.
+# Depends only on `HasMim` (core CMOS + MIM capacitor); requires no external SPICE netlist.
+
+IFC = use("opdk_cmos", version="0.1.0")
+
+
+def _cols(h: Placement, name: str) -> list:
+    return [p.shape.cx for p in h.pins[name]]
+
+
+def _mid(b: Box) -> tuple:
+    return (floor(b.cx, GRID), floor(b.cy, GRID))
+
+
+def _strap(t: IFC.OpenCmos, xs: list, more: list, y: num, v12_vh: Structure, m2_w: num) -> Box:
+    hw: num = ceil(v12_vh.region(t.l_m2).bbox().width / 2, GRID)
+    for x in xs:
+        place(v12_vh, x=x, y=y)
+    allx = xs + more
+    wire = path([(min(allx) - hw, y), (max(allx) + hw, y)], width=m2_w)
+    place(wire, layer=t.l_m2)
+    return wire.bbox()
+
+
+def _strap_ys(t: IFC.OpenCmos, h: Placement, v12_vh: Structure, m2_w: num) -> tuple:
+    hh: num = ceil(max(v12_vh.region(t.l_m1).bbox().height, m2_w) / 2, GRID)
+    s = h.pins["s"][0].shape
+    lo: num = ceil(s.y0 + hh, GRID)
+    hi: num = floor(s.y1 - hh, GRID)
+    if hi - lo < m2_w + t.metal_space(t.l_m2, m2_w, 0):
+        fail("W too small for two S/D straps")
+    return lo, hi
+
+
+def _cap_hookup_m2(t: IFC.HasMim, c: num, rext: num, xo: num, ym: num, xr: num, yv: num) -> Placement:
+    lp = t.l_mim_pin
+    v2p = t.VIA(t.l_m2, lp, lo_dir="v", hi_dir="h")
+    v1p = t.VIA(t.l_m1, lp, lo_dir="v", hi_dir="h")
+    r_lp = t.metal_rules(lp)
+    wl: num = ceil(max(r_lp["w"], v2p.region(lp).bbox().height, v1p.region(lp).bbox().height), 2 * GRID)
+    sl: num = r_lp["s"]
+    if ym - yv < wl + sl:
+        fail("no room between out and vss capacitor routes")
+    rext = max(rext, xr + v1p.bbox().x1, xo + v2p.bbox().x1)
+    cap = t.MIM(c, c)
+    mb = cap.bbox()
+    tp = cap.pins["top"][0].shape
+    cx: num = ceil(rext + max(t.mim_bot_s, sl) - mb.x0, GRID)
+    cy: num = floor(ym - tp.cy, GRID)
+    if cy + mb.y0 < yv + wl / 2 + sl:
+        cy = ceil(yv + wl / 2 + sl - mb.y0, GRID)
+    hc = place(cap, x=cx, y=cy)
+    tpp = hc.pins["top"][0].shape
+    bpp = hc.pins["bot"][0].shape
+    place(v2p, x=xo, y=ym)
+    if ym - wl / 2 >= tpp.y0 and ym + wl / 2 <= tpp.y1:
+        place(path([(xo, ym), (tpp.x0 + wl, ym)], width=wl), layer=lp)
+    else:
+        xt: num = ceil(tpp.x0 + wl / 2, GRID)
+        place(path([(xo, ym), (xt, ym), (xt, tpp.cy)], width=wl, pathtype=2), layer=lp)
+    place(v1p, x=xr, y=yv)
+    xb: num = ceil(bpp.x0 + wl / 2, GRID)
+    place(path([(xr, yv), (xb, yv), (xb, bpp.cy)], width=wl, pathtype=2), layer=lp)
+    return hc
+
+
+@cell(name="ota5_w{name_num(w)}_l{name_num(l)}_f{nf}_c{name_num(c)}", tech=IFC.HasMim)
+def OTA(w: num = 2, l: num = 0.5, nf: int = 2, c: num = 6) -> Structure:
+    """Five-transistor OTA built from single MOS generators, PDK guard rings, and native path."""
+    t: IFC.HasMim = tech()
+    if nf < 2 or nf % 2 != 0:
+        fail("OTA needs an even finger count of at least 2")
+
+    v12_vh = t.VIA(t.l_m1, t.l_m2, lo_dir="v", hi_dir="h")
+    v12_hh = t.VIA(t.l_m1, t.l_m2, lo_dir="h", hi_dir="h")
+    s_m1: num = t.metal_rules(t.l_m1)["s"]
+    s_m2: num = t.metal_rules(t.l_m2)["s"]
+    m2_w: num = ceil(max(t.metal_rules(t.l_m2)["w"],
+                         v12_vh.region(t.l_m2).bbox().height,
+                         v12_hh.region(t.l_m2).bbox().height), 2 * GRID)
+    ww: num = ceil(t.metal_rules(t.l_m2)["w"], 2 * GRID)
+
+    # Devices: all gate straps below their diffusion.
+    m5 = t.NMOS(w, 2 * l, nf=2 * nf, gate="b")
+    mp = t.NMOS(w, l, nf=nf, gate="b")
+    ml = t.PMOS(w, 2 * l, nf=nf, gate="b")
+    b5, bp, bl = m5.bbox(), mp.bbox(), ml.bbox()
+    dgap: num = ceil(max(t.imp_s, t.diff_s, t.poly_s, s_m1, s_m2), GRID)
+    pitch: num = ceil(max(bp.width, bl.width) + dgap, 2 * GRID)
+
+    ya: num = 0
+    yb: num = ceil(b5.y1 - bp.y0 + dgap, GRID)
+    xa: num = floor(-(b5.x0 + b5.x1) / 2, GRID)
+    x1: num = floor(-pitch / 2 - (bp.x0 + bp.x1) / 2, GRID)
+    x2: num = floor(pitch / 2 - (bp.x0 + bp.x1) / 2, GRID)
+    x3: num = floor(-pitch / 2 - (bl.x0 + bl.x1) / 2, GRID)
+    x4: num = floor(pitch / 2 - (bl.x0 + bl.x1) / 2, GRID)
+    dx0: num = min(xa + b5.x0, x1 + bp.x0, x3 + bl.x0)
+    dx1: num = max(xa + b5.x1, x2 + bp.x1, x4 + bl.x1)
+
+    margin: num = t.ring_margin((t.l_m1,))
+    p_free = box((dx0 - margin, ya + b5.y0 - margin), (dx1 + margin, yb + bp.y1 + margin))
+    n_y0: num = ceil(p_free.y1 + t.ring_pair_gap((t.l_m1, t.l_m2)), GRID)
+    yc: num = n_y0 + ceil(margin - bl.y0, GRID)
+    n_free = box((dx0 - margin, n_y0), (dx1 + margin, yc + bl.y1 + margin))
+    hp = place(t.PRING_AROUND(p_free))
+    hn = place(t.NRING_AROUND(n_free))
+    xl: num = hp.anchors["line"].x0
+    xr: num = hp.anchors["line"].x1
+
+    h5 = place(m5, x=xa, y=ya)
+    h1 = place(mp, x=x1, y=yb)
+    h2 = place(mp, x=x2, y=yb)
+    h3 = place(ml, x=x3, y=yc)
+    h4 = place(ml, x=x4, y=yc)
+    t.ring_fits(hp, (h5, h1, h2), margin)
+    t.ring_fits(hn, (h3, h4), margin)
+
+    # S/D straps on l_m2 and vertical interconnects between rows.
+    a_lo, a_hi = _strap_ys(t, h5, v12_vh, m2_w)
+    b_lo, b_hi = _strap_ys(t, h1, v12_vh, m2_w)
+    c_lo, c_hi = _strap_ys(t, h3, v12_vh, m2_w)
+    xv: num = _cols(h1, "d")[0]
+    xo: num = _cols(h2, "d")[-1]
+    _strap(t, _cols(h5, "s") + [xl], [], a_lo, v12_vh, m2_w)
+    _strap(t, _cols(h5, "d"), [0], a_hi, v12_vh, m2_w)
+    _strap(t, _cols(h1, "s") + _cols(h2, "s"), [], b_lo, v12_vh, m2_w)
+    _strap(t, _cols(h1, "d"), [], b_hi, v12_vh, m2_w)
+    _strap(t, _cols(h2, "d"), [], b_hi, v12_vh, m2_w)
+    _strap(t, _cols(h3, "d"), [xv], c_lo, v12_vh, m2_w)
+    _strap(t, _cols(h4, "d"), [xo], c_lo, v12_vh, m2_w)
+    _strap(t, _cols(h3, "s") + _cols(h4, "s") + [xl], [], c_hi, v12_vh, m2_w)
+    place(path([(0, a_hi), (0, b_lo)], width=ww, pathtype=2), layer=t.l_m2)
+    place(path([(xv, b_hi), (xv, c_lo)], width=ww, pathtype=2), layer=t.l_m2)
+    ow = path([(xo, b_hi), (xo, c_lo)], width=ww, pathtype=2)
+    place(ow, layer=t.l_m2)
+
+    # Mirror gates: join M3/M4 on l_m1, rise via v12_hh at x = 0, link to node x.
+    g3 = h3.pins["g"][0].shape
+    g4 = h4.pins["g"][0].shape
+    place(box((g3.x0, g3.y0), (g4.x1, g4.y1)), layer=t.l_m1)
+    ygc: num = floor(g3.cy, GRID)
+    place(v12_hh, x=0, y=ygc)
+    ys: num = min(ygc, floor(c_lo - m2_w / 2 - s_m2 - ww / 2, GRID))
+    if ys - ww / 2 - s_m2 < b_hi + m2_w / 2:
+        fail("no room for the mirror gate-to-drain link")
+    if ys != ygc:
+        place(path([(0, ygc), (0, ys), (xv, ys)], width=ww, pathtype=2), layer=t.l_m2)
+    else:
+        place(path([(0, ys), (xv, ys)], width=ww, pathtype=2), layer=t.l_m2)
+
+    _cap_hookup_m2(t, c, max(hp.bbox().x1, hn.bbox().x1), xo, floor((b_hi + c_lo) / 2, GRID), xr, a_lo)
+
+    # Pins (no set_bbox / prBoundary on analog module).
+    for name, h in (("inp", h1), ("inn", h2), ("vbias", h5)):
+        s = h.pins["g"][0].shape
+        place(pin(name, layer=t.l_m1, shape=s, label_pos=_mid(s), direction="input", use="analog"))
+    place(pin("out", layer=t.l_m2, shape=ow.bbox(), label_pos=(xo, floor((b_hi + ys) / 2, GRID)),
+              direction="output", use="analog"))
+    place(pin("vdd", layer=t.l_m1, shape=hn.pins["b"][0].shape, label_pos=(xl, c_hi), use="power"))
+    place(pin("vss", layer=t.l_m1, shape=hp.pins["b"][0].shape, label_pos=(xl, a_lo), use="ground"))
+
+
+@cell(name="refmim", tech=IFC.HasMim)
+def REFMIM() -> Structure:
+    """5 x 5 um MIM capacitor for comparison with the PDK's reference PCell."""
+    place(tech().MIM(5, 5))

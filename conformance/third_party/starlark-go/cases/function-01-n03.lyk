@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 64-67 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+Y = lambda f: (lambda x: x(x))(lambda y: f(lambda *args: y(y)(*args)))
+fibgen = lambda fib: lambda x: (x if x<2 else fib(x-1)+fib(x-2))
+fib2 = Y(fibgen)
+assert_eq([fib2(x) for x in range(10)], [0, 1, 1, 2, 3, 5, 8, 13, 21, 34])
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: an irrational path bbox rounds to GRID and a rational bbox is not rounded
+# expect: success
+# clauses: 6.5.1, 6.2.5
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.01
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.01)
+def lyk_entry():
+    wire = path([(0, 0), (0.02, 0.02)], width=0.01)
+    assert_eq(corners(wire.bbox()), (-0.01, -0.01, 0.03, 0.03))
+    fine = box((0.001, 0.002), (0.003, 0.004))
+    assert_eq(corners(fine.bbox()), (0.001, 0.002, 0.003, 0.004))
+    place(TOP())

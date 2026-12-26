@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: same repr with distinct kinds or container tags yields distinct names
+# expect: success
+# ruling: H2, REVIEW-R2 4.2
+# clauses: 11.1.2, REVIEW-R1 3.4
+load("./testlib.lyk", "assert_eq")
+
+# hash text: cell("k04-hash-text.lyk", "OBS")(x=1)
+# hash text: cell("k04-hash-text.lyk", "OBS")(x=[])
+# hash text: cell("k04-hash-text.lyk", "OBS")(x=num(1))
+# hash text: cell("k04-hash-text.lyk", "OBS")(x=list[int]([]))
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="obs_{arg_hash()}", tech=BaseTech)
+def OBS(x):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(OBS(1)), "obs_3f74817a0254")
+    assert_eq(str(OBS(1.0)), "obs_de7cec2d1c8d")
+    assert_eq(str(OBS([])), "obs_6e7b698ceaa6")
+    assert_eq(str(OBS(list[int]())), "obs_7c7d9ef03f21")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

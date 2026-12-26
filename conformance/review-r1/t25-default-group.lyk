@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: a grouped default points to its value
+# expect: error E2-2
+# clauses: REVIEW-R1 9.4
+# ruling: provisional, definition check, REVIEW-R1 9.2
+
+# error-column: 9
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def bad(x: int = (
+        1.0  # <- error
+)):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,42 @@
+from __future__ import laylark_0_2
+# title: copies made while render_pin runs are pin output, so a later flatten drops texts
+# expect: success
+# clauses: 9.4.2
+# ruling: detail confirmed by the lead 2026-12-08
+# gds: structures lyk_top, lyk_mid
+# gds: lyk_mid rect 20/0 0,0 1,1
+# gds: lyk_mid text 20/0 0.5,0.5 "g"
+# gds: lyk_mid rect 22/0 0,0 2,2
+# gds: lyk_top rect 20/0 0,0 1,1
+# gds: lyk_top rect 22/0 0,0 2,2
+# gds: lyk_top sref lyk_mid 10,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+    def render_pin(self, p):
+        place(INNER(), flatten=True)
+        place(p.shape, layer=p.layer)
+
+M1 = layer(20, 0)
+M2 = layer(22, 0)
+
+@cell(name="lyk_inner", tech=BaseTech)
+def INNER():
+    place(box((0, 0), (1, 1)), layer=M1)
+    place(text((0.5, 0.5), "g"), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(pin("x", layer=M2, shape=box((0, 0), (2, 2))))
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    m = MID()
+    place(m, flatten=True)
+    place(m, x=10)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

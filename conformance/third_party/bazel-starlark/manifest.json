@@ -1,0 +1,6930 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "repo": "https://github.com/bazelbuild/starlark",
+  "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+  "license": "Apache-2.0"
+ },
+ "generator": "conformance/tools/convert.py",
+ "summary": {
+  "cases": 149,
+  "by_disposition_and_result": {
+   "adjusted/error": 2,
+   "adjusted/success": 1,
+   "unchanged/error": 107,
+   "unchanged/success": 39
+  },
+  "assertion_sites_upstream": 754,
+  "assertion_sites_distinct": 710,
+  "assertion_sites_in_cases": 753,
+  "excluded_entries": {
+   "assertion": 1
+  }
+ },
+ "cases": [
+  {
+   "id": "bazel-starlark/java-all-any-01",
+   "file": "cases/java-all-any-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 23
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/all_any.star",
+    "lines": [
+     1,
+     35
+    ]
+   },
+   "sites": [
+    2,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    16,
+    17,
+    20,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    33,
+    34
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-all-any-02",
+   "file": "cases/java-all-any-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/all_any.star",
+    "lines": [
+     37,
+     37
+    ]
+   },
+   "sites": [
+    37
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-all-any-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -33
+  },
+  {
+   "id": "bazel-starlark/java-all-any-03",
+   "file": "cases/java-all-any-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/all_any.star",
+    "lines": [
+     39,
+     39
+    ]
+   },
+   "sites": [
+    39
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-all-any-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -35
+  },
+  {
+   "id": "bazel-starlark/java-all-any-04",
+   "file": "cases/java-all-any-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/all_any.star",
+    "lines": [
+     41,
+     41
+    ]
+   },
+   "sites": [
+    41
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-all-any-04.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -37
+  },
+  {
+   "id": "bazel-starlark/java-all-any-05",
+   "file": "cases/java-all-any-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/all_any.star",
+    "lines": [
+     43,
+     43
+    ]
+   },
+   "sites": [
+    43
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-all-any-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -39
+  },
+  {
+   "id": "bazel-starlark/java-and-or-not-01",
+   "file": "cases/java-and-or-not-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.1.5",
+    "3.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 31
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/and_or_not.star",
+    "lines": [
+     1,
+     43
+    ]
+   },
+   "sites": [
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12,
+    13,
+    15,
+    16,
+    17,
+    20,
+    21,
+    23,
+    24,
+    25,
+    27,
+    28,
+    30,
+    31,
+    33,
+    34,
+    36,
+    37,
+    39,
+    40,
+    42,
+    43
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-dict-01",
+   "file": "cases/java-dict-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.3",
+    "2.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 18
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/dict.star",
+    "lines": [
+     1,
+     40
+    ]
+   },
+   "sites": [
+    7,
+    8,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    22,
+    26,
+    30,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-dict-02",
+   "file": "cases/java-dict-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.3",
+    "2.4.4",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/dict.star",
+    "lines": [
+     42,
+     42
+    ]
+   },
+   "sites": [
+    42
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-dict-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -38
+  },
+  {
+   "id": "bazel-starlark/java-dict-03",
+   "file": "cases/java-dict-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.3",
+    "2.4.4",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/dict.star",
+    "lines": [
+     44,
+     44
+    ]
+   },
+   "sites": [
+    44
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-dict-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -40
+  },
+  {
+   "id": "bazel-starlark/java-dict-04",
+   "file": "cases/java-dict-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.3",
+    "2.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/dict.star",
+    "lines": [
+     46,
+     63
+    ]
+   },
+   "sites": [
+    61,
+    62,
+    63
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -42
+  },
+  {
+   "id": "bazel-starlark/java-dict-05",
+   "file": "cases/java-dict-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.3",
+    "2.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/dict.star",
+    "lines": [
+     65,
+     87
+    ]
+   },
+   "sites": [
+    76,
+    85,
+    86,
+    87
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -61
+  },
+  {
+   "id": "bazel-starlark/java-equality-01",
+   "file": "cases/java-equality-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 53
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/equality.star",
+    "lines": [
+     1,
+     69
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    27,
+    28,
+    29,
+    30,
+    31,
+    34,
+    35,
+    36,
+    37,
+    40,
+    41,
+    42,
+    43,
+    46,
+    47,
+    48,
+    49,
+    52,
+    53,
+    54,
+    55,
+    56,
+    58,
+    59,
+    60,
+    61,
+    63,
+    64,
+    65,
+    66,
+    68,
+    69
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-int-01",
+   "file": "cases/java-int-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.5",
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 37
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int.star",
+    "lines": [
+     1,
+     62
+    ]
+   },
+   "sites": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    11,
+    12,
+    13,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    44,
+    45,
+    51,
+    53,
+    55,
+    57,
+    59
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-int-02",
+   "file": "cases/java-int-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.5",
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int.star",
+    "lines": [
+     64,
+     64
+    ]
+   },
+   "sites": [
+    64
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "java-int-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -60
+  },
+  {
+   "id": "bazel-starlark/java-int-03",
+   "file": "cases/java-int-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.5",
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int.star",
+    "lines": [
+     66,
+     66
+    ]
+   },
+   "sites": [
+    66
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "java-int-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -62
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-01",
+   "file": "cases/java-int-constructor-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 19
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     1,
+     20
+    ]
+   },
+   "sites": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-02",
+   "file": "cases/java-int-constructor-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     22,
+     22
+    ]
+   },
+   "sites": [
+    22
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -18
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-03",
+   "file": "cases/java-int-constructor-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     24,
+     24
+    ]
+   },
+   "sites": [
+    24
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -20
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-04",
+   "file": "cases/java-int-constructor-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     26,
+     26
+    ]
+   },
+   "sites": [
+    26
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-constructor-04.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -22
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-05",
+   "file": "cases/java-int-constructor-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     28,
+     28
+    ]
+   },
+   "sites": [
+    28
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -24
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-06",
+   "file": "cases/java-int-constructor-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     30,
+     30
+    ]
+   },
+   "sites": [
+    30
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-06.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -26
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-07",
+   "file": "cases/java-int-constructor-07.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     32,
+     32
+    ]
+   },
+   "sites": [
+    32
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-07.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -28
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-08",
+   "file": "cases/java-int-constructor-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     34,
+     34
+    ]
+   },
+   "sites": [
+    34
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-08.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -30
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-09",
+   "file": "cases/java-int-constructor-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     36,
+     36
+    ]
+   },
+   "sites": [
+    36
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-09.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -32
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-10",
+   "file": "cases/java-int-constructor-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     38,
+     38
+    ]
+   },
+   "sites": [
+    38
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-constructor-10.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -34
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-11",
+   "file": "cases/java-int-constructor-11.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     40,
+     40
+    ]
+   },
+   "sites": [
+    40
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-constructor-11.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -36,
+   "ruling": "G01, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-12",
+   "file": "cases/java-int-constructor-12.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     42,
+     42
+    ]
+   },
+   "sites": [
+    42
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-constructor-12.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -38,
+   "ruling": "G01, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-int-constructor-13",
+   "file": "cases/java-int-constructor-13.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_constructor.star",
+    "lines": [
+     44,
+     44
+    ]
+   },
+   "sites": [
+    44
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-constructor-13.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -40,
+   "ruling": "G01, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-int-function-01",
+   "file": "cases/java-int-function-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 6
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     1,
+     12
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    4,
+    5,
+    10,
+    11
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-int-function-02",
+   "file": "cases/java-int-function-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     14,
+     14
+    ]
+   },
+   "sites": [
+    14
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-function-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -10
+  },
+  {
+   "id": "bazel-starlark/java-int-function-04",
+   "file": "cases/java-int-function-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 6
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     20,
+     33
+    ]
+   },
+   "sites": [
+    23,
+    24,
+    25,
+    26,
+    30,
+    32
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -16
+  },
+  {
+   "id": "bazel-starlark/java-int-function-07",
+   "file": "cases/java-int-function-07.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     40,
+     43
+    ]
+   },
+   "sites": [
+    43
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-07.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -36
+  },
+  {
+   "id": "bazel-starlark/java-int-function-08",
+   "file": "cases/java-int-function-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     45,
+     48
+    ]
+   },
+   "sites": [
+    48
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-08.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -41
+  },
+  {
+   "id": "bazel-starlark/java-int-function-09",
+   "file": "cases/java-int-function-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     50,
+     53
+    ]
+   },
+   "sites": [
+    53
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-09.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -46
+  },
+  {
+   "id": "bazel-starlark/java-int-function-10",
+   "file": "cases/java-int-function-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     55,
+     58
+    ]
+   },
+   "sites": [
+    58
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-10.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -51
+  },
+  {
+   "id": "bazel-starlark/java-int-function-11",
+   "file": "cases/java-int-function-11.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     60,
+     63
+    ]
+   },
+   "sites": [
+    63
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-11.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -56
+  },
+  {
+   "id": "bazel-starlark/java-int-function-12",
+   "file": "cases/java-int-function-12.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     65,
+     68
+    ]
+   },
+   "sites": [
+    68
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-12.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -61
+  },
+  {
+   "id": "bazel-starlark/java-int-function-13",
+   "file": "cases/java-int-function-13.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 10
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     70,
+     81
+    ]
+   },
+   "sites": [
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -66
+  },
+  {
+   "id": "bazel-starlark/java-int-function-15",
+   "file": "cases/java-int-function-15.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     87,
+     90
+    ]
+   },
+   "sites": [
+    90
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-15.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -83
+  },
+  {
+   "id": "bazel-starlark/java-int-function-16",
+   "file": "cases/java-int-function-16.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     92,
+     95
+    ]
+   },
+   "sites": [
+    95
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-16.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -88
+  },
+  {
+   "id": "bazel-starlark/java-int-function-17",
+   "file": "cases/java-int-function-17.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     97,
+     100
+    ]
+   },
+   "sites": [
+    100
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-17.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -93
+  },
+  {
+   "id": "bazel-starlark/java-int-function-18",
+   "file": "cases/java-int-function-18.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     102,
+     105
+    ]
+   },
+   "sites": [
+    105
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-18.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -98
+  },
+  {
+   "id": "bazel-starlark/java-int-function-19",
+   "file": "cases/java-int-function-19.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     107,
+     110
+    ]
+   },
+   "sites": [
+    110
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-19.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -103
+  },
+  {
+   "id": "bazel-starlark/java-int-function-20",
+   "file": "cases/java-int-function-20.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     112,
+     115
+    ]
+   },
+   "sites": [
+    115
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-function-20.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -108
+  },
+  {
+   "id": "bazel-starlark/java-int-function-21",
+   "file": "cases/java-int-function-21.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 8
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     117,
+     127
+    ]
+   },
+   "sites": [
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -113
+  },
+  {
+   "id": "bazel-starlark/java-int-function-22",
+   "file": "cases/java-int-function-22.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     129,
+     132
+    ]
+   },
+   "sites": [
+    132
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-int-function-22.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -125
+  },
+  {
+   "id": "bazel-starlark/java-int-function-23",
+   "file": "cases/java-int-function-23.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     134,
+     137
+    ]
+   },
+   "sites": [
+    137
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-function-23.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -130,
+   "ruling": "G01, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-int-function-24",
+   "file": "cases/java-int-function-24.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     139,
+     142
+    ]
+   },
+   "sites": [
+    142
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-function-24.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -135,
+   "ruling": "G01, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-int-function-25",
+   "file": "cases/java-int-function-25.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.2.9",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/int_function.star",
+    "lines": [
+     144,
+     147
+    ]
+   },
+   "sites": [
+    147
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-int-function-25.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -140,
+   "ruling": "G01, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-01",
+   "file": "cases/java-list-mutation-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     1,
+     19
+    ]
+   },
+   "sites": [
+    6,
+    9,
+    12,
+    15,
+    18
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-02",
+   "file": "cases/java-list-mutation-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     21,
+     24
+    ]
+   },
+   "sites": [
+    24
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-11",
+    "file": "java-list-mutation-02.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -17
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-03",
+   "file": "cases/java-list-mutation-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     26,
+     34
+    ]
+   },
+   "sites": [
+    31,
+    33
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -22
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-04",
+   "file": "cases/java-list-mutation-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     36,
+     39
+    ]
+   },
+   "sites": [
+    39
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-11",
+    "file": "java-list-mutation-04.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -32
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-05",
+   "file": "cases/java-list-mutation-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     41,
+     48
+    ]
+   },
+   "sites": [
+    47
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -37
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-06",
+   "file": "cases/java-list-mutation-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     50,
+     53
+    ]
+   },
+   "sites": [
+    53
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-11",
+    "file": "java-list-mutation-06.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -46
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-07",
+   "file": "cases/java-list-mutation-07.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     55,
+     72
+    ]
+   },
+   "sites": [
+    55,
+    62,
+    65,
+    68,
+    71
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-list-mutation-07.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -51
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-07-tail",
+   "file": "cases/java-list-mutation-07-tail.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "adjusted",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     55,
+     72
+    ]
+   },
+   "sites": [
+    62,
+    65,
+    68,
+    71
+   ],
+   "changes": [
+    {
+     "line": 55,
+     "what": "removed",
+     "clause": null,
+     "why": "failing statement, checked by java-list-mutation-07"
+    }
+   ],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -51
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-08",
+   "file": "cases/java-list-mutation-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     74,
+     77
+    ]
+   },
+   "sites": [
+    77
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-11",
+    "file": "java-list-mutation-08.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -70
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-09",
+   "file": "cases/java-list-mutation-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     79,
+     79
+    ]
+   },
+   "sites": [
+    79
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-list-mutation-09.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -75
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-10",
+   "file": "cases/java-list-mutation-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     81,
+     98
+    ]
+   },
+   "sites": [
+    85,
+    86,
+    93,
+    96,
+    97
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -77
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-11",
+   "file": "cases/java-list-mutation-11.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     100,
+     100
+    ]
+   },
+   "sites": [
+    100
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-list-mutation-11.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -96
+  },
+  {
+   "id": "bazel-starlark/java-list-mutation-12",
+   "file": "cases/java-list-mutation-12.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_mutation.star",
+    "lines": [
+     102,
+     105
+    ]
+   },
+   "sites": [
+    105
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-11",
+    "file": "java-list-mutation-12.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -98
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-01",
+   "file": "cases/java-list-slices-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 46
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     1,
+     58
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-02",
+   "file": "cases/java-list-slices-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     60,
+     63
+    ]
+   },
+   "sites": [
+    63
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-list-slices-02.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -56
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-03",
+   "file": "cases/java-list-slices-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     65,
+     68
+    ]
+   },
+   "sites": [
+    68
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-list-slices-03.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -61
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-04",
+   "file": "cases/java-list-slices-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     70,
+     70
+    ]
+   },
+   "sites": [
+    70
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-list-slices-04.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -66,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-05",
+   "file": "cases/java-list-slices-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     72,
+     72
+    ]
+   },
+   "sites": [
+    72
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-list-slices-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -68,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-06",
+   "file": "cases/java-list-slices-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     74,
+     74
+    ]
+   },
+   "sites": [
+    74
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-list-slices-06.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -70,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-07",
+   "file": "cases/java-list-slices-07.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     76,
+     76
+    ]
+   },
+   "sites": [
+    76
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-list-slices-07.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -72,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-08",
+   "file": "cases/java-list-slices-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     78,
+     78
+    ]
+   },
+   "sites": [
+    78
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-list-slices-08.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -74,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-09",
+   "file": "cases/java-list-slices-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     80,
+     80
+    ]
+   },
+   "sites": [
+    80
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-list-slices-09.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -76
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-10",
+   "file": "cases/java-list-slices-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     82,
+     82
+    ]
+   },
+   "sites": [
+    82
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-list-slices-10.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -78
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-11",
+   "file": "cases/java-list-slices-11.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     84,
+     84
+    ]
+   },
+   "sites": [
+    84
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-list-slices-11.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -80
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-12",
+   "file": "cases/java-list-slices-12.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     86,
+     86
+    ]
+   },
+   "sites": [
+    86
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-list-slices-12.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -82
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-13",
+   "file": "cases/java-list-slices-13.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     88,
+     88
+    ]
+   },
+   "sites": [
+    88
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-list-slices-13.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -84
+  },
+  {
+   "id": "bazel-starlark/java-list-slices-14",
+   "file": "cases/java-list-slices-14.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/list_slices.star",
+    "lines": [
+     90,
+     90
+    ]
+   },
+   "sites": [
+    90
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-list-slices-14.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -86
+  },
+  {
+   "id": "bazel-starlark/java-min-max-01",
+   "file": "cases/java-min-max-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 23
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/min_max.star",
+    "lines": [
+     1,
+     34
+    ]
+   },
+   "sites": [
+    6,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-min-max-02",
+   "file": "cases/java-min-max-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/min_max.star",
+    "lines": [
+     36,
+     36
+    ]
+   },
+   "sites": [
+    36
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-min-max-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -32
+  },
+  {
+   "id": "bazel-starlark/java-min-max-03",
+   "file": "cases/java-min-max-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/min_max.star",
+    "lines": [
+     38,
+     38
+    ]
+   },
+   "sites": [
+    38
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-min-max-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -34
+  },
+  {
+   "id": "bazel-starlark/java-min-max-04",
+   "file": "cases/java-min-max-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/min_max.star",
+    "lines": [
+     40,
+     40
+    ]
+   },
+   "sites": [
+    40
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-min-max-04.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -36
+  },
+  {
+   "id": "bazel-starlark/java-min-max-05",
+   "file": "cases/java-min-max-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/min_max.star",
+    "lines": [
+     42,
+     42
+    ]
+   },
+   "sites": [
+    42
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-min-max-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -38
+  },
+  {
+   "id": "bazel-starlark/java-range-01",
+   "file": "cases/java-range-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 14
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/range.star",
+    "lines": [
+     1,
+     15
+    ]
+   },
+   "sites": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-range-02",
+   "file": "cases/java-range-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/range.star",
+    "lines": [
+     17,
+     17
+    ]
+   },
+   "sites": [
+    17
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-range-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -13
+  },
+  {
+   "id": "bazel-starlark/java-reversed-01",
+   "file": "cases/java-reversed-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/reversed.star",
+    "lines": [
+     1,
+     10
+    ]
+   },
+   "sites": [
+    3
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-reversed-02",
+   "file": "cases/java-reversed-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/reversed.star",
+    "lines": [
+     12,
+     12
+    ]
+   },
+   "sites": [
+    12
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-reversed-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -8
+  },
+  {
+   "id": "bazel-starlark/java-reversed-03",
+   "file": "cases/java-reversed-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/reversed.star",
+    "lines": [
+     14,
+     14
+    ]
+   },
+   "sites": [
+    14
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-reversed-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -10
+  },
+  {
+   "id": "bazel-starlark/java-reversed-05",
+   "file": "cases/java-reversed-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/reversed.star",
+    "lines": [
+     19,
+     32
+    ]
+   },
+   "sites": [
+    23,
+    24,
+    27,
+    28
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -15
+  },
+  {
+   "id": "bazel-starlark/java-string-elems-01",
+   "file": "cases/java-string-elems-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_elems.star",
+    "lines": [
+     1,
+     15
+    ]
+   },
+   "sites": [
+    11,
+    13
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-find-01",
+   "file": "cases/java-string-find-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 30
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_find.star",
+    "lines": [
+     1,
+     31
+    ]
+   },
+   "sites": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-format-01",
+   "file": "cases/java-string-format-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.3.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 43
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     1,
+     55
+    ]
+   },
+   "sites": [
+    1,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    43,
+    44,
+    47,
+    48,
+    49,
+    50,
+    53,
+    54
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-format-02",
+   "file": "cases/java-string-format-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     57,
+     57
+    ]
+   },
+   "sites": [
+    57
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -53
+  },
+  {
+   "id": "bazel-starlark/java-string-format-03",
+   "file": "cases/java-string-format-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     59,
+     59
+    ]
+   },
+   "sites": [
+    59
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -55
+  },
+  {
+   "id": "bazel-starlark/java-string-format-04",
+   "file": "cases/java-string-format-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     61,
+     61
+    ]
+   },
+   "sites": [
+    61
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-04.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -57
+  },
+  {
+   "id": "bazel-starlark/java-string-format-05",
+   "file": "cases/java-string-format-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     63,
+     63
+    ]
+   },
+   "sites": [
+    63
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -59
+  },
+  {
+   "id": "bazel-starlark/java-string-format-06",
+   "file": "cases/java-string-format-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     65,
+     65
+    ]
+   },
+   "sites": [
+    65
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-06.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -61
+  },
+  {
+   "id": "bazel-starlark/java-string-format-08",
+   "file": "cases/java-string-format-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     70,
+     70
+    ]
+   },
+   "sites": [
+    70
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-08.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -66
+  },
+  {
+   "id": "bazel-starlark/java-string-format-09",
+   "file": "cases/java-string-format-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     72,
+     72
+    ]
+   },
+   "sites": [
+    72
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-09.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -68
+  },
+  {
+   "id": "bazel-starlark/java-string-format-10",
+   "file": "cases/java-string-format-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     74,
+     74
+    ]
+   },
+   "sites": [
+    74
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-10.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -70
+  },
+  {
+   "id": "bazel-starlark/java-string-format-11",
+   "file": "cases/java-string-format-11.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     76,
+     76
+    ]
+   },
+   "sites": [
+    76
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-11.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -72
+  },
+  {
+   "id": "bazel-starlark/java-string-format-12",
+   "file": "cases/java-string-format-12.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "1.4.3",
+    "2.3.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     78,
+     78
+    ]
+   },
+   "sites": [
+    78
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E1-3",
+    "file": "java-string-format-12.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -74
+  },
+  {
+   "id": "bazel-starlark/java-string-format-13",
+   "file": "cases/java-string-format-13.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "1.4.3",
+    "2.3.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     80,
+     80
+    ]
+   },
+   "sites": [
+    80
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E1-3",
+    "file": "java-string-format-13.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -76
+  },
+  {
+   "id": "bazel-starlark/java-string-format-14",
+   "file": "cases/java-string-format-14.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     82,
+     82
+    ]
+   },
+   "sites": [
+    82
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-14.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -78
+  },
+  {
+   "id": "bazel-starlark/java-string-format-15",
+   "file": "cases/java-string-format-15.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     84,
+     84
+    ]
+   },
+   "sites": [
+    84
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-15.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -80
+  },
+  {
+   "id": "bazel-starlark/java-string-format-16",
+   "file": "cases/java-string-format-16.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     86,
+     86
+    ]
+   },
+   "sites": [
+    86
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-16.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -82
+  },
+  {
+   "id": "bazel-starlark/java-string-format-17",
+   "file": "cases/java-string-format-17.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     88,
+     88
+    ]
+   },
+   "sites": [
+    88
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-17.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -84
+  },
+  {
+   "id": "bazel-starlark/java-string-format-18",
+   "file": "cases/java-string-format-18.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     90,
+     90
+    ]
+   },
+   "sites": [
+    90
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-18.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -86
+  },
+  {
+   "id": "bazel-starlark/java-string-format-19",
+   "file": "cases/java-string-format-19.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     92,
+     92
+    ]
+   },
+   "sites": [
+    92
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-19.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -88
+  },
+  {
+   "id": "bazel-starlark/java-string-format-20",
+   "file": "cases/java-string-format-20.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.3",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_format.star",
+    "lines": [
+     94,
+     94
+    ]
+   },
+   "sites": [
+    94
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-format-20.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -90
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-01",
+   "file": "cases/java-string-misc-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     1,
+     3
+    ]
+   },
+   "sites": [
+    2
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-02",
+   "file": "cases/java-string-misc-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "3.1.4",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     5,
+     5
+    ]
+   },
+   "sites": [
+    5
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "java-string-misc-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -1
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-03",
+   "file": "cases/java-string-misc-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 23
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     7,
+     51
+    ]
+   },
+   "sites": [
+    8,
+    10,
+    13,
+    14,
+    15,
+    18,
+    19,
+    20,
+    22,
+    24,
+    26,
+    34,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    45,
+    48,
+    49,
+    50,
+    51
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -3
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-04",
+   "file": "cases/java-string-misc-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     53,
+     53
+    ]
+   },
+   "sites": [
+    53
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-misc-04.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -49
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-05",
+   "file": "cases/java-string-misc-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     55,
+     55
+    ]
+   },
+   "sites": [
+    55
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-misc-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -51
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-06",
+   "file": "cases/java-string-misc-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 17
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     57,
+     82
+    ]
+   },
+   "sites": [
+    59,
+    60,
+    61,
+    62,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -53
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-07",
+   "file": "cases/java-string-misc-07.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     84,
+     91
+    ]
+   },
+   "sites": [
+    91
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-string-misc-07.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "line_offset": -80
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-08",
+   "file": "cases/java-string-misc-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     93,
+     96
+    ]
+   },
+   "sites": [
+    96
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-string-misc-08.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -89
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-09",
+   "file": "cases/java-string-misc-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 19
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     98,
+     119
+    ]
+   },
+   "sites": [
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -94
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-10",
+   "file": "cases/java-string-misc-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     121,
+     128
+    ]
+   },
+   "sites": [
+    128
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-string-misc-10.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "line_offset": -117
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-11",
+   "file": "cases/java-string-misc-11.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     130,
+     133
+    ]
+   },
+   "sites": [
+    133
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-string-misc-11.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -126
+  },
+  {
+   "id": "bazel-starlark/java-string-misc-12",
+   "file": "cases/java-string-misc-12.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 32
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_misc.star",
+    "lines": [
+     135,
+     172
+    ]
+   },
+   "sites": [
+    137,
+    138,
+    139,
+    140,
+    141,
+    142,
+    143,
+    144,
+    145,
+    146,
+    149,
+    150,
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157,
+    158,
+    159,
+    160,
+    161,
+    162,
+    163,
+    164,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -131
+  },
+  {
+   "id": "bazel-starlark/java-string-partition-01",
+   "file": "cases/java-string-partition-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 22
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_partition.star",
+    "lines": [
+     1,
+     37
+    ]
+   },
+   "sites": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    18,
+    19,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    29,
+    30,
+    31,
+    32,
+    35,
+    36
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-partition-02",
+   "file": "cases/java-string-partition-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_partition.star",
+    "lines": [
+     39,
+     39
+    ]
+   },
+   "sites": [
+    39
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-partition-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -35
+  },
+  {
+   "id": "bazel-starlark/java-string-partition-03",
+   "file": "cases/java-string-partition-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_partition.star",
+    "lines": [
+     41,
+     41
+    ]
+   },
+   "sites": [
+    41
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-partition-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -37
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-01",
+   "file": "cases/java-string-slice-index-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 7
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     1,
+     9
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-02",
+   "file": "cases/java-string-slice-index-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     11,
+     11
+    ]
+   },
+   "sites": [
+    11
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-string-slice-index-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -7
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-03",
+   "file": "cases/java-string-slice-index-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     13,
+     13
+    ]
+   },
+   "sites": [
+    13
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-7",
+    "file": "java-string-slice-index-03.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -9
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-04",
+   "file": "cases/java-string-slice-index-04.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 25
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     15,
+     47
+    ]
+   },
+   "sites": [
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    35,
+    36,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    45,
+    46
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -11
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-05",
+   "file": "cases/java-string-slice-index-05.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     49,
+     49
+    ]
+   },
+   "sites": [
+    49
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-slice-index-05.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -45,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-06",
+   "file": "cases/java-string-slice-index-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     51,
+     51
+    ]
+   },
+   "sites": [
+    51
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-slice-index-06.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -47,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-07",
+   "file": "cases/java-string-slice-index-07.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     53,
+     53
+    ]
+   },
+   "sites": [
+    53
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-slice-index-07.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -49,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-08",
+   "file": "cases/java-string-slice-index-08.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     55,
+     55
+    ]
+   },
+   "sites": [
+    55
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "java-string-slice-index-08.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -51,
+   "ruling": "G02, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-09",
+   "file": "cases/java-string-slice-index-09.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     57,
+     60
+    ]
+   },
+   "sites": [
+    60
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-string-slice-index-09.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -53
+  },
+  {
+   "id": "bazel-starlark/java-string-slice-index-10",
+   "file": "cases/java-string-slice-index-10.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_slice_index.star",
+    "lines": [
+     62,
+     65
+    ]
+   },
+   "sites": [
+    65
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "java-string-slice-index-10.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   },
+   "line_offset": -58
+  },
+  {
+   "id": "bazel-starlark/java-string-split-01",
+   "file": "cases/java-string-split-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 34
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_split.star",
+    "lines": [
+     1,
+     45
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    4,
+    5,
+    8,
+    9,
+    12,
+    13,
+    14,
+    15,
+    18,
+    19,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-splitlines-01",
+   "file": "cases/java-string-splitlines-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 13
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_splitlines.star",
+    "lines": [
+     1,
+     33
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    6,
+    9,
+    12,
+    19,
+    22,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/java-string-test-characters-01",
+   "file": "cases/java-string-test-characters-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.3.1",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 43
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/java/string_test_characters.star",
+    "lines": [
+     1,
+     54
+    ]
+   },
+   "sites": [
+    2,
+    3,
+    4,
+    5,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/rust-bool-01",
+   "file": "cases/rust-bool-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.1.5",
+    "2.1.6",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/bool.star",
+    "lines": [
+     1,
+     6
+    ]
+   },
+   "sites": [
+    6
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "rust-bool-01.lyk",
+    "line": 9,
+    "line_span": [
+     9,
+     9
+    ]
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/rust-dict-01",
+   "file": "cases/rust-dict-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.3",
+    "2.4.4",
+    "2.5.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/dict.star",
+    "lines": [
+     1,
+     3
+    ]
+   },
+   "sites": [
+    3
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-5",
+    "file": "rust-dict-01.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/rust-int-06",
+   "file": "cases/rust-int-06.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.2.5",
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/int.star",
+    "lines": [
+     16,
+     26
+    ]
+   },
+   "sites": [
+    19,
+    20,
+    21,
+    22,
+    26
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -12
+  },
+  {
+   "id": "bazel-starlark/rust-josharian-fuzzing-02",
+   "file": "cases/rust-josharian-fuzzing-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "1.2.1",
+    "1.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/josharian_fuzzing.star",
+    "lines": [
+     9,
+     10
+    ]
+   },
+   "sites": [
+    10
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E1-2",
+    "file": "rust-josharian-fuzzing-02.lyk",
+    "line": 5,
+    "line_span": [
+     5,
+     5
+    ]
+   },
+   "line_offset": -5,
+   "ruling": "G15, author 2026-12-07"
+  },
+  {
+   "id": "bazel-starlark/rust-josharian-fuzzing-03",
+   "file": "cases/rust-josharian-fuzzing-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "1.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/josharian_fuzzing.star",
+    "lines": [
+     12,
+     13
+    ]
+   },
+   "sites": [
+    13
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -8
+  },
+  {
+   "id": "bazel-starlark/rust-mutation-during-iteration-01",
+   "file": "cases/rust-mutation-during-iteration-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "3.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/mutation_during_iteration.star",
+    "lines": [
+     1,
+     8
+    ]
+   },
+   "sites": [
+    8
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E3-5",
+    "file": "rust-mutation-during-iteration-01.lyk",
+    "line": 9,
+    "line_span": [
+     9,
+     9
+    ]
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/rust-mutation-during-iteration-02",
+   "file": "cases/rust-mutation-during-iteration-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "3.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/mutation_during_iteration.star",
+    "lines": [
+     10,
+     15
+    ]
+   },
+   "sites": [
+    15
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E3-5",
+    "file": "rust-mutation-during-iteration-02.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   },
+   "line_offset": -6
+  },
+  {
+   "id": "bazel-starlark/rust-mutation-during-iteration-03",
+   "file": "cases/rust-mutation-during-iteration-03.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "3.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/mutation_during_iteration.star",
+    "lines": [
+     17,
+     23
+    ]
+   },
+   "sites": [
+    23
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": -13
+  },
+  {
+   "id": "bazel-starlark/rust-regression-01",
+   "file": "cases/rust-regression-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.4.1",
+    "2.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/regression.star",
+    "lines": [
+     1,
+     2
+    ]
+   },
+   "sites": [
+    2
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "rust-regression-01.lyk",
+    "line": 5,
+    "line_span": [
+     5,
+     5
+    ]
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/rust-regression-02",
+   "file": "cases/rust-regression-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "core-eval",
+   "disposition": "unchanged",
+   "kind": "chunk",
+   "clauses": [
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/regression.star",
+    "lines": [
+     4,
+     6
+    ]
+   },
+   "sites": [
+    5,
+    6
+   ],
+   "changes": [],
+   "expect": {
+    "result": "success"
+   },
+   "line_offset": 0
+  },
+  {
+   "id": "bazel-starlark/rust-string-01",
+   "file": "cases/rust-string-01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "adjusted",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.3.3",
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/string.star",
+    "lines": [
+     1,
+     17
+    ]
+   },
+   "sites": [
+    13,
+    17
+   ],
+   "changes": [
+    {
+     "line": 9,
+     "what": "moved to its own case",
+     "why": "a list is one argument, not a tuple of arguments",
+     "clause": "2.3.3"
+    }
+   ],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "rust-string-01.lyk",
+    "line": 20,
+    "line_span": [
+     20,
+     20
+    ]
+   },
+   "line_offset": 3
+  },
+  {
+   "id": "bazel-starlark/rust-string-01-s01",
+   "file": "cases/rust-string-01-s01.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "adjusted",
+   "kind": "split",
+   "clauses": [
+    "2.3.1",
+    "2.3.3",
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/string.star",
+    "lines": [
+     1,
+     17
+    ]
+   },
+   "sites": [
+    9
+   ],
+   "changes": [
+    {
+     "line": 9,
+     "what": "expectation",
+     "why": "a list is one argument, not a tuple of arguments",
+     "clause": "2.3.3"
+    }
+   ],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "rust-string-01-s01.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   }
+  },
+  {
+   "id": "bazel-starlark/rust-string-02",
+   "file": "cases/rust-string-02.lyk",
+   "extra_files": [
+    "cases/testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "disposition": "unchanged",
+   "kind": "###",
+   "clauses": [
+    "2.3.1",
+    "2.8",
+    "A.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "source": {
+    "repo": "https://github.com/bazelbuild/starlark",
+    "commit": "c0af0ea03dc90d3bbc021394b693e6957cc15030",
+    "license": "Apache-2.0",
+    "path": "test_suite/testdata/rust/string.star",
+    "lines": [
+     19,
+     19
+    ]
+   },
+   "sites": [
+    19
+   ],
+   "changes": [],
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "rust-string-02.lyk",
+    "line": 4,
+    "line_span": [
+     4,
+     4
+    ]
+   },
+   "line_offset": -15
+  }
+ ],
+ "excluded": [
+  {
+   "path": "test_suite/testdata/rust/josharian_fuzzing.star",
+   "line": 25,
+   "what": "assertion",
+   "reason": "removed builtin `dir` (2.7.1, 2.7.3)"
+  }
+ ]
+}

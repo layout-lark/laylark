@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: valid bulk mutations keep the aliases live and promote each value
+# expect: success
+# clauses: REVIEW-R1 3.3
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = list[num]()
+    a = xs
+    a.extend([1, 2])
+    assert_eq([type(x) for x in xs], ["num", "num"])
+    assert_eq(xs, [1, 2])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

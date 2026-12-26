@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/reversed.star lines 1-10 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# lists
+
+assert_eq(reversed([]), [], at="L3")
+
+# _inconsistency_: rust returns list of ints
+# assert_eq(reversed('a'.elems()), ['a'])
+# assert_eq(reversed('abc'.elems()), ['c', 'b', 'a'])
+# assert_eq(reversed('__test  '.elems()), [' ', ' ', 't', 's', 'e', 't', '_', '_'])
+# assert_eq(reversed('bbb'.elems()), ['b', 'b', 'b'])
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: an unused concrete class must supply the inherited attribute
+# expect: error E2-12
+# clauses: 3.7.5, REVIEW-R1 4.2
+# where: unspecified
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Interface:
+    item = ABSTRACT
+
+class Incomplete(Interface):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    fail("entry must not run")

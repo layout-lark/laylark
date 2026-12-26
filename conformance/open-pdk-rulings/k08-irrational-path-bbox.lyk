@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: bbox of a slanted path with irrational corners needs GRID
+# expect: error E3-11
+# clauses: 3.1.9, 6.5.1, 6.2.5
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+wire = path([(0, 0), (1, 1)], width=1)
+b = wire.bbox()  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    fail("the entry must not be reached")

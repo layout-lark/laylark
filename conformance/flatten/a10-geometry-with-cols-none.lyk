@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: cols=None of a geometry value is a keyword of another form
+# expect: error E8-10
+# clauses: 8.1.2
+# ruling: lead 2026-12-08, written into the spec by PR #62
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (1, 1)), layer=M1, cols=None)  # <- error
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

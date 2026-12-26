@@ -1,0 +1,10 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "roots": {
+    "app": { "path": ".", "mounts": { "lib": "nested" } },
+    "nested": { "path": "./lib" }
+  }
+}

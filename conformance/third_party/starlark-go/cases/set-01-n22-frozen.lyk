@@ -1,0 +1,4 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/set.star lines 268-270 (see ORIGIN.md)
+
+other_clear_set = set([1,2,3])

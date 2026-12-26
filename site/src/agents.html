@@ -1,0 +1,161 @@
+<!--
+title: <en>For agents · Laylark</en>
+description: <en>Closed-loop agent workflow with headless laylark render and controlled Viewer bridge, rules for Laylark 0.2 .lyk files, CLI diagnostics, and llms.txt.</en>
+-->
+<section class="hero tour-hero" id="top" aria-labelledby="agents-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · AGENTS</span></p>
+      <h1 id="agents-title" class="tour-h1"><en>For agents</en></h1>
+      <p class="lead"><en>Rules and visual verification workflows for generating valid <code>.lyk</code> files, also in plain text at <a href="{{llms}}"><code>llms.txt</code></a>. Built-in signatures live in <code>docs/spec/laylark_builtins.pyi</code>.</en></p>
+    </div>
+  </div>
+</section>{{translation-notice}}
+
+<div class="layout">
+<nav id="toc" aria-label="<en>Contents</en>">
+  <p class="toc-title"><en>Contents</en></p>
+  <ul>
+    <li><a href="#status"><en>Workflow</en></a></li>
+    <li><a href="#visual"><en>Visual loop &amp; bridge</en></a></li>
+    <li><a href="#rules"><en>Rules</en></a></li>
+    <li><a href="#example"><en>Example</en></a></li>
+    <li><a href="#errors"><en>Diagnostics</en></a></li>
+    <li><a href="#llms">llms.txt</a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="status" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>01 · Workflow</en></p>
+      <h2><en>Closed-loop CLI workflow</en></h2>
+    </header>
+  <div class="note"><p><en><strong>Write → Build → Check → Render → Inspect → Edit.</strong> Run <code>laylark check main.lyk</code> (and <code>--deep</code>), build artifacts with <code>laylark build main.lyk --check --out-dir out</code> (or <code>laylark deliver --config eval-config.json --production --check --out-dir out</code> for SHA-256 public/private manifests), replay all assertions with <code>laylark assert out/layout.gds out/check-evidence.json --check-level full</code>, and export plots with <code>laylark render main.lyk --annotate -o out/overview.png</code>. Final signoff requires official DRC and LVS tools.</en></p></div>
+  </div>
+</section>
+
+<section id="visual" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>02 · Visual loop &amp; bridge</en></p>
+      <h2><en>Headless rendering, Viewer bridge, and Skills</en></h2>
+      <p class="lead"><en>Agents never need custom Python plotting scripts to inspect geometry, layer alignment, or labels.</en></p>
+    </header>
+    <figure class="code"><pre><code><span class="ln"><span class="tx">laylark --json render main.lyk --annotate -o overview.png</span></span><span class="ln"><span class="tx">laylark render out/layout.gds --cell inv_stage --bbox -1,-2,4,6 --scale 120 --annotate -o zoom.png</span></span><span class="ln"><span class="tx">laylark-viewer --agent-exec --port P --key K export-png --out view.png</span></span></code></pre></figure>
+    <ul class="prose">
+      <li><en><b>Headless <code>laylark render</code>.</b> Renders <code>.lyk</code>, <code>eval-config.json</code>, or <code>.gds</code> directly to PNG or SVG with process stipples, custom <code>.styles.json</code>, and fitted layer legends. Passing <code>--json</code> returns exact <code>plot_width</code>, fitted <code>bbox_um</code>, <code>scale_px_per_um</code>, and visible layer colors so an agent can compute exact <code>--bbox</code> crops.</en></li>
+      <li><en><b>Desktop <code>Connect to Agent</code> bridge and offline panel.</b> The Tauri 2 Desktop Viewer opens zero network ports by default. For medium-to-large <code>.lyk</code> workspaces or large GDS streams, ask the user to enable File &gt; Connect to Agent in <code>laylark-viewer</code> (and close the modal after copying the port and key), then drive views, render modes, exact DBU <code>pick-layers</code>, offline assertions, and <code>export-png --out</code> via <code>laylark-viewer --agent-exec</code>. For small source previews without the desktop app, use <code>laylark-viewer --panel-push --no-browser</code>. File open/save and GDS export remain human-only.</en></li>
+      <li><en><b>Skill and IDE ecosystem.</b> Pair <a href="{{llms}}"><code>llms.txt</code></a> and <a href="../spec/builtins.html"><code>laylark_builtins.pyi</code></a> with <code>laylark diag explain CODE</code>, <code>laylark fmt --check</code>, <code>laylark lsp</code>, and the <code>laylark</code> Agent Skill bundle (language rules, assertion guide, CLI/render/panel playbook, and portable analog layout patterns).</en></li>
+    </ul>
+  </div>
+</section>
+
+<section id="rules" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>03 · Rules</en></p>
+      <h2><en>Rules for .lyk files</en></h2>
+    </header>
+  <ol class="prose">
+    <li><en>Use <code>.lyk</code>; start with <code>from __future__ import laylark_0_2</code> (only comments and a docstring before it).</en></li>
+    <li><en>Top-level <code>@cell</code> sets <code>tech=Interface</code> (read via <code>tech()</code>) or <code>tech=BaseTech</code>. Inside a <code>BaseTech</code> subclass, define <code>@cell</code> methods directly with <code>self</code> and no <code>tech=</code>. Mark simple passive/bridge cells (vias, guard rings, MIMs) with <code>check_flatten=True</code> for zero-depth-cost check expansion.</en></li>
+    <li><en>Write <code>@entry(tech=Impl, dbu=Impl.dbu, grid=Impl.grid)</code>: <code>dbu=</code> and <code>grid=</code> are required. Call <code>place(structure)</code> to emit roots—never shapes.</en></li>
+    <li><en>Mark abstract process interfaces with <code>@abstract</code> and <code>ABSTRACT</code> (never removed <code>REQUIRED</code>); concrete subclasses set <code>dbu</code> and <code>grid</code>. Class bodies hold only single-name assignments, methods, a docstring, and <code>pass</code>.</en></li>
+    <li><en><code>DBU</code>, <code>GRID</code>, and <code>ABSTRACT</code> are the three system constants: never bind these names (<code>E3-12</code>). Read <code>DBU</code> and <code>GRID</code> only in cells and entries, not at load time.</en></li>
+    <li><en>Construct layers with <code>layer(L, D)</code> (never removed <code>gds</code>). Declare explicit semantic bounds in active cells via <code>set_bbox(box)</code> (never removed <code>BOUNDARY</code>); repeated calls emit <code>warning:bbox-redefined</code> and keep the last box. Draw physical boundary layers explicitly.</en></li>
+    <li><en><code>int</code> and exact rational <code>num</code> are distinct (no <code>float</code>; <code>um = 1</code>, <code>nm = 1/1000</code>, <code>mm = 1000</code>; default 333-bit cap). <code>int</code> promotes implicitly to <code>num</code>, never the reverse (<code>E2-2</code>).</en></li>
+    <li><en><code>floor</code>, <code>ceil</code>, <code>round</code>, <code>trunc</code> (toward zero), <code>sqrt_floor</code>, and <code>sqrt_ceil</code> return <code>int</code> without <code>grid</code> and <code>num</code> with <code>grid</code>. Use <code>fixed_num_str(x, digits)</code> (<code>0..1000</code> digits, half-toward-+∞, never <code>-0.00</code>) for decimal formatting. <code>int(num)</code> warns (<code>warning:int-from-num</code>) on integer rationals and fails on fractions (<code>E2-3</code>); use <code>num(x)</code> for explicit conversion. Placements off <code>GRID</code> fail, <code>AREF</code> origins and steps included.</en></li>
+    <li><en>Optional runtime type annotations require a value—never write bare <code>x: T</code> (<code>E1-5</code>). Use <code>|</code> unions on single values only; <code>list[T]</code>, <code>dict[K, V]</code>, and <code>set[T]</code> forbid unions in slots. Direct <code>list</code>/<code>dict</code> literals and comprehensions inherit target tags in bindings and call arguments; convert existing variables explicitly via <code>list[T](raw)</code>.</en></li>
+    <li><en>Only <code>place()</code> writes: <code>layer=L</code> for shapes, <code>layer=L.neg</code> to cut, <code>x, y, orient</code> or <code>cols, rows, col_step, row_step</code> for structures, and <code>place(pin(...), render_pin=False)</code> when wrapping external GDS macros that already carry physical pin metal and labels. <code>text(pos, string, *, height=None, angle=None, align=None, reflect=False)</code> supports physical height, rotation, reflection, and <code>"tl".."br"</code> anchors. <code>anchor(name, target)</code> accepts a point or any <code>Shape</code>; <code>Path.points</code> and <code>Polygon.points</code> return read-only vertex tuples.</en></li>
+    <li><en><code>grow(dx, dy=None)</code> and <code>shrink(dx, dy=None)</code> scale by rectangles; a <code>Box</code> stays a <code>Box</code>, and shrinking one to nothing fails—write <code>region(b).shrink(...)</code> when the result may be empty.</en></li>
+    <li><en><code>region(L)</code> reads only prior placements in this cell. <code>place(s, ..., flatten=True)</code> copies one level of <code>s</code> into this cell (cut by its negatives, seen by readback; pins, anchors, <code>set_bbox()</code>, and pin labels stay behind; returns <code>None</code>). Flatten only inside a PDK's device pcells; above them, place by reference.</en></li>
+    <li><en>Globals freeze after load; cells see only parameters, frozen globals, and locals, rejecting functions, placement handles, built-in type objects, or <code>sel</code> (<code>E5-1</code>).</en></li>
+    <li><en>Name structures by template: <code>name_num(x)</code> encodes numbers, <code>name_layer(L)</code> encodes layers, and <code>@cell(name="mos_{arg_hash()}")</code> hashes bound arguments (including <code>int</code>/<code>num</code> kinds and container tags). Call <code>arg_hash()</code> only inside that template.</en></li>
+    <li><en>Subclass method and <code>@cell</code> overrides must match ancestor parameter names, order, required/optional status, and compatible types (<code>E3-13</code>), with optional trailing defaults allowed; do not override ancestor methods with a top-level <code>@cell</code> assignment. Calls via <code>tech()</code> enforce the declared interface signature (<code>E3-8</code>) and block implementation-private tail parameters.</en></li>
+    <li><en>Device cells belong to each PDK: shared code gets them from <code>tech()</code>, reads pins and outlines, and places by reference. Interfaces may export DRC constants for shared wells/implants.</en></li>
+    <li><en>All 11 assertions (<code>assert_keepout</code>, <code>assert_width</code>, <code>assert_space</code>, <code>assert_enclosure</code>, <code>assert_area</code>, <code>assert_symmetric</code>, <code>assert_inside_ring</code>, <code>assert_isolated</code>, <code>assert_connected</code>, <code>assert_param_match</code>, <code>assert_count</code>), <code>sel.*</code> (including <code>sel.own</code>), and <code>waiver</code> are predeclared in 0.2 (old <code>assert_short</code>/<code>assert_open</code>/<code>assert_same_net</code> do not exist). Use <code>stop=</code>/<code>within=</code>/<code>pin_map=</code> on <code>connectivity()</code> and <code>connect()</code> (electrical checks without a connectivity table emit <code>warning:unmodeled-connectivity</code>), select depth with <code>--check-level 0|&lt;k&gt;|auto|full</code>, and bound checker cost on <code>build --check</code> / <code>deliver --check</code> / <code>assert</code> with <code>--max-occurrences N</code> and <code>--max-check-work N</code>.</en></li>
+    <li><en>Import explicit names with <code>load("@cells/array.lyk", "ARRAY")</code>. In <code>eval-config.json</code>, roots also accept OpenPDK boundary fields (<code>kind="module"|"data"</code>, <code>maturity="release"|"placeholder"</code> gated by <code>--production</code>, <code>visibility="public"|"private"</code>, and <code>allow_overrides</code>) for <code>laylark deliver</code>. E4-9 means the caller has no mount for the requested slot; E4-10 means the assembly configuration is invalid; for E4-1 check the path, and for E4-2 check exports and privacy.</en></li>
+  </ol>
+  </div>
+</section>
+
+<section id="example" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>04 · Example</en></p>
+      <h2><en>Complete example</en></h2>
+      <p class="lead"><en>Self-contained single-file example: one process implementation, two cells, and one entry (save as <code>main.lyk</code>; see the cross-PDK CMOS inverter on the <a href="index.html#example">home page</a>).</en></p>
+    </header>
+  {{code:hero}}
+  </div>
+</section>
+
+<section id="errors" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>05 · Diagnostics</en></p>
+      <h2><en>Common diagnostics</en></h2>
+      <p class="lead"><en>These diagnostics come from running each failing example with the Rust CLI.</en></p>
+    </header>
+  <h3><en>Missing <code>tech=</code> on top-level <code>@cell</code></en></h3>
+  {{code:notech.err:7-9}}
+  {{error:notech.err}}
+  <h3><en>Leaving out <code>dbu=</code> and <code>grid=</code> on <code>@entry</code></en></h3>
+  {{code:entrydbu.err:11-13}}
+  {{error:entrydbu.err}}
+  <h3><en>Binding a system constant</en></h3>
+  {{code:sysconst.err:3}}
+  {{error:sysconst.err}}
+  <h3><en>Bare type annotation without a value</en></h3>
+  {{code:bareannot.err:3-5}}
+  {{error:bareannot.err}}
+  <h3><en>Passing a <code>num</code> where <code>int</code> is required</en></h3>
+  {{code:numtoint.err:3-6}}
+  {{error:numtoint.err}}
+  <h3><en>Placing a shape in <code>@entry</code></en></h3>
+  {{code:geomentry.err:7-9}}
+  {{error:geomentry.err}}
+  <h3><en>Multi-target assignment in a class body</en></h3>
+  {{code:classbody.err:3-4}}
+  {{error:classbody.err}}
+  <h3><en>Calling <code>float()</code></en></h3>
+  {{code:float.err:3}}
+  {{error:float.err}}
+  <h3><en>Off-grid coordinate at <code>place()</code></en></h3>
+  {{code:offgrid.err:9-15}}
+  {{error:offgrid.err}}
+  <h3><en>Shrinking a <code>Box</code> to nothing</en></h3>
+  {{code:boxshrink.err:7-14}}
+  {{error:boxshrink.err}}
+  <h3><en>Calling <code>arg_hash()</code> outside a name template</en></h3>
+  {{code:arghash.err:7-13}}
+  {{error:arghash.err}}
+  <h3><en>Array parameters with <code>flatten=True</code></en></h3>
+  {{code:flatarray.err:13-16}}
+  {{error:flatarray.err}}
+  <p class="prose"><en>Flattening writes no reference, so it takes no array parameters; to flatten an array, flatten in a loop.</en></p>
+  <h3><en>Other common mistakes</en></h3>
+  <ul class="prose">
+    <li><en><b><code>E3-1</code>: removed names.</b> <code>gds()</code> → <code>layer()</code>, <code>REQUIRED</code> → <code>ABSTRACT</code>, <code>BOUNDARY</code> → <code>set_bbox()</code>, <code>assert_short</code> → <code>assert_isolated</code>, <code>assert_open</code> / <code>assert_same_net</code> → <code>assert_connected</code>.</en></li>
+    <li><en><b><code>E3-13</code> / <code>E3-8</code>: override or interface signature mismatch.</b> Subclasses must keep ancestor parameters before appending optional defaults; calling through <code>tech()</code> rejects implementation-private tail parameters.</en></li>
+    <li><en><b><code>E16-2</code>: mixed nets in <code>assert_connected(pin_sel)</code>.</b> Pin selections passed to <code>assert_connected</code> must belong to one effective net.</en></li>
+    <li><en><b>Flattening in module code.</b> Arrays, routing, and modules should place subcells by reference so pins and hierarchy stay intact. Keep <code>flatten=True</code> inside a PDK's device pcells.</en></li>
+    <li><en><b><code>E9-5</code>: flattening external GDS.</b> <code>place(gds_file(...), flatten=True)</code> fails. Read back the layers you need and place them as this cell's geometry instead.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="llms" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>06 · llms.txt</en></p>
+      <h2>llms.txt</h2>
+      <p class="lead"><en><a href="{{llms}}"><code>llms.txt</code></a> serves this guide in plain English at the site root (relative links until published).</en></p>
+    </header>
+  </div>
+</section>
+
+</main>
+</div>

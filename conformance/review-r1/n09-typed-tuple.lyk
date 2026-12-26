@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: fixed and variable tuples check and promote their members
+# expect: success
+# clauses: REVIEW-R1 3.5
+# ruling: provisional, L2-3
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pair: tuple[int, num] = (1, 2)
+    many: tuple[num, ...] = (1, 2, 3)
+    assert_eq(type(pair[0]), "int")
+    assert_eq(type(pair[1]), "num")
+    assert_eq([type(x) for x in many], ["num", "num", "num"])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

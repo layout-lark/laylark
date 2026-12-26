@@ -1,218 +1,218 @@
-# 附录 G　SPICE/CDL 网表方言读取规则（规范性）
+# Appendix G SPICE/CDL Netlist Dialect Reading Rules (Normative)
 
-本附录是规范性附录，规定方言名 `"spice"` 与 `"cdl"` 的网表适配器怎样读取网表：支持的词法、语句与各项读取规则。条文规定可观察的读取结果（例如续行上的参数是否生效、从被包含文件返回后按哪种方言读下一行），不规定解析步骤，解析方法由实现决定。Laylark 一侧的查询接口、按需取值、精确求值、单位换算、方言声明与入口声明见第 14 章；本附录只写方言细则，不重复第 14 章的规则。
+This appendix is normative and specifies how netlist adapters for the dialect names `"spice"` and `"cdl"` read netlists: supported lexical constructs, statements, and reading rules. The clauses specify observable reading outcomes (for example, whether a parameter on a continuation line takes effect, or under which dialect the next line is read upon returning from an included file) rather than parsing steps; parsing methods are left to the implementation. Laylark-side query interfaces, on-demand parameter evaluation, exact arithmetic evaluation, unit conversion, dialect declaration, and entry netlist declaration are specified in [Chapter 14](14-netlist.md); this appendix states only dialect-specific rules without repeating the rules of Chapter 14.
 
-本附录要求报错的情形都是适配器诊断（G.11）：标识、具体错误码及其含义由实现定义（第 20 章 20.2.1 第 4 项），但必须停止求值、不输出。第 14 章规定了语言错误码的情形（路径与配置 `E14-1`、访问 `E14-5`、取值失败 `E14-6`）即使在读取本方言时发生，也报该语言错误码（第 14 章 14.3.5）。
+All error conditions required by this appendix are adapter diagnostics (G.11): their identifiers, concrete error codes, and meanings are implementation-defined ([Chapter 20](20-errors.md), 20.2.1, item 4); when triggered during the evaluation and generation phases, they must halt evaluation without outputting GDS, whereas when a deferred adapter diagnostic determinable only upon reading a value (G.11.1, items 7 and 8) is triggered lazily during the assertion checking phase by `assert_param_match`, the original adapter diagnostic identifier and the already generated valid GDS must be preserved per Chapter 14 (14.3.5, 14.4.1) and G.11.1, aborting only the affected check top. Conditions for which Chapter 14 specifies a language error code (path and configuration `E14-1`, member access `E14-5`, value evaluation failure `E14-6`, undeclared dialect divergence `E14-7`) must report that language error code even when occurring while reading this dialect (Chapter 14, 14.3.5).
 
-## G.1 范围与方言名
+## G.1 Scope and Dialect Names
 
-G.1.1 **方言名**：`"spice"` 表示本附录规定的 SPICE 方言；`"cdl"` 表示 CDL 方言，在 `"spice"` 的规则之上，另按本附录中标明“仅 `"cdl"`”的条文处理（`*.` 元指令、`/` 分隔符、`$` 参数前缀、`par` 倍率键与名字大小写）。入口怎样声明方言、省略声明时怎样读取，见第 14 章 14.1.4。
+G.1.1 **Dialect names**: `"spice"` denotes the SPICE dialect specified in this appendix; `"cdl"` denotes the CDL dialect, which follows the rules of `"spice"` together with the clauses explicitly marked "`"cdl"` only" in this appendix (`*.` meta-directives, `/` delimiters, `$` parameter prefixes, the `par` multiplier key, and name case sensitivity). How an entry declares a dialect and how netlists are read when the declaration is omitted are specified in Chapter 14 (14.1.4).
 
-G.1.2 **`"spice"` 只规定变体一致的写法**：`"spice"` 规定常见 SPICE 变体（例如 HSPICE、ngspice、Xyce 风格的仿真器）读出相同结果的写法。变体之间结果不同的写法（参数作用域与同名优先见 G.5.3），`"spice"` 适配器报错而不择一；需要按某一变体读取时，使用实现定义的方言名（第 14 章 14.1.4）。`"spice"` 不是省略方言声明时的默认方言。
+G.1.2 **`"spice"` specifies only variant-consistent constructs**: `"spice"` specifies constructs across which common SPICE variants (such as HSPICE-, ngspice-, and Xyce-style simulators) read identical results. For constructs where variants yield divergent results (see G.5.3 for parameter scoping and shadowing precedence), the `"spice"` adapter must report an error rather than choosing one variant; when reading according to a specific variant is required, an implementation-defined dialect name must be used (Chapter 14, 14.1.4). `"spice"` is not a default dialect when dialect declaration is omitted.
 
-G.1.3 **结构性子集与跳过的语句**：适配器只读取决定电路层次、连接与器件几何参数的结构性语句（G.4.1）。下列仿真分析、测量、控制与输出语句属于非结构性内容，适配器跳过，不因此中断读取：`.tran`、`.ac`、`.dc`、`.op`、`.noise`、`.tf`、`.pz`、`.meas`、`.measure`、`.save`、`.probe`、`.print`、`.plot`、`.ic`、`.nodeset`、`.temp`、`.alter`、`.control` … `.endc` 块、`.end`。`.model` 只登记模型名与类型（G.7.2），不求值模型体；`.option` 只读取 `scale`（G.7.4），其余选项跳过。
+G.1.3 **Structural subset and skipped statements**: The adapter reads only structural statements that determine circuit hierarchy, connectivity, and device geometric parameters (G.4.1). The following simulation analysis, measurement, control, and output statements are non-structural content and are skipped by the adapter without interrupting reading: `.tran`, `.ac`, `.dc`, `.op`, `.noise`, `.tf`, `.pz`, `.meas`, `.measure`, `.save`, `.probe`, `.print`, `.plot`, `.ic`, `.nodeset`, `.temp`, `.alter`, `.control` ... `.endc` blocks, and `.end`. `.model` registers only the model name and type (G.7.2) without evaluating the model body; `.option` reads only `scale` (G.7.4) and skips all other options.
 
-## G.2 词法
+## G.2 Lexical Structure
 
-G.2.1 **编码与行**：按第 14 章 14.3.2 解码与编号物理行。诊断中的行号是物理行号；跨续行的逻辑语句报告其首行行号。
+G.2.1 **Encoding and lines**: Physical lines are decoded and numbered per Chapter 14 (14.3.2). Line numbers in diagnostics are physical line numbers; a logical statement spanning continuation lines reports the line number of its first physical line.
 
-G.2.2 **大小写**：
-- **`"spice"`**：不区分大小写。子电路名、实例名、器件名、参数名、模型名、网络名、段名与关键字一律折叠为小写；视图中的这些名字（集合的键、`.ports`、`.port_nets`、`.globals`、`.model`、`.subckt`）都是折叠后的小写形式。Laylark 源码按名查询时，键先按同样方式折叠再查找，因此 `sub.devices["M1"]` 与 `sub.devices["m1"]` 取到同一器件（第 14 章 14.2.2）。
-- **仅 `"cdl"`**：关键字（`.SUBCKT`、`.ENDS`、`.PARAM`、`.GLOBAL`、`.INCLUDE`、`.LIB` 等）、数值倍率与参数名不区分大小写，参数名折叠为小写；子电路名、实例名、器件名、模型名、网络名与段名区分大小写，保留原写法，按名查询时精确匹配；`X` 行的主名精确匹配不到任何定义、但忽略大小写后能匹配某个子电路或模型定义时，适配器报错（G.11），不读作黑盒。同一实例行上仅大小写不同的参数（如 `w=1u W=2u`）是同名参数，按 G.5.2 第 3 项处理。
+G.2.2 **Case sensitivity**:
+- **`"spice"`**: Case-insensitive. Subcircuit names, instance names, device names, parameter names, model names, net names, section names, and keywords are uniformly folded to lowercase; these names in views (collection keys, `.ports`, `.port_nets`, `.globals`, `.model`, `.subckt`) all appear in their lowercase-folded form. When Laylark source queries by name, the lookup key is folded in the same manner before lookup, so `sub.devices["M1"]` and `sub.devices["m1"]` retrieve the same device (Chapter 14, 14.2.2).
+- **`"cdl"` only**: Keywords (`.SUBCKT`, `.ENDS`, `.PARAM`, `.GLOBAL`, `.INCLUDE`, `.LIB`, etc.), numeric scale factors, and parameter names are case-insensitive, with parameter names folded to lowercase; subcircuit names, instance names, device names, model names, net names, and section names are case-sensitive, preserve their original spelling, and match exactly when queried by name; if the master name on an `X` line matches no definition exactly, yet matches a subcircuit or model definition when case is ignored, the adapter must report an error (G.11) rather than reading it as a black box. Parameters on the same instance line differing only in case (such as `w=1u W=2u`) are duplicate same-name parameters and are handled per G.5.2, item 3.
 
-G.2.3 **标题行**：顶层主网表文件的第一行若不以 `.`、`*` 开头，且不是合法的器件行或语句，按 SPICE 惯例视为标题行而忽略。被包含的文件与 `"cdl"` 文件没有标题行。
+G.2.3 **Title line**: If the first line of the top-level main netlist file does not begin with `.` or `*` and is not a valid device line or statement, it is treated as a title line per SPICE convention and ignored. Included files and `"cdl"` files have no title line.
 
-G.2.4 **注释**：
-- 去掉前导空白后以 `*` 开头的物理行是整行注释；仅 `"cdl"` 中以 `*.` 开头的元指令（G.4.1 第 5 项）不是注释。
-- 其余物理行上，引号（`'…'`、`"…"`）与花括号（`{…}`）之外的 `;` 至行尾是注释；空白之后的 `$` 至行尾也是注释，但仅 `"cdl"` 中构成参数前缀的 `$`（如 `$W=`、`$L=`、`$SUB=`，G.4.2）除外。
-- 注释按物理行去除，先于续行拼接（G.2.5）。因此注释所在行之后的续行参数照常生效：`.param x=1 ; note` 与下一行 `+ y=2` 定义 `x` 与 `y` 两个参数。引号内的 `;` 与 `$` 是普通字符。
+G.2.4 **Comments**:
+- A physical line beginning with `*` after stripping leading whitespace is a full-line comment; in `"cdl"` only, meta-directives beginning with `*.` (G.4.1, item 5) are not comments.
+- On other physical lines, `;` outside quotes (`'...'`, `"..."`) and braces (`{...}`) through the end of the physical line is a comment; `$` preceded by whitespace through the end of the physical line is also a comment, except in `"cdl"` only where `$` forms a parameter prefix (such as `$W=`, `$L=`, `$SUB=`, G.4.2).
+- Comments are stripped per physical line prior to continuation-line joining (G.2.5). Consequently, parameters on continuation lines following a commented line take effect as usual: `.param x=1 ; note` followed by `+ y=2` on the next line defines both parameters `x` and `y`. `;` and `$` inside quotes are ordinary characters.
 
-G.2.5 **续行**：去掉前导空白后以 `+` 开头的物理行是续行，去掉 `+` 后以一个空格接到前一条逻辑语句末尾。续行之间的空行与整行注释被跳过；只含空白的 `+` 行合法。文件中第一个非空、非注释的物理行就是续行时报错（G.11）。
+G.2.5 **Continuation lines**: A physical line beginning with `+` after stripping leading whitespace is a continuation line; after removing `+`, it is appended to the end of the preceding logical statement separated by a single space. Blank lines and full-line comments between continuation lines are skipped; a `+` line containing only whitespace is valid. If the first non-blank, non-comment physical line in a file is a continuation line, an error must be reported (G.11).
 
-G.2.6 **方言切换**：`simulator lang=spectre` 一行使本文件从下一物理行起按附录 H 读取，直到 `simulator lang=spice` 一行或文件结束；`simulator lang=spice` 使其后按 `"spice"` 读取（在 `"cdl"` 文件中亦然）。切换只作用于所在文件：从被包含文件返回后，调用方文件恢复包含前的方言（附录 H H.2.5）。
+G.2.6 **Dialect switching**: A `simulator lang=spectre` line causes the current file to be read according to [Appendix H](appendix-h-spectre.md) starting from the next physical line until a `simulator lang=spice` line or end of file; `simulator lang=spice` causes subsequent lines to be read as `"spice"` (including inside a `"cdl"` file). Switching applies solely to the containing file: upon returning from an included file, the caller file restores the dialect active prior to the inclusion (Appendix H, H.2.5).
 
-G.2.7 **记号切分**：语句在括号、花括号与引号之外按空白切分。参数写作 `键=值`，`=` 两侧可有空白；未加引号的值可以含空白，在括号、花括号与引号之外，空白之后紧跟“标识符、可选空白、`=`”处开始下一个参数。例如 `M1 d g s b nch l = 2u w = 3u` 读出 `l=2u` 与 `w=3u` 两个参数，`r = a + b l=1u` 读出 `r` 的值 `a + b` 与 `l=1u`。
+G.2.7 **Tokenization**: Statements are split on whitespace outside parentheses, braces, and quotes. Parameters are written as `key=value`, with optional whitespace on either side of `=`; an unquoted value may contain whitespace, and outside parentheses, braces, and quotes, the next parameter begins after whitespace where an identifier, optional whitespace, and `=` immediately follow. For example, `M1 d g s b nch l = 2u w = 3u` reads two parameters `l=2u` and `w=3u`, and `r = a + b l=1u` reads `r` with value `a + b` together with `l=1u`.
 
-## G.3 数值与尾缀
+## G.3 Numbers and Suffixes
 
-G.3.1 **字面量**：数值字面量按十进制原文直接解释为精确有理数，不经浮点中转（第 14 章 14.4.2）。文法为 `[+-]? (DIGITS ('.' DIGITS?)? | '.' DIGITS) ([eE] [+-]? DIGITS)? 倍率? 尾缀?`。指数部分先于倍率解释，例如 `2.5e-3k == (25/10000) * 1000 == 5/2`；`e` 或 `E` 之后必须有数字，`1e` 报错（G.11）。
+G.3.1 **Literals**: Numeric literals are interpreted directly from their decimal source text as exact rational numbers without floating-point intermediate conversion (Chapter 14, 14.4.2). The grammar is `[+-]? (DIGITS ('.' DIGITS?)? | '.' DIGITS) ([eE] [+-]? DIGITS)? SCALE? SUFFIX?`. The exponent is applied prior to the scale factor; for example, `2.5e-3k == (25/10000) * 1000 == 5/2`; digits must follow `e` or `E`, so `1e` must report an error (G.11).
 
-G.3.2 **倍率**：倍率不区分大小写，按最长匹配识别：
+G.3.2 **Scale factors**: Scale factors are case-insensitive and recognized by longest match:
 
-| 倍率 | 精确值 |
+| Scale Factor | Exact Value |
 | --- | --- |
 | `t` | $10^{12}$ |
 | `g` | $10^9$ |
 | `meg` | $10^6$ |
 | `k` | $10^3$ |
-| `mil` | $254 / 10^7$（即 $25.4 \times 10^{-6}$） |
-| `m` | $1 / 10^3$（仅 `"cdl"` 在 `*.MEGA` 之后为 $10^6$，G.3.4） |
+| `mil` | $254 / 10^7$ (i.e. $25.4 \times 10^{-6}$) |
+| `m` | $1 / 10^3$ ($10^6$ after `*.MEGA` in `"cdl"` only, G.3.4) |
 | `u` | $1 / 10^6$ |
 | `n` | $1 / 10^9$ |
 | `p` | $1 / 10^{12}$ |
 | `f` | $1 / 10^{15}$ |
 | `a` | $1 / 10^{18}$ |
 
-G.3.3 **单位尾缀**：数字（及可选倍率）之后紧跟的其余字母按 SPICE 惯例视为单位说明，不改变数值，例如 `1kohm == 1000`、`1pF == 1/10^12`、`10v == 10`。由于倍率按最长匹配先行识别，`1F` 与 `1f` 都是 $1/10^{15}$，`1M` 与 `1mohm` 都是 $1/10^3$，`1meg` 才是 $10^6$；`1mega` 读作倍率 `meg` 加尾缀 `a`，值为 $10^6$。Laylark 不为网表数值另设单位白名单。
+G.3.3 **Unit suffixes**: Remaining letters immediately following the digits (and optional scale factor) are treated as unit annotations per SPICE convention and do not change the numeric value; for example, `1kohm == 1000`, `1pF == 1/10^12`, and `10v == 10`. Because scale factors are recognized first by longest match, both `1F` and `1f` evaluate to $1/10^{15}$, both `1M` and `1mohm` evaluate to $1/10^3$, whereas `1meg` evaluates to $10^6$; `1mega` is read as scale factor `meg` plus suffix `a`, evaluating to $10^6$. Laylark defines no separate unit allowlist for netlist numbers in this dialect.
 
-G.3.4 **`*.MEGA`（仅 `"cdl"`）**：`*.MEGA` 之后、同一文件内的物理行中，倍率 `m`（不论大小写）表示 $10^6$。该指令只作用于所在文件：被包含文件不继承调用方的 `*.MEGA`，从被包含文件返回后调用方恢复自己的状态。例如被包含文件写 `*.MEGA` 后接 `.PARAM inside=1M`，调用方在包含之后写 `.PARAM outside=1M`，则 `inside` 为 $10^6$、`outside` 为 $1/10^3$。
+G.3.4 **`*.MEGA` (`"cdl"` only)**: On physical lines following `*.MEGA` within the same file, the scale factor `m` (regardless of case) denotes $10^6$. This directive applies solely to the containing file: an included file does not inherit the caller's `*.MEGA`, and upon returning from an included file the caller restores its own state. For example, if an included file writes `*.MEGA` followed by `.PARAM inside=1M` and the caller writes `.PARAM outside=1M` after the inclusion, `inside` is $10^6$ while `outside` is $1/10^3$.
 
-G.3.5 **示例**：`1M == 1m == 1/1000`、`1MeG == 1000000`、`1mil == 254/10000000`、`2.5e-3k == 5/2`、`1pF == 1/10^12`、`1kOhm == 1000`、`1F == 1/10^15`；仅 `"cdl"` 在 `*.MEGA` 之后 `1M == 1000000`；`1e` 报错。
+G.3.5 **Examples**: `1M == 1m == 1/1000`, `1MeG == 1000000`, `1mil == 254/10000000`, `2.5e-3k == 5/2`, `1pF == 1/10^12`, `1kOhm == 1000`, `1F == 1/10^15`; in `"cdl"` only after `*.MEGA`, `1M == 1000000`; `1e` reports an error.
 
-## G.4 语句
+## G.4 Statements
 
-G.4.1 **支持的结构性语句**：参数写法按 G.2.7（`=` 两侧可有空白，如 `w = 2u`）。
-1. **子电路定义**：`.subckt <名> <端口1> … [/] [k1=v1 …]` 至 `.ends [名]`。端口按书写次序排列，总线端口按 G.9.1 展开；定义头上的 `k=v` 是带默认值的形参；仅 `"cdl"` 允许用 `/` 分隔端口区与参数区。子电路体内可写局部 `.param`。`.ends` 给出的名字与当前打开的子电路不同，或文件结束时仍有未闭合的子电路，报错。
-2. **参数**：`.param k1=v1 k2=v2 …`，可写在顶层或子电路体内；值可用单引号、双引号或花括号包裹为表达式（G.5.4）。
-3. **全局网络**：`.global n1 n2 …`；仅 `"cdl"` 另有 `*.GLOBAL n1 n2 …`（G.10）。
-4. **包含与模型库**：`.include "路径"`（单引号、双引号或不含空白的裸路径）；`.lib "路径" <段名>`；库文件中的段 `.lib <段名>` … `.endl [段名]`（G.6）。
-5. **尺度与 CDL 元指令**：`.option scale=<值>`（G.7.4）；仅 `"cdl"`：`*.SCALE METER`、`*.SCALE MICRON`（G.7.4）、`*.MEGA`（G.3.4）、`*.BUSDELIMITER <开><闭>`（G.9.1）、`*.PININFO <端口>:<方向> …`（只记录端口方向，不改变端口次序，也不进入任何视图）。
-6. **模型声明**：`.model <名> <类型> …`，只登记模型名与类型（G.7.2）。
-7. **器件行与实例行**：原生器件行见 G.7.1，`X` 行见 G.4.2。
+G.4.1 **Supported structural statements**: Parameter syntax follows G.2.7 (whitespace is permitted around `=`, such as `w = 2u`).
+1. **Subcircuit definition**: `.subckt <name> <port1> ... [/] [k1=v1 ...]` through `.ends [<name>]`. Ports are ordered as written, with bus ports expanded per G.9.1; `k=v` entries in the header are formal parameters with default values; Only `"cdl"` permits `/` to separate the port list from the parameter list. Local `.param` statements may appear inside a subcircuit body. If the name supplied on `.ends` differs from the currently open subcircuit, or if any subcircuit remains unclosed at end of file, an error must be reported.
+2. **Parameters**: `.param k1=v1 k2=v2 ...`, permitted at top level or inside a subcircuit body; values may be wrapped in single quotes, double quotes, or braces as expressions (G.5.4).
+3. **Global nets**: `.global n1 n2 ...`; `"cdl"` only additionally supports `*.GLOBAL n1 n2 ...` (G.10).
+4. **Includes and model libraries**: `.include "<path>"` (single-quoted, double-quoted, or whitespace-free bare path); `.lib "<path>" <section>`; library file sections `.lib <section>` ... `.endl [<section>]` (G.6).
+5. **Scale and CDL meta-directives**: `.option scale=<value>` (G.7.4); `"cdl"` only: `*.SCALE METER`, `*.SCALE MICRON` (G.7.4), `*.MEGA` (G.3.4), `*.BUSDELIMITER <open><close>` (G.9.1), and `*.PININFO <port>:<dir> ...` (records port direction only, without altering port order or entering any view).
+6. **Model declaration**: `.model <name> <type> ...`, registering only the model name and type (G.7.2).
+7. **Device lines and instance lines**: Native device lines are specified in G.7.1, and `X` lines in G.4.2.
 
-G.4.2 **`X` 行**：`X<名> <节点1> … <节点k> [/] <主名> [k=v …]`。仅 `"cdl"` 允许用 `/` 分隔节点区与主名，并把参数前缀 `$W=`、`$L=`、`$SUB=` 去掉 `$` 读作 `w`、`l`、`sub`。主名按第 14 章 14.3.3 归类：有可见的子电路定义（可写在实例之后）就是子电路实例，端口按 G.9.3 绑定；有可见的模型声明就是叶器件，种类见 G.7.2；两者都没有就是黑盒叶器件，不因未展开其模型文件而报错（常见于开源 PDK 把 MOS、电阻、电容封装为 `XM*`、`XR*`、`XC*` 调用）。
+G.4.2 **`X` lines**: `X<name> <node1> ... <nodek> [/] <master> [k=v ...]`. Only `"cdl"` permits `/` to separate the node list from the master name, and strips the leading `$` from parameter prefixes `$W=`, `$L=`, and `$SUB=` so they are read as `w`, `l`, and `sub`. The master name is classified per Chapter 14 (14.3.3): if a visible subcircuit definition exists (which may appear textually after the instance), it is a subcircuit instance whose ports bind per G.9.3; if a visible `.model` declaration exists, it is a leaf device whose kind follows G.7.2; if neither exists, it is a black-box leaf device, without reporting an error merely because its model file was not expanded (common in open-source PDKs that wrap MOS transistors, resistors, and capacitors as `XM*`, `XR*`, and `XC*` calls).
 
-G.4.3 **子电路之外的器件行与实例行**：写在所有子电路定义之外的器件行与 `X` 行不进入任何视图（0.1 只能经 `nl.subckts[...]` 取视图，第 14 章 14.2.2）。适配器检查它们的语句格式，不检查端口宽度与主名。
+G.4.3 **Device lines and instance lines outside subcircuits**: Device lines and `X` lines written outside all subcircuit definitions do not enter any view (in 0.2, views can only be retrieved via `nl.subckts[...]`, Chapter 14, 14.2.2). The adapter validates their statement syntax without checking port widths or master names.
 
-G.4.4 **拒绝的语句**：下列写法报错（G.11），因为跳过它们可能改变结构或参数值：G.1.3 与 G.4.1 都没有列出的点语句（例如 `.if`、`.func`）；子电路体内首字母不是 `M`、`R`、`C`、`D`、`Q`、`L`、`X` 的器件行（例如电源 `V`、`I` 与受控源）。子电路之外的独立源行（首字母 `V`、`I`）属于仿真激励，跳过；子电路之外首字母为其他字母、且不属于 G.4.1 与 G.2.6 的行报错。
+G.4.4 **Rejected statements**: The following constructs must report an error (G.11), because skipping them could alter circuit structure or parameter values: dot statements listed in neither G.1.3 nor G.4.1 (such as `.if` and `.func`); device lines inside a subcircuit body whose leading letter is not `M`, `R`, `C`, `D`, `Q`, `L`, or `X` (such as independent sources `V`, `I` and controlled sources). Independent source lines (leading letter `V` or `I`) outside subcircuits are simulation stimuli and are skipped; lines outside subcircuits beginning with any other letter that belong to neither G.4.1 nor G.2.6 must report an error.
 
-G.4.5 **结构约束**：同一逻辑网表内（不含未选中的段，G.6）不得重复定义同名子电路；同一子电路体内不得有同名的器件或实例，阵列展开后的元素名、以及阵列基名与其他器件或实例名也不得重复（G.9.2；第 14 章 14.2.2）。违者报错（G.11）。
+G.4.5 **Structural constraints**: Within the same logical netlist (excluding unselected sections, G.6), duplicate subcircuit definitions with the same name are prohibited; within the same subcircuit body, duplicate device or instance names are prohibited, and expanded array element names as well as array base names must not collide with any other device or instance name (G.9.2; Chapter 14, 14.2.2). Violations must report an error (G.11).
 
-## G.5 参数作用域、同名优先与求值
+## G.5 Parameter Scope, Precedence, and Evaluation
 
-G.5.1 **参数的来源**：顶层 `.param`；子电路定义头上的形参默认值；子电路体内的局部 `.param`；实例行（`X` 行与器件行）上的 `k=expr`。视图 `.params` 中出现哪些键见第 14 章 14.2.1。
+G.5.1 **Parameter sources**: Top-level `.param`; formal parameter defaults in a subcircuit header; local `.param` inside a subcircuit body; and `k=expr` on instance lines (`X` lines and device lines). Which keys appear in a view's `.params` is specified in Chapter 14 (14.2.1).
 
-G.5.2 **各变体一致的规则**：
-1. 实例行上的 `k=expr` 在调用方的作用域中求值（实例行所在子电路的形参与局部参数，以及顶层参数），并取代被调子电路中同名的形参默认值与局部参数。
-2. 被调子电路其余的默认值与局部参数在被调子电路自身的作用域中求值（本子电路的形参与局部参数，以及顶层参数），不读取调用方的局部参数；同名的局部 `.param` 取代定义头默认值。
-3. 顶层重复声明同名参数时以后写者为准；同一实例行或同一条 `.param` 中重复写同名参数（含 `"cdl"` 大小写折叠后同名，如 `w=1u W=2u`）时以后写者为准。实例行上写出、而被调子电路没有声明的参数保留为该实例的参数，出现在其 `.params` 中。
-4. 参数可以引用写在其后的参数（如 `.subckt unit d g s b wide='2*w' w=1u`），书写次序不影响结果；依赖成环在读取时报 `E14-6`（第 14 章 14.4.1）。
-5. 在本子电路与顶层的作用域中都找不到的名字是未定义名字，读到时报 `E14-6`；若调用方定义了该名字，诊断须指出 `"spice"` 不在调用方中查找（G.5.3）。
+G.5.2 **Variant-consistent rules**:
+1. `k=expr` on an instance line is evaluated in the caller's scope (formal and local parameters of the subcircuit containing the instance line, together with top-level parameters), and overrides same-name formal defaults and local parameters in the called subcircuit.
+2. All remaining formal defaults and local parameters of the called subcircuit are evaluated in the called subcircuit's own scope (that subcircuit's formal and local parameters together with top-level parameters), without reading the caller's local parameters; a local `.param` overrides a header formal default of the same name.
+3. When a parameter is redeclared at top level with the same name, the later declaration wins; when duplicate same-name parameters appear on the same instance line or in the same `.param` statement (including names colliding after `"cdl"` case folding, such as `w=1u W=2u`), the later assignment wins. Parameters written on an instance line that are undeclared by the called subcircuit are retained as parameters of that instance and appear in its `.params`.
+4. A parameter may reference another parameter written after it (such as `.subckt unit d g s b wide='2*w' w=1u`), so lexical order among distinct parameters does not affect the result; cyclic dependencies report `E14-6` when read (Chapter 14, 14.4.1).
+5. A name absent from both the current subcircuit scope and the top-level scope is an undefined name and reports `E14-6` when read; if the caller defines that name, the diagnostic must note that `"spice"` does not search caller scopes (G.5.3).
 
-G.5.3 **变体分歧时报错**：常见 SPICE 变体在下列情形可能取不同的值，`"spice"` 与 `"cdl"` 适配器在该值被读取或被依赖时报错（G.11），不择一：
-1. 某名字在当前子电路中的绑定来自形参默认值或局部 `.param`（不是由实例行显式传入），而实例路径上更高一层——任一调用方子电路的形参或局部参数，或顶层参数——也定义了同名参数。有的变体按局部优先，有的变体（例如带层次参数选项的 HSPICE 风格读法）让更高层的同名参数优先。
-2. G.5.2 第 5 项的情形：有的变体（例如 HSPICE 风格）会在调用方中查找本子电路没有定义的名字，另一些（例如 Xyce 风格）不查找。`"spice"` 不查找，按未定义名字报 `E14-6`。
-需要按某一变体读取时，使用实现定义的方言名（第 14 章 14.1.4）。
+G.5.3 **Errors on variant divergence**: Common SPICE variants may evaluate to different values in the following situations; the `"spice"` and `"cdl"` adapters must report an error (G.11) whenever such a value is read or depended upon, rather than picking one variant:
+1. A name's binding in the current subcircuit originates from a formal parameter default or a local `.param` (not explicitly passed on the instance line), while a higher level along the instance path — a formal or local parameter of any caller subcircuit, or a top-level parameter — also defines a parameter of the same name. Some variants give precedence to the local binding, whereas others (such as HSPICE-style reading with hierarchical parameter options) give precedence to the higher-level parameter.
+2. The situation in G.5.2, item 5: some variants (such as HSPICE-style simulators) search caller scopes for names undefined in the current subcircuit, whereas others (such as Xyce-style simulators) do not. `"spice"` does not search caller scopes and reports `E14-6` as an undefined name.
+When reading according to a specific variant is required, an implementation-defined dialect name must be used (Chapter 14, 14.1.4).
 
-G.5.4 **表达式**：参数值可以是字面量、名字或表达式；表达式可用单引号 `'…'`、花括号 `{…}` 或双引号 `"…"` 包裹，不含空白的表达式也可不加引号（含空白时按 G.2.7 切分）。运算在精确有理数上进行（第 14 章 14.4.2）；条件中非零为真、`0` 为假。运算符按优先级由高到低：
+G.5.4 **Expressions**: A parameter value may be a literal, a name, or an expression; expressions may be wrapped in single quotes `'...'`, braces `{...}`, or double quotes `"..."`, and expressions without whitespace may also be written unquoted (expressions containing whitespace are tokenized per G.2.7). Arithmetic is performed over exact rational numbers (Chapter 14, 14.4.2); in conditions, non-zero is truthy and `0` is falsy. Operators ordered from highest to lowest precedence are:
 
-| 优先级 | 运算符 | 结合性 | 语义 |
+| Precedence | Operators | Associativity | Semantics |
 | --- | --- | --- | --- |
-| 1（最高） | `(expr)`、`f(...)` | — | 括号与函数调用 |
-| 2 | `**`、`^` | 右结合 | 精确整数幂；优先级高于一元负号，故 `-2^2 == -4`、`(-2)^2 == 4`、`2^3^2 == 512`；`0^0 == 1`；`0` 的负整数次幂报 `E14-6`；非整数指数要求底数为正，取数学值 $x^y$ 并按 G.5.5 的精确性规则处理，底数非正时报 `E14-6` |
-| 3 | 一元 `+`、`-`、`!` | 右结合 | 取正、取负与逻辑非（`!0 == 1`，非零取 `0`） |
-| 4 | `*`、`/` | 左结合 | 精确乘与真除法（除零报 `E14-6`） |
-| 5 | `+`、`-` | 左结合 | 精确加减 |
-| 6 | `<`、`<=`、`>`、`>=` | 左结合 | 比较，真得 `1`、假得 `0` |
-| 7 | `==`、`!=` | 左结合 | 判等，真得 `1`、假得 `0` |
-| 8 | `&&` | 左结合 | 短路与：左操作数为 `0` 时得 `0`，不求值右操作数，也不读取其依赖（`0 && (1/0)` 得 `0`） |
-| 9 | `\|\|` | 左结合 | 短路或：左操作数非零时得 `1`，不求值右操作数（`1 \|\| (1/0)` 得 `1`） |
-| 10（最低） | `cond ? a : b` | 右结合 | 只求值选中的分支，未选中分支中的除零、成环或统计函数不报错（`1 ? 2 : 1/0` 得 `2`） |
+| 1 (highest) | `(expr)`, `f(...)` | — | Grouping and function calls |
+| 2 | `**`, `^` | Right | Exact integer exponentiation; higher precedence than unary minus, so `-2^2 == -4`, `(-2)^2 == 4`, and `2^3^2 == 512`; `0^0 == 1`; raising `0` to a negative integer power reports `E14-6`; a non-integer exponent requires a positive base, takes the mathematical value $x^y$ subject to the exactness rules of G.5.5, and reports `E14-6` if the base is non-positive |
+| 3 | Unary `+`, `-`, `!` | Right | Unary plus, unary minus, and logical NOT (`!0 == 1`, non-zero yields `0`) |
+| 4 | `*`, `/` | Left | Exact multiplication and true division (division by zero reports `E14-6`) |
+| 5 | `+`, `-` | Left | Exact addition and subtraction |
+| 6 | `<`, `<=`, `>`, `>=` | Left | Relational comparisons, yielding `1` if true and `0` if false |
+| 7 | `==`, `!=` | Left | Equality comparisons, yielding `1` if true and `0` if false |
+| 8 | `&&` | Left | Short-circuit logical AND: yields `0` when the left operand is `0` without evaluating the right operand or reading its dependencies (`0 && (1/0)` yields `0`) |
+| 9 | `\|\|` | Left | Short-circuit logical OR: yields `1` when the left operand is non-zero without evaluating the right operand (`1 \|\| (1/0)` yields `1`) |
+| 10 (lowest) | `cond ? a : b` | Right | Evaluates only the selected branch; division by zero, cycles, or statistical functions in the unselected branch do not report an error (`1 ? 2 : 1/0` yields `2`) |
 
-G.5.5 **内建函数**：函数名不区分大小写。
-- `abs(x)`、`min(a, b, …)`、`max(a, b, …)`、`int(x)`（向零截断）、`floor(x)`、`ceil(x)`、`sgn(x)`（返回 `-1`、`0` 或 `1`）：结果总是精确有理数。
-- `sqrt(x)`、`pwr(x, y)` 与 `pow(x, y)`（$x^y$，适用范围见下一项）、`exp(x)`、`ln(x)` 与 `log(x)`（自然对数）、`log10(x)`、`sin(x)`、`cos(x)`、`tan(x)`、`atan(x)`：有确定的数学值；结果是有理数时返回精确值（如 `sqrt(9/4) == 3/2`、`pwr(4, 1/2) == 2`、`exp(0) == 1`），否则按第 14 章 14.4.2 处理（保守模式报 `E14-6`，宽松模式可按配置舍入）；实参超出定义域（如负数开方）时报 `E14-6`。
-- `pow` 与 `pwr` 只取变体一致的范围（G.1.2）：常见变体中有的 `pow` 先截去 `y` 的小数部分，有的按实数幂计算，因此 `pow(x, y)` 的 `y` 不是整数时报 `E14-6`；各变体对 `pwr` 负底数的符号处理不同，因此 `pwr(x, y)` 的 `x < 0` 时报 `E14-6`。
-- 统计函数 `agauss`、`gauss`、`aunif`、`unif`：没有确定值，按第 14 章 14.4.3 处理。
-- 其他函数（含仿真器专有函数）：读到时报 `E14-6`，未读取时不影响读取其余参数。
+G.5.5 **Built-in functions**: Function names are case-insensitive.
+- `abs(x)`, `min(a, b, ...)`, `max(a, b, ...)`, `int(x)` (truncation toward zero), `floor(x)`, `ceil(x)`, `sgn(x)` (returning `-1`, `0`, or `1`): always return an exact rational number.
+- `sqrt(x)`, `pwr(x, y)` and `pow(x, y)` ($x^y$, domain restricted per the next bullet), `exp(x)`, `ln(x)` and `log(x)` (natural logarithm), `log10(x)`, `sin(x)`, `cos(x)`, `tan(x)`, `atan(x)`: have a well-defined mathematical value; when the mathematical result is rational, the exact value is returned (such as `sqrt(9/4) == 3/2`, `pwr(4, 1/2) == 2`, `exp(0) == 1`), and otherwise Chapter 14 (14.4.2) applies (conservative mode reports `E14-6`, while lenient mode may round per configuration); arguments outside the mathematical domain (such as square root of a negative number) report `E14-6`.
+- `pow` and `pwr` are restricted to their variant-consistent domains (G.1.2): some common variants truncate the fractional part of `y` in `pow` while others compute real exponentiation, so `pow(x, y)` reports `E14-6` when `y` is not an integer; variants differ on the sign convention of `pwr` for negative bases, so `pwr(x, y)` reports `E14-6` when `x < 0`.
+- Statistical functions `agauss`, `gauss`, `aunif`, `unif`: have no deterministic value and are handled per Chapter 14 (14.4.3).
+- Any other function (including simulator-proprietary functions): reports `E14-6` when read, without affecting reading of other parameters when unread.
 
-## G.6 模型库与选段
+## G.6 Model Libraries and Section Selection
 
-G.6.1 **普通包含**：`.include "路径"` 只接受不含任何命名段的文件，在包含处按顺序展开整份文件。目标文件只要含有命名段（`.lib <段名>` … `.endl`），即使另有段外语句，也报错。
+G.6.1 **Plain include**: `.include "<path>"` accepts only files containing no named sections, expanding the entire file in place in sequence. If the target file contains any named section (`.lib <section>` ... `.endl`), an error must be reported even if statements also exist outside sections.
 
-G.6.2 **显式选段**：`.lib "路径" <段名>` 必须给出段名，省略段名报错。只展开目标文件中 `.lib <段名>` … `.endl [段名]` 块内的语句；同一文件中其他段与段外语句都不展开，其中的参数与子电路不可见，未选中段里的同名子电路也不参与重名检查（G.4.5）。段内可再用 `.include` 或 `.lib` 包含其他文件或段。段名的大小写按 G.2.2。
+G.6.2 **Explicit section selection**: `.lib "<path>" <section>` must specify a section name; omitting the section name reports an error. Only statements inside the `.lib <section>` ... `.endl [<section>]` block of the target file are expanded; neither other sections nor statements outside sections in the same file are expanded, parameters and subcircuits inside them are invisible, and same-name subcircuits inside unselected sections do not participate in duplicate-name checks (G.4.5). Inside a section, further files or sections may be included via `.include` or `.lib`. Case sensitivity of section names follows G.2.2.
 
-G.6.3 **选段错误**：所选段在目标文件中不存在、同一库文件中重复定义同名段、`.lib` 块未闭合或 `.endl` 给出的段名与当前块不同，以及按 `(规范路径, 段名或无段)` 形成的包含环，均报错（G.11）。被包含文件不存在、路径越界或在多个搜索根下重复命中，属于第 14 章 14.6.1 的路径规则，报 `E14-1`。
+G.6.3 **Section selection errors**: An error must be reported (G.11) if the selected section does not exist in the target file, if the same library file defines duplicate sections with the same name, if a `.lib` block is unclosed or the section name on `.endl` mismatches the open block, or if an inclusion cycle is formed over `(canonical_path, section_or_none)`. Missing included files, path escapes, or duplicate hits across multiple search roots fall under the path rules of Chapter 14 (14.6.1) and report `E14-1`.
 
-G.6.4 **入口的 `section` 键**：主网表文件含命名段时，入口网表配置必须用 `"section"` 选定一段（第 14 章 14.6.1），效果与 G.6.2 相同；省略 `"section"` 报错。主网表文件不含命名段而给了 `"section"`，也报错。
+G.6.4 **Entry `section` key**: When the main netlist file contains named sections, the entry netlist configuration must select one section via `"section"` (Chapter 14, 14.6.1), with the same effect as G.6.2; omitting `"section"` reports an error. Supplying `"section"` when the main netlist file contains no named sections also reports an error.
 
-G.6.5 **示例**：设 `mixed.lib` 含段外的 `.param base=1` 与命名段 `.lib TT` / `.param corner=2` / `.endl TT`。主文件写 `.include "mixed.lib"` 报错；写 `.lib "mixed.lib" TT` 只展开 `corner=2`，`nl.params["corner"]` 为 `2`，`nl.params.get("base")` 为 `None`；写 `.lib "mixed.lib"` 或 `.lib "mixed.lib" SS`（无此段）报错。
+G.6.5 **Example**: Suppose `mixed.lib` contains `.param base=1` outside sections together with a named section `.lib TT` / `.param corner=2` / `.endl TT`. Writing `.include "mixed.lib"` in the main file reports an error; writing `.lib "mixed.lib" TT` expands only `corner=2`, so `nl.params["corner"]` is `2` and `nl.params.get("base")` is `None`; writing `.lib "mixed.lib"` or `.lib "mixed.lib" SS` (absent section) reports an error.
 
-## G.7 器件种类、端子角色与已知几何参数
+## G.7 Device Kinds, Terminal Roles, and Known Geometric Parameters
 
-G.7.1 **原生器件行**：按首字母识别，节点按下列位置次序排列（`.port_nets` 的次序）：
+G.7.1 **Native device lines**: Identified by their leading letter, with nodes ordered in the positional sequence below (the order of `.port_nets`):
 
-| 行格式 | `.device_kind` | 说明 |
+| Line Format | `.device_kind` | Description |
 | --- | --- | --- |
-| `M<名> <d> <g> <s> <b> <模型> [k=v …]` | `"mos"` | 四端 MOS |
-| `R<名> <n1> <n2> [<n3>] <值或模型> [k=v …]` | `"res"` | 两端或三端电阻；第三、四个位置能读作数值或表达式且没有独立模型名时，读作参数 `r` |
-| `C<名> <n1> <n2> [<n3>] <值或模型> [k=v …]` | `"cap"` | 两端或三端电容；位置上的值读作参数 `c` |
-| `D<名> <阳极> <阴极> <模型> [k=v …]` | `"diode"` | 二极管 |
-| `Q<名> <c> <b> <e> [<s>] <模型> [k=v …]` | `"bjt"` | 三端或四端双极晶体管 |
-| `L<名> <n1> <n2> <值或模型> [k=v …]` | `"ind"` | 电感；位置上的值读作参数 `l` |
+| `M<name> <d> <g> <s> <b> <model> [k=v ...]` | `"mos"` | Four-terminal MOS transistor |
+| `R<name> <n1> <n2> [<n3>] <value-or-model> [k=v ...]` | `"res"` | Two- or three-terminal resistor; when the third or fourth positional token parses as a number or expression without a separate model name, it is read as parameter `r` |
+| `C<name> <n1> <n2> [<n3>] <value-or-model> [k=v ...]` | `"cap"` | Two- or three-terminal capacitor; a positional value is read as parameter `c` |
+| `D<name> <anode> <cathode> <model> [k=v ...]` | `"diode"` | Diode |
+| `Q<name> <c> <b> <e> [<s>] <model> [k=v ...]` | `"bjt"` | Three- or four-terminal bipolar junction transistor |
+| `L<name> <n1> <n2> <value-or-model> [k=v ...]` | `"ind"` | Inductor; a positional value is read as parameter `l` |
 
-`.model` 取行中的模型名；没有模型名时为 `None`。电容与电感位置值的参数名 `c`、`l`。
+`.model` takes the model name on the line, or `None` when no model name is present. Positional values on capacitors and inductors bind to parameter names `c` and `l` respectively.
 
-G.7.2 **按模型声明归类的实例**：`X` 行的主名是可见的 `.model` 名时（常见 SPICE 变体的 `X` 行只引用子电路，本条是为 CDL 与工艺包惯例保留的读法），该实例是叶器件，种类按模型类型（不区分大小写）确定：`nmos`、`pmos`、以 `bsim` 开头的类型为 `"mos"`；`r`、`res` 为 `"res"`；`c`、`cap` 为 `"cap"`；`d`、`diode` 为 `"diode"`；`npn`、`pnp` 为 `"bjt"`；`l`、`ind` 为 `"ind"`；其他类型为 `"other"`。适配器不按参数名（如含 `w`）或端口数推断种类。既没有子电路定义也没有模型声明的 `X` 实例是黑盒（第 14 章 14.3.3）。
+G.7.2 **Instances classified by model declaration**: When the master name on an `X` line is a visible `.model` name (while `X` lines in common SPICE variants reference only subcircuits, this rule is retained for CDL and PDK conventions), that instance is a leaf device whose kind is determined by the model type (case-insensitively): `nmos`, `pmos`, and types beginning with `bsim` map to `"mos"`; `r` and `res` map to `"res"`; `c` and `cap` map to `"cap"`; `d` and `diode` map to `"diode"`; `npn` and `pnp` map to `"bjt"`; `l` and `ind` map to `"ind"`; all other types map to `"other"`. The adapter never infers device kind from parameter names (such as presence of `w`) or port count. An `X` instance having neither a subcircuit definition nor a `.model` declaration is a black box (Chapter 14, 14.3.3).
 
-G.7.3 **端子角色**：`"mos"` 叶器件恰有四个节点时，`.terminals` 为 `{"d": …, "g": …, "s": …, "b": …}`，按 G.7.1 的位置对应；其余情形（其他种类、节点数不是四个的 MOS、黑盒）`.terminals` 为 `None`，按 `.port_nets` 的位置读取。
+G.7.3 **Terminal roles**: When a `"mos"` leaf device has exactly four nodes, `.terminals` is `{"d": ..., "g": ..., "s": ..., "b": ...}` corresponding to the positions in G.7.1; in all other cases (other device kinds, MOS devices without four nodes, or black boxes), `.terminals` is `None` and connections are read positionally via `.port_nets`.
 
-G.7.4 **有效尺度**：原生器件与按模型声明归类的器件，其已知几何参数（G.7.5）按 SPICE 惯例以米与平方米为单位。`.option scale=<S>` 使这些参数的书写值乘 $S$ 得到米（面积乘 $S^2$ 得到平方米）；仅 `"cdl"` 的 `*.SCALE MICRON` 等同于 $S = 1/10^6$，`*.SCALE METER` 等同于 $S = 1$；未声明时 $S = 1$。尺度只作用于已知几何参数，不作用于 `nf`、倍率键或其他参数，也不作用于子电路实例与黑盒实例的参数。同一逻辑网表中给出两个不同的尺度报错。
+G.7.4 **Effective scale**: Known geometric parameters (G.7.5) of native devices and model-classified leaf devices are written in meters and square meters per SPICE convention. `.option scale=<S>` multiplies the written values of those parameters by $S$ to obtain meters (and multiplies areas by $S^2$ to obtain square meters); in `"cdl"` only, `*.SCALE MICRON` is equivalent to $S = 1/10^6$ and `*.SCALE METER` is equivalent to $S = 1$; when undeclared, $S = 1$. The scale factor applies solely to known geometric parameters, never to `nf`, multiplier keys, or other parameters, and never to parameters of subcircuit instances or black-box instances. Specifying two different scale values within the same logical netlist must report an error.
 
-G.7.5 **已知几何参数与换算**：适配器按第 14 章 14.5.1 向 Laylark 暴露下列参数时换算一次，长度换算为 μm（乘 $S \cdot 10^6$），面积换算为 μm²（乘 $S^2 \cdot 10^{12}$）：
+G.7.5 **Known geometric parameters and unit conversion**: When exposing the parameters below to Laylark per Chapter 14 (14.5.1), the adapter converts them once, converting lengths to μm (multiplying by $S \cdot 10^6$) and areas to μm² (multiplying by $S^2 \cdot 10^{12}$):
 
-| `.device_kind` | 长度 | 面积 |
+| `.device_kind` | Length | Area |
 | --- | --- | --- |
-| `"mos"` | `w`、`l`、`ps`、`pd` | `as`、`ad` |
-| `"res"` | `w`、`l` | — |
-| `"cap"` | `w`、`l` | — |
-| `"diode"`、`"bjt"`、`"ind"`、`"other"` | — | — |
+| `"mos"` | `w`, `l`, `ps`, `pd` | `as`, `ad` |
+| `"res"` | `w`, `l` | — |
+| `"cap"` | `w`, `l` | — |
+| `"diode"`, `"bjt"`, `"ind"`, `"other"` | — | — |
 
-表外的参数（含 `nf`、倍率键、二极管与双极晶体管的 `area` 因子）保留求值后的数值。经 `.params` 向 Laylark 暴露的全部数值参数运行时类型统一为精确有理数 `"num"`（不按参数名猜测离散/连续，也不对分母为 1 的值隐式降级为 `int`；依托第 2 章 2.5.3 `1 == 1.0` 跨类型数学值判等，下例 `params["w"] == 2`、`params["nf"] == 2` 仍直接成立），而离散并联份数 `.count` 为 `"int"`、阵列编号 `.indices` 为 `tuple[int, ...]`（第 14 章 14.2.2–14.2.3）。例：`M0 d g s b nch w=2u l=0.5u as=1p` 暴露 `w` 为 `2`、`l` 为 `1/2`、`as` 为 `1`；在 `.option scale=1u` 或 `"cdl"` 的 `*.SCALE MICRON` 下，`M0 d g s b nch w=2 l=0.5` 同样暴露 `2` 与 `1/2`。
+Parameters outside this table (including `nf`, multiplier keys, and the unitless `area` factor of diodes and bipolar transistors) retain their evaluated numeric values. All numeric parameters exposed to Laylark through `.params` uniformly have runtime type `"num"` (exact rational, without guessing discrete vs. continuous from parameter names and without implicitly demoting values with denominator 1 to `int`; by virtue of cross-type mathematical equality `1 == 1.0` in [Chapter 2](02-values.md), 2.5.3, comparisons such as `params["w"] == 2` and `params["nf"] == 2` below still hold directly), whereas the discrete parallel multiplicity `.count` has type `"int"` and array indices `.indices` have type `tuple[int, ...]` (Chapter 14, 14.2.2–14.2.3). Example: `M0 d g s b nch w=2u l=0.5u as=1p` exposes `w` as `2`, `l` as `1/2`, and `as` as `1`; under `.option scale=1u` or `"cdl"` `*.SCALE MICRON`, `M0 d g s b nch w=2 l=0.5` likewise exposes `2` and `1/2`.
 
-## G.8 倍率键与 `.count`
+## G.8 Multiplier Keys and `.count`
 
-G.8.1 **倍率键**：`"spice"` 的倍率键为 `m`、`mult`、`multi`；`"cdl"` 另有 `par`。实例行上写出的倍率键作为普通参数按原名出现在 `.params` 中，值为源参数自身的值（第 14 章 14.2.3）。
+G.8.1 **Multiplier keys**: The multiplier keys for `"spice"` are `m`, `mult`, and `multi`; `"cdl"` additionally includes `par`. Multiplier keys written on an instance line appear under their original names in `.params` as ordinary parameters holding their own evaluated source values (Chapter 14, 14.2.3).
 
-G.8.2 **`.count`**：子电路实例与叶器件的 `.count` 是各倍率键因子的乘积。某键的因子取实例行上写出的值；实例行没有写、而被调子电路声明了同名形参时，取该形参的值（G.8.3）；没有任何因子时为方言默认值 `1`，此时 `.params` 中也没有 `"m"`。每个倍率因子必须是正整数，读取 `.count` 时发现不是正整数则报错（G.11）；因子的值无法确定（例如引用未定义名字）报 `E14-6`。例：`X1 a b unit m=2 mult=3` 中 `params["m"] == 2`、`params["mult"] == 3`、`count == 6`；`M1 d g s b nch w=1u` 中 `count == 1`，`"m" not in params`。
+G.8.2 **`.count`**: The `.count` of a subcircuit instance or leaf device is the product of the factors across all multiplier keys. For a given key, its factor is the value written on the instance line, or if absent on the instance line while the called subcircuit declares a parameter of the same name, the value of that subcircuit parameter (G.8.3); when no multiplier factor is present at all, `.count` takes the dialect default `1`, and `"m"` does not appear in `.params`. Every multiplier factor must be a positive integer; if reading `.count` encounters a factor that is not a positive integer, an error must be reported (G.11), whereas if a factor's value cannot be determined (for example, referencing an undefined name), `E14-6` is reported. Example: in `X1 a b unit m=2 mult=3`, `params["m"] == 2`, `params["mult"] == 3`, and `count == 6`; in `M1 d g s b nch w=1u`, `count == 1` and `"m" not in params`.
 
-G.8.3 **子电路声明的倍率键形参**：子电路在定义头或局部 `.param` 中声明了名为倍率键的参数（如 `.subckt unit d g s b m=2`）时，该参数按普通参数取值（实例行传入的值，否则为默认值，G.5.2），其值作为该键的因子参与 `.count`；同时它作为普通参数出现在 `.params` 中。
+G.8.3 **Subcircuit-declared multiplier parameters**: When a subcircuit declares a parameter named after a multiplier key in its header or local `.param` (such as `.subckt unit d g s b m=2`), that parameter is evaluated as an ordinary parameter (taking the value passed on the instance line, or its default otherwise, G.5.2), its value contributes as that key's factor in `.count`, and it simultaneously appears as an ordinary parameter in `.params`.
 
-G.8.4 **与 `nf` 无关**：`nf` 是普通参数，与倍率键互不影响；适配器不把 `w` 乘以或除以 `nf` 或 `.count`（第 14 章 14.5.1）。
+G.8.4 **Independence from `nf`**: `nf` is an ordinary parameter and neither affects nor is affected by multiplier keys; the adapter never multiplies or divides `w` by `nf` or `.count` (Chapter 14, 14.5.1).
 
-## G.9 总线与阵列
+## G.9 Buses and Arrays
 
-G.9.1 **总线写法**：`net<a:b>` 与 `net<a:b:step>` 按 `a` 到 `b` 展开为标量网络 `net<a>`、`net<a+step>` … （`a <= b` 时升序，`a > b` 时降序），`a`、`b` 为非负整数，`step` 为正整数（默认 `1`）；仅 `"cdl"` 可用 `*.BUSDELIMITER` 改用其他成对定界符（如 `net[a:b]`），默认 `<>`。逗号可把多个标量或总线拼成一个实参，如 `in<0:1>,clk` 展开为 `("in<0>", "in<1>", "clk")`。端点或步长不合法报错。
+G.9.1 **Bus notation**: `net<a:b>` and `net<a:b:step>` expand from `a` to `b` into scalar nets `net<a>`, `net<a+step>`, ... (ascending when `a <= b`, descending when `a > b`), where `a` and `b` are non-negative integers and `step` is a positive integer (default `1`); `"cdl"` only may switch to another paired delimiter via `*.BUSDELIMITER` (such as `net[a:b]`), defaulting to `<>`. Commas may concatenate multiple scalar nets or buses into a single argument token, such as `in<0:1>,clk` expanding to `("in<0>", "in<1>", "clk")`. Invalid bounds or step values must report an error.
 
-G.9.2 **阵列实例**：实例名可带范围后缀 `<a:b>` 或 `<a:b:step>`（如 `Xbuf<3:0>`、`M<1:0>`），按 G.9.1 的次序展开为编号序列 $[i_0, i_1, \dots, i_{N-1}]$，元素名为 `基名<i_k>`。阵列声明在所属集合中只占一个键（基名），其值是阵列实例组视图（第 14 章 14.2.2、14.2.3）。
+G.9.2 **Arrayed instances**: An instance name may carry a range suffix `<a:b>` or `<a:b:step>` (such as `Xbuf<3:0>` or `M<1:0>`), expanding in the order of G.9.1 into the index sequence $[i_0, i_1, \dots, i_{N-1}]$ with element names `<base><i_k>`. An array declaration occupies a single key (the base name) in its enclosing collection, whose value is an `IteratedInstanceView` (Chapter 14, 14.2.2, 14.2.3).
 
-G.9.3 **端口分配**：实例（标量或阵列）按下列步骤绑定端口，结果按元素给出：子电路实例的端口连接、叶器件的 `.port_nets` 都由此确定。
-1. **展开形式端口**：把被调子电路定义头的 $K$ 个端口项依次展开，标量端口宽 $m_c = 1$，总线端口如 `d<1:0>` 宽 $m_c = 2$，总宽 $M = \sum_c m_c$。
-2. **展开实参**：把实例行节点区中每个以空白分隔的实参（标量、总线或逗号拼接）展开为标量网络序列 $A_j$，长度 $w_j$。
-3. **标量实例**（$N = 1$）：把全部实参顺次展平为长 $\sum_j w_j$ 的序列，长度必须等于 $M$，按位置绑定 $M$ 个标量端口。
-4. **阵列实例**（$N \ge 1$）：实参个数必须等于端口项数 $K$。对第 $c$ 列：若 $w_c = m_c$，把这 $m_c$ 个网络分给全部 $N$ 个元素（共用）；若 $w_c = N \cdot m_c$，按声明次序切分，第 $k$ 个元素（$0 \le k < N$，按 $i_0, i_1, \dots$ 的次序）取 $A_c[k \cdot m_c : (k+1) \cdot m_c]$；其他宽度报错，不循环取模。每个元素随后与 $M$ 个标量端口一一对应，并共用实例行上的参数。
-5. **叶器件阵列**（无子电路定义）：每列视为 $m_c = 1$，要求 $w_c \in \{1, N\}$。
-不满足上述宽度要求报错（G.11）。
+G.9.3 **Port binding**: An instance (scalar or arrayed) binds ports through the steps below, producing per-element bindings that determine both port connections of subcircuit instances and `.port_nets` of leaf devices:
+1. **Expand formal ports**: Expand the $K$ port items in the called subcircuit header in order; a scalar port has width $m_c = 1$, a bus port such as `d<1:0>` has width $m_c = 2$, and the total formal width is $M = \sum_c m_c$.
+2. **Expand actual arguments**: Expand each whitespace-delimited argument in the node section of the instance line (scalar, bus, or comma concatenation) into a scalar net sequence $A_j$ of width $w_j$.
+3. **Scalar instance** ($N = 1$): Flatten all actual argument sequences in order into a single sequence of length $\sum_j w_j$; this total length must equal $M$, binding positionally to the $M$ scalar formal ports.
+4. **Arrayed instance** ($N \ge 1$): The number of actual arguments must equal the number of formal port items $K$. For column $c$: if $w_c = m_c$, those $m_c$ nets are broadcast to all $N$ elements (shared); if $w_c = N \cdot m_c$, the sequence is sliced in declaration order so that element $k$ ($0 \le k < N$, ordered by $i_0, i_1, \dots$) receives $A_c[k \cdot m_c : (k+1) \cdot m_c]$; any other width reports an error without cyclic wrap-around. Each element is then bound one-to-one against the $M$ scalar ports and shares the parameters on the instance line.
+5. **Leaf-device array** (no subcircuit definition): Every column is treated as $m_c = 1$, requiring $w_c \in \{1, N\}$.
+Violating any width requirement above must report an error (G.11).
 
-G.9.4 **示例**：设 `.subckt buf in out vdd vss`（$K = M = 4$）。
-- `Xbuf<3:0> in<3:0> out<3:0> vdd vss buf`：`Xbuf<3>` 接 `(in<3>, out<3>, vdd, vss)`，…，`Xbuf<0>` 接 `(in<0>, out<0>, vdd, vss)`；不会在分配前按 $4+4+1+1 \ne 4$ 拒绝。
-- `Xbuf<0:6:2> in<0:6:2> out<0:3> vdd vss buf`（编号 `0, 2, 4, 6`）：编号 `2` 的元素（第 $k = 1$ 个）接 `(in<2>, out<1>, vdd, vss)`。
-- 设 `.subckt mux d<1:0> sel out`（$M = 4$），`X1 a,b s y mux` 合法，绑定 `d<1>=a`、`d<0>=b`、`sel=s`、`out=y`。
-- `Xbuf<3:0> in<1:0> out<3:0> vdd vss buf`：第 0 列宽 $2 \notin \{1, 4\}$，报错。
+G.9.4 **Examples**: Suppose `.subckt buf in out vdd vss` ($K = M = 4$).
+- `Xbuf<3:0> in<3:0> out<3:0> vdd vss buf`: `Xbuf<3>` connects to `(in<3>, out<3>, vdd, vss)`, ..., and `Xbuf<0>` connects to `(in<0>, out<0>, vdd, vss)`; it is not rejected prior to distribution on account of $4+4+1+1 \ne 4$.
+- `Xbuf<0:6:2> in<0:6:2> out<0:3> vdd vss buf` (indices `0, 2, 4, 6`): the element with index `2` (the $k = 1$ element) connects to `(in<2>, out<1>, vdd, vss)`.
+- Suppose `.subckt mux d<1:0> sel out` ($M = 4$): `X1 a,b s y mux` is valid, binding `d<1>=a`, `d<0>=b`, `sel=s`, and `out=y`.
+- `Xbuf<3:0> in<1:0> out<3:0> vdd vss buf`: column 0 has width $2 \notin \{1, 4\}$, reporting an error.
 
-## G.10 全局网络
+## G.10 Global Nets
 
-G.10.1 **声明**：`.global n1 n2 …`，仅 `"cdl"` 另有 `*.GLOBAL n1 n2 …`。节点 `0` 是地，恒为全局网络。全局网络不经端口即在各层按名相连，并列入各视图的 `.globals`（第 14 章 14.2.4）。
+G.10.1 **Declaration**: `.global n1 n2 ...`, plus `*.GLOBAL n1 n2 ...` in `"cdl"` only. Node `0` is ground and is always a global net. Global nets connect by name across hierarchy levels without passing through ports and are listed in `.globals` on views (Chapter 14, 14.2.4).
 
-G.10.2 **端口与全局网络同名**：子电路的端口名与某全局网络同名时，在该子电路内按端口处理，接实例行在该位置给出的网络，不接到全局网络；适配器宜给出不阻断求值的提示。
+G.10.2 **Name collision between port and global net**: When a subcircuit port has the same name as a global net, it is treated as a port inside that subcircuit and connects to the net supplied at that port position on the instance line rather than to the global net; the adapter should emit a non-blocking diagnostic hint without halting evaluation.
 
-## G.11 必须报错的情形
+## G.11 Mandatory Error Conditions
 
-G.11.1 **适配器诊断**：本附录要求报错的下列情形都是适配器诊断，标识与错误码由实现定义（第 20 章 20.2.1 第 4 项；第 14 章 14.3.5）。实现必须拒绝这些输入、停止求值且不输出，诊断给出网表文件与物理行号，适用时给出实例路径与参数名。在读取开始即可判定的情形（词法、语句、包含与结构）使该文件无法按本方言读取（第 14 章 14.1.4）；只在读取某个值时才能判定的情形（第 7、8 项）在该值被读取或被依赖时报错。
-1. **词法**：非有效 UTF-8（第 14 章 14.3.2）；文件第一个非空、非注释的物理行是续行（G.2.5）；指数缺少数字（如 `1e`，G.3.1）；引号或花括号未闭合。
-2. **语句**：`.subckt` 未闭合或 `.ends` 名字不符；结构性语句格式不合法；被拒绝的语句（G.4.4）；仅 `"cdl"`：`X` 行的主名只在忽略大小写后才匹配某个定义（G.2.2）。
-3. **包含与选段**：`.include` 含命名段的文件；`.lib` 省略段名；所选段不存在；同一库文件重复定义同名段；`.lib` 块未闭合或 `.endl` 段名不符；包含环；入口 `section` 键与主文件不符（G.6）。
-4. **重名**：同一逻辑网表重复定义同名子电路；同一子电路体内器件或实例重名，含阵列展开后与阵列基名冲突（G.4.5）。
-5. **总线与端口宽度**：总线或阵列范围的端点、步长不合法；标量实例实参总宽与形式端口总宽不等；阵列实例实参个数与端口项数不等或某列宽度不在允许值中（G.9）。
-6. **尺度**：同一逻辑网表给出两个不同的尺度（G.7.4）。
-7. **倍率**：读取 `.count` 时某倍率因子不是正整数（G.8.2）。
-8. **变体分歧**：读取或依赖的值落入 G.5.3 第 1 项。
+G.11.1 **Adapter diagnostics**: All error conditions listed below required by this appendix are adapter diagnostics whose identifiers and error codes are implementation-defined (Chapter 20, 20.2.1, item 4; Chapter 14, 14.3.5). When triggered during the evaluation and generation phases, an implementation must reject the input, halt evaluation, and produce no GDS output, reporting the netlist file and physical line number together with the instance path and parameter name when applicable. Conditions determinable when reading begins (lexical, statement, include, and structural errors) disqualify the file from being read under this dialect (Chapter 14, 14.1.4); conditions determinable only when reading a specific value (items 7 and 8) report an error when that value is read or depended upon (if items 7 or 8 are unread during evaluation/generation and triggered for the first time during assertion checking — including offline checking — by `assert_param_match`, then per Chapter 14, 14.3.5, 14.4.1 and [Chapter 17](17-reports.md), 17.3.1, item 3, the original adapter diagnostic identifier and already generated valid GDS must be preserved, aborting only the affected check top with process exit code `1`).
+1. **Lexical**: Invalid UTF-8 (Chapter 14, 14.3.2); first non-blank, non-comment physical line of a file is a continuation line (G.2.5); missing digits in exponent (such as `1e`, G.3.1); unclosed quote or brace.
+2. **Statements**: Unclosed `.subckt` or mismatched `.ends` name; malformed structural statement; rejected statement (G.4.4); `"cdl"` only: master name on an `X` line matches a definition only when case is ignored (G.2.2).
+3. **Includes and section selection**: `.include` targeting a file with named sections; `.lib` omitting section name; selected section absent; duplicate section definition of the same name in the same library file; unclosed `.lib` block or mismatched `.endl` section name; inclusion cycle; entry `section` key inconsistent with main netlist file (G.6).
+4. **Duplicate names**: Duplicate subcircuit definitions with the same name in the same logical netlist; duplicate device or instance names in the same subcircuit body, including collisions after array expansion or with an array base name (G.4.5).
+5. **Bus and port widths**: Invalid endpoints or step in bus or array range; total actual argument width unequal to total formal port width on a scalar instance; actual argument count unequal to formal port item count or disallowed column width on an arrayed instance (G.9).
+6. **Scale**: Two distinct scale values specified within the same logical netlist (G.7.4).
+7. **Multiplicity**: A multiplier factor is not a positive integer when `.count` is read (G.8.2).
+8. **Variant divergence**: Reading or depending on a value falling under G.5.3, item 1.
 
-G.11.2 **报语言错误码的情形**：主网表或被包含文件不存在、路径越界、多搜索根重复命中或主网表的 MD5 与网表配置 `"md5"` 不符报 `E14-1`；访问不存在的视图成员报 `E14-5`；读取的值无法确定（未定义名字、成环、除零、保守模式下不能精确表示、统计参数、未知函数、因子值无法确定等）报 `E14-6`（第 14 章 14.7.2）。
+G.11.2 **Conditions reporting language error codes**: Missing main or included netlist file, path escape, ambiguous multi-root hits, or main-file MD5 mismatch against `"md5"` in netlist configuration reports `E14-1`; accessing a non-existent view member reports `E14-5`; indeterminate read values (undefined name, dependency cycle, division by zero, value not exactly representable in conservative mode, statistical parameter, unknown function, indeterminate multiplier factor, etc.) report `E14-6` (Chapter 14, 14.7.2).
 
-## G.12 示例
+## G.12 Examples
 
-G.12.1 **单位换算**：自写网表 `units_demo.spi`，按 `"spice"` 读取：
+G.12.1 **Unit conversion**: Self-written netlist `units_demo.spi`, read under `"spice"`:
 
 ```spice
 * units_demo.spi (self-written example)
@@ -230,21 +230,21 @@ X1 a b c e wrap w=4u
 .ends top
 ```
 
-- `nl.subckts["si"].devices["M0"]`：`params["w"] == 2`、`params["l"] == 1/2`、`params["as"] == 1`（μm²）、`params["nf"] == 2`、`params["m"] == 4`、`count == 4`。
-- `nl.subckts["boxed"].devices["XM0"]` 是黑盒：`device_kind == "other"`、`model == "um_mock"`、`port_nets == ("d", "g", "s", "b")`、`terminals is None`，`params["w"] == 2` 保留原值，`count == 1`。
-- `nl.subckts["wrap"].devices["XM0"].params["w"] == 2`：包装器内的 `w*1e6` 按源语义求得 `2`，黑盒参数保留该值。
-- `x1 = nl.subckts["top"].instances["X1"]`：`x1.params["w"] == 4/1000000`（子电路实例参数保留源单位，第 14 章 14.5.2），而 `x1.devices["XM0"].params["w"] == 4`。
+- `nl.subckts["si"].devices["M0"]`: `params["w"] == 2`, `params["l"] == 1/2`, `params["as"] == 1` (μm²), `params["nf"] == 2`, `params["m"] == 4`, `count == 4`.
+- `nl.subckts["boxed"].devices["XM0"]` is a black box: `device_kind == "other"`, `model == "um_mock"`, `port_nets == ("d", "g", "s", "b")`, `terminals is None`, `params["w"] == 2` preserves its raw value, and `count == 1`.
+- `nl.subckts["wrap"].devices["XM0"].params["w"] == 2`: `w*1e6` inside the wrapper evaluates to `2` under source semantics, and the black-box parameter retains that value.
+- `x1 = nl.subckts["top"].instances["X1"]`: `x1.params["w"] == 4/1000000` (subcircuit instance parameters retain source units, Chapter 14, 14.5.2), whereas `x1.devices["XM0"].params["w"] == 4`.
 
-G.12.2 **注释与续行**：
+G.12.2 **Comments and continuation lines**:
 
 ```spice
-.param a=1 ; 注释只到物理行尾
+.param a=1 ; comment ends at end of physical line
 + b=2
 ```
 
-注释先按物理行去除，续行再拼接，`nl.params["a"] == 1`、`nl.params["b"] == 2`。若文件第一个非注释行就是 `+ b=2`，报错。
+Comments are stripped per physical line before continuation lines are joined, yielding `nl.params["a"] == 1` and `nl.params["b"] == 2`. If the first non-comment line of a file is `+ b=2`, an error is reported.
 
-G.12.3 **作用域与变体分歧**：
+G.12.3 **Scoping and variant divergence**:
 
 ```spice
 .param trim=1u
@@ -257,4 +257,4 @@ M0 d g s b nmos_mock w=w l=l
 .ends unit
 ```
 
-读取 `nl.subckts["mirror"].instances["XREF"].params["w"]` 时，`w=trim` 在 `mirror` 中求值，而 `trim` 在 `mirror` 中由局部 `.param` 定义、在顶层也有定义，落入 G.5.3 第 1 项，`"spice"` 报错。把顶层参数改名为 `trim_top` 后：`params["w"] == 3/1000000`，`params["wide"] == 6/1000000`，`devices["M0"].params["w"] == 3`。若实例行改为 `w=gone`，读取 `w` 报 `E14-6`，不退回默认值 `1u`。
+When reading `nl.subckts["mirror"].instances["XREF"].params["w"]`, `w=trim` is evaluated in `mirror`, where `trim` is defined both by a local `.param` in `mirror` and at top level; this falls under G.5.3, item 1, so `"spice"` reports an error. After renaming the top-level parameter to `trim_top`: `params["w"] == 3/1000000`, `params["wide"] == 6/1000000`, and `devices["M0"].params["w"] == 3`. If the instance line is changed to `w=gone`, reading `w` reports `E14-6` without falling back to the default `1u`.

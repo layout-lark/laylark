@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "category": "DeveloperTool",
+    "shortDescription": "View and inspect Laylark 0.2 layouts and GDSII files",
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["lyk", "gds", "gdsii"],
+        "name": "Laylark layouts and GDSII files",
+        "role": "Editor"
+      }
+    ]
+  }
+}

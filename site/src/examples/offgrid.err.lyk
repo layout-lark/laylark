@@ -1,0 +1,15 @@
+from __future__ import laylark_0_2
+
+M1 = layer(31, 0)
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="bar", tech=BaseTech)
+def BAR(w):
+    place(box((0, 0), (w, 0.4)), layer=M1)
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(BAR(w=1.2345))

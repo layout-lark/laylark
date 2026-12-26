@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: DBU and GRID come from the entry and need not equal the tech members
+# expect: success
+# clauses: 5.6.2, 3.1.9, 18.1.3
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    assert_eq(DBU, 0.0005)
+    assert_eq(GRID, 0.001)
+    assert_eq(tech().dbu, 0.001)
+    assert_eq(tech().grid, 0.005)
+    place(box((0, 0), (0.001, 0.003)), layer=M1)
+
+@entry(tech=lyk_Tech, dbu=0.0005, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: E3-12 is reported before an earlier E2-12
+# expect: error E3-12
+# clauses: 3.1.9, 3.7.6
+# ruling: E3-12 attribute scope and priority, lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+x = ABSTRACT
+DBU = 1  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    fail("the entry must not be reached")

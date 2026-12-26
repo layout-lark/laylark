@@ -1,0 +1,340 @@
+# Builds the Tauri 2 native desktop Laylark Viewer for Windows x64, Linux x86_64, macOS Apple Silicon,
+# and macOS Intel, verifies binaries and checksums, and publishes GitHub Releases on viewer-v* tags.
+# Uses --latest=false so core-v* always owns the repository's Latest badge while Help > Check for Updates
+# resolves the newest viewer-v* release tag.
+name: Viewer release
+
+on:
+  push:
+    tags: ["viewer-v*"]
+  workflow_dispatch:
+    inputs:
+      candidate_tag:
+        description: "Optional viewer-vX.Y.Z to validate without pushing a tag (never publishes)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viewer-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: 4
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Reject mismatched versions and missing notes before building
+        id: version
+        env:
+          CANDIDATE_TAG: ${{ inputs.candidate_tag }}
+        run: |
+          tag="$CANDIDATE_TAG"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
+          args=()
+          if [ -n "$tag" ]; then args+=(--tag "$tag"); fi
+          python3 -B scripts/release.py validate viewer --require-notes "${args[@]}"
+      - name: Test the release gates
+        run: python3 -B -m unittest discover -s scripts -p "test_release.py" -v
+
+  build-windows:
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust and WebAssembly target
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Build path-remapped Wasm module for offline panel support
+        shell: pwsh
+        run: |
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+          $repo = (Get-Location).Path
+          $targetDir = Join-Path $repo 'impl\target'
+          $env:CARGO_ENCODED_RUSTFLAGS = @(
+            "--remap-path-prefix=$HOME=/user"
+            "--remap-path-prefix=$cargoHome=/cargo"
+            "--remap-path-prefix=$repo=/src"
+            "--remap-path-prefix=$targetDir=/target"
+          ) -join [char]31
+          cargo build --manifest-path impl/Cargo.toml --locked --profile wasm --target wasm32-unknown-unknown -p laylark-wasm
+          if ($LASTEXITCODE -ne 0) { throw 'Wasm build failed' }
+          Remove-Item Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
+          python -B -c "import sys; sys.path.insert(0, 'site/scripts'); import viewer_stage; from pathlib import Path; viewer_stage.read_public_wasm(Path('impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm'), Path('.'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Wasm path hygiene check failed' }
+      - name: Install Tauri CLI and build Windows app & installers
+        working-directory: viewer/desktop
+        env:
+          LAYLARK_WASM_PATH: ${{ github.workspace }}\impl\target\wasm32-unknown-unknown\wasm\laylark_wasm.wasm
+        run: |
+          npm ci
+          npx tauri build -- --locked
+      - name: Assert standalone executable imports no WebView2Loader.dll
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin is missing." }
+          $imports = & $dumpbin /nologo /imports viewer\desktop\target\release\laylark-viewer.exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed." }
+          $dlls = @($imports | Where-Object { $_ -match '^\s+(\S+\.dll)$' } | ForEach-Object { $Matches[1] } | Sort-Object -Unique)
+          "laylark-viewer.exe imports $($dlls -join ', ')"
+          if (-not ($dlls | Where-Object { $_ -ieq 'kernel32.dll' })) { throw "dumpbin listed no kernel32.dll import." }
+          if ($dlls | Where-Object { $_ -ieq 'WebView2Loader.dll' }) { throw "laylark-viewer.exe imports WebView2Loader.dll; standalone single-file invariant broken." }
+      - name: Archive Windows release files, smoke-test --version, and write checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $out = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\assets"
+          $name = "Laylark-Viewer-$env:VERSION-windows-x64"
+          $built = "viewer\desktop\target\release"
+          Copy-Item "$built\laylark-viewer.exe" "$out\$name.exe"
+          Copy-Item "$built\bundle\nsis\Laylark Viewer_$($env:VERSION)_x64-setup.exe" "$out\$name-setup.exe"
+          Copy-Item "$built\bundle\msi\Laylark Viewer_$($env:VERSION)_x64_en-US.msi" "$out\$name.msi"
+
+          $single = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\single"
+          Copy-Item "$out\$name.exe" "$single\$name.exe"
+          $verOut = (& "$single\$name.exe" --version | Out-String).Trim()
+          if ($verOut -ne "laylark-viewer $env:VERSION (Laylark 0.2)") {
+            throw "Unexpected --version output: '$verOut'"
+          }
+          python -B scripts/release.py sums "$out"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to write SHA256SUMS.txt" }
+          Get-ChildItem $out | Format-Table Name, Length -AutoSize
+          Get-Content "$out\SHA256SUMS.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laylark-viewer-${{ needs.validate.outputs.version }}-windows-x64
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+          retention-days: 14
+
+  build-linux:
+    needs: validate
+    # Build on Ubuntu 22.04 so the AppImage runs on older and newer glibc distributions alike.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Linux WebKitGTK and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf libfuse2 file
+      - name: Install Rust and WebAssembly target
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Build path-remapped Wasm module
+        run: |
+          cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+          sep=$'\x1f'
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=/user${sep}--remap-path-prefix=${cargo_home}=/cargo${sep}--remap-path-prefix=${GITHUB_WORKSPACE}=/src${sep}--remap-path-prefix=${GITHUB_WORKSPACE}/impl/target=/target" \
+            cargo build --manifest-path impl/Cargo.toml --locked --profile wasm --target wasm32-unknown-unknown -p laylark-wasm
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "site/scripts")
+          import viewer_stage
+          viewer_stage.read_public_wasm(Path("impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm"), Path("."))
+          PY
+      - name: Build AppImage and Debian package
+        working-directory: viewer/desktop
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          LAYLARK_WASM_PATH: ${{ github.workspace }}/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm
+        run: |
+          npm ci
+          npx tauri build --bundles appimage,deb -- --locked
+      - name: Archive Linux bundles, verify deb metadata & --version, and write checksums
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets" "$RUNNER_TEMP/deb-root"
+          built=viewer/desktop/target/release/bundle
+          appimage="$RUNNER_TEMP/assets/Laylark-Viewer-$VERSION-linux-x86_64.AppImage"
+          deb="$RUNNER_TEMP/assets/Laylark-Viewer-$VERSION-linux-x86_64.deb"
+          cp "$built/appimage/Laylark Viewer_${VERSION}_amd64.AppImage" "$appimage"
+          cp "$built/deb/Laylark Viewer_${VERSION}_amd64.deb" "$deb"
+          chmod +x "$appimage"
+
+          test "$(dpkg-deb --field "$deb" Version)" = "$VERSION"
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/deb-root"
+          test -x "$RUNNER_TEMP/deb-root/usr/bin/laylark-viewer"
+          test "$("$RUNNER_TEMP/deb-root/usr/bin/laylark-viewer" --version)" = "laylark-viewer $VERSION (Laylark 0.2)"
+          test "$("$appimage" --version)" = "laylark-viewer $VERSION (Laylark 0.2)"
+
+          python3 -B scripts/release.py sums "$RUNNER_TEMP/assets"
+          (cd "$RUNNER_TEMP/assets" && sha256sum --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laylark-viewer-${{ needs.validate.outputs.version }}-linux-x86_64
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+          retention-days: 14
+
+  build-macos:
+    needs: validate
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, arch: arm64, target: aarch64-apple-darwin}
+          - {os: macos-15-intel, arch: x86_64, target: x86_64-apple-darwin}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust and targets
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} --target wasm32-unknown-unknown && rustup default stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Build path-remapped Wasm module
+        run: |
+          cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+          sep=$'\x1f'
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=/user${sep}--remap-path-prefix=${cargo_home}=/cargo${sep}--remap-path-prefix=${GITHUB_WORKSPACE}=/src${sep}--remap-path-prefix=${GITHUB_WORKSPACE}/impl/target=/target" \
+            cargo build --manifest-path impl/Cargo.toml --locked --profile wasm --target wasm32-unknown-unknown -p laylark-wasm
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "site/scripts")
+          import viewer_stage
+          viewer_stage.read_public_wasm(Path("impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm"), Path("."))
+          PY
+      - name: Build ad-hoc signed macOS app and DMG
+        working-directory: viewer/desktop
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+          LAYLARK_WASM_PATH: ${{ github.workspace }}/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm
+        run: |
+          npm ci
+          npx tauri build --target ${{ matrix.target }} --bundles app,dmg -- --locked
+      - name: Mount DMG, verify ad-hoc signature, architecture, & --version, and write checksums
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets" "$RUNNER_TEMP/installed" "$RUNNER_TEMP/dmg"
+          dmg="$RUNNER_TEMP/assets/Laylark-Viewer-$VERSION-macos-$ARCH.dmg"
+          cp viewer/desktop/target/$TARGET/release/bundle/dmg/*.dmg "$dmg"
+          printf 'Y\n' | hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          trap 'hdiutil detach "$RUNNER_TEMP/dmg"' EXIT
+          ditto "$RUNNER_TEMP/dmg/Laylark Viewer.app" "$RUNNER_TEMP/installed/Laylark Viewer.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          trap - EXIT
+
+          app="$RUNNER_TEMP/installed/Laylark Viewer.app"
+          bin="$app/Contents/MacOS/laylark-viewer"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo "$bin" -verify_arch "$ARCH"
+          test "$("$bin" --version)" = "laylark-viewer $VERSION (Laylark 0.2)"
+
+          python3 -B scripts/release.py sums "$RUNNER_TEMP/assets"
+          (cd "$RUNNER_TEMP/assets" && shasum -a 256 --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laylark-viewer-${{ needs.validate.outputs.version }}-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+          retention-days: 14
+
+  assets:
+    needs: [validate, build-windows, build-linux, build-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: laylark-viewer-${{ needs.validate.outputs.version }}-*
+          path: incoming
+      - name: Verify all 4 platform checksums and assemble 7 release packages
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          mkdir assets
+          for platform in windows-x64 linux-x86_64 macos-arm64 macos-x86_64; do
+            dir="incoming/laylark-viewer-$VERSION-$platform"
+            (cd "$dir" && sha256sum --check SHA256SUMS.txt)
+            find "$dir" -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec cp {} assets/ \;
+          done
+          test "$(find assets -maxdepth 1 -type f | wc -l)" -eq 7
+          python3 -B scripts/release.py sums assets
+          (cd assets && sha256sum --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laylark-viewer-${{ needs.validate.outputs.version }}
+          path: assets/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [validate, assets]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: laylark-viewer-${{ needs.validate.outputs.version }}
+          path: assets
+      - name: Verify final SHA-256 checksums
+        working-directory: assets
+        run: sha256sum --check SHA256SUMS.txt
+      - name: Publish Laylark Viewer GitHub Release (--latest=false)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "viewer-v$VERSION" assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Laylark Viewer $VERSION" \
+            --notes-file "release-notes/viewer/$VERSION.md" \
+            --latest=false \
+            --verify-tag \
+            "${flags[@]}"

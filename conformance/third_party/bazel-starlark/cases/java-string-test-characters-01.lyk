@@ -1,0 +1,69 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_test_characters.star lines 1-54 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# isalnum
+assert_eq(''.isalnum(), False, at="L2")
+assert_eq('a0 33'.isalnum(), False, at="L3")
+assert_eq('1'.isalnum(), True, at="L4")
+assert_eq('a033'.isalnum(), True, at="L5")
+
+# isdigit
+assert_eq(''.isdigit(), False, at="L8")
+assert_eq(' '.isdigit(), False, at="L9")
+assert_eq('a'.isdigit(), False, at="L10")
+assert_eq('0234325.33'.isdigit(), False, at="L11")
+assert_eq('1'.isdigit(), True, at="L12")
+assert_eq('033'.isdigit(), True, at="L13")
+
+# isspace
+assert_eq(''.isspace(), False, at="L16")
+assert_eq('a'.isspace(), False, at="L17")
+assert_eq('1'.isspace(), False, at="L18")
+assert_eq('\ta\n'.isspace(), False, at="L19")
+assert_eq(' '.isspace(), True, at="L20")
+assert_eq('\t\n'.isspace(), True, at="L21")
+
+# islower
+assert_eq(''.islower(), False, at="L24")
+assert_eq(' '.islower(), False, at="L25")
+assert_eq('1'.islower(), False, at="L26")
+assert_eq('Almost'.islower(), False, at="L27")
+assert_eq('abc'.islower(), True, at="L28")
+assert_eq(' \nabc'.islower(), True, at="L29")
+assert_eq('abc def\n'.islower(), True, at="L30")
+assert_eq('\ta\n'.islower(), True, at="L31")
+
+# isupper
+assert_eq(''.isupper(), False, at="L34")
+assert_eq(' '.isupper(), False, at="L35")
+assert_eq('1'.isupper(), False, at="L36")
+assert_eq('aLMOST'.isupper(), False, at="L37")
+assert_eq('ABC'.isupper(), True, at="L38")
+assert_eq(' \nABC'.isupper(), True, at="L39")
+assert_eq('ABC DEF\n'.isupper(), True, at="L40")
+assert_eq('\tA\n'.isupper(), True, at="L41")
+
+# istitle
+assert_eq(''.istitle(), False, at="L44")
+assert_eq(' '.istitle(), False, at="L45")
+assert_eq('134'.istitle(), False, at="L46")
+assert_eq('almost Correct'.istitle(), False, at="L47")
+assert_eq('1nope Nope Nope'.istitle(), False, at="L48")
+assert_eq('NO Way'.istitle(), False, at="L49")
+assert_eq('T'.istitle(), True, at="L50")
+assert_eq('Correct'.istitle(), True, at="L51")
+assert_eq('Very Correct! Yes\nIndeed1X'.istitle(), True, at="L52")
+assert_eq('1234Ab Ab'.istitle(), True, at="L53")
+assert_eq('\tA\n'.istitle(), True, at="L54")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

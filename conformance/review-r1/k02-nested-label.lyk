@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: a warmed call cannot hide a missing nested list label
+# expect: error E2-2
+# clauses: 5.3, 5.4.2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def consume(xs: list[int]):
+    return len(xs)
+
+@cell(name="check", tech=BaseTech)
+def CHECK(items):
+    consume(items[0])  # <- error
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = list[int]()
+    assert_eq([xs], [[]])
+    CHECK([xs])
+    CHECK([[]])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

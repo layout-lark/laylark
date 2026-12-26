@@ -1,0 +1,304 @@
+<!--
+title: <en>Language · Laylark</en>
+description: <en>Laylark 0.2 syntax, exact numbers, modules, cells, geometry, process interfaces, netlists and design-intent assertions, with a complete specification index.</en>
+-->
+<section class="hero tour-hero" id="top" aria-labelledby="language-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · LANGUAGE</span><span class="chip"><en>0.2 specification</en></span></p>
+      <h1 id="language-title" class="tour-h1"><en>The Laylark language</en></h1>
+      <p class="lead"><en>Follow the examples from exact numbers to physical connectivity. The Rust CLI generates the layouts and diagnostics below.</en></p>
+    </div>
+  </div>
+</section>{{translation-notice}}
+
+<div class="layout">
+<nav id="toc" aria-label="<en>Contents</en>">
+  <p class="toc-title"><en>Contents</en></p>
+  <ul>
+    <li><a href="#glance"><en>At a glance</en></a></li>
+    <li><a href="#numbers"><en>Numbers and types</en></a></li>
+    <li><a href="#stages"><en>Loading and entries</en></a></li>
+    <li><a href="#cells"><en>Cells and placement</en></a></li>
+    <li><a href="#negative"><en>Negative layers</en></a></li>
+    <li><a href="#readback"><en>Readback and flattening</en></a></li>
+    <li><a href="#modules"><en>Names and modules</en></a></li>
+    <li><a href="#external"><en>External GDS</en></a></li>
+    <li><a href="#process"><en>Process interfaces</en></a></li>
+    <li><a href="#electrical"><en>Nets, pins, assertions</en></a></li>
+    <li><a href="#output"><en>Output and tracing</en></a></li>
+    <li><a href="#starlark"><en>Starlark differences</en></a></li>
+    <li><a href="#spec"><en>0.2 spec index</en></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="glance" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>01 · At a glance</en></p>
+      <h2><en>At a glance</en></h2>
+    </header>
+  <table class="kv">
+    <tr><th><en>Source</en></th><td><en>UTF-8 <code>.lyk</code> files (never <code>.py</code>)</en></td></tr>
+    <tr><th><en>File marker</en></th><td><en><code>from __future__ import laylark_0_2</code> as the first statement</en></td></tr>
+    <tr><th><en>Syntax</en></th><td><en>Modified Starlark dialect (Python syntax, optional runtime type annotations; differences in Ch. 21)</en></td></tr>
+    <tr><th><en>Numbers</en></th><td><en>Distinct exact <code>int</code> and rational <code>num</code> (no <code>float</code>); lengths in μm by convention</en></td></tr>
+    <tr><th><en>Evaluation</en></th><td><en>Module loading, then entry generation, in Laylark's own interpreter (declared inputs only; no network or host calls)</en></td></tr>
+    <tr><th><en>Output</en></th><td><en>Uncompressed GDSII stream, check evidence, and assertion report</en></td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="numbers" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>02 · Numbers and types</en></p>
+      <h2><en>Exact numbers and optional runtime types</en></h2>
+      <p class="lead"><en>Discrete integers (<code>int</code>) and exact rationals (<code>num</code>) are distinct runtime types with one-way <code>int → num</code> promotion; decimal literals and <code>/</code> are exact, with no IEEE-754 <code>float</code>.</en></p>
+    </header>
+  {{code:numbers:3-7}}
+  {{output:numbers}}
+  <ul class="prose">
+    <li><en><code>int</code> promotes implicitly to <code>num</code>, never the reverse (<code>E2-2</code>). <code>int(num)</code> converts integer-valued rationals with a <code>warning:int-from-num</code> diagnostic and rejects fractions (<code>E2-3</code>); <code>num(x)</code> converts explicitly.</en></li>
+    <li><en>Numbers carry no unit types; <code>um = 1</code>, <code>nm = 1/1000</code>, and <code>mm = 1000</code> are predeclared <code>num</code> constants. Exact values are capped at 333 bits by default (configurable via <code>--max-number-bits</code>).</en></li>
+    <li><en><code>floor</code>, <code>ceil</code>, <code>round</code>, <code>trunc</code> (toward zero), <code>sqrt_floor</code>, and <code>sqrt_ceil</code> return <code>int</code> when <code>grid</code> is omitted and <code>num</code> when <code>grid</code> is given; trigonometric functions are omitted.</en></li>
+    <li><en><code>fixed_num_str(x, digits)</code> formats exact decimal fixed-point strings (<code>0..1000</code> digits, half-toward-+∞, never <code>-0.00</code>). For safe GDS structure names, <code>name_num()</code> encodes numbers (<code>-</code>, <code>.</code>, <code>/</code> → <code>m</code>, <code>p</code>, <code>_</code>) and <code>name_layer()</code> encodes layers (<code>layer(68, 20)</code> → <code>L68_20</code>).</en></li>
+  </ul>
+  <h3><en>Optional runtime type annotations</en></h3>
+  <ul class="prose">
+    <li><en>Assignments, class attributes, parameters, and return types accept predeclared types—lowercase core types, PascalCase domain types (with abstract parent <code>Shape</code> for <code>Box</code>, <code>Polygon</code>, <code>Path</code>, <code>Text</code>, <code>Region</code>), and class names—with no <code>import typing</code>. Bare <code>x: T</code> without <code>= ...</code> is a syntax error (<code>E1-5</code>).</en></li>
+    <li><en>Single-value positions allow <code>|</code> unions (e.g. <code>num | None</code>). Typed mutable containers (<code>list[T]</code>, <code>dict[K, V]</code>, <code>set[T]</code>) forbid unions in element slots and check writes in O(1); direct <code>list</code>/<code>dict</code> literals and comprehensions propagate target tags in annotated bindings and at call sites.</en></li>
+    <li><en>An official read-only stub (<a href="../spec/builtins.html"><code>laylark_builtins.pyi</code></a>) documents every predeclared type and built-in for LSP and agents without affecting runtime loading.</en></li>
+  </ul>
+  <h3><en>Off-grid coordinates fail at placement</en></h3>
+  <p class="prose"><en>Intermediate math may stay off-grid, but fields written to GDS must be integer multiples of the entry's <code>GRID</code> when placed:</en></p>
+  {{code:offgrid.err:9-15}}
+  {{error:offgrid.err}}
+  <p class="prose"><en>Round explicitly before placing, e.g. <code>w = ceil(w, GRID)</code>.</en></p>
+  </div>
+</section>
+
+<section id="stages" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>03 · Loading and entries</en></p>
+      <h2><en>Two-stage evaluation</en></h2>
+      <p class="lead"><en>Modules load and freeze first; a selected <code>@entry</code> then generates the output GDS.</en></p>
+    </header>
+  <ul class="prose">
+    <li><en><b>Loading</b> runs module top levels (including loops and variable rebinding), checks class completeness and override signatures, runs concrete class initializers, and deeply freezes top-level values; calling cells, reading external GDS, or placing is forbidden during load.</en></li>
+    <li><en><b>Entry evaluation</b> runs one <code>@entry(tech=Impl, dbu=..., grid=...)</code> from the main file (auto-selected if unique) and writes structures passed to <code>place(s)</code> as output roots.</en></li>
+    <li><en>The entry's <code>dbu</code> and <code>grid</code> are required. <code>DBU</code> is the GDS database unit; <code>GRID</code>, an integer multiple of it, is the grid that placed coordinates must lie on.</en></li>
+    <li><en><code>DBU</code>, <code>GRID</code>, and <code>ABSTRACT</code> are the three system constants and cannot be rebound (<code>E3-12</code>); <code>DBU</code> and <code>GRID</code> can be read only during entry evaluation, such as inside cells.</en></li>
+  </ul>
+  <p class="prose"><en>From the standalone single-file example, the process implementation and entry:</en></p>
+  {{code:hero:6-8}}
+  {{code:hero:27-30}}
+  </div>
+</section>
+
+<section id="cells" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>04 · Cells and placement</en></p>
+      <h2><en>Cells, geometric values, and placement</en></h2>
+      <p class="lead"><en>An <code>@cell(tech=...)</code> builds a reusable structure, whereas a plain <code>def</code> runs inside its caller's cell; cells needing no process data declare <code>tech=BaseTech</code>. Layers are constructed with <code>layer(L, D)</code>.</en></p>
+    </header>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th><en>Geometric value</en></th><th><en>Structure</en></th></tr></thead>
+    <tbody>
+      <tr><td><en>Origin</en></td><td><en>constructors, ops, readback</en></td><td><en>calling an <code>@cell</code></en></td></tr>
+      <tr><td><en>Name</en></td><td><en>none</en></td><td><en>set at generation</en></td></tr>
+      <tr><td><en>Placement</en></td><td><en>layer (required), shift, orthogonal orient</en></td><td><en>transform or array</en></td></tr>
+      <tr><td><en>GDS record</en></td><td><en>shape element</en></td><td><en><code>SREF</code> or <code>AREF</code></en></td></tr>
+      <tr><td><en>Local <code>L.neg</code></en></td><td><en>cuts it</en></td><td><en>leaves it intact</en></td></tr>
+    </tbody>
+  </table></div>
+  <p class="prose"><en><code>place()</code> is the only write operation: written shapes never move or change, and specifying <code>cols</code>, <code>rows</code>, <code>col_step</code>, and <code>row_step</code> emits a native <code>AREF</code>, whose origin and steps must lie on <code>GRID</code>. With <code>flatten=True</code>, a structure's elements are copied into the cell instead of a reference (<a href="#readback">06</a>).</en></p>
+  <div class="pair">
+    {{code:hierarchy:9-22}}
+    {{layout:hierarchy}}
+  </div>
+  <ul class="prose">
+    <li><en><b>Explicit cell bounds.</b> Active cells declare a semantic outline with <code>set_bbox(box)</code> (rounded outward to <code>GRID</code>; shapes such as supply rails may protrude; repeated calls emit <code>warning:bbox-redefined</code> with the last valid box winning). Physical boundary layers like <code>prBoundary</code> are placed explicitly on ordinary layers.</en></li>
+    <li><en><b>Anchors, vertices, and physical text.</b> <code>anchor(name, target)</code> accepts a 2D point or any <code>Shape</code>; <code>Path.points</code> and <code>Polygon.points</code> return read-only vertex tuples <code>tuple[tuple[num, num], ...]</code>. <code>text(pos, string, *, height=None, angle=None, align=None, reflect=False)</code> emits plain GDS <code>TEXT</code> by default or physical height (<code>MAG</code>), rotation (<code>ANGLE</code>), reflection (<code>STRANS</code>), and nine-point anchors (<code>"tl".."br"</code>).</en></li>
+    <li><en><b>Sealed cells.</b> Cells see only frozen globals, their own locals, and frozen argument snapshots (rejecting functions, placement handles, or <code>sel</code>)—so identical calls are safely cacheable.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="negative" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>05 · Negative layers</en></p>
+      <h2><en>Negative layers subtract local shapes</en></h2>
+      <p class="lead"><en>Every ordinary layer <code>L</code> has a non-output negative layer <code>L.neg</code>: a cell's final shapes on <code>L</code> equal its placements on <code>L</code> minus its placements on <code>L.neg</code>, regardless of order.</en></p>
+    </header>
+  <div class="pair">
+    {{code:negative:9-16}}
+    {{layout:negative}}
+  </div>
+  <ul class="prose">
+    <li><en><code>L.neg</code> never cuts structures placed by reference or external GDS. To cut them, pass parameters so the subcell places its own negatives, or read back and re-place their layers; inside a PDK's own pcell, a helper cell placed with <code>flatten=True</code> is cut too.</en></li>
+    <li><en>Grid checks run at placement and again on cut vertices when the cell finishes.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="readback" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>06 · Readback and flattening</en></p>
+      <h2><en>Readback and flattening</en></h2>
+      <p class="lead"><en><code>region(L)</code> returns a region of everything placed on layer <code>L</code> in the current cell up to that statement, subcells included.</en></p>
+    </header>
+  <div class="pair">
+    <div class="stack">{{code:readback:9-15}}{{output:readback}}</div>
+    {{layout:readback}}
+  </div>
+  <ul class="prose">
+    <li><en><code>s.region(L)</code> reads a whole structure, expanding every level of its references; <code>p.region(L)</code> reads one placement in parent coordinates.</en></li>
+    <li><en>Readback returns pure geometry without nets; hitting a self-intersecting polygon or unrepresentable non-orthogonal geometry fails.</en></li>
+    <li><en>Assertions on the final layout catch mistakes in statement order.</en></li>
+  </ul>
+  <h3><en>Flattening</en></h3>
+  <div class="pair">
+    <div class="stack">{{code:flatten:9-21}}{{output:flatten}}</div>
+    {{layout:flatten}}
+  </div>
+  <ul class="prose">
+    <li><en><code>place(s, x=..., y=..., flatten=True)</code> copies the elements of structure <code>s</code> into the current cell one by one. From then on they are the cell's own shapes: its negative layers cut them and its readback sees them.</en></li>
+    <li><en>Only one level is copied: references inside <code>s</code> stay references. Pins, anchors, nets, <code>set_bbox()</code>, and pin labels stay behind; the shapes that pins draw are copied.</en></li>
+    <li><en>Flattening returns <code>None</code>. A structure that is only flattened, never placed by reference, is not written to GDS.</en></li>
+    <li><en>Use it inside a PDK's own device pcells, to merge small helper cells such as vias and pads into a device. Above pcells, arrays, routing, and modules read a subcell and place it by reference; they do not flatten.</en></li>
+    <li><en>External GDS cannot be flattened (<code>E9-5</code>). To take some layers of a subcell, or the shapes of an external structure, read the layers back and place the result as this cell's own geometry. This is called read back and re-place, not flattening.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="modules" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>07 · Names and modules</en></p>
+      <h2><en>Structure names and mounted libraries</en></h2>
+      <p class="lead"><en><code>@cell(name="...")</code> sets a structure's name template; output names must be unique, merging identical structures and failing on mismatches.</en></p>
+    </header>
+  <ul class="prose">
+    <li><en><code>@cell(name="match_{arg_hash()}")</code> names each call by a 12-digit hex hash of its bound arguments (encoding runtime <code>int</code>/<code>num</code> kinds and container tags); <code>arg_hash()</code> works only in the name template.</en></li>
+    <li><en>Use <code>load("cells.lyk", "PAD")</code> within a root. Across roots, <code>load("@cells/array.lyk", "ARRAY")</code> resolves the slot through the importing root’s <code>mounts</code> table.</en></li>
+    <li><en>The E.5 file <code>eval-config.json</code> assigns paths to roots, chooses an entry, can rename structures with <code>gds_names</code>, and supports OpenPDK root boundaries (<code>kind="module"|"data"</code>, <code>maturity="release"|"placeholder"</code> gated by <code>--production</code>, <code>visibility="public"|"private"</code>, and <code>allow_overrides</code>) for <code>laylark deliver</code> manifests. Each module is identified by root and relative path.</en></li>
+    <li><en>A leading underscore makes a symbol private to its file. A path component beginning with an underscore makes the module private to its root.</en></li>
+  </ul>
+  <p class="prose"><en>The gallery entry imports both process implementations and the shared portable cells.</en></p>
+  {{src:site/src/cases/app/main.lyk:1-8}}
+  </div>
+</section>
+
+<section id="external" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>08 · External GDS</en></p>
+      <h2><en>External GDS</en></h2>
+      <p class="lead"><en><code>gds_file(path, root=..., layers=...)</code> imports legacy layouts, P&amp;R blocks, or hard IP as an immutable structure that can be placed, measured, or read back. It cannot be flattened; to bring its shapes into a cell, read back and re-place them.</en></p>
+    </header>
+  <ul class="prose">
+    <li><en>Every used source layer must be mapped or explicitly dropped (<code>None</code>) in <code>layers=</code>; unmapped layers fail.</en></li>
+    <li><en>Optional <code>md5=</code> verifies file contents, the file's database unit must convert exactly to <code>DBU</code>, and calls are permitted only in cells or entries.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="process" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>09 · Process interfaces</en></p>
+      <h2><en>Process interfaces and implementations</en></h2>
+      <p class="lead"><en>Interfaces are <code>@abstract</code> subclasses of <code>BaseTech</code> marking abstract attributes and methods with <code>ABSTRACT</code>; cells declare <code>tech=Interface</code> and read via <code>tech()</code>, while each entry binds one concrete implementation.</en></p>
+    </header>
+  {{code:process}}
+  {{layout:process@main_a process@main_b}}
+  <ul class="prose">
+    <li><en><b>In-class <code>@cell</code> methods.</b> Subclasses of <code>BaseTech</code> define device generators as <code>@cell</code> methods directly inside the class (no <code>tech=</code>; <code>self</code> binds the active implementation class). PDKs are ordinary modules with no special privilege.</en></li>
+    <li><en><b>Override signature checks and view gating.</b> Load finalization verifies that every subclass method and <code>@cell</code> override preserves its ancestors' parameter names, order, required/optional status, and compatible types (<code>E3-13</code>), while allowing trailing optional parameters with defaults. Calling through <code>tech()</code> enforces the declared interface's members (<code>E18-12</code>) and parameter signature (<code>E3-8</code>), blocking implementation-private tail parameters.</en></li>
+    <li><en><b>Where portability sits.</b> Each PDK writes its own device cells; interfaces declare their signatures and shared constants. Arrays, routing, and modules sit above them: they get devices from <code>tech()</code>, read pins and outlines, and place by reference.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="electrical" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>10 · Nets, pins, assertions</en></p>
+      <h2><en>Nets, pins, netlists, and assertions</en></h2>
+      <p class="lead"><en>Electrical declarations stay out of GDS: the checker extracts physical connectivity from final GDS shapes using process rules and checks all 11 normative 0.2 assertions against declared intent.</en></p>
+    </header>
+  {{src:site/src/cases/lib/ota2.lyk:334-338}}
+  <ul class="prose">
+    <li><en><b>Pins.</b> <code>place(pin(...))</code> registers a logical port and draws it via <code>render_pin</code>; pass <code>place(pin(...), render_pin=False)</code> when wrapping external GDS macros that already carry physical pin metal and labels. Pure-point pins (<code>label_pos</code> only, <code>shape=None</code>) attach on the closed set of each conductor island without bridging across islands.</en></li>
+    <li><en><b>Netlists.</b> Entries load structural SPICE/CDL or Spectre netlists via <code>netlists=</code>; <code>netlist()</code> exposes exact <code>num</code> parameters (<code>.params</code>) and <code>int</code> parallel counts (<code>.count</code>), while placements bind instances, ports, and devices.</en></li>
+    <li><en><b>Connectivity.</b> <code>connectivity(conductors, derive=..., connect=..., *, stop=..., pin_map=...)</code> and <code>connect(via, joins, to, *, stop=..., within=...)</code> express conductor blockers, conditional vias (such as MIM capacitor stacks), and explicit pin-layer mappings without duplicating derived layers; running electrical assertions without a process <code>connectivity</code> table emits <code>warning:unmodeled-connectivity</code>.</en></li>
+    <li><en><b>11 normative assertions.</b> Predeclared with no draft gate: <code>assert_keepout</code> (with <code>scope="own"|"self"|"outside"|"global"</code>), <code>assert_width</code>, <code>assert_space</code>, <code>assert_enclosure</code>, <code>assert_area</code> (hole-deducted connected-component area against <code>min_area</code> / <code>max_area</code> in μm²), <code>assert_symmetric</code>, <code>assert_inside_ring</code>, <code>assert_isolated</code>, <code>assert_connected</code> (net name or same-net pin selection), <code>assert_param_match</code>, and <code>assert_count</code>, paired with <code>sel.*</code> (including <code>sel.own</code>) and downward-only <code>waiver</code>.</en></li>
+    <li><en><b>Check levels and <code>check_flatten</code>.</b> <code>--check-level 0 | &lt;k&gt; | auto | full</code> controls how deeply the checker expands unflattened subcells. Simple passive or bridge cells (such as vias, guard rings, or MIM capacitors) declare <code>@cell(..., check_flatten=True)</code> so checkers expand them at zero depth cost without altering <code>own</code> boundaries. Default <code>auto</code> uses an implementation-defined heuristic disclosed in the report; <code>full</code> checks the entire instance tree as the semantic reference; all shallower levels preserve strict soundness, reporting <code>unchecked</code> whenever envelopes cannot prove a result. Each instance yields <code>satisfied</code>, <code>violation</code>, <code>unchecked</code>, or <code>waived</code>.</en></li>
+  </ul>
+  <h3><en>Putting types, <code>set_bbox</code>, <code>check_flatten</code>, <code>stdlib/geometry</code>, and assertions together</en></h3>
+  <div class="pair">
+    <div class="stack">{{code:stdlib_check:3-29}}{{output:stdlib_check}}</div>
+    {{layout:stdlib_check}}
+  </div>
+  </div>
+</section>
+
+<section id="output" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>11 · Output and tracing</en></p>
+      <h2><en>Output, equivalence, and tracing</en></h2>
+    </header>
+  <ul class="prose">
+    <li><en>Any basic error aborts evaluation without writing GDS; assertion violations still emit GDS alongside violation records that never claim DRC/LVS sign-off.</en></li>
+    <li><en>Conforming interpreters produce geometrically equivalent GDS: identical structure sets, identical references, and empty per-layer XOR.</en></li>
+    <li><en>Every output shape records its cell path, call stack, and loop indices, enabling diagnostics and the <a href="gallery.html">layout viewer</a> to jump straight to source.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="starlark" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>12 · Starlark differences</en></p>
+      <h2><en>Differences from Starlark</en></h2>
+      <p class="lead"><en>Laylark references a fixed upstream Starlark commit; Chapter 21 lists every deviation:</en></p>
+    </header>
+  <div class="split">
+    <div class="card is"><h3><en>Added</en></h3><ul>
+      <li><en>The <code>.lyk</code> marker and root-relative module identities</en></li>
+      <li><en>Distinct <code>int</code> and exact rational <code>num</code>, optional runtime type annotations, and basic f-strings</en></li>
+      <li><en><code>@cell</code>, <code>@entry</code>, <code>@abstract</code>, and non-instantiable top-level <code>class</code></en></li>
+      <li><en><code>x is None</code> / <code>x is not None</code> and integer-exponent <code>**</code></en></li>
+      <li><en>Top-level <code>if</code>/<code>for</code>/<code>while</code> and resource-bounded recursion</en></li>
+    </ul></div>
+    <div class="card isnt"><h3><en>Removed or restricted</en></h3><ul>
+      <li><en>Removed <code>float</code>, <code>dir</code>, <code>getattr</code>, and <code>hasattr</code></en></li>
+      <li><en><code>print</code> writes only to the diagnostic log</en></li>
+      <li><en>Bare <code>x: T</code> without value is forbidden; <code>int()</code> warns on integer <code>num</code> and rejects fractions; dict keys require <code>d["k"]</code></en></li>
+      <li><en><code>import</code>, <code>try</code>, <code>with</code>, <code>global</code> fail with replacement hints</en></li>
+    </ul></div>
+  </div>
+  </div>
+</section>
+
+<section id="spec" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>13 · 0.2 spec index</en></p>
+      <h2><en>0.2 specification</en></h2>
+      <p class="lead"><en>Read all 31 official chapters and appendices online, browse the 130 error codes, or inspect the read-only built-in declaration stub.</en></p>
+    </header>
+  {{spec-entry}}
+  {{spec-index}}
+  </div>
+</section>
+
+</main>
+</div>

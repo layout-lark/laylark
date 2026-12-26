@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+
+M1 = layer(31, 0)
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="straps", tech=BaseTech)
+def STRAPS():
+    place(box((0, 0), (1, 4)), layer=M1)
+    place(box((3, 0), (4, 4)), layer=M1)
+    print(len(region(M1).components()))
+    place(box((0, 3), (4, 4)), layer=M1)
+    print(len(region(M1).components()))
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(STRAPS())

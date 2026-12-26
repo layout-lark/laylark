@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: method hashing uses definition and receiver: Beta
+# expect: success
+# clauses: REVIEW-R1 3.4
+# ruling: Laylark 0.2 mounted roots and lexical bindings
+load("./testlib.lyk", "assert_eq")
+
+# config: configs/k07-inherited-hash.json
+# files: pkgs/probe/defs.lyk
+# hash text: cell("defs.lyk", "Interface.GEN")(self=class("defs.lyk", "Beta"), x=1)
+load("@lib/defs.lyk", "Interface", "Alpha", "Beta")
+
+@cell(name="top", tech=Interface)
+def TOP():
+    a = tech().GEN(1)
+    assert_eq(str(a), "obs_c9a406a43ae3")
+    assert_eq(a.anchors["at"], (7, 1))
+
+@entry(tech=Beta, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

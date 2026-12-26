@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 1
+    grid = 1
+
+@cell(tech=BaseTech, name="leaf")
+def A():
+    assert_count(sel.self_pins(), 1, name="q")
+
+@cell(tech=BaseTech, name="leaf")
+def B():
+    assert_count(sel.self_pins(), 1, name="q")
+
+@cell(tech=BaseTech, name="top")
+def Top(flag):
+    place(A() if flag else B())
+    waiver("only A", target="A:q")
+
+@entry(tech=Process, dbu=1, grid=1)
+def main():
+    place(Top(True))
+    place(Top(False))

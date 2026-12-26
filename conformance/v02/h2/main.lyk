@@ -1,0 +1,8 @@
+from __future__ import laylark_0_2
+load("@lib/cells/match.lyk", "MATCH")
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+@entry(tech=Process, dbu=nm, grid=nm)
+def main():
+    place(MATCH("nmos", 3, 0.5, 2, ["ABBA", "BAAB"]))

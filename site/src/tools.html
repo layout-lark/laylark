@@ -1,0 +1,114 @@
+<!--
+title: <en>Tools · Laylark</en>
+description: <en>Build Laylark 0.2 with the Rust CLI, export headless PNG and SVG plots with laylark render, replay assertions offline, and inspect layouts in the native Desktop Viewer or Wasm browser viewer.</en>
+-->
+<section class="hero tour-hero" id="top" aria-labelledby="tools-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · TOOLS</span><span class="chip chip-ok"><en>Laylark 0.2</en></span></p>
+      <h1 id="tools-title" class="tour-h1"><en>Tools</en></h1>
+      <p class="lead"><en>Build GDSII from a single file or a multi-root workspace, replay assertions offline, render headless PNG and SVG plots, and inspect layouts in the native desktop app or browser viewer.</en></p>
+      <div class="cta">
+        <a class="btn btn-primary" href="../viewer/index.html?lang={{viewer-lang}}"><en>Open Online Viewer →</en></a>
+        <a class="btn" href="https://github.com/layout-lark/laylark/releases"><en>Download Desktop &amp; CLI</en></a>
+        <a class="btn" href="#use"><en>CLI quickstart</en> <svg class="ico"><use href="#i-down"/></svg></a>
+      </div>
+    </div>
+  </div>
+</section>{{translation-notice}}
+
+<div class="layout">
+<nav id="toc" aria-label="<en>Contents</en>">
+  <p class="toc-title"><en>Contents</en></p>
+  <ul>
+    <li><a href="#use"><en>Rust CLI</en></a></li>
+    <li><a href="#render"><en>Headless rendering</en></a></li>
+    <li><a href="#artifacts"><en>Delivery files</en></a></li>
+    <li><a href="#viewer"><en>Desktop and Web Viewer</en></a></li>
+    <li><a href="#toolchain"><en>Editor and import tools</en></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="use" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">01 · <en>Rust CLI</en></p>
+      <h2><en>Rust CLI</en></h2>
+      <p class="lead"><en>Save the <a href="agents.html#example">complete example</a> as <code>main.lyk</code>. Check its modules, build GDSII and evidence, replay assertions, and render an overview plot.</en></p>
+    </header>
+    <figure class="code"><pre><code><span class="ln"><span class="tx">laylark check main.lyk</span></span><span class="ln"><span class="tx">laylark check main.lyk --deep</span></span><span class="ln"><span class="tx">laylark build main.lyk --out-dir out --check</span></span><span class="ln"><span class="tx">laylark deliver --config eval-config.json --production --out-dir dist --check</span></span><span class="ln"><span class="tx">laylark assert out/layout.gds out/check-evidence.json --check-level full</span></span><span class="ln"><span class="tx">laylark render main.lyk --annotate -o out/overview.png</span></span><span class="ln"><span class="tx">laylark view main.lyk</span></span></code></pre></figure><p class="prose"><en>By default <code>check</code> only loads modules. Add <code>--deep</code> for evaluation without writing artifacts, <code>--config eval-config.json</code> for a multi-root workspace, <code>--production</code> to reject placeholder roots across the load closure, and <code>laylark --json</code> before any command for structured JSON Lines output. Prebuilt <code>laylark</code> CLI and <code>laylark-viewer</code> desktop packages are published on <a href="https://github.com/layout-lark/laylark/releases">GitHub Releases</a>.</en></p>
+  </div>
+</section>
+
+<section id="render" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">02 · <en>Headless rendering</en></p>
+      <h2><en>Headless PNG and SVG export</en></h2>
+      <p class="lead"><en><code>laylark render</code> writes high-resolution PNG or SVG directly from <code>.lyk</code> sources, <code>eval-config.json</code> workspaces, or standalone <code>.gds</code> files—no window, GPU, browser, or custom Python renderer required.</en></p>
+    </header>
+    <figure class="code"><pre><code><span class="ln"><span class="tx">laylark --json render main.lyk --annotate -o overview.png</span></span><span class="ln"><span class="tx">laylark render eval-config.json --layers m1,via1,m2 --theme light -o wiring.svg</span></span><span class="ln"><span class="tx">laylark render layout.gds --cell TOP --bbox -2,0,14,10 --scale 100 --annotate -o detail.png</span></span></code></pre></figure>
+    <ul class="prose">
+      <li><en><b>Classic stipples and custom styles.</b> Resolves <code>--styles FILE</code>, project <code>laylark.styles.json</code>, or the bound PDK’s <code>tool_config["viewer"]</code>, falling back to built-in <code>stipple</code> (classic process hatches) or <code>translucent</code> presets across <code>dark</code>, <code>light</code>, and <code>print</code> themes.</en></li>
+      <li><en><b>Fitted legends and overlays.</b> <code>--annotate</code> adds a right-hand legend fitted to visible layer names (deduplicating repeated layer pairs), physical text labels, coordinate axes, and a scale bar; <code>--grid</code> adds the coordinate grid.</en></li>
+      <li><en><b>Framing and JSON plot metadata.</b> Filter or crop with <code>--bbox</code>, <code>--layers</code> / <code>--hide-layers</code>, <code>--depth N|all</code>, and <code>--dpr 1..4</code>. Passing <code>--json</code> returns exact pixel dimensions, fitted <code>bbox_um</code>, <code>scale_px_per_um</code>, and visible layer colors for follow-up zoom crops.</en></li>
+    </ul>
+  </div>
+</section>
+
+<section id="artifacts" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">03 · <en>Delivery files</en></p>
+      <h2><en>Delivery files</en></h2>
+      <p class="lead"><en>Keep the GDSII stream and its matching evidence together. The checker can replay assertions offline without evaluating the source again.</en></p>
+    </header>
+    <p class="prose"><en><a href="../spec/appendix-e-delivery.html">Appendix E</a> defines JSON conventions (E.1), the structure manifest (E.2), evidence (E.3), evaluation and assertion reports (E.4.1 and E.4.2), and workspace configuration (E.5). For OpenPDK distribution, <code>laylark deliver</code> adds SHA-256 <code>delivery-manifest.public.json</code> and <code>delivery-manifest.private.json</code> files while streaming GDS output and supporting virtual flattening for large hierarchical <code>.lyk</code> generators.</en></p><p class="prose"><en>Read each result in <code>check-report.json</code>. An unchecked instance remains unresolved. Assertions validate design intent (§17.6.1). Final signoff requires official DRC and LVS tools.</en></p>
+  </div>
+</section>
+
+<section id="viewer" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">04 · <en>Desktop and Web Viewer</en></p>
+      <h2><en>Laylark Viewer V2</en></h2>
+      <p class="lead"><en>One workbench UI runs as a standalone Tauri 2 native desktop app for large GDS designs and as a zero-install WebAssembly viewer in the browser.</en></p>
+    </header>
+    <div class="split">
+      <div class="card is">
+        <h3><en>Native desktop app (Tauri 2)</en></h3>
+        <ul>
+          <li><en><b>Recommended for large GDS and chip-scale <code>.lyk</code>.</b> Runs the Rust core in-process with paged disk-spilled recordings, OS file associations (<code>.lyk</code> / <code>.gds</code> / <code>.gdsii</code>), zero open network ports by default, and zero background network egress (only explicit Help &gt; Check for Updates queries GitHub Releases).</en></li>
+          <li><en><b>Streaming 4K HiDPI single-canvas RGBA.</b> Progressive center-out refinement over object-bitmap, layer-bitmap, and vector render engines with four precision tiers.</en></li>
+          <li><en><b>Display Filter, Stick text, and CAD tools.</b> 7-item object Display Filter, instant layer search by name or <code>L/D</code>, 1 μm physical text with Stick CAD vector font and dimming, persistent GDS disk index cache, point/edge-snapping ruler (<code>K</code>), and interactive <code>Pick Layers</code> (<code>Shift+Right-click</code>, <code>Through</code> / <code>Level</code> <code>H</code>).</en></li>
+          <li><en><b>Opt-in Agent bridge.</b> Zero listening ports until started via File &gt; Connect to Agent; drives live views, render modes, DBU layer queries, and PNG captures through <code>laylark-viewer --agent-exec</code>.</en></li>
+        </ul>
+        <p class="card-actions"><a class="btn btn-sm" href="https://github.com/layout-lark/laylark/releases"><en>Download from GitHub Releases →</en></a></p>
+      </div>
+      <div class="card">
+        <h3><en>Browser Web and offline panel</en></h3>
+        <ul>
+          <li><en><b>Zero-install preview and sharing.</b> Open local <code>.lyk</code> files directly in the browser, explore embedded documentation, or try the <a href="gallery.html#viewer">Open-PDK cases</a>; switch to the desktop app for large chip-level GDS streams.</en></li>
+          <li><en><b>Local Wasm evaluation.</b> <code>@laylark/runtime</code> evaluates workspaces in a browser Worker; <code>@laylark/viewer</code> renders LLDB v1 via WebGL2 (with Canvas 2D fallback) and runs offline E.4.2 checks.</en></li>
+          <li><en><b>Offline sidebar panel.</b> <code>laylark-viewer --panel-push --no-browser</code> stages a small Wasm workspace into an IDE or agent browser panel for offline inspection and PNG capture.</en></li>
+        </ul>
+        <p class="card-actions"><a class="btn btn-primary btn-sm" href="../viewer/index.html?lang={{viewer-lang}}"><en>Open Online Viewer →</en></a><a class="btn btn-sm" href="gallery.html#viewer"><en>Browse Open-PDK cases</en></a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="toolchain" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no">05 · <en>Editor and import tools</en></p>
+      <h2><en>Editor, import, and conformance</en></h2>
+      <p class="lead"><en>Use the same command line from a terminal, CI job, or editor. The 2026.12-r1 conformance suite provides reference cases for Laylark 0.2.</en></p>
+    </header>
+    <p class="prose"><en><code>laylark fmt --check</code> verifies canonical source formatting, <code>laylark diag explain CODE</code> documents any error code, and <code>laylark compare</code> checks GDS record or geometric equivalence. <code>laylark serve</code> starts a local loopback viewer session without launching a browser, <code>laylark lsp</code> speaks JSON-RPC over stdio, and <code>laylark import</code> brings an existing GDS library into a private source workspace.</en></p>
+  </div>
+</section>
+
+</main>
+</div>

@@ -1,0 +1,23 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "workspace": {
+      "path": "..",
+      "mounts": {
+        "lib": "lib"
+      }
+    },
+    "lib": {
+      "path": "../pkgs/lyk_hash",
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "L_{name}"
+        }
+      ]
+    }
+  },
+  "entry_root": "workspace",
+  "entry_file": "h16-renaming-is-not-hashed.lyk"
+}

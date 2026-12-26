@@ -1,0 +1,30 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "."
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "rounded.lyk",
+  "netlist_map": {
+    "sch": {
+      "path": "rounded.sp",
+      "roots": [
+        "left",
+        "right"
+      ],
+      "format": "spice"
+    }
+  },
+  "check_level": "full",
+  "mode": "lenient",
+  "lenient": {
+    "sqrt_floor_to": {
+      "num": "1",
+      "den": "10",
+      "text": "0.1"
+    }
+  }
+}

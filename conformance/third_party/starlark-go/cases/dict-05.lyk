@@ -1,0 +1,83 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/dict.star lines 252-321 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# dict | dict (union)
+
+
+
+empty_dict = dict()
+dict_with_a_b = dict(a=1, b=[1, 2])
+dict_with_b = dict(b=[1, 2])
+dict_with_other_b = dict(b=[3, 4])
+
+assert_eq(empty_dict | dict_with_a_b, dict_with_a_b, at="L261")
+# Verify iteration order.
+assert_eq((empty_dict | dict_with_a_b).items(), dict_with_a_b.items(), at="L263")
+assert_eq(dict_with_a_b | empty_dict, dict_with_a_b, at="L264")
+assert_eq((dict_with_a_b | empty_dict).items(), dict_with_a_b.items(), at="L265")
+assert_eq(dict_with_b | dict_with_a_b, dict_with_a_b, at="L266")
+assert_eq((dict_with_b | dict_with_a_b).items(), dict(b=[1, 2], a=1).items(), at="L267")
+assert_eq(dict_with_a_b | dict_with_b, dict_with_a_b, at="L268")
+assert_eq((dict_with_a_b | dict_with_b).items(), dict_with_a_b.items(), at="L269")
+assert_eq(dict_with_b | dict_with_other_b, dict_with_other_b, at="L270")
+assert_eq((dict_with_b | dict_with_other_b).items(), dict_with_other_b.items(), at="L271")
+assert_eq(dict_with_other_b | dict_with_b, dict_with_b, at="L272")
+assert_eq((dict_with_other_b | dict_with_b).items(), dict_with_b.items(), at="L273")
+
+assert_eq(empty_dict, dict(), at="L275")
+assert_eq(dict_with_b, dict(b=[1,2]), at="L276")
+
+
+
+# dict |= dict (in-place union)
+
+def test_dict_union_assignment():
+    x = dict()
+    saved = x
+    x |= {"a": 1}
+    x |= {"b": 2}
+    x |= {"c": "3", 7: 4}
+    x |= {"b": "5", "e": 6}
+    want = {"a": 1, "b": "5", "c": "3", 7: 4, "e": 6}
+    assert_eq(x, want, at="L290")
+    assert_eq(x.items(), want.items(), at="L291")
+    assert_eq(saved, x, at="L292") # they are aliases
+
+    a = {8: 1, "b": 2}
+    b = {"b": 1, "c": 6}
+    c = {"d": 7}
+    d = {(5, "a"): ("c", 8)}
+    orig_a, orig_c = a, c
+    a |= b
+    c |= a
+    c |= d
+    expected_2 = {"d": 7, 8: 1, "b": 1, "c": 6, (5, "a"): ("c", 8)}
+    assert_eq(c, expected_2, at="L303")
+    assert_eq(c.items(), expected_2.items(), at="L304")
+    assert_eq(b, {"b": 1, "c": 6}, at="L305")
+
+    # aliasing:
+    assert_eq(a, orig_a, at="L308")
+    assert_eq(c, orig_c, at="L309")
+    a.clear()
+    c.clear()
+    assert_eq(a, orig_a, at="L312")
+    assert_eq(c, orig_c, at="L313")
+
+test_dict_union_assignment()
+
+def dict_union_assignment_type_mismatch():
+    some_dict = dict()
+    some_dict |= []
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

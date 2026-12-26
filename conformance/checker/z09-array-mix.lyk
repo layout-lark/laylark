@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    place(pin("ZZ", layer=M, label_pos=(0, 0)))
+    place(pin("AA", layer=M, label_pos=(1, 0)))
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(LEAF(), cols=2, rows=2, col_step=(4, 0), row_step=(0, 4))
+    assert_connected(sel.self_pins(), name="mixed")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

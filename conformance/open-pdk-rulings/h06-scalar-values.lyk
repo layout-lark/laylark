@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: None, booleans, rationals, strings, bytes and ranges
+# expect: success
+# clauses: 11.1.2, 2.3.4
+# ruling: H2, REVIEW-R2 4.2
+# files: cells/kinds.lyk
+# hash text of one_1e2a17606908: cell("cells/kinds.lyk", "ONE")(v=[None, True, False, num(1/3), num(-0.2), "a\"b\\c\n", "\u00e9", b"A\xff"])
+# hash text of one_dbfde813cb49: cell("cells/kinds.lyk", "ONE")(v=[range(0, 3), range(1, 7, 2)])
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE([None, True, False, 1 / 3, -0.2, "a\"b\\c\n", "\u00e9", b"A\xff"])), "one_1e2a17606908")
+    assert_eq(str(ONE([range(3), range(1, 7, 2)])), "one_dbfde813cb49")
+    place(TOP())

@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: a cell without a template and without a name
+# expect: error E5-3
+# clauses: 11.1.2, 5.2.3
+# ruling: R2-6, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech)
+def X():
+    v = arg_hash()
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    s = X()  # <- error
+    place(s)

@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: the child's negative does not cut the parent
+# expect: success
+# clauses: 9.4.2
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 10,0 12,2
+# gds: lyk_top rect 20/0 14,0 16,2
+# gds: lyk_top rect 20/0 13,-1 15,3
+# gds: lyk_top text 20/0 11,1 "kept"
+# gds: lyk_top text 20/0 13,1 "own"
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (6, 2)), layer=M1)
+    place(text((1, 1), "kept"), layer=M1)
+    place(text((3, 1), "gone"), layer=M1)
+    place(box((2, -1), (4, 3)), layer=M1.neg)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(box((13, -1), (15, 3)), layer=M1)
+    place(text((13, 1), "own"), layer=M1)
+    place(LEAF(), x=10, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

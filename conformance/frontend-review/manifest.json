@@ -1,0 +1,506 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "origin": "Laylark draft at ab69cd0, five frontend review questions; corrections and template anchors per 6dc4a06",
+  "license": "same as this repository"
+ },
+ "cases": [
+  {
+   "id": "frontend-review/f1-box-alias",
+   "file": "f1-box-alias.lyk",
+   "extra_files": [],
+   "title": "box alias",
+   "group": "core-eval",
+   "category": "frontend-1",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.1.7",
+    "3.1.10",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "frontend-review/f1-reject-number",
+   "file": "f1-reject-number.lyk",
+   "extra_files": [],
+   "title": "reject number",
+   "group": "negative-errors",
+   "category": "frontend-1",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.1.7",
+    "3.1.10",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "f1-reject-number.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ],
+    "column": 5
+   }
+  },
+  {
+   "id": "frontend-review/f1-direct-control",
+   "file": "f1-direct-control.lyk",
+   "extra_files": [],
+   "title": "direct control",
+   "group": "negative-errors",
+   "category": "frontend-1",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.1.7",
+    "3.1.10",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "f1-direct-control.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ],
+    "column": 5
+   }
+  },
+  {
+   "id": "frontend-review/f2-captured-use",
+   "file": "f2-captured-use.lyk",
+   "extra_files": [],
+   "title": "captured use",
+   "group": "core-eval",
+   "category": "frontend-2",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.1",
+    "3.1.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "frontend-review/f2-local-control",
+   "file": "f2-local-control.lyk",
+   "extra_files": [],
+   "title": "local control",
+   "group": "core-eval",
+   "category": "frontend-2",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.1",
+    "3.1.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "frontend-review/f2-free-use",
+   "file": "f2-free-use.lyk",
+   "extra_files": [],
+   "title": "unbound use is an ordinary name",
+   "group": "negative-errors",
+   "category": "frontend-2",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.1",
+    "3.1.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "f2-free-use.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   },
+   "migration": "ordinary unbound name E3-1"
+  },
+  {
+   "id": "frontend-review/f3-body-first",
+   "file": "f3-body-first.lyk",
+   "extra_files": [],
+   "title": "body first",
+   "group": "negative-errors",
+   "category": "frontend-3",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.4.2",
+    "3.1.1",
+    "3.1.10",
+    "3.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-8",
+    "file": "f3-body-first.lyk",
+    "line": 5,
+    "line_span": [
+     5,
+     5
+    ],
+    "column": 27
+   },
+   "ruling": "6dc4a06, REVIEW-R2 5.3"
+  },
+  {
+   "id": "frontend-review/f3-reverse-order",
+   "file": "f3-reverse-order.lyk",
+   "extra_files": [],
+   "title": "reverse order",
+   "group": "negative-errors",
+   "category": "frontend-3",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.4.2",
+    "3.1.1",
+    "3.1.10",
+    "3.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "f3-reverse-order.lyk",
+    "line": 5,
+    "line_span": [
+     5,
+     5
+    ],
+    "column": 25
+   },
+   "ruling": "6dc4a06, REVIEW-R2 5.3"
+  },
+  {
+   "id": "frontend-review/f3-legal-binding",
+   "file": "f3-legal-binding.lyk",
+   "extra_files": [],
+   "title": "legal binding",
+   "group": "core-eval",
+   "category": "frontend-3",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.4.2",
+    "3.1.1",
+    "3.1.10",
+    "3.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "frontend-review/f3-outer-iterable",
+   "file": "f3-outer-iterable.lyk",
+   "extra_files": [],
+   "title": "outer iterable",
+   "group": "negative-errors",
+   "category": "frontend-3",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.4.2",
+    "3.1.1",
+    "3.1.10",
+    "3.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "f3-outer-iterable.lyk",
+    "line": 5,
+    "line_span": [
+     5,
+     5
+    ],
+    "column": 21
+   }
+  },
+  {
+   "id": "frontend-review/f4-missing-root",
+   "file": "f4-missing-root.lyk",
+   "extra_files": [],
+   "title": "missing root",
+   "group": "negative-errors",
+   "category": "frontend-4",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.3.7",
+    "3.1.10"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E1-5",
+    "file": "f4-missing-root.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ],
+    "column": 8
+   },
+   "ruling": "6dc4a06, REVIEW-R2 5.3"
+  },
+  {
+   "id": "frontend-review/f4-bound-root",
+   "file": "f4-bound-root.lyk",
+   "extra_files": [],
+   "title": "bound root",
+   "group": "negative-errors",
+   "category": "frontend-4",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.3.7",
+    "3.1.10"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E1-5",
+    "file": "f4-bound-root.lyk",
+    "line": 9,
+    "line_span": [
+     9,
+     9
+    ],
+    "column": 8
+   },
+   "ruling": "6dc4a06, REVIEW-R2 5.3"
+  },
+  {
+   "id": "frontend-review/f4-no-subscript",
+   "file": "f4-no-subscript.lyk",
+   "extra_files": [],
+   "title": "no subscript",
+   "group": "negative-errors",
+   "category": "frontend-4",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.3.7",
+    "3.1.10"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "f4-no-subscript.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ],
+    "column": 8
+   }
+  },
+  {
+   "id": "frontend-review/f4-invalid-target",
+   "file": "f4-invalid-target.lyk",
+   "extra_files": [],
+   "title": "invalid target",
+   "group": "negative-errors",
+   "category": "frontend-4",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.3.7",
+    "3.1.10"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E1-5",
+    "file": "f4-invalid-target.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "frontend-review/f5-grid-first",
+   "file": "f5-grid-first.lyk",
+   "extra_files": [],
+   "title": "grid first",
+   "group": "negative-errors",
+   "category": "frontend-5",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.2.4",
+    "3.1.9",
+    "3.6.3",
+    "5.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "f5-grid-first.lyk",
+    "line": 9,
+    "line_span": [
+     9,
+     9
+    ],
+    "column": 27
+   },
+   "ruling": "6dc4a06, REVIEW-R2 5.3"
+  },
+  {
+   "id": "frontend-review/f5-dbu-first",
+   "file": "f5-dbu-first.lyk",
+   "extra_files": [],
+   "title": "dbu first",
+   "group": "negative-errors",
+   "category": "frontend-5",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.2.4",
+    "3.1.9",
+    "3.6.3",
+    "5.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "f5-dbu-first.lyk",
+    "line": 9,
+    "line_span": [
+     9,
+     9
+    ],
+    "column": 27
+   },
+   "ruling": "6dc4a06, REVIEW-R2 5.3"
+  },
+  {
+   "id": "frontend-review/f5-ordinary",
+   "file": "f5-ordinary.lyk",
+   "extra_files": [],
+   "title": "ordinary",
+   "group": "core-eval",
+   "category": "frontend-5",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "1.2.4",
+    "3.1.9",
+    "3.6.3",
+    "5.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: a Layer is not an anchor target
+# expect: error E13-2
+# clauses: 13.6.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    anchor("m", layer(1, 0))  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

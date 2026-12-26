@@ -1,0 +1,8 @@
+from __future__ import laylark_0_2
+@cell(tech=BaseTech, name="unit")
+def Unit(w: num):
+    device("dev", "mos", params={"w": w})
+    assert_param_match("dev", "w", name="width")
+@cell(tech=BaseTech, name="fail")
+def Bad(w: num):
+    fail("before binding")

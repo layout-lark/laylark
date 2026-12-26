@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: a second loaded implementation imposes no class cell requirement
+# expect: success
+# clauses: 18.2.4, 18.4.3, 18.4.4
+# gds: structures top, alpha_2
+# gds: top sref alpha_2 0,0
+# gds: alpha_2 rect 1/0 0,0 3,2
+load("./testlib.lyk", "assert_eq")
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+@cell(name="top", tech=Common)
+def TOP():
+    assert_eq(tech().metal, layer(1, 0))
+    a = tech().DEVICE(3)
+    assert_eq(str(a), "alpha_2")
+    place(a)
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

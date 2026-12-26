@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: the width becomes zero
+# expect: error E6-8
+# clauses: 6.4.5
+# ruling: R2-5, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    r = box((0, 0), (4, 2)).shrink(2, 0)  # <- error
+    place(TOP())

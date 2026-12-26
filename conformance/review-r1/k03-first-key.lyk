@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# title: overwriting a numerically equal key preserves its original kind
+# expect: success
+# clauses: 2.4.4, 2.5.6, 5.4.2
+# ruling: provisional, L2 first representative under numeric equality
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="observed", tech=BaseTech)
+def OBSERVE(x):
+    anchor("kind", (1 if type(x.keys()[0]) == "int" else 2, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = {1: 0}
+    b = {1.0: 0}
+    a[1.0] = 2
+    b[1] = 2
+    assert_eq(a, b)
+    assert_eq(type(a.keys()[0]), "int")
+    assert_eq(type(b.keys()[0]), "num")
+    assert_eq(OBSERVE(a).anchors["kind"], (1, 0))
+    assert_eq(OBSERVE(b).anchors["kind"], (2, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

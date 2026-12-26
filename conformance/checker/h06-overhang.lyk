@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    set_bbox(box((0, 0), (1, 1)))
+    place(box((4, 0), (7, 3)), layer=M)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(LEAF())
+    area = box((5, 1), (6, 2))
+    assert_keepout(M, area, "global", name="all")
+    assert_keepout(M, area, "own", name="direct")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

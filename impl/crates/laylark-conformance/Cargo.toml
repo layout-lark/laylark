@@ -1,0 +1,25 @@
+[package]
+name = "laylark-conformance"
+description = "The conformance suite runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-check.workspace = true
+laylark-compare.workspace = true
+laylark-diag.workspace = true
+laylark-eval.workspace = true
+laylark-evidence.workspace = true
+laylark-gds.workspace = true
+laylark-geom.workspace = true
+laylark-host.workspace = true
+laylark-netlist.workspace = true
+laylark-num.workspace = true
+laylark-record.workspace = true
+laylark-syntax.workspace = true
+
+[lints]
+workspace = true

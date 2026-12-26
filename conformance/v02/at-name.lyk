@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(tech=BaseTech, name="top")
+def TOP():
+    assert_count(sel.own(layer(1, 0)), 1, name="bad@name")
+@entry(tech=Process, dbu=nm, grid=nm)
+def main():
+    place(TOP())

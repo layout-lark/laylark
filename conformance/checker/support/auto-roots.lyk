@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 1
+    grid = 1
+
+@cell(tech=BaseTech, name="leaf")
+def LEAF():
+    place(box((0, 0), (1, 1)), layer=layer(1, 0))
+
+@cell(tech=BaseTech, name="branch")
+def BRANCH():
+    place(LEAF())
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(BRANCH())
+    place(LEAF(), x=4, cols=33, rows=1, col_step=(2, 0), row_step=(0, 2))
+
+@entry(tech=Process, dbu=1, grid=1)
+def main():
+    place(TOP())
+    place(BRANCH())

@@ -1,0 +1,9 @@
+from __future__ import laylark_0_2
+
+def check_points(shape, expected):
+    actual = shape.points
+    if actual != expected or type(actual) != "tuple":
+        fail("points", actual, "expected", expected)
+    for point in actual:
+        if type(point) != "tuple" or [type(v) for v in point] != ["num", "num"]:
+            fail("expected a pair of num coordinates", point)

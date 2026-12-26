@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: structure and handle bbox round outwards to GRID, not to DBU
+# expect: success
+# clauses: 8.5.1, 8.5.2, 8.2.2
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.01
+
+M1 = layer(1, 0)
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="g10_line", tech=BaseTech)
+def LINE():
+    place(path([(0, 0), (0.1, 0)], width=0.01), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    s = LINE()
+    assert_eq(corners(s.bbox()), (0, -0.01, 0.1, 0.01))
+    p = place(s, x=0.02, y=0)
+    assert_eq(corners(p.bbox()), (0.02, -0.01, 0.12, 0.01))
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.01)
+def lyk_entry():
+    place(TOP())

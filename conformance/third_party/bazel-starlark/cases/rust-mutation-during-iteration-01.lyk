@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/rust/mutation_during_iteration.star lines 1-8 (see ORIGIN.md)
+
+# Test for disallowing mutation during iteration.
+# https://github.com/bazelbuild/starlark/blob/815aed90b552fa70adca4dc18d73082fae83b538/design.md#no-mutation-during-iteration
+a = [1, 2, 3]
+def fun():
+  for x in a:
+    a.append(1)
+
+fun()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

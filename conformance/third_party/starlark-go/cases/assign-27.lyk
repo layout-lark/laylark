@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/assign.star lines 200-215 (see ORIGIN.md)
+load("./testlib.lyk", "assert_true")
+
+
+printok = [False]
+
+# This program should resolve successfully but fail dynamically.
+# However, the Java implementation currently reports the dynamic
+# error at the x=1 statement (b/33975425).  I think we need to simplify
+# the resolver algorithm to what we have implemented.
+def use_before_def():
+  print(x) # dynamic error: local var referenced before assignment
+  printok[0] = True
+  x = 1  # makes 'x' local
+
+
+assert_true(not printok[0], at="L214") # execution of print statement failed
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

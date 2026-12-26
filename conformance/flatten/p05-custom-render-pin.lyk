@@ -1,0 +1,44 @@
+from __future__ import laylark_0_2
+# title: marker shapes are copied; no text made while render_pin runs is
+# expect: success
+# clauses: 9.4.2, 9.4.8, 13.4.2
+# ruling: G3 supplement (flatten and pins), author 2026-12-08
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf rect 22/0 0,0 2,2
+# gds: lyk_leaf rect 22/16 0,0 2,2
+# gds: lyk_leaf text 22/5 1,1 "a"
+# gds: lyk_leaf text 22/0 1,1 "rec" presentation=5
+# gds: lyk_leaf text 22/6 1,1 "other"
+# gds: lyk_top rect 22/0 0,0 2,2
+# gds: lyk_top rect 22/16 0,0 2,2
+# gds: lyk_top sref lyk_leaf 10,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+    def render_pin(self, p):
+        place(p.shape, layer=p.layer)
+        place(p.shape, layer=layer(22, 16))
+        place(text(p.label_pos, p.name), layer=layer(22, 5))
+        place(text_rec(p.label_pos, "rec", presentation=5), layer=p.layer)
+        other_label(p.label_pos)
+
+M2 = layer(22, 0)
+
+def other_label(pos):
+    place(text(pos, "other"), layer=layer(22, 6))
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(pin("a", layer=M2, shape=box((0, 0), (2, 2)), label_pos=(1, 1)))
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, flatten=True)
+    place(v, x=10)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

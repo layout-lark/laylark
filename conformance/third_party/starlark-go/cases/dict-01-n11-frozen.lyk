@@ -1,0 +1,9 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/dict.star lines 91-98 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+x11 = {"a": 1}
+skip_check(x11, "a")
+skip_check(x11["a"], 1)
+x11.clear()
+
+skip_check("a" not in x11)

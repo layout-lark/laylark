@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: four array arguments of None give a plain SREF
+# expect: success
+# clauses: 8.1.2, 8.1.4
+# ruling: lead 2026-12-08, written into the spec by PR #62
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf rect 20/0 0,0 4,2
+# gds: lyk_top sref lyk_leaf 10,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 2)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=10, cols=None, rows=None, col_step=None, row_step=None)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

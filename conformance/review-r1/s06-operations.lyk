@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: a Shape parameter supports rigid transforms and bounds
+# expect: success
+# clauses: 6.4, REVIEW-R1 5
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def bounds(s: Shape) -> Box:
+    return s.oriented("R180").moved(2, 3).to_local(2, 3).bbox()
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(bounds(box((0, 0), (3, 2))), box((-3, -2), (0, 0)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

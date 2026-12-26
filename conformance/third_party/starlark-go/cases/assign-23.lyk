@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/assign.star lines 136-151 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# effects of evaluating LHS occur only once
+
+
+
+count = [0] # count[0] is the number of calls to f
+
+def f():
+  count[0] += 1
+  return count[0]
+
+x = [1, 2, 3]
+x[f()] += 1
+
+assert_eq(x, [1, 3, 3], at="L149") # sole call to f returned 1
+assert_eq(count[0], 1, at="L150") # f was called only once
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

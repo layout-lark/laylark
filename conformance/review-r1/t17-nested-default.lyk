@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: a nested default is checked when its def executes
+# expect: error E2-2
+# error-column: 25
+# clauses: 3.4.4, REVIEW-R1 9.2
+# ruling: provisional, REVIEW-R1 9.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    def unused(x: int = 1.0):  # <- error
+        pass
+    fail("nested default check was deferred")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

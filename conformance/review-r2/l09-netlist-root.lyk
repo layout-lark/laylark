@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: forbidden root view precedes hashing a nested argument
+# expect: error E5-1
+# clauses: 5.4, 11.1.2
+# files: support/pair.spi
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="C_{arg_hash()}", tech=BaseTech)
+def C(x):
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005, netlists={"sch": {"path": "support/pair.spi", "format": "spice"}})
+def main():
+    C([netlist("sch")])  # <- error

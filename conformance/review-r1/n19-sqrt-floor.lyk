@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: sqrt_floor omits grid and returns int
+# expect: success
+# clauses: 6.4.6, REVIEW-R1 9.5
+# ruling: provisional, sqrt omitted-grid return kind
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(sqrt_floor(10), 3)
+    assert_eq(type(sqrt_floor(10)), "int")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

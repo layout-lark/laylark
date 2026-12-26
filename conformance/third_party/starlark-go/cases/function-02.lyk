@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 118-132 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Default values of function parameters are mutable.
+
+
+def f(x=[0]):
+  return x
+
+assert_eq(f(), [0], at="L124")
+
+f().append(1)
+assert_eq(f(), [0, 1], at="L127")
+
+# Freezing a function value freezes its parameter defaults.
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

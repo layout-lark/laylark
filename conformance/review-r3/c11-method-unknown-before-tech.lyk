@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: method unknown before tech
+# clauses: 5.2.6, 5.2.7, 5.6.2
+# expect: error E3-8
+
+class T(BaseTech):
+    @cell(tech=BaseTech, other=fail("late"))  # <- error
+    def M(self):
+        pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

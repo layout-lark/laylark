@@ -1,0 +1,85 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "../e2e",
+      "mounts": {
+        "a": "pkg_a",
+        "b": "pkg_b",
+        "pdk": "pkg_c"
+      },
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "fallback"
+        },
+        {
+          "pattern": "top",
+          "template": "chip"
+        }
+      ]
+    },
+    "pkg_a": {
+      "path": "../e2e/pkg_a",
+      "mounts": {
+        "pdk": "pkg_c",
+        "util": "util_v1"
+      },
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "pkg_a_{name}"
+        }
+      ]
+    },
+    "pkg_c": {
+      "path": "../e2e/pkg_c"
+    },
+    "util_v1": {
+      "path": "../e2e/util_v1",
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "util_v1_{name}"
+        }
+      ]
+    },
+    "pkg_b": {
+      "path": "../e2e/pkg_b",
+      "mounts": {
+        "pdk": "pkg_d",
+        "util": "util_v2"
+      },
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "pkg_b_{name}"
+        }
+      ]
+    },
+    "pkg_d": {
+      "path": "../e2e/pkg_d"
+    },
+    "util_v2": {
+      "path": "../e2e/util_v2",
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "util_v2_{name}"
+        }
+      ]
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "netlist_map": {
+    "sch": {
+      "roots": [
+        "../external"
+      ],
+      "format": "spice",
+      "path": "pair.sp"
+    }
+  }
+}

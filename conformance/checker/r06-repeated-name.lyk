@@ -1,0 +1,14 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_count(sel.self_devices(), 0, name="test")
+    assert_count(sel.self_pins(), 0, name="test")  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    outer = sel.region(box((0, 0), (6, 6)))
+    inner = sel.region(box((1, 1), (5, 5)))
+    assert_enclosure(outer, inner, 1, name="exact")
+    assert_enclosure(outer, inner, 2, name="missing")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

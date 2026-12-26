@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: dbu and grid both omitted
+# expect: error E5-4
+# clauses: 5.6.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech)  # <- error
+def lyk_entry():
+    fail("the entry must not be reached")

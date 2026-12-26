@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: local reassignment retains the annotation
+# expect: error E2-2
+# clauses: 3.2
+# ruling: provisional, REVIEW-R1 3.3 slot persistence
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    x: int = 2
+    x = 2.0  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+
+# error-column: 5

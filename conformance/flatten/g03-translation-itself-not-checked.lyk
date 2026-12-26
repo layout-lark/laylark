@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: flattening an empty structure at an off-grid point checks nothing
+# expect: success
+# clauses: 9.4.5
+# gds: structures lyk_top
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=0.001, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

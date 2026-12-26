@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: all five kinds are valid Shape arguments
+# expect: success
+# clauses: REVIEW-R1 5
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def identity(s: Shape) -> Shape:
+    return s
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    b = box((0, 0), (1, 1))
+    for v in [b, region(b), polygon([(0, 0), (2, 0), (0, 2)]), text((0, 0), "a"), path([(0, 0), (2, 0)], width=0)]:
+        assert_eq(identity(v), v)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

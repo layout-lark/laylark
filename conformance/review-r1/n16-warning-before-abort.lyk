@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: an emitted warning survives a number-size abort in an unfinished cell
+# expect: abort limit:number-size
+# clauses: 3.6.2, 17.2.7, E.4.1, REVIEW-R1 9.1
+# ruling: provisional, REVIEW-R1 9.1 with the prototype default 333-bit limit
+# warnings: cast
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    ok = int(4.0)  # <- warning cast cell 4 - -
+    too_large = 1 << 333
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

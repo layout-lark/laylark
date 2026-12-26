@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: a bare top-level cell is rejected before loading
+# expect: error E18-7
+# clauses: REVIEW-R1 4.3
+# where: unspecified
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+fail("must not load")
+
+@cell
+def GEN():
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

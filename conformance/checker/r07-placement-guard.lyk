@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def draw():
+    place(box((0, 0), (1, 1)), layer=M)  # <- error
+    return box((0, 0), (1, 1))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_count(sel.region(draw()), 1)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

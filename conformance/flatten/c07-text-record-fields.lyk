@@ -1,0 +1,35 @@
+from __future__ import laylark_0_2
+# title: a text record keeps its fields and composes its angle
+# expect: success
+# clauses: 9.4.1, 6.4.3
+# gds: structures lyk_top
+# gds: lyk_top text 20/0 8,1 "n" angle=180 mag=2 presentation=5
+# gds: lyk_top text 20/0 21,-2 "n" angle=270 reflect mag=2 presentation=5
+# gds: lyk_top text 20/0 1,22 "n" angle=90 mag=2 presentation=5
+# gds: lyk_top text 20/0 40,0 "m" angle=-45
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(text_rec((1, 2), "n", presentation=5, angle=90, mag=2), layer=M1)
+
+@cell(name="lyk_tilted", tech=BaseTech)
+def TILTED():
+    place(text_rec((0, 0), "m", angle=-45), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, x=10, y=0, orient="R90", flatten=True)
+    place(v, x=20, y=0, orient="MX", flatten=True)
+    place(v, x=0, y=20, flatten=True)
+    place(TILTED(), x=40, y=0, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

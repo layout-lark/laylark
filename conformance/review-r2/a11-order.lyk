@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: callee and arguments execute once in source order
+# expect: success
+# clauses: 2.4.6, 3.4.3, R8-4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def note(events, value):
+    events.append(value)
+    return value
+
+def accept(xs: list[num], values: dict[str, num]):
+    assert_eq(type(xs[0]), "num")
+    assert_eq(type(values["x"]), "num")
+
+def choose(events):
+    note(events, 0)
+    return accept
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    events = []
+    choose(events)([note(events, 1)], values={"x": note(events, 2)})
+    assert_eq(events, [0, 1, 2])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

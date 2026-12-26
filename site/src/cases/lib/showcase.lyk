@@ -1,0 +1,50 @@
+from __future__ import laylark_0_2
+
+# Combined showcase of all full-CMOS PCells, standard cells, and HV modules.
+
+load("cmos.lyk", "FullCmos")
+load("hv.lyk", "HVSET", "MIXV")
+
+
+@cell(name="pcells", tech=FullCmos)
+def PCELLS() -> Structure:
+    """Row of representative PDK device generators (taps, MOS, strip, rings, MIM, poly res)."""
+    t: FullCmos = tech()
+    l: num = t.gate_l_min
+    w: num = max(t.gate_w_min, 0.5)
+    m: num = max(t.mim_w_min, 5)
+    r: num = t.pres_widths[0] if len(t.pres_widths) > 0 else t.pres_w_min
+    items = [
+        t.PTAP(3),
+        t.NTAP(3),
+        t.NMOS(1, l),
+        t.PMOS(1, l),
+        t.NMOS(w, l, nf=2),
+        t.NMOS(2, 0.5, nf=4),
+        t.PMOS(2, 0.5, nf=4, gate="b"),
+        t.NMOS_STRIP(2, 0.5, 4, gate="tbtb"),
+        t.PRING(3, 2),
+        t.NRING(3, 2),
+        t.MIM(m, m),
+        t.PRES(r, 4, n=3),
+    ]
+    x: num = 0
+    for s in items:
+        b = s.bbox()
+        place(s, x=x - b.x0, y=-b.y0)
+        x = x + b.width + 2
+
+
+@cell(name="showcase", tech=FullCmos)
+def SHOWCASE() -> Structure:
+    """Combined showcase: PCells, abutted x1/x2 inverters, HV set, and MIXV."""
+    t: FullCmos = tech()
+    p = place(PCELLS())
+    y: num = p.bbox().y1 + 4
+    i1 = place(t.INV(1), x=0, y=y)
+    i2 = place(t.INV(2), x=i1.bbox().x1, y=y)
+    hv = HVSET()
+    yh: num = max(i1.bbox().y1, i2.bbox().y1) + 4
+    g = place(hv, x=-hv.bbox().x0, y=yh - hv.bbox().y0)
+    mv = MIXV()
+    place(mv, x=g.bbox().x1 + 4 - mv.bbox().x0, y=yh - mv.bbox().y0)

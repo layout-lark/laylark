@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: two slots mounting one root share method identity
+# expect: success
+# clauses: 4.3.1, 5.4.2, 11.1.2
+# ruling: Laylark 0.2 mounted roots and lexical bindings
+load("./testlib.lyk", "assert_eq", "assert_true")
+
+# config: configs/k09-class-imports.json
+# files: pkgs/probe/defs.lyk
+load("@left/defs.lyk", left_Interface="Interface", left_Alpha="Alpha", left_through="through", left_GEN="GEN")
+load("@right/defs.lyk", right_Interface="Interface", right_Alpha="Alpha", right_through="through", right_GEN="GEN")
+
+@cell(name="top", tech=left_Interface)
+def TOP():
+    assert_eq(str(left_Alpha.GEN(1)), str(right_Alpha.GEN(1)))
+    assert_true(str(left_Alpha.GEN(1)).startswith("obs_"))
+
+@entry(tech=left_Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

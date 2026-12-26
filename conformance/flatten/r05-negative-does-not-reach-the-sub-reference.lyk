@@ -1,0 +1,32 @@
+from __future__ import laylark_0_2
+# title: the cell's negative cuts copies, not what a copied reference contains
+# expect: success
+# clauses: 9.4.2, 8.3.3
+# gds: structures lyk_top, lyk_gg
+# gds: lyk_gg rect 20/0 0,0 4,4
+# gds: lyk_top sref lyk_gg 0,0
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_gg", tech=BaseTech)
+def GG():
+    place(box((0, 0), (4, 4)), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(GG())
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(MID(), flatten=True)
+    place(box((0, 0), (4, 4)), layer=M1.neg)
+    assert_eq(region(M1), region(box((0, 0), (4, 4))))
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

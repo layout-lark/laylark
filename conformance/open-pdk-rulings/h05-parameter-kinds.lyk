@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: star, keyword only and double star parameters
+# expect: success
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+# files: cells/kinds.lyk
+# hash text of mix_5e613644642f: cell("cells/kinds.lyk", "MIX")(a=1, rest=(2, 3), flag=False, extra={"z": 4, "y": "s"})
+# hash text of mix_66e989ead644: cell("cells/kinds.lyk", "MIX")(a=1, rest=(2,), flag=False, extra={})
+# hash text of mix_85416206511d: cell("cells/kinds.lyk", "MIX")(a=1, rest=(), flag=True, extra={})
+# hash text of bare_a0443b99d5e7: cell("cells/kinds.lyk", "BARE")()
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "MIX", "BARE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(MIX(1, 2, 3, z=4, y="s")), "mix_5e613644642f")
+    assert_eq(str(MIX(1, 2)), "mix_66e989ead644")
+    assert_eq(str(MIX(a=1, flag=True)), "mix_85416206511d")
+    assert_eq(str(BARE()), "bare_a0443b99d5e7")
+    place(TOP())

@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: bool
+# clauses: R3, 2.1, Appendix A
+# expect: error E2-2
+
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    trunc(True)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: a legal two-point path can have zero distinct segments
+# expect: success
+# clauses: 6.2.4, 6.2.5, Appendix A
+# ruling: point order at 3710592, geometry chapter takes precedence over R2 baseline line 220
+# files: support/point_order.lyk
+load("./support/point_order.lyk", "check_points")
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    p = path([(1, 2), (1, 2)], width=2)
+    assert_eq(p.bbox(), None)
+    assert_eq(region(p), region())
+    check_points(p, ((1, 2), (1, 2)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

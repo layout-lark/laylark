@@ -1,0 +1,24 @@
+; Hand-written sample for the fields added after the drf experiment (cross colour,
+; dash_scale). Not taken from any PDK.
+drDefineDisplay(
+ ( display )
+)
+drDefineColor(
+ ( display red    255   0   0 )
+ ( display yellow 255 255   0 )
+ ( display flash  200   0 200 t )
+)
+drDefineLineStyle(
+ ( display solid   1 (1 1 1) )
+ ( display dash1   1 (1 1 1 0 0) )
+ ( display dash2   2 (1 1 1 0 0) )
+ ( display thick   3 (1 1 1) )
+)
+drDefinePacket(
+ ( display xdiff  blank dash2 yellow red    X )
+ ( display xsame  blank solid red    red    X )
+ ( display d2     blank dash2 red    red    outline )
+ ( display d1     blank dash1 red    red    outline )
+ ( display thick  blank thick red    red    outline )
+ ( display blinky solid solid flash  flash  solid )
+)

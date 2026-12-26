@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: dy defaults to dx, zero is identity, thin parts go
+# expect: success
+# clauses: 6.4.5, A.4.3
+load("./testlib.lyk", "assert_eq", "assert_true")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    b = box((0, 0), (4, 2))
+    square = b.grow(1)
+    assert_eq(corners(square.bbox()), (-1, -1, 5, 3))
+    assert_eq(square.area(), 24)
+    assert_eq(b.grow(1, None), square)
+    assert_eq(b.grow(1, 1), square)
+    assert_eq(b.shrink(0.5), b.shrink(0.5, 0.5))
+    same = b.grow(0, 0)
+    assert_eq(corners(same.bbox()), (0, 0, 4, 2))
+    assert_eq(same.area(), 8)
+    assert_true(region(b).shrink(2, 0).is_empty())
+    assert_true(region(b).shrink(0, 1).is_empty())
+    assert_true(not b.shrink(1.5, 0.5).is_empty())
+    place(TOP())

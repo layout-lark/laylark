@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: explicit metadata rounds outwards without clipping or adding GDS geometry
+# expect: success
+# clauses: 8.5.1, R2 item 1
+# gds: structures top
+# gds: top rect 1/0 -1,-1 2,2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    result = set_bbox(box((-0.001, 0.001), (1.001, 1.004)))
+    assert_eq(result, None)
+    place(box((-1, -1), (2, 2)), layer=layer(1, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    s = TOP()
+    assert_eq(s.bbox(), box((-0.005, 0), (1.005, 1.005)))
+    place(s)

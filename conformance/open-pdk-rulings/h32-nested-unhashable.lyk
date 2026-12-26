@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a layer map deep inside a dict
+# expect: error E11-9
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def tag():
+    return "u_" + arg_hash()  # <- error
+
+@cell(tech=BaseTech, name="{tag()}")
+def U(v):
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    s = U({"map": [layer_map({(1, 0): layer(1, 0)})]})
+    place(s)

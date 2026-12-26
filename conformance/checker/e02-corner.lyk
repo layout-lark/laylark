@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((-2, -2), (0, 0)), layer=M)
+    place(box((0, 0), (2, 2)), layer=M)
+    place(pin("A", layer=M, label_pos=(0, 0)))
+    assert_connected("A", expect=2, name="islands")
+    assert_connected(sel.self_pins(name="A"), expect=1, name="access")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: reference-only arguments passed as None do not stop a flatten
+# expect: success
+# clauses: A.1.1, 8.1.2, 9.4.4
+# ruling: an argument that defaults to None may be passed None, lead 2026-12-08
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 10,0 14,2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 2)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=10, orient=None, cols=None, rows=None, col_step=None,
+          row_step=None, elflags=None, plex=None, props=None, inst=None,
+          netmap=None, devmap=None, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

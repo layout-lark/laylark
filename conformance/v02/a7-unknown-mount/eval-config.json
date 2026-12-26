@@ -1,0 +1,14 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "..",
+      "mounts": {
+        "unused": "gone"
+      }
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "basic.lyk"
+}

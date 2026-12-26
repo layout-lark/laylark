@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: an interface annotation does not narrow the concrete class object
+# expect: success
+# clauses: REVIEW-R1 9.3
+# ruling: provisional, P0-5 concrete class object
+load("./testlib.lyk", "assert_eq")
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+def build(t: Common):
+    return t.DEVICE(3, sd_l=1)
+
+@cell(name="top", tech=Common)
+def TOP():
+    assert_eq(build(Alpha).bbox().width, 4)
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

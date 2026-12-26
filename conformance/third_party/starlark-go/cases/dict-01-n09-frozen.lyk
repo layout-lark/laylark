@@ -1,0 +1,11 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/dict.star lines 67-77 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+def setIndex(d, k, v):
+  d[k] = v
+
+x9 = {}
+
+x9["a"] = 1
+skip_check(x9["a"], 1)
+skip_check(x9, {"a": 1})

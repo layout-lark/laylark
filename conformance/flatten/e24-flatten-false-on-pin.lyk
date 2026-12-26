@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: flatten=False on a pin
+# expect: error E8-10
+# clauses: 9.4.4, 8.1.2
+# ruling: flatten on a geometry value, a pin or the entry is rejected for any value, lead 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(pin("a", layer=M1, shape=box((0, 0), (1, 1))), flatten=False)  # <- error
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

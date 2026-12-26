@@ -1,161 +1,161 @@
-# 第 12 章　外部 GDS 与层映射
+# Chapter 12 External GDS and Layer Maps
 
-本章规定 Laylark 引用外部 GDS 文件的语义与能力边界、路径查找与缓存重验、配置字典与显式参数的覆盖规则、逐层显式层映射与 `layer_map` 类型、不设 `source_tech` 的报告义务与已知风险、dbu 精确换算、单文件引用与引用完整性检查，以及外部 GDS 按真实掩膜对待的原则。外部 GDS 所支持的记录类型、字段与二进制编码一律以第 10 章支持表（10.6 节）为准，本章不另立新的 GDS 字段规则。
+This chapter specifies the semantics and capability boundaries of referencing external GDS files in Laylark, path lookup and cache revalidation, override rules between configuration dictionaries and explicit keyword arguments, explicit per-layer mapping and the `layer_map` type, reporting obligations and known risks in the absence of `source_tech`, exact `dbu` scaling, single-file imports and reference integrity validation, and the principle of treating external GDS geometry as true physical masks. Supported GDS record types, fields, and binary encodings follow the support tables of Chapter 10 (Section 10.6) exclusively; this chapter introduces no separate GDS field rules.
 
-## 12.1 外部 GDS 引用语义与支持范围
+## 12.1 External GDS Reference Semantics and Scope of Support
 
-12.1.1 **外部 GDS 引用、调用时机限制与所得结构的能力边界**：源码通过内置函数
+12.1.1 **External GDS References, Call-Phase Restrictions, and Capabilities of Imported Structures**: Source code calls the built-in function
 
 ```python
 gds_file(path, *, config=None, root=None, rename=None, prefix=None, layers=None, dbu=None, md5=None)
 ```
 
-给出一个外部 GDS 文件路径与配置，得到一个不可变的 `structure` 值（代表所选根结构及其可达子结构层次）。`path` 是普通的必填参数，可按位置或按名传入，必须是一个 `string`（传入列表等其他类型报 `E2-2`）；其余参数都在 `*` 之后，必须按名传入。因此 `gds_file("adc.gds", layers=m)` 与 `gds_file(path="adc.gds", layers=m)` 等价，`gds_file("adc.gds", m)` 报 `E3-8`。每次调用只读一个文件（12.6.1）。所得结构可以像普通 `@cell` 生成的结构一样被放置（`place(s, ...)` 写出 `SREF`/`AREF`，第 8 章）、查询外框（第 8 章 8.5 节）、回读与回读再放置（第 9 章 9.4.7，受透传引用与看不透图形规则约束；外部结构不能摊平放置，9.4.4）以及在入口通过 `place(s)` 写出为输出根（第 5 章 5.6.3）；但外部 GDS 不供编辑，也**不能**被调用方 cell 的负片层裁剪（第 8 章 8.3.3）。
+with an external GDS file path and configuration to obtain an immutable `structure` value (representing the selected root structure together with its reachable child hierarchy). `path` is an ordinary required parameter passable positionally or by keyword and must be a `string` (passing a list or any other type reports `E2-2`); all remaining parameters follow `*` and are keyword-only. Thus `gds_file("adc.gds", layers=m)` and `gds_file(path="adc.gds", layers=m)` are equivalent, whereas `gds_file("adc.gds", m)` reports `E3-8`. Each call reads a single file (12.6.1). The returned structure can be placed (`place(s, ...)` emitting `SREF`/`AREF`, Chapter 8), queried for its bounding box (Chapter 8, Section 8.5), read back and used in readback-and-place (Chapter 9, 9.4.7, subject to pass-through reference and opaque-shape rules; external structures cannot be flattened via `flatten=True`, 9.4.4), and emitted as an output root via `place(s)` inside an entry (Chapter 5, 5.6.3); however, external GDS structures are immutable and **cannot** be clipped by negative layers of a caller cell (Chapter 8, 8.3.3).
 
-**禁止在模块加载阶段调用 `gds_file(...)`**：读入外部 GDS 需要本次输出的 `dbu`（12.5.1），它是所选入口声明的系统常量 `DBU`（第 3 章 3.1.9、第 10 章 10.2.6），只在入口求值阶段可用；此外模块加载不应依赖外部文件的读取。因此 `gds_file(...)` **只能在入口求值阶段调用**（即在选定 `@entry` 定义体、活动 `@cell` 或它们在入口阶段调用的普通辅助函数中）；在模块加载阶段（含模块顶层语句、加载期调用的普通函数与类的加载收尾）调用 `gds_file(...)` 一律报基本错误 **`E3-7`**（模块顶层允许构造外部 GDS 配置字典如 `ADC_CFG = {...}` 供后续调用传入）。
+**Calling `gds_file(...)` during module loading is forbidden**: importing external GDS requires the evaluation's output `dbu` (12.5.1)—the system constant `DBU` declared on the selected entry (Chapter 3, 3.1.9; Chapter 10, 10.2.6), which exists only during entry evaluation—and module loading must not depend on reading external files. Accordingly, `gds_file(...)` **may be called only during the entry execution phase** (inside the selected `@entry` body, an active `@cell`, or ordinary helper functions called by them during entry evaluation); calling `gds_file(...)` during the module loading phase (including module top-level statements, helper functions called at load time, and class load finalization) always reports basic error **`E3-7`** (module top-level code may freely construct configuration dictionaries such as `ADC_CFG = {...}` for later calls).
 
-12.1.2 **动态格式化路径与只读求值**：外部 GDS 的路径参数允许由源码参数动态格式化得到（例如包装加密 PCell 产物时写 `f"nmos/{tag}.gds"`）。求值过程严格只读；若按 12.2 查找不到算出的路径，直接报基本错误（`E12-1`）并报告算出的路径与所查位置，绝不得触发调用外部程序去生成该文件。
+12.1.2 **Dynamically Formatted Paths and Read-Only Evaluation**: The `path` argument to `gds_file(...)` may be dynamically formatted from program parameters (e.g. `f"nmos/{tag}.gds"` when wrapping pre-generated encrypted PCell layouts). Evaluation is strictly read-only: if lookup under Section 12.2 fails to find the computed path, a basic error (`E12-1`) is reported immediately listing the computed path and searched locations, and the interpreter must never invoke an external program on the fly to generate that file.
 
-12.1.3 **GDS 记录与字段支持范围（严格引用第 10 章）**：读入外部 GDS 时，解释器支持哪些 GDSII 记录类型、字段值域、位掩码、字符串字节编码、正规 `REAL8` 约束以及缺省字段等价，**完全以第 10 章 10.6 节支持表为准**——具体覆盖 10.6.2 中标为“两路径均支持”与“仅外部引用原样保留”的全部记录（含 `STRCLASS`、`FORMAT`、`MASK`、`ENDMASKS`、`LIBDIRSIZE`、`SRFNAME`、`LIBSECUR` 七种旧记录）及 10.6.3 的放宽扩展；遇到 10.6.2 标为不支持的记录、10.6.3 明确拒绝的非默认写法（单元素多条 `XY`、库级/结构级属性）或损坏流一律按第 10 章 10.4.4 报 `E10-4`（其余字段越界亦按第 10 章 `E10-1`–`E10-6` 判定）。本章不另立任何新的 GDS 记录或字段规则。
+12.1.3 **Supported GDS Records and Fields (Strict Reference to Chapter 10)**: When reading external GDS, supported GDSII record types, field domains, bitmasks, string byte encodings, normalized `REAL8` constraints, and default-field equivalences **are governed strictly by the support tables of Chapter 10, Section 10.6**—covering all records marked "Supported on both paths" or "Preserved verbatim via external reference only" in 10.6.2 (including the seven legacy records `STRCLASS`, `FORMAT`, `MASK`, `ENDMASKS`, `LIBDIRSIZE`, `SRFNAME`, `LIBSECUR`) together with the extensions of 10.6.3; encountering any record marked unsupported in 10.6.2, any non-default encoding rejected in 10.6.3 (multiple `XY` records per element or library-/structure-level properties), or a corrupted stream reports `E10-4` per Chapter 10, 10.4.4 (with other field overflows reporting `E10-1`–`E10-6` per Chapter 10). This chapter defines no separate GDS record or field rules.
 
-12.1.4 **单次求值内的首次读取一致性**：在同一次求值过程中，若同一个解析后的物理外部 GDS 文件被多次引用，其原始文件内容必须以**本次求值第一次读到的字节序列**为准，后续引用复用该次读到的快照字节，不受求值期间外部文件系统并发改动影响。
+12.1.4 **First-Read Snapshot Consistency Within an Evaluation**: If the same resolved physical external GDS file is referenced multiple times during a single evaluation, its raw file contents must be fixed to **the byte sequence read on its very first access in that evaluation**, with all subsequent references reusing that snapshot unaffected by concurrent external filesystem modifications.
 
-## 12.2 路径查找与缓存重验
+## 12.2 Path Lookup and Cache Revalidation
 
-12.2.1 **查找次序**：`gds_file(path, ...)` 的 `path` 是相对文件名，按下列次序查找，第一个命中的文件生效，后续位置即使也有同名文件也不构成歧义：
+12.2.1 **Lookup Order**: `path` in `gds_file(path, ...)` is a relative filename resolved in the following order, where the first matching file wins and any same-named files in later locations do not constitute an ambiguity:
 
-1. 先相对**写下这次 `gds_file(...)` 调用表达式的 `.lyk` 文件**所在目录查找（按调用表达式所在的文件，而不是入口文件，也不是路径字符串的来源）；
-2. 未找到时，再按解释器收到的有序 GDS 搜索路径逐个目录查找（第 0 章 0.4.1 第 5 项）。搜索路径可以直接传给解释器，也可以从路径文件读取；传入语法与路径文件格式由解释器决定。
+1. First, relative to the directory containing **the `.lyk` file where this `gds_file(...)` call expression is written** (determined by the lexical file of the call expression, not the entry file and not where the path string originated);
+2. If not found there, sequentially across the ordered GDS search directories supplied to the interpreter (Chapter 0, 0.4.1, item 5). Search paths may be passed directly to the interpreter or read from a path configuration file; CLI syntax and path-file format are defined by the interpreter.
 
-设计源码与包内源码遵循同一次序，设计源码无需也不能在 `@entry` 中声明搜索根。例如入口是 `chip/main.lyk`，实际调用写在 `chip/blocks/adc.lyk`，则 `gds_file("macro.gds", ...)` 先试 `chip/blocks/macro.gds`。包既可以随附 GDS，也可以引用使用方提供的第三方黑盒 IP：包内的 `adc.lyk` 引用 `vendor_adc.gds` 时，先查 `adc.lyk` 所在目录，再按解释器配置的搜索路径依次查找；全部未命中才报 `E12-1`。
+Design and library modules across all mount roots follow this same lookup order; design source code neither needs nor is allowed to declare GDS search roots on `@entry`. For instance, if the entry file is `chip/main.lyk` and the `gds_file("macro.gds", ...)` call is written in `chip/blocks/adc.lyk`, lookup tries `chip/blocks/macro.gds` first. A library mount root can both bundle its own GDS files and reference third-party black-box IPs supplied by the user: when `adc.lyk` references `vendor_adc.gds`, lookup checks `adc.lyk`'s directory first (bounded by its owning mount root) and then searches the interpreter's configured search paths in order, reporting `E12-1` only if all candidates miss.
 
-12.2.2 **路径形式与查找边界**：`path` 必须是非空的相对 POSIX 路径（以 `/` 分隔，禁止绝对路径与盘符前缀），任何路径段都不得是 `.git`，否则报 `E12-1`。每个候选位置都有查找边界：第 1 步的边界是调用所在文件所属包的包根，调用文件不属于任何包时为根设计工作区根（第 4 章 4.1.1）；第 2 步每个搜索目录的边界是该目录本身。规范化（含 `..` 段与符号链接解析）后的目标路径越出该次查找的边界，或落入、穿越 `.git` 路径段的候选位置不算命中。例如设计文件 `chip/blocks/adc.lyk` 中写 `"../common/macro.gds"`，在工作区根为 `chip/` 时第 1 步查 `chip/common/macro.gds`；同一路径在第 2 步会越出每个搜索目录，因此不会在那里命中。全部候选位置都未命中时报 `E12-1`，诊断须列出算出的相对路径、所查位置以及因越界而不予考虑的位置。
+12.2.2 **Path Form and Containment Boundaries**: `path` must be a non-empty relative POSIX path (`/`-separated, forbidding absolute paths and drive-letter prefixes), and no path segment may be `.git`, otherwise `E12-1` is reported. Every candidate lookup location enforces a containment boundary: in step 1, the boundary is the **owning mount root** of the `.lyk` file containing the call (`roots[caller_root].path`, or the implicit workspace root in single-file execution, Chapter 4, 4.1.1); in step 2, the boundary of each search directory is that search directory itself. Any candidate target path that escapes its lookup boundary after canonicalization (including `..` segments and symlink resolution), or enters or traverses a `.git` segment, does not count as a match. For example, writing `"../common/macro.gds"` inside `blocks/adc.lyk` under mount root `chip/` checks `chip/common/macro.gds` in step 1; in step 2 that same relative path escapes each search directory and therefore cannot match there. If all candidates miss, `E12-1` is reported, listing the computed relative path, searched locations, and any locations skipped due to boundary escape.
 
-12.2.3 **包内容哈希与 `md5`**：经第 1 步在包根内找到的 GDS 文件属于包内文件，计入第 4 章 4.2.3 的包内容哈希（只用于认定包的身份）；不论在哪一步找到，读过的文件都按第 5 章 5.4.2 第 5 项进入读它的 cell 的缓存键；经第 2 步在解释器搜索路径中找到的文件不在包内容哈希之内，也不在源码之中。需要锁定外部文件内容时，在调用处给出 `md5`（12.3.3）。求值报告须为每次外部 GDS 引用记录实际读取的文件位置及其原始字节的 MD5 值（第 17 章）。
+12.2.3 **Cache Dependency and `md5`**: Whether an external GDS file is found inside the current mount root in step 1 or along interpreter search paths in step 2, the raw bytes of the actually resolved external GDS file enter the cache key of the cell reading it per Chapter 5, 5.4.2, item 5. To pin external file contents explicitly, supply `md5` at the call site (12.3.3). The evaluation report must record the actual resolved file location and the MD5 digest of its raw bytes for every external GDS reference (Chapter 17).
 
-12.2.4 **外部 GDS 缓存按查找次序重验**：任何在多次运行间缓存外部 GDS 读取结果或 `@cell` 生成结果的实现，不仅必须核对命中文件的内容，还**必须在每次求值时按 12.2.1 的完整查找次序重新确定命中的文件**——例如第二次运行时在调用文件所在目录或更靠前的搜索目录中新增了同名文件，命中的文件随之改变，热运行必须与冷运行读到同一个文件，满足第 5 章 5.4.2–5.4.3 的冷热求值等价验收要求。
+12.2.4 **Revalidating External GDS Caches Against Full Lookup Order**: Any implementation caching external GDS reads or `@cell` generation results across runs must not merely verify the content digest of a previously hit file—it **must re-evaluate the full lookup order of 12.2.1 on every run to determine which file wins**: for example, if a same-named file is newly added to the caller's directory or an earlier search directory before a second run, the winning file changes and a warm run must resolve the exact same file as a cold run, satisfying the cold-versus-warm equivalence requirement of Chapter 5, 5.4.2–5.4.3.
 
-## 12.3 配置字典、独立配置文件与配置项
+## 12.3 Configuration Dictionaries, Standalone Config Files, and Configuration Options
 
-12.3.1 **配置字典与独立源码文件导入**：外部 GDS 的配置可以直接作为关键字参数传给 `gds_file(...)`，也可以组织为一个普通 Laylark **字典**（`dict`，按 `d["k"]` 访问，第 2 章 2.4.3）存放在单独的 `.lyk` 源码文件中，经普通 `load(...)` 或 `use(...)` 导入后通过关键字参数 `config=cfg` 传入。
+12.3.1 **Configuration Dictionaries and Importing Standalone Source Files**: Configuration for external GDS may be passed directly as keyword arguments to `gds_file(...)`, or organized as an ordinary Laylark **dictionary** (`dict`, indexed via `d["k"]`, Chapter 2, 2.4.3) in a standalone `.lyk` source file imported via `load(...)` and passed through `config=cfg`.
 
-12.3.2 **显式参数整项覆盖配置字典**：当调用 `gds_file(...)` 时同时提供了 `config=cfg` 字典与显式关键字参数，对每个配置项，调用处显式传入的参数完整替换 `cfg` 中的同名值；字典值也整表替换，不作合并；调用处省略的项沿用 `cfg` 中的值；显式传入 `None` 等同省略（签名默认值均为 `None`，无法区分二者）。原 `config` 字典不被修改。例如 `cfg` 原有两条改名规则，调用处传 `rename={"PAD": "IO_PAD"}`，则本次只改 `PAD`；传 `rename={}` 则本次清空改名规则。若需在原层映射基础上追加条目，可使用 12.4.2 的层映射并集运算 `|`。若 `config` 不是 `dict`，或含 12.3.3 所列之外的配置键（包括 `path` 与 `config` 本身），报基本错误（`E12-9`）。
+12.3.2 **Whole-Option Override of Configuration Dictionaries by Explicit Arguments**: When `gds_file(...)` receives both `config=cfg` and explicit keyword arguments, each option explicitly passed at the call site replaces the same-named entry in `cfg` in its entirety—dictionary-valued options likewise replace the whole table rather than merging—while omitted call-site options fall back to `cfg`, and passing `None` explicitly is identical to omission (since all option defaults in the signature are `None`). The original `config` dictionary is never mutated. For example, if `cfg` contains two `rename` entries and the call site passes `rename={"PAD": "IO_PAD"}`, only `PAD` is renamed in this call; passing `rename={}` clears all rename entries for this call. To extend an existing layer map with extra entries, use the layer-map union operator `|` (12.4.2). If `config` is not a `dict` or contains keys outside those listed in 12.3.3 (including `path` or `config` itself), basic error `E12-9` is reported.
 
-12.3.3 **完整配置项清单与处理流水线次序**：`gds_file(path, ...)` 支持下列全部配置项（可位于 `config` 字典或关键字参数中）：
+12.3.3 **Complete Option Catalogue and Strict Processing Pipeline Order**: `gds_file(path, ...)` supports the following configuration options (in either `config` or keyword arguments):
 
-| 配置项 | 类型与默认值 | 规范语义 |
+| Option | Type and default | Normative semantics |
 | --- | --- | --- |
-| `root` | `string`（可选） | 按**原始 `STRNAME`** 指定选作根的结构名；省略时若库中恰有 `1` 个顶层结构（不被库内任何 `SREF`/`AREF` 引用的结构）则自动选它，若顶层结构数为 `0` 或 $\ge 2$，或指定 `root` 不存在，报 `E12-3`（外部 GDS 原样往返是对实现的一致性测试要求，见 12.5.2 与第 19 章） |
-| `rename` | `dict[string, string]`（可选，默认空） | 原结构名到新结构名的显式映射；若映射键在可达结构中不存在，报 `E12-9`；改名后的完整新名按第 11 章 11.2 检查（`E11-3`）；若改名后与 `prefix` 组合导致同次引用内两个经层映射与换算后的结构重名且不记录等价，按第 11 章 11.3.2 报 `E11-1` |
-| `prefix` | `string`（可选，默认 `""`） | 附加到本次引用全部可达结构名之前的前缀字符串（可由参数格式化得到）；非空时每个可达结构的完整新名按第 11 章 11.2 检查（`E11-3`） |
-| `layers` | `layer_map` 值（`layer_map(d)`、`tech().layer_map` 或并集 `\|` 的结果）或普通 `dict`（可省略，省略即空映射） | 一张适用于全部元素类型的逐层显式映射（12.4 节）；省略即空映射；保守模式下实际用到的源编号缺条目报 `E12-4`；提供宽松模式的实现可以自动丢弃未映射的源编号（0.4.3） |
-| `dbu` | 正精确有理数，单位 μm（可选；不是正数，例如 `0`，报 `E12-9`；不是数值报 `E2-2`） | 声明源 GDS 的物理 `dbu`：与源库 `UNITS` 第二字段精确值 × $10^6$ 的相对差超过 $2^{-50}$ 报 `E12-6`，否则按 12.5.1 取声明值为源库 `dbu` |
-| `md5` | `string`（可选） | 预期的 MD5 值：32 个十六进制数字，大小写不限；对按 12.2 查找次序选中的那个文件的原始字节（12.1.4 的首读快照）计算 MD5，与预期值不符报 `E12-7`；格式不对报 `E12-9`；省略时不做校验 |
+| `root` | `string` (optional) | Selects the root structure by **original `STRNAME`**; when omitted, automatically selects the sole top-level structure (a structure unreferenced by any `SREF`/`AREF` in the file) if exactly `1` exists, reporting `E12-3` if `0` or $\ge 2$ top-level structures exist or if an explicit `root` is absent (verbatim external GDS round-tripping is an implementation conformance test requirement; see 12.5.2 and Chapter 19) |
+| `rename` | `dict[string, string]` (optional, default empty) | Explicit map from original structure names to new structure names; reports `E12-9` if any key does not exist among reachable structures; complete new names are checked per Chapter 11, 11.2 (`E11-3`); if `rename` combined with `prefix` causes two reachable structures within the same call to collide in final name without being record-equivalent after layer mapping and `dbu` scaling, reports `E11-1` per Chapter 11, 11.3.2 |
+| `prefix` | `string` (optional, default `""`) | Prefix prepended to all reachable structure names of this import (may be dynamically formatted); when non-empty, every reachable structure's complete new name is checked per Chapter 11, 11.2 (`E11-3`) |
+| `layers` | `layer_map` value (`layer_map(d)`, `tech().layer_map`, or union `\|` result) or ordinary `dict` (optional, defaults to empty map) | Single explicit per-layer map shared across all element types (Section 12.4); defaults to empty map when omitted; missing entries for actually used source numbers report `E12-4` in conservative mode, while lenient mode implementations may automatically discard unmapped source numbers (0.4.3) |
+| `dbu` | Positive exact rational, in μm (optional; non-positive values such as `0` report `E12-9`; non-numeric types report `E2-2`) | Declares the source GDS physical `dbu`: reports `E12-6` if its relative difference from (source `UNITS` second field exact value × $10^6$) exceeds $2^{-50}$, and otherwise sets the source `dbu` per 12.5.1 |
+| `md5` | `string` (optional) | Expected MD5 digest: 32 hexadecimal digits (case-insensitive); computes MD5 over the raw bytes (12.1.4 first-read snapshot) of the file resolved by 12.2, reporting `E12-7` on mismatch and `E12-9` on malformed digest string; skipped when omitted |
 
-**外部 GDS 处理与结构名流水线的严格先后次序**：对每次 `gds_file(...)` 引用，先做参数检查，再严格依次执行下列五步：
+**Strict pipeline order for external GDS processing and structure naming**: Every `gds_file(...)` call validates its arguments first and then executes the following five steps strictly in order:
 
-0. **参数检查（先于文件查找）**：检查 `gds_file` 的实参与配置项本身——配置键与配置值的类型和取值（`E12-9`，例如 `dbu=0`、`md5` 格式不对、`rename` 键值不是字符串）、`layers` 的形式（`E12-5`）、该是数值或字符串的参数类型不对（`E2-2`，例如 `dbu="1"`、`path` 不是字符串）；全部通过后才按 12.2 查找文件（`E12-1`）；
-1. **读取与前置校验**：按 12.2 查找文件（`E12-1`）、按 12.1.4 固定首读快照、校验 `md5`（`E12-7`）、校验 GDS 流格式（`E10-4`）及声明的 `dbu=`（`E12-6`）；
-2. **选根与可达性**：按**原始 `STRNAME`** 选定 `root`（`E12-3`）并追踪 `root` 可达原始结构集合（缺失引用或成环报 `E12-8`，12.6.2）；
-3. **逐个结构定义的层映射与 `dbu` 换算**：对每个可达结构定义只处理一次，保留父子引用与阵列，不展开（例如某子结构被放置 100 次，也只按本次映射处理一次其定义）。仅对可达结构中**带源层号的五类元素（`BOUNDARY`、`PATH`、`TEXT`、`BOX`、`NODE`）**按 12.4.5 执行层映射或丢弃（被丢弃元素仅计入丢弃报告，不参与后续换算与输出；`SREF` 与 `AREF` 不带源层号，跳过查表）；随后对全部留存元素（含 `SREF`/`AREF` 的 `XY` 坐标）执行 12.5.1 精确 `dbu` 换算（非整数报 `E10-7`，越 32 位整数报 `E10-1`）。一个叶子结构的图形即使全部被丢弃，也作为空定义保留，父结构仍引用它；
-4. **`rename` 与 `prefix` 改写**：对可达结构原名先应用 `rename` 映射（未命中键报 `E12-9`），再统一加上 `prefix` 前缀，按第 11 章 11.2 检查经改写的完整新名（`E11-3`），并同步改写可达结构内部全部 `SREF`/`AREF` 的 `SNAME`；未改名且未加非空前缀的结构保留原名；
-5. **进入全局输出结构名合并**：完成上述四步后的结构及其最终候选名汇入全局输出命名空间，按第 11 章 11.3.2 对映射与改名后的最终记录执行同名合并或冲突判定（`E11-1`/`E11-2`）。
+0. **Argument validation (prior to file lookup)**: validate `gds_file` arguments and option schemas—option keys and value types/domains (`E12-9`, e.g. `dbu=0`, malformed `md5`, non-string `rename` keys/values), `layers` structure (`E12-5`), and top-level parameter types (`E2-2`, e.g. `dbu="1"` or non-string `path`); only after all pass does file lookup proceed per 12.2 (`E12-1`);
+1. **File reading and front-end checks**: locate the file per 12.2 (`E12-1`), pin its first-read byte snapshot per 12.1.4, verify `md5` (`E12-7`), validate GDS stream format (`E10-4`), and check any declared `dbu=` (`E12-6`);
+2. **Root selection and reachability**: select `root` by **original `STRNAME`** (`E12-3`) and trace the set of original structures reachable from `root` (reporting `E12-8` on missing target structures or reference cycles, 12.6.2);
+3. **Per-structure-definition layer mapping and `dbu` scaling**: process each reachable structure definition once without flattening parent-child references or arrays (e.g. a child structure placed 100 times still has its definition mapped once). Apply layer mapping or discarding per 12.4.5 **exclusively to the five element types carrying source layer numbers (`BOUNDARY`, `PATH`, `TEXT`, `BOX`, `NODE`)** (discarded elements enter discard statistics only and skip subsequent scaling and output; `SREF` and `AREF` carry no source layer number and skip lookup); then perform exact `dbu` scaling per 12.5.1 across all surviving elements (including `SREF`/`AREF` `XY` coordinates, reporting `E10-7` if non-integer and `E10-1` on 32-bit overflow). Even if every shape inside a leaf structure is discarded, the structure is retained as an empty definition still referenced by its parents;
+4. **`rename` and `prefix` rewriting**: apply `rename` to reachable original structure names first (reporting `E12-9` for unmatched keys), then prepend `prefix` to all reachable structure names, validate rewritten complete new names per Chapter 11, Section 11.2 (`E11-3`), and synchronously update `SNAME` on all `SREF`/`AREF` inside reachable structures; structures neither in `rename` nor given a non-empty `prefix` retain their original names;
+5. **Global output structure-name merging**: merge the processed structures and their final candidate names into the global output namespace, applying same-name merging or conflict detection (`E11-1`/`E11-2`) on the post-mapping, post-renaming records per Chapter 11, 11.3.2.
 
-为外部 GDS 添加 `prefix` 或 `rename` 后，厂商提供的黑盒表与按原名生效的签核豁免将不再匹配原名，此为使用者的显式取舍。
+Applying `prefix` or `rename` to external GDS means vendor-supplied black-box tables and signoff waivers keyed by original structure names will no longer match those original names—an explicit trade-off chosen by the user.
 
-## 12.4 逐层显式映射、`layer_map` 类型与已知风险
+## 12.4 Explicit Per-Layer Mapping, the `layer_map` Type, and Known Risks
 
-12.4.1 **逐层显式映射（无隐式透传）**：`layers` 映射把外部 GDS 的无符号 `(L, D)` 编号（按第 7 章 7.1.3 在 `0..65535` 无符号解码）对应到 Laylark 的层值或显式丢弃；省略 `layers` 即空映射。所选 `root` 及其可达子结构中实际用到的每个源编号，都必须在映射中有对应条目：条目可以指定目标层，也可以用 `None` 点名丢弃该编号上的元素（例如 `(99, 0): None`）。映射中本次未用到的条目不影响结果。缺少条目时：
+12.4.1 **Explicit Per-Layer Mapping (No Implicit Pass-Through)**: The `layers` map maps unsigned `(L, D)` numbers in external GDS (decoded unsigned in `0..65535` per Chapter 7, 7.1.3) either to Laylark layer values or to explicit discarding; omitting `layers` means an empty map. Every source `(L, D)` number actually used in the selected `root` and its reachable descendants must have an entry in the map—either mapping to a target layer or explicitly discarding elements on that number via `None` (e.g. `(99, 0): None`). Unused entries in the map have no effect. When an actually used source number has no entry:
 
-- 保守模式下报基本错误 `E12-4`；
-- 宽松模式下（第 0 章 0.4.3），实现可以自动丢弃未映射编号上的元素，并在求值报告中按源编号记录被自动丢弃的元素（第 17 章）。
+- Conservative mode reports basic error `E12-4`;
+- In lenient mode (Chapter 0, 0.4.3), an implementation may automatically discard elements on unmapped source numbers and record the discarded counts per source number in the evaluation report (Chapter 17).
 
-Laylark 不提供未映射层的自动原样透传，也不设 `unmapped=` 一类的语言参数。
+Laylark provides no implicit pass-through of unmapped layers and defines no parameter such as `unmapped=`.
 
-12.4.2 **`layer_map` 类型（内置类型名 `LayerMap`）与并集运算 `|`**：层映射使用统一的只读类型 `layer_map`（类型标注写作 `LayerMap`，`type(m)` 为 `"layer_map"`），表示从源 GDS 的无符号离散整数 `(L, D)` 编号对（`(int, int)`）到合法目标（12.4.3）或显式丢弃标记 `None` 的映射。下列三种来源得到的都是 `layer_map` 值：
+12.4.2 **The `layer_map` Type (Built-in Type Name `LayerMap`) and Union Operator `|`**: Layer maps share a unified read-only type `layer_map` (written `LayerMap` in type annotations, with `type(m)` equal to `"layer_map"`), representing a mapping from unsigned discrete-integer source GDS `(L, D)` pairs (`(int, int)`) to valid targets (12.4.3) or the explicit discard marker `None`. All three sources below produce `layer_map` values:
 
-- **手写映射**：`layer_map(d)` 按 12.4.3 校验手写字典 `d` 并构造映射（非法键或目标报 `E12-5`）；
-- **PDK 提供的映射**：`tech().layer_map` 是 `BaseTech` 的标准成员，缺省为空映射，工艺实现可以覆盖它（附录 I I.3），求值时直接读取（第 7 章 7.4、第 18 章）；
-- **并集结果**：`A | B`（见下）。
+- **Hand-written maps**: `layer_map(d)` validates dictionary `d` per 12.4.3 and constructs a `layer_map` (reporting `E12-5` on invalid keys or targets);
+- **PDK-provided map**: `tech().layer_map` is a standard member on `BaseTech` defaulting to the empty map and overridable by process implementations (Appendix I, I.3), read directly during evaluation (Chapter 7, Section 7.4; Chapter 18);
+- **Union results**: `A | B` (below).
 
-`layer_map` 值的可观察语义如下：
+Observable semantics of `layer_map` values:
 
-1. `type(m)` 返回 `"layer_map"`。值只读，没有修改操作（对其下标赋值按类型不符报 `E2-2`）；
-2. **查询**：`m[(L, D)]` 返回该源编号的目标层或 `None`，键不存在报 `E2-7`；`(L, D) in m` 判断是否有该条目；`len(m)` 返回条目数；在布尔上下文中，没有条目的映射为假，否则为真（与 `dict` 相同）；
-3. **遍历**：`for k in m` 按键升序（先比 `L`、再比 `D` 的数值升序）依次给出源编号二元组 `(int, int)`；`m.keys()`、`m.values()`、`m.items()` 按同一顺序分别返回键 `(int, int)`、目标与 `((L, D), 目标)` 二元组的无标签列表；
-4. **打印**：`str(m)` 与 `repr(m)` 相同，写作 `layer_map({k1: v1, ...})`，条目按键升序，键按元组写出，目标按第 7 章 7.5.1 的层文字写出或写作 `None`，例如 `layer_map({(91, 0): layer(91, 0), (99, 0): None})`。层值不携带来源名字，只按编号写出（第 7 章 7.5.1）。`tech().layer_map` 的键与目标都是所绑定工艺的 GDS 编号，因此依赖这些编号的代码随所绑定的实现而变；
-5. **比较**：`==`/`!=` 按内容比较，两者键集合相同且每个键的目标相等（层按底层 `(L, D)` 比较，第 2 章 2.5.3）时相等；与其他类型的值比较恒不相等；有序比较报 `E2-5`；
-6. **不可哈希**：不能作字典键或集合元素（`E2-5`）；
-7. 可以作为实参传入 `@cell`（第 5 章 5.2.2），也可以写进配置字典。
+1. `type(m)` returns `"layer_map"`. Values are read-only and support no mutation (item assignment reports `E2-2`);
+2. **Lookup**: `m[(L, D)]` returns the target `Layer` or `None` for that source pair, reporting `E2-7` if absent; `(L, D) in m` tests membership; `len(m)` returns the entry count; in Boolean contexts, an empty map is falsy and a non-empty map is truthy (matching `dict`);
+3. **Iteration**: `for k in m` yields source `(int, int)` tuples in ascending key order (comparing `L` first, then `D`); `m.keys()`, `m.values()`, and `m.items()` return untagged lists of `(int, int)` keys, targets, and `((L, D), target)` 2-tuples in that same ascending order;
+4. **Formatting**: `str(m)` and `repr(m)` are identical, formatted as `layer_map({k1: v1, ...})` with entries in ascending key order, keys as 2-tuples, and targets formatted per Chapter 7, 7.5.1 or as `None`, e.g. `layer_map({(91, 0): layer(91, 0), (99, 0): None})`. Layer values carry no origin attribute name and format solely by number (Chapter 7, 7.5.1). Because both keys and targets in `tech().layer_map` are GDS numbers of the bound process, code inspecting them varies with the bound implementation;
+5. **Equality**: `==`/`!=` compare by content, testing equal when both maps have the same key set and equal targets for every key (layers compared by underlying `(L, D)`, Chapter 2, 2.5.3); never equal to values of other types; ordered comparisons report `E2-5`;
+6. **Unhashable**: cannot serve as a dictionary key or set element (`E2-5`);
+7. May be passed as an argument to `@cell` (Chapter 5, 5.2.2) or stored inside configuration dictionaries.
 
-普通字典可以直接作为 `gds_file(..., layers=d)` 的输入：调用时按 12.4.3 校验并按其内容查找，`d` 本身仍是 `dict`。
+An ordinary `dict` may also be passed directly to `gds_file(..., layers=d)`, where it is validated per 12.4.3 and consulted by content while `d` itself remains a `dict`.
 
-**并集运算 `A | B`**：左、右操作数中至少一方为 `layer_map`，另一方为 `layer_map` 或符合 12.4.3 的手写字典，结果为新的 `layer_map`；支持交换与链式写法，例如 `tech().layer_map | {(199, 1): tech().blk_m1}`、`{(199, 1): tech().blk_m1} | tech().layer_map` 或 `tech().layer_map | d1 | d2`。并集遵守下列两条语义：
+**Union operator `A | B`**: When at least one of the left or right operands is a `layer_map` and the other is either a `layer_map` or a hand-written `dict` conforming to 12.4.3, `A | B` produces a new `layer_map`, supporting both commutative and chained forms such as `tech().layer_map | {(199, 1): tech().blk_m1}`, `{(199, 1): tech().blk_m1} | tech().layer_map`, or `tech().layer_map | d1 | d2`. Union obeys two rules:
 
-1. **合法性校验**：若任一操作数为手写字典，先按 12.4.3 校验全部键与目标（非法键、非法目标或负片层报 `E12-5`）；
-2. **同键判重与冲突报错**：对同时出现在 `A` 与 `B` 中的每一个 `(L, D)` 键，若两方映射到**相同目标**（同为 `None`，或同为底层编号相等的层值，第 7 章 7.3.3 `==`）则合并为同一条目；若两方映射到**不同目标**（包括映射到两个不同编号的层，或一方映射到某层而另一方映射到 `None`），报基本错误 **`E12-5`**。
+1. **Validity check**: if either operand is a hand-written `dict`, validate all of its keys and targets per 12.4.3 first (reporting `E12-5` on invalid keys, invalid targets, or negative layers);
+2. **Same-key deduplication and conflict error**: for every `(L, D)` key present in both `A` and `B`, if both map to the **same target** (both `None`, or both `Layer` values with equal underlying `(L, D)` per Chapter 7, 7.3.3 `==`), merge them into one entry; if they map to **different targets** (two layers with distinct numbers, or one layer and one `None`), report basic error **`E12-5`**.
 
-两方都是普通 `dict` 时，`|` 是普通的字典并集（第 2 章），结果仍是 `dict`，不做上述冲突检查；需要冲突检查时先用 `layer_map(d)` 构造。
+When both operands are ordinary `dict` values, `|` performs ordinary dictionary union (Chapter 2) yielding a `dict` without conflict checking; construct `layer_map(d)` first when conflict checking is desired.
 
-12.4.3 **映射的键与合法目标（不依赖工艺）**：`layer_map(d)` 的实参、作为 `layers` 传入的普通字典以及参与 `|` 并集的手写字典，都写作 `{(src_L, src_D): target, ...}`；`tech().layer_map` 的条目同样满足本条。每个键须为满足 `0 <= src_L <= 65535` 且 `0 <= src_D <= 65535` 的离散整数 `int` 二元组（含 `num` 分量报 `E12-5`），每个值须为下列合法目标之一（否则报 `E12-5`）：
+12.4.3 **Map Keys and Valid Targets (Process-Independent)**: The argument to `layer_map(d)`, an ordinary dictionary passed as `layers`, and any hand-written dictionary participating in `|` all take the form `{(src_L, src_D): target, ...}`, to which `tech().layer_map` entries likewise conform. Every key must be a 2-tuple of discrete `int` values satisfying `0 <= src_L <= 65535` and `0 <= src_D <= 65535` (any `num` component reports `E12-5`), and every value must be one of the following valid targets (otherwise `E12-5`):
 
-- 任意 Laylark 普通层值（工艺层或 `layer(L, D)`，`0 <= L, D <= 65535`）；
-- 任意非输出特殊层值（`layer(L, D)`，`L <= -1, 0 <= D <= 65535`，含已释放的 `(-1, 0)` 及工艺分配的阻挡层，第 7 章 7.1.2）；
-- `None`（显式丢弃该层上的元素）。
+- Any Laylark ordinary layer value (a process layer or `layer(L, D)` with `0 <= L, D <= 65535`);
+- Any non-output special layer value (`layer(L, D)` with `L <= -1, 0 <= D <= 65535`, including the released `(-1, 0)` and process-allocated blockage layers, Chapter 7, 7.1.2);
+- `None` (explicitly discarding elements on that source pair).
 
-**禁止**将外部层映射到任何负片层（`D < 0`，如 `M1.neg`），违者报基本错误（`E12-5`）。因此只用手写映射（映射到普通层 `layer(L, D)`、特殊层或 `None`，第 7 章 7.1.6）也能读入外部 GDS，映射本身不读取任何工艺成员；这样的 cell 可以写 `@cell(tech=BaseTech)`（附录 I I.1.4）。
+Mapping an external layer to any negative layer (`D < 0`, such as `M1.neg`) is **strictly forbidden** and reports basic error `E12-5`. Consequently, external GDS can be imported using purely hand-written maps (targeting ordinary `layer(L, D)`, special layers, or `None`, Chapter 7, 7.1.6) without reading any process members, allowing such cells to declare `@cell(tech=BaseTech)` (Appendix I, I.1.4).
 
-12.4.4 **一张映射表适用于全部元素类型**：`BOUNDARY`/`PATH` 的 `(LAYER, DATATYPE)`、`TEXT` 的 `(LAYER, TEXTTYPE)`、`BOX` 的 `(LAYER, BOXTYPE)` 与 `NODE` 的 `(LAYER, NODETYPE)` 都按源编号 `(L, D)` 查同一张 `layers` 映射，语言不按元素类型另设映射；映射后各元素保留原来的元素类型。例如 `layers={(91, 0): tech().m1}` 会把编号 `(91, 0)` 上的多边形和文字都映射到 M1；文字若使用别的编号，可以在 `layers` 中单独映射或丢弃它。映射成功后，元素原有的 GDS `props`、`ELFLAGS` 与 `PLEX` 随元素保留；被丢弃元素的属性一并丢弃。
+12.4.4 **A Single Map Shared Across All Element Types**: `(LAYER, DATATYPE)` on `BOUNDARY`/`PATH`, `(LAYER, TEXTTYPE)` on `TEXT`, `(LAYER, BOXTYPE)` on `BOX`, and `(LAYER, NODETYPE)` on `NODE` all look up their source pair `(L, D)` in the same `layers` map; the language defines no per-element-type layer maps, and mapped elements retain their original element types. For example, `layers={(91, 0): tech().m1}` maps both polygons and text on `(91, 0)` to M1; if text uses a different source pair `(L, D)`, it may be mapped or discarded separately in `layers`. Mapped elements retain their original GDS `props`, `ELFLAGS`, and `PLEX`; properties on discarded elements are discarded along with the element.
 
-12.4.5 **层映射查找与报告决策表**：仅对从 `root` 可达结构中**带源层号的五类元素**（`BOUNDARY`、`PATH`、`TEXT`、`BOX`、`NODE`；`SREF` 与 `AREF` 不带源层号，跳过本表，12.3.3 第 3 步）按其源编号 `(L, D)` 查表，按下列四种互斥情形处理：
+12.4.5 **Layer-Map Lookup and Reporting Decision Table**: Applied exclusively to **the five element types carrying source layer numbers** (`BOUNDARY`, `PATH`, `TEXT`, `BOX`, `NODE`; `SREF` and `AREF` carry no source layer number and skip this table, 12.3.3 step 3) across structures reachable from `root`, dispatching into four mutually exclusive cases:
 
-| 情形 | 处理结果 | 报告义务（第 17 章） |
+| Case | Outcome | Reporting obligation (Chapter 17) |
 | --- | --- | --- |
-| `layers` 含键 `(L, D)`，目标为合法层 `L_dst` | 映射到 `L_dst`（保留 `props`/`ELFLAGS`/`PLEX`） | 计入该引用的已使用层统计 |
-| `layers` 含键 `(L, D)`，目标为 `None` | **显式丢弃**该元素（含属性），不报 `E12-4` | 计入丢弃层统计（注明显式 `None` 丢弃及元素数） |
-| `layers` 不含键 `(L, D)`，保守模式 | 报基本错误 **`E12-4`**（诊断列出外部 GDS 文件位置、结构名、元素类型与 `(L, D)`） | 求值失败，不输出 GDS |
-| `layers` 不含键 `(L, D)`，宽松模式（第 0 章 0.4.3） | 实现可以自动丢弃该元素（含属性），未放宽时同保守模式报 `E12-4` | 实际丢弃时计入宽松模式的放宽记录（注明自动丢弃、源编号及元素数） |
+| `layers` contains `(L, D)` mapped to valid layer `L_dst` | Map to `L_dst` (retaining `props`/`ELFLAGS`/`PLEX`) | Counted in used-layer statistics for this import |
+| `layers` contains `(L, D)` mapped to `None` | **Explicitly discard** the element (and its properties) without reporting `E12-4` | Counted in discarded-layer statistics (marked as explicit `None` discard with element count) |
+| `layers` lacks `(L, D)`, conservative mode | Report basic error **`E12-4`** (listing external GDS file location, structure name, element type, and `(L, D)`) | Evaluation fails; no GDS emitted |
+| `layers` lacks `(L, D)`, lenient mode (Chapter 0, 0.4.3) | Implementation may automatically discard the element (and its properties), or report `E12-4` as in conservative mode if unrelaxed | When discarded, recorded in lenient-mode relaxation log (marked as automatic discard with source pair and element count) |
 
-12.4.6 **不设 `source_tech` 与跨工艺同号已知风险**：Laylark 0.1 **不提供** `source_tech`（来源工艺声明）配置项——GDSII 二进制流本身不含工艺身份信息，用户声明无法向文件核实。保守模式下逐层显式映射（12.4.1）要求源 GDS 实际用到的每个编号都被映射认领，可以拦截大多数跨工艺误用（例如直接用 `tech().layer_map` 读入一份来自另一工艺的 GDS 时，表外编号会报 `E12-4`）。同时规范作如下报告要求与风险声明：
+12.4.6 **Absence of `source_tech` and Known Risk of Cross-Process Number Coincidence**: Laylark 0.2 **does not provide** a `source_tech` configuration option—a GDSII binary stream carries no embedded process identity against which a user declaration could be verified. Requiring explicit per-layer entries in conservative mode (12.4.1) catches most cross-process mistakes (for instance, reading a GDS from another process directly with `tech().layer_map` reports `E12-4` on any unmapped number). In addition, this specification establishes the following reporting obligation and risk disclosure:
 
-- **报告义务**：求值报告（第 17 章）须为每次外部 GDS 引用列出实际读取的文件位置、原始字节的 MD5 值、根结构、各 `(L, D)` 的映射目标、使用与丢弃统计（区分显式 `None` 丢弃与宽松模式自动丢弃）；
-- **已知风险**：若一份来自其他工艺的外部 GDS 恰好只用到当前映射中**编号全部对得上但物理含义不同**的源编号，映射将通过检查而不报错。核实外部 GDS 的真实工艺来源属于使用者的责任，建议用 `md5` 锁定文件内容并审阅求值报告，降低误用风险。
+- **Reporting obligation**: the evaluation report (Chapter 17) must list, for every external GDS reference, the resolved file location, raw-byte MD5 digest, root structure, mapped target for each `(L, D)`, and usage/discard statistics (distinguishing explicit `None` discards from lenient-mode automatic discards);
+- **Known risk**: if an external GDS from a different process happens to use exclusively source `(L, D)` numbers that **all exist in the supplied map with different physical meanings**, mapping validation will pass without error. Verifying the true process origin of external GDS files rests with the user; pinning file contents with `md5` and reviewing the evaluation report are recommended to mitigate accidental misuse.
 
-## 12.5 dbu 换算与库单位
+## 12.5 `dbu` Scaling and Library Units
 
-12.5.1 **精确 dbu 换算与主错误码分工（遵循第 10 章 10.2.5–10.2.6）**：外部 GDS 的物理 `dbu` 按第 10 章 10.2.6 第 3 模式识别：令 $u$ 为源库头 `UNITS` 第二 `REAL8` 字段的精确值乘以 $10^6$（μm），依次取 `dbu=` 声明值（与 $u$ 的相对差须不超过 $2^{-50}$，否则报 `E12-6`）、与 $u$ 的相对差不超过 $2^{-50}$ 的输出 `dbu`、闭区间 $[u(1 - 2^{-50}), u(1 + 2^{-50})]$ 内分母最小的有理数。换算比例为 $\text{dbu}_{\text{src}} / \text{dbu}_{\text{out}}$，换算后的坐标须为整数。这是物理单位的识别，不是记录比较的容差。三种失败条件分别具有唯一主错误码：
+12.5.1 **Exact `dbu` Scaling and Primary Error Code Assignment (Following Chapter 10, 10.2.5–10.2.6)**: The physical `dbu` of an external GDS is identified per Mode 3 of Chapter 10, 10.2.6: letting $u$ be the exact value of the source header `UNITS` second `REAL8` field multiplied by $10^6$ (in μm), take in order: an explicit `dbu=` declaration (whose relative difference from $u$ must not exceed $2^{-50}$, otherwise `E12-6`), the output `dbu` if its relative difference from $u$ does not exceed $2^{-50}$, or the rational number with smallest denominator in $[u(1 - 2^{-50}), u(1 + 2^{-50})]$. The scaling factor is $\text{dbu}_{\text{src}} / \text{dbu}_{\text{out}}$, and all scaled coordinates must be exact integers. This tolerance applies solely to physical-unit recognition, not record comparison. Three failure conditions carry distinct primary error codes:
 
-- 若配置显式给出了 `dbu` 参数且它与 $u$ 的相对差超过 $2^{-50}$，主错误码为 **`E12-6`**；
-- 当识别出的源库 `dbu` 与本次求值输出库的有效物理 `dbu` 不相等时，依据第 10 章 10.2.6 第 3 模式，对经 12.4.5 映射后**留存**（未被丢弃）的全部元素（含 `SREF`/`AREF`），将其原生整数坐标（`XY`）、`WIDTH`、`BGNEXTN` 与 `ENDEXTN` 按精确有理比值 $\text{dbu}_{\text{src}} / \text{dbu}_{\text{out}}$ 换算：
-  - 若任意留存数值换算结果不是精确整数，主错误码为 **`E10-7`**（严禁任何隐式舍入，宽松模式也不放宽这一换算，第 0 章 0.4.3）；
-  - 若全部换算结果均为精确整数但任意结果越出 32 位有符号整数区间 $[-2^{31}, 2^{31} - 1]$，主错误码为 **`E10-1`**。
+- If `dbu` was explicitly given in configuration and differs from $u$ in relative terms by more than $2^{-50}$, the primary error code is **`E12-6`**;
+- When the identified source `dbu` differs from the evaluation output library's effective physical `dbu`, per Mode 3 of Chapter 10, 10.2.6 all elements **surviving** layer mapping under 12.4.5 (not discarded, including `SREF`/`AREF`) have their native integer coordinates (`XY`), `WIDTH`, `BGNEXTN`, and `ENDEXTN` scaled by the exact rational ratio $\text{dbu}_{\text{src}} / \text{dbu}_{\text{out}}$:
+  - If any surviving scaled value is not an exact integer, the primary error code is **`E10-7`** (any implicit rounding is strictly forbidden, and lenient mode does not relax this scaling, Chapter 0, 0.4.3);
+  - If all surviving scaled values are exact integers but any value exceeds the 32-bit signed integer interval $[-2^{31}, 2^{31} - 1]$, the primary error code is **`E10-1`**.
 
-换算只按 `DBU`：外部 GDS 结构内部的坐标不是语言放的，不按 `GRID` 重判离网，只要求能按上述规则精确换算；引用外部结构的那次 `SREF`/`AREF` 放置照常按 `GRID` 判原点与步距（第 8 章 8.2.2）。外部结构的外框与语言生成的结构一样向外取整到 `GRID`（第 8 章 8.5.1）。
+Scaling checks `DBU` only: coordinates inside external GDS structures were not placed by the language, are not re-checked against `GRID` for off-grid vertices, and need only scale to exact `DBU` integers as above; the `SREF`/`AREF` placement referencing the external structure still checks its own origin and step vectors against `GRID` as usual (Chapter 8, 8.2.2). Bounding boxes of external structures round outward to `GRID` just like language-generated structures (Chapter 8, 8.5.1).
 
-12.5.2 **外部 GDS 原样往返与混合库头归属**：
+12.5.2 **External GDS Verbatim Round-Tripping and Library-Header Ownership in Mixed Outputs**:
 
-- **外部 GDS 原样往返**：外部 GDS 原样往返是对实现的一致性测试要求，见第 19 章（不再作为语言内的 `@entry` 模式）。
-- **混合与常规 `gds_file(...)` 引用**：当外部 GDS 经 `gds_file(...)` 与本语言生成的结构或多个外部 GDS 共同混入同一输出库时，输出 GDS 的唯一库头（含 `UNITS`、`HEADER`、`LIBNAME` 与可选库头）取自选定入口（第 5 章 5.6.2、第 10 章 10.2.1），各源外部 GDS 各自的库级旧头记录（`FORMAT`/`MASK`/`ENDMASKS`/`LIBDIRSIZE`/`SRFNAME`/`LIBSECUR`）不覆盖入口库头，而结构级 `STRCLASS` 仍随对应外部结构原样保留。
+- **External GDS verbatim round-tripping**: verbatim external GDS round-tripping is an implementation conformance test requirement in Chapter 19 (no longer an in-language `@entry` mode).
+- **Mixed and ordinary `gds_file(...)` references**: whenever external GDS structures imported via `gds_file(...)` are combined with language-generated structures or multiple external GDS files into a single output library, the output GDS's sole library header (including `UNITS`, `HEADER`, `LIBNAME`, and optional headers) comes from the selected entry (Chapter 5, 5.6.2; Chapter 10, 10.2.1); legacy library-level header records from individual external GDS files (`FORMAT`/`MASK`/`ENDMASKS`/`LIBDIRSIZE`/`SRFNAME`/`LIBSECUR`) do not override the entry header, whereas structure-level `STRCLASS` is preserved verbatim alongside its corresponding external structure.
 
-## 12.6 单文件引用与引用完整性
+## 12.6 Single-File Reference and Reference Integrity
 
-12.6.1 **一次引用一个文件**：每次 `gds_file(...)` 调用只读一个 GDS 文件，不设多文件合库。一个 GDS 文件仍可包含多个结构及其层级；所选根引用的子结构定义必须能在同一文件中找到（否则按 12.6.2 报 `E12-8`）。两份各自完整的 GDS 可以分别调用两次 `gds_file(...)`，两次所得结构中的同名结构按第 11 章 11.3.2 合并或报冲突。
+12.6.1 **One File per Reference**: Each `gds_file(...)` call reads a single GDS file; multi-file library concatenation in one call is not provided. A single GDS file may contain an arbitrary multi-level hierarchy of structures, and every child structure referenced from the selected root must be defined within that same file (otherwise `E12-8` is reported per 12.6.2). Two self-contained GDS files may be imported via two separate `gds_file(...)` calls, with any same-named reachable structures across the two imports merged or rejected per Chapter 11, 11.3.2.
 
-12.6.2 **引用成环与缺失检查**：从选定 `root` 出发，沿可达结构中的全部 `SREF` 与 `AREF` 追踪子结构引用：若任意可达引用指向库中不存在的结构名，或引用关系形成环路（含直接自引用），必须报基本错误（`E12-8`）。外部 GDS 文件中从 `root` 不可达的孤立结构不并入返回结构，不触发层映射或缺失引用错误（但文件自身的 GDS 流格式完整性仍须通过第 10 章 `E10-4` 校验）。
+12.6.2 **Reference Cycle and Missing-Target Validation**: Tracing `SREF` and `AREF` child references starting from the selected `root` across all reachable structures: if any reachable reference targets a structure name absent from the file, or if references form a cycle (including direct self-reference), basic error `E12-8` must be reported. Unreachable orphan structures in the external GDS file are not imported into the returned structure and do not trigger layer-map or missing-reference errors (though the entire file must still pass GDS stream-format validation under Chapter 10 `E10-4`).
 
-## 12.7 真实掩膜语义与抽象硬 IP
+## 12.7 True-Mask Semantics and Abstract Hard IPs
 
-12.7.1 **按真实掩膜对待（限于具备物理掩膜语义的元素与目标层）**：对于按元素类型与映射目标层原本即具备物理掩膜语义的外部图形——即映射到普通层（`0 <= L, D <= 65535`）的 `BOUNDARY` 与 `PATH` 面积图形（明确**排除**按第 10 章 10.3.3、10.3.6 仅透传而不参与负片/回读/检查的 `BOX` 与 `NODE`，其中 `BOX` 计入外框，与生成的 `box_rec` 一致；以及映射到第 7 章 7.1.2、12.7.2 非物理阻挡特殊层的图形）——检查器与回读一律将其当作真实物理掩膜对待。语言不区分一份外部 GDS 是完整掩膜还是抽象视图，不设“不完整的层”配置项。
+12.7.1 **Treated as True Physical Masks (for Elements and Target Layers with Physical Mask Semantics)**: For external shapes whose element type and mapped target layer carry physical mask semantics—namely `BOUNDARY` and `PATH` area shapes mapped onto ordinary layers (`0 <= L, D <= 65535`) (explicitly **excluding** `BOX` and `NODE`, which are pass-through only and excluded from negative layers, readback, and checking per Chapter 10, 10.3.3 and 10.3.6—with `BOX` still contributing to bounding boxes just like generated `box_rec`—as well as shapes mapped onto non-physical blockage special layers per Chapter 7, 7.1.2 and 12.7.2)—both the checker and readback treat them unconditionally as true physical masks. The language does not distinguish whether an external GDS represents full masks or an abstract view, and provides no "incomplete layers" configuration option.
 
-12.7.2 **抽象硬 IP 的规范用法与已知误报说明**：引用仅有抽象（如引脚与阻挡区）的硬 IP 时，用户应通过层映射（例如利用 12.4.2 的并集语法 `layers = tech().layer_map | {(199, 1): tech().blk_m1}`，或手写映射）将阻挡层映射到非物理阻挡特殊层（而非真实金属层），并编写“布线不碰阻挡层”等断言；只有抽象时断言结论的语义含义由用户负责。抽象硬 IP 的已知误报场景（例如内部短接的多同名电源引脚在抽象上触发开路违例）按第 16 章用普通检查豁免处理，并在交付前换回完整宏复验。豁免不绑定宏的版本，更换外部 GDS 不会自动撤销旧豁免：宜在豁免旁注明适用原因，换件或交付前集中复查，移除已不适用的条目；`md5` 只用于校验实际读入的文件。
+12.7.2 **Normative Usage of Abstract Hard IPs and Notes on Known False Positives**: When importing an abstract-only hard IP (containing only pins and blockages), users must map blockage layers via `layers` (e.g. using the union syntax of 12.4.2, `layers = tech().layer_map | {(199, 1): tech().blk_m1}`, or a hand-written map) onto non-physical blockage special layers rather than real metal layers, and write assertions such as "routing must not overlap blockage layers"; interpreting assertion conclusions against an abstract view is the user's responsibility. Known false-positive scenarios on abstract hard IPs (such as multiple internally shorted power pins with the same name appearing open in an abstract view) are handled with ordinary check waivers per Chapter 16 and re-verified after swapping in the full macro prior to delivery. Because waivers do not bind to a macro version, replacing an external GDS file does not automatically invalidate old waivers: users should document the rationale on each waiver and review/prune obsolete waivers whenever swapping macros or preparing delivery; `md5` verifies only the file bytes read by `gds_file`.
 
-示例：配置字典单独存放并按普通文件 `load`、显式参数整项覆盖配置项、`md5` 校验，以及用 `|` 在 `tech().layer_map` 上叠加私有阻挡层（扩展名 `.lyk`，纯数与 `d["k"]`；层号与校验值均为虚构）：
+Example: Storing a configuration dictionary in a standalone `.lyk` file loaded via `load`, overriding whole options with explicit keyword arguments, verifying `md5`, and layering a custom blockage entry onto `tech().layer_map` via `|` (`.lyk` extension, pure numbers and `d["k"]`; fictitious layer numbers and digest):
 
 ```python
-# 文件：ip_cfg.lyk
-from __future__ import laylark_0_1
+# File: ip_cfg.lyk
+from __future__ import laylark_0_2
 
-# 只用 layer(...) 的手写映射不依赖工艺，可以在模块顶层构造；文字 (10, 5) 单独映射
+# A hand-written map using only layer(...) is process-independent and can be built at module top level; text on (10, 5) is mapped separately
 ADC_CFG = {
     "layers": {(10, 0): layer(10, 0), (11, 0): layer(11, 0), (10, 5): layer(10, 5), (99, 0): None},
     "rename": {"ADC_CORE": "adc_core", "PAD": "IO_PAD"},
@@ -163,38 +163,38 @@ ADC_CFG = {
 ```
 
 ```python
-# 文件：chip_top.lyk
-from __future__ import laylark_0_1
+# File: chip_top.lyk
+from __future__ import laylark_0_2
 
 load("./ip_cfg.lyk", "ADC_CFG")
-CMOS = use("std_cmos", version="revA")
+load("@cmos/iface.lyk", "StdCmos")
 
-@cell(name="chip_top", tech=CMOS.tech_interface)
+@cell(name="chip_top", tech=StdCmos)
 def CHIP_TOP():
-    # 先在 chip_top.lyk 所在目录找 adc_core.gds，再按解释器的搜索路径找
-    # 显式 rename 整表替换 ADC_CFG 中的改名表：本次只把 PAD 改为 IO_PAD，ADC_CORE 保留原名
+    # Looks for adc_core.gds in chip_top.lyk's directory first, then along the interpreter's search paths
+    # Explicit rename replaces the entire rename table in ADC_CFG: only PAD becomes IO_PAD here, while ADC_CORE keeps its original name
     adc = gds_file("adc_core.gds", config=ADC_CFG, root="ADC_CORE",
                    rename={"PAD": "IO_PAD"}, md5="0123456789abcdef0123456789abcdef")
     place(adc, x=0, y=0)
-    # PDK 提供的映射加一条：源层 (199, 1) 映射到特殊阻挡层；多边形与文字共用这一张表
+    # Extend the PDK-provided layer map with one entry mapping source (199, 1) to a special blockage layer; polygons and text share this table
     macro_layers = tech().layer_map | {(199, 1): layer(-2, 0)}
     ip = gds_file("hard_macro.gds", root="HARD_MACRO", layers=macro_layers)
     place(ip, x=50, y=0)
-    # gds_file("hard_macro.gds", macro_layers)   # 错误 E3-8：path 之后的参数须按名传入
+    # gds_file("hard_macro.gds", macro_layers)   # error E3-8: parameters after path are keyword-only
 ```
 
-## 12.8 本章基本错误
+## 12.8 Basic Errors in This Chapter
 
-本章规定下列基本错误（第 20 章统一编号）：
+This chapter defines the following basic errors (uniformly numbered in Chapter 20):
 
-- **E12-1（外部 GDS 路径非法或文件缺失）**：`path` 不是非空的相对 POSIX 路径或含 `.git` 路径段，或按 12.2.1 的查找次序（先查调用所在 `.lyk` 文件的目录，再查解释器的搜索路径）在全部候选位置均未命中；越出查找边界或落入 `.git` 的候选位置不算命中（12.1.2、12.2.1、12.2.2）。
-- **E12-2（［已作废］原“搜索根多处命中歧义”）**：保留编号以便历史对照，不再触发；路径查找取第一个命中的文件，后续位置的同名文件不构成歧义（12.2.1）。
-- **E12-3（外部 GDS 根结构缺失或歧义）**：`gds_file` 指定的 `root` 在外部 GDS 中不存在，或未指定 `root` 而库内顶层结构数不等于 `1`（12.3.3）。
-- **E12-4（存在未映射的层）**：保守模式下，可达结构中带源层号的元素（`BOUNDARY`/`PATH`/`TEXT`/`BOX`/`NODE`）的源编号 `(L, D)` 在 `layers` 中没有条目（12.4.1、12.4.5）。宽松模式下未映射编号上的元素可以自动丢弃并记入报告（第 0 章 0.4.3）。
-- **E12-5（非法的层映射或并集冲突）**：`layer_map(d)` 的实参、作为 `layers` 传入的字典或参与并集的手写字典中，键不是有效的无符号 `(L, D)` 整数二元组，目标不是 12.4.3 所列的合法目标（含映射到负片层），或 `layers` 既不是 `layer_map` 也不是 `dict`；或层映射并集 `A | B` 将同一个 `(L, D)` 键映射到两个不同目标（12.4.2、12.4.3）。
-- **E12-6（外部 GDS 声明 `dbu` 与源库不符）**：配置显式声明的 `dbu` 参数 $d$ 与 $u$（源库 `UNITS` 第二字段精确值乘以 $10^6$）的相对差超过 $2^{-50}$，即 $\lvert d - u \rvert > 2^{-50} \cdot u$（唯一主错误码；跨 `dbu` 换算产生非整数主码为第 10 章 `E10-7`，越 32 位整数界主码为 `E10-1`）（12.5.1）。
-- **E12-7（外部 GDS 内容摘要不符）**：按查找次序选中的外部 GDS 文件原始字节的 MD5 值与调用给出的 `md5` 不相等（12.3.3）。
-- **E12-8（外部 GDS 引用成环或目标结构缺失）**：从 `root` 可达的 `SREF`/`AREF` 引用了库中不存在的结构或形成引用环路（12.6.2）。
-- **E12-9（非法的外部 GDS 配置）**：`config` 参数非字典或含 12.3.3 所列之外的配置键（含 `path`、`config`）；`md5` 不是由 32 个十六进制数字组成的字符串；`dbu` 不是正数（例如 `0`）；或 `rename` 含非字符串键值、某个键未命中任何可达结构（12.3.2、12.3.3）。
+- **E12-1 (Illegal external GDS path or missing file)**: `path` is not a non-empty relative POSIX path, contains a `.git` segment, or misses across all candidate locations under the lookup order of 12.2.1 (caller `.lyk` file's directory first, then interpreter search paths); candidates escaping their containment boundary or entering `.git` do not count as matches (12.1.2, 12.2.1, 12.2.2).
+- **E12-2 ([Retired] formerly "Ambiguous multi-hit across search roots")**: number retained for historical cross-reference and no longer triggered; path lookup takes the first matching file, and same-named files in later search locations do not constitute an error (12.2.1).
+- **E12-3 (Missing or ambiguous external GDS root structure)**: the `root` specified in `gds_file` does not exist in the external GDS, or `root` was omitted and the number of top-level structures in the file is not equal to `1` (12.3.3).
+- **E12-4 (Unmapped source layer encountered)**: in conservative mode, the source `(L, D)` number of an element carrying a source layer (`BOUNDARY`/`PATH`/`TEXT`/`BOX`/`NODE`) inside a reachable structure has no entry in `layers` (12.4.1, 12.4.5). In lenient mode, elements on unmapped numbers may be discarded automatically and recorded in the report (Chapter 0, 0.4.3).
+- **E12-5 (Illegal layer map or layer-map union conflict)**: in the argument to `layer_map(d)`, a dictionary passed as `layers`, or a hand-written dictionary participating in `|`, a key is not a valid unsigned `(L, D)` `int` 2-tuple, a target is not among the legal targets of 12.4.3 (including mapping to a negative layer), or `layers` is neither a `layer_map` nor a `dict`; or a layer-map union `A | B` maps the same `(L, D)` key to two distinct targets (12.4.2, 12.4.3).
+- **E12-6 (Declared external GDS `dbu` mismatches source library)**: an explicitly configured `dbu` parameter $d$ differs in relative terms by more than $2^{-50}$ from $u$ (the exact value of the source `UNITS` second field multiplied by $10^6$), i.e. $\lvert d - u \rvert > 2^{-50} \cdot u$ (sole primary error code; cross-`dbu` scaling producing non-integers uses primary code `E10-7` in Chapter 10, and 32-bit integer overflow uses `E10-1`) (12.5.1).
+- **E12-7 (External GDS content digest mismatch)**: the MD5 digest of the raw bytes of the external GDS file selected by path lookup does not equal the `md5` specified on the call (12.3.3).
+- **E12-8 (External GDS reference cycle or missing target structure)**: an `SREF`/`AREF` reachable from `root` references a structure absent from the file or forms a reference cycle (12.6.2).
+- **E12-9 (Illegal external GDS configuration)**: `config` is not a dictionary or contains keys outside 12.3.3 (including `path` or `config`); `md5` is not a 32-hex-digit string; `dbu` is not positive (e.g. `0`); or `rename` contains non-string keys/values or a key not matching any reachable structure (12.3.2, 12.3.3).
 
-注：在模块加载阶段调用 `gds_file(...)` 的主错误码为第 3 章 `E3-7`（12.1.1）；把配置项按位置传入（如 `gds_file("adc.gds", m)`）为第 3 章 `E3-8`（12.1.1）；改写后的结构名不合规为第 11 章 `E11-3`（12.3.3）；GDS 二进制流格式、超限及跨 `dbu` 换算非整数/越界的主错误码见第 10 章 `E10-1`、`E10-4`、`E10-7`（12.1.3、12.5.1）。
+Note: Calling `gds_file(...)` during the module loading phase uses primary error code `E3-7` in Chapter 3 (12.1.1); passing configuration options positionally (e.g. `gds_file("adc.gds", m)`) uses `E3-8` in Chapter 3 (12.1.1); non-conforming rewritten structure names use `E11-3` in Chapter 11 (12.3.3); primary error codes for GDS binary stream format errors, record limits, and non-integer/overflowing cross-`dbu` scaling are `E10-1`, `E10-4`, and `E10-7` in Chapter 10 (12.1.3, 12.5.1).

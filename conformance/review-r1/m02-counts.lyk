@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: device counts and iteration indices are discrete
+# expect: success
+# clauses: 14.2.2, 14.2.3, REVIEW-R1 9.5
+load("./testlib.lyk", "assert_eq")
+
+# files: support/values.spi
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005, netlists={"sch": {"path": "support/values.spi", "format": "spice"}})
+def main():
+    nl = netlist("sch")
+    s = nl.subckts["test"]
+    m = s.devices["m1"]
+    bank = s.devices["mbank"]
+    assert_eq((s.count, m.count, bank[0].count), (1, 3, 3))
+    assert_eq(bank.indices, (2, 1, 0))
+    for n in [s.count, m.count, bank[0].count, len(bank), len(s.devices)] + list(bank.indices):
+        assert_eq(type(n), "int")
+    place(TOP())

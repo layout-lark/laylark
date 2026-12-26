@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: C3 keeps an earlier abstract declaration ahead of a concrete mixin
+# expect: error E2-12
+# clauses: REVIEW-R1 9.3
+# where: unspecified
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Left:
+    def f(self, x):
+        ABSTRACT
+
+class Right:
+    def f(self, x):
+        pass
+
+class Both(Left, Right):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    fail("entry must not run")

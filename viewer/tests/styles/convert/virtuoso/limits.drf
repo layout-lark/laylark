@@ -1,0 +1,25 @@
+; Hand-written sample with definitions the format cannot hold.
+drDefineDisplay(
+ ( display 8 8 8 )
+)
+drDefineColor(
+ ( display red 255 0 0 )
+ ( display blue 0 0 255 )
+)
+drDefineStipple(
+ ( display huge ( (1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1) ) )
+ ( display ragged ( (1 0) (1 0 1) ) )
+)
+drDefineLineStyle(
+ ( display long 1 (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0) )
+ ( display fat 20 (1 1) )
+)
+drDefinePacket(
+ ( display p1 huge long red red outlineStipple )
+ ( display p2 ragged fat red red stipple )
+ ( display p3 huge long red red hatched )
+ ( display p4 huge long red red )
+ ( display p5 1 2 3 )
+ ( display p6 huge fat red blue X )
+ ( display p7 huge long red nosuch outline )
+)

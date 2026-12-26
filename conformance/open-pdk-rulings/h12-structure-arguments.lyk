@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: a structure is written by its candidate name
+# expect: success
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+# files: cells/kinds.lyk
+# hash text of one_9c67eedf6904: cell("cells/kinds.lyk", "ONE")(v=structure("leaf_a"))
+# hash text of one_2299c8933b46: cell("cells/kinds.lyk", "ONE")(v=[structure("bare_a0443b99d5e7")])
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE", "BARE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech)
+def LEAF():
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE(LEAF(name="leaf_a"))), "one_9c67eedf6904")
+    assert_eq(str(ONE([BARE()])), "one_2299c8933b46")
+    place(TOP())

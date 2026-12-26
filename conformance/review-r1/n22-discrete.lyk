@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: integer queries and layer source pairs retain int
+# expect: success
+# clauses: REVIEW-R1 9.5
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    indices = [len("a"), hash("a"), range(3)[0], "a".find("x"), [2].index(2), "aa".count("a")]
+    for n in indices + list(b"x".elems()):
+        assert_eq(type(n), "int")
+    for i, x in enumerate([2.0]):
+        assert_eq(type(i), "int")
+        assert_eq(type(x), "num")
+    mapping = layer_map({(1, 0): layer(2, 0)})
+    for pair, target in mapping.items():
+        assert_eq([type(n) for n in pair], ["int", "int"])
+        assert_eq(type(target), "layer")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

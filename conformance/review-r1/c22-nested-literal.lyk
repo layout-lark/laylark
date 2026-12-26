@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: a contextual nested literal tags each inner list
+# expect: error E2-2
+# clauses: REVIEW-R1 9.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs: list[list[int]] = [[1]]
+    alias = xs[0]
+    alias.append("x")  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

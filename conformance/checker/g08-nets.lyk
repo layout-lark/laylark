@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (1, 1)), layer=M, net="A")
+    assert_count(sel.net("A", layer=M), 1, name="net")
+    assert_count(sel.region_of(sel.self_nets(), layer=M), 1, name="via_set")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

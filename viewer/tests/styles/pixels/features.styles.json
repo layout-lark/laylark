@@ -1,0 +1,13 @@
+{
+  "format": "laylark-layer-styles/1",
+  "title": "Styles of the pixel tests",
+  "colors": {"a": "#40a0ff", "b": "#ff6040"},
+  "patterns": {"diag4": {"bitmap": ["*...", ".*..", "..*.", "...*"]}},
+  "lines": {"dash": {"dash": "***.."}},
+  "layers": [
+    {"source": {"ld": [1, 0]}, "fill": "a", "frame": "#ffffff", "opacity": 0.5, "pattern": "diag4"},
+    {"source": {"ld": [2, 0]}, "color": "b", "opacity": 0.35, "width": 2, "line": "dash", "cross": true},
+    {"source": {"ld": [3, 0]}, "color": "#60e060", "opacity": 0.35, "pattern": "lightly_cross_hatched"},
+    {"source": {"ld": [4, 0]}, "color": "#e0e040", "fill": null, "line": "dotted", "width": 1}
+  ]
+}

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: hashing follows promotion and default binding
+# expect: success
+# clauses: 5.4.2, 11.1.2, H2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="v_{arg_hash()}", tech=BaseTech)
+def V(w: num = 1):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(V(1)), str(V(1.0)))
+    assert_eq(str(V()), str(V(w=1)))
+    assert_eq(str(V(1 / 1)), str(V()))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

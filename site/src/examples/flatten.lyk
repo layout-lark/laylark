@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+
+M1, V1, M2 = layer(31, 0), layer(41, 0), layer(32, 0)   # invented layers
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="via", tech=BaseTech)
+def VIA():                                    # helper drawn at the origin
+    place(box((0, 0), (1, 1)), layer=M1)
+    place(box((0.3, 0.3), (0.7, 0.7)), layer=V1)
+    place(pin("t", layer=M2, shape=box((0, 0), (1, 1)), label_pos=(0.5, 0.5)))
+
+@cell(name="strap", tech=BaseTech)
+def STRAP():
+    v = VIA()
+    place(v, x=0, y=0, flatten=True)           # copies become strap's own shapes
+    print(place(v, x=1.5, y=0, flatten=True))
+    place(box((1.8, 0), (2.2, 0.25)), layer=M1.neg)   # cuts the second copy
+    print(len(texts(M2)), len(v.texts(M2)))    # the pin label is not copied
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(STRAP())

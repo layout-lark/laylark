@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/rust/mutation_during_iteration.star lines 17-23 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# modifying deep content is allowed
+def modify_deep_content():
+  list = [[0], [1], [2]]
+  for x in list:
+    list[x[0]][0] = 2 * x[0]
+  return list
+assert_eq(modify_deep_content(), [[0], [2], [4]], at="L23")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

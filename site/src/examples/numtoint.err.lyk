@@ -1,0 +1,6 @@
+from __future__ import laylark_0_2
+
+def repeat(n: int) -> int:
+    return n
+
+X = repeat(2.0)

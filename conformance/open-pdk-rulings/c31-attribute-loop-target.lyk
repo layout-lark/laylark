@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: an attribute DBU as a for loop target
+# expect: error E3-12
+# clauses: 3.1.9
+# ruling: E3-12 attribute scope and priority, lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def f(x):
+    for x.DBU in [1]:  # <- error
+        pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    fail("the entry must not be reached")

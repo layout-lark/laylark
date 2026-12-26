@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: dictionary and set hashes preserve the first representative kind
+# expect: success
+# clauses: 5.4.2, 11.1.2, H2
+load("./testlib.lyk", "assert_eq", "assert_true")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="u_{arg_hash()}", tech=BaseTech)
+def U(x):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = {1: 0}
+    b = {1.0: 0}
+    a[1.0] = 2
+    b[1] = 2
+    assert_eq(a, b)
+    assert_true(str(U(a)) != str(U(b)))
+    assert_true(str(U(set([1, 1.0]))) != str(U(set([1.0, 1]))))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

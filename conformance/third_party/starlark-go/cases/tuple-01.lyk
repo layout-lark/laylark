@@ -1,0 +1,70 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/tuple.star lines 1-55 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_ne", "assert_true")
+# Tests of Starlark 'tuple'
+
+
+
+# literal
+assert_eq((), (), at="L6")
+assert_eq((1), 1, at="L7")
+assert_eq((1,), (1,), at="L8")
+assert_ne((1), (1,), at="L9")
+assert_eq((1, 2), (1, 2), at="L10")
+assert_eq((1, 2, 3, 4, 5), (1, 2, 3, 4, 5), at="L11")
+assert_ne((1, 2, 3), (1, 2, 4), at="L12")
+
+# truth
+assert_true((False,), at="L15")
+assert_true((False, False), at="L16")
+assert_true(not (), at="L17")
+
+# indexing, x[i]
+assert_eq(("a", "b")[0], "a", at="L20")
+assert_eq(("a", "b")[1], "b", at="L21")
+
+# slicing, x[i:j]
+assert_eq("abcd"[0:4:1], "abcd", at="L24")
+assert_eq("abcd"[::2], "ac", at="L25")
+assert_eq("abcd"[1::2], "bd", at="L26")
+assert_eq("abcd"[4:0:-1], "dcb", at="L27")
+banana = tuple("banana".elems())
+assert_eq(banana[7::-2], tuple("aaa".elems()), at="L29")
+assert_eq(banana[6::-2], tuple("aaa".elems()), at="L30")
+assert_eq(banana[5::-2], tuple("aaa".elems()), at="L31")
+assert_eq(banana[4::-2], tuple("nnb".elems()), at="L32")
+
+# tuple
+assert_eq(tuple(), (), at="L35")
+assert_eq(tuple("abc".elems()), ("a", "b", "c"), at="L36")
+assert_eq(tuple(["a", "b", "c"]), ("a", "b", "c"), at="L37")
+assert_eq(tuple([1]), (1,), at="L38")
+
+
+# tuple * int,  int * tuple
+abc = tuple("abc".elems())
+assert_eq(abc * 0, (), at="L43")
+assert_eq(abc * -1, (), at="L44")
+assert_eq(abc * 1, abc, at="L45")
+assert_eq(abc * 3, ("a", "b", "c", "a", "b", "c", "a", "b", "c"), at="L46")
+assert_eq(0 * abc, (), at="L47")
+assert_eq(-1 * abc, (), at="L48")
+assert_eq(1 * abc, abc, at="L49")
+assert_eq(3 * abc, ("a", "b", "c", "a", "b", "c", "a", "b", "c"), at="L50")
+
+
+
+# TODO(adonovan): test use of tuple as sequence
+# (for loop, comprehension, library functions).
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

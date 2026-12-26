@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: a reference to an external structure is copied
+# expect: success
+# clauses: 9.4.4, 9.4.2, 12.5.1
+# files: support/ext_leaf.gds
+# gds: structures lyk_top, ext_leaf
+# gds: ext_leaf rect 1/0 0.003,0.002 0.017,0.008
+# gds: lyk_top sref ext_leaf 0,20 angle=90
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(gds_file("support/ext_leaf.gds", root="ext_leaf", layers={(1, 0): layer(1, 0)}), x=20)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(MID(), orient="R90", flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

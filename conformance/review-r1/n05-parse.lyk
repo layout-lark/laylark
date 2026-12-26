@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: decimal, scientific notation and fractions are exact
+# expect: success
+# clauses: 2.2.9
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(num("1.25"), 5 / 4)
+    assert_eq(num("2e-3"), 1 / 500)
+    assert_eq(num("1/3") * 3, 1)
+    assert_eq(type(num(2)), "num")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (3, 2)), layer=M, net="A")
+    place(box((2, 0), (4, 2)), layer=M, net="B")
+    place(path([(3, 1), (6, 4)], width=1), layer=M)
+    assert_isolated(name="known")
+    waiver("unknown only", target="known", region=box((5, 2), (6, 4)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

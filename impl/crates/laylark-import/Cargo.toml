@@ -1,0 +1,26 @@
+[package]
+name = "laylark-import"
+description = "Import: GDS in, a Laylark source package out"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-evidence.workspace = true
+laylark-gds.workspace = true
+laylark-num.workspace = true
+laylark-syntax.workspace = true
+laylark-diag.workspace = true
+laylark-geom.workspace = true
+
+laylark-eval.workspace = true
+laylark-host.workspace = true
+laylark-compare.workspace = true
+
+[dev-dependencies]
+laylark-testkit.workspace = true
+
+[lints]
+workspace = true

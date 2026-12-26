@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: removing a method parameter is invalid
+# expect: error E3-13
+# clauses: 18.2.4, 3.4.3
+# ruling: review R1 L3, section 9.25
+
+@abstract
+class lyk_Iface(BaseTech):
+    def PTAP(self, l, w):  # <- related
+        ABSTRACT
+
+@cell(name="lyk_ptap_{l}", tech=BaseTech)
+def PTAP(l=2):
+    place(box((0, 0), (l, 1)), layer=layer(20, 0))
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    def PTAP(self, l):  # <- error
+        return PTAP(l)
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("signature checks must precede entry")

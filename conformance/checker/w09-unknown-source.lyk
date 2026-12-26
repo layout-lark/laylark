@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(path([(0, 1), (4, 1)], width=1, pathtype=1), layer=M)
+    assert_keepout(M, box((1, 0), (3, 2)), "own", name="near")
+    assert_keepout(M, box((8, 0), (9, 1)), "own", name="far")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

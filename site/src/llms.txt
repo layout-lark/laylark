@@ -1,0 +1,86 @@
+# Laylark
+
+> Laylark describes how analog and mixed-signal layout is made. Python-syntax `.lyk` files (a modified Starlark dialect) run in Laylark's own interpreter (declared inputs only; no network or host calls) to emit uncompressed GDSII, check evidence, and an assertion report. Coordinates are exact rationals; evaluation is deterministic; process data, nets, pins, and assertions are optional.
+
+## Laylark 0.2 workflow
+
+- Run `laylark check main.lyk` to load modules or add `--deep` to evaluate without writing files. Pass `--json` before any subcommand for machine-readable JSON Lines output, and use `laylark diag explain CODE` to inspect any diagnostic code.
+- Run `laylark build main.lyk --out-dir out --check`. For multiple roots use `laylark build --config eval-config.json --out-dir out --check` (or `laylark deliver --config eval-config.json --production --out-dir out --check` to emit SHA-256 `delivery-manifest.public.json` and `delivery-manifest.private.json` while rejecting `"maturity": "placeholder"` roots across the load closure). Format sources with `laylark fmt --check` (`--write` to apply).
+- Keep `layout.gds` with `structure-manifest.json` (E.2), `check-evidence.json` (E.3), `eval-report.json` (E.4.1) and `check-report.json` (E.4.2). E.1 defines JSON conventions and E.5 describes configuration. Streaming GDS emission, virtual flattening, and paged disk-spilled recordings keep evaluation memory bounded on large hierarchical `.lyk` generators.
+- Replay `laylark assert out/layout.gds out/check-evidence.json --check-level full` (bound heavy runs on `build --check`, `deliver --check`, or `assert` with `--max-occurrences N` and `--max-check-work N`). Report satisfied, violation, unchecked and waived separately. Assertions check design intent (§17.6.1). Final signoff requires official DRC and LVS tools.
+- Visually verify layouts headlessly with `laylark render` (PNG or SVG) in a closed `write -> build/assert -> render -> visual inspect -> edit` loop without writing custom Python plotting scripts:
+  - `laylark --json render main.lyk --annotate -o out/overview.png`
+  - `laylark render eval-config.json --layers m1,via1,m2 --theme light -o out/wiring.svg`
+  - `laylark render out/layout.gds --cell TOP --bbox -2,0,14,10 --scale 100 --annotate -o out/detail.png`
+  - Supports `--styles FILE`, project `laylark.styles.json`, or PDK `tool_config["viewer"]` styles, built-in `--preset stipple|translucent` across `--theme dark|light|print`, fitted right-hand layer legends (deduplicating repeated layer pairs), `--layers` / `--hide-layers`, `--depth N|all`, `--dpr 1..4`, and `--json` plot metadata (`plot_width`, `bbox_um`, `scale_px_per_um`, and visible layer colors) for exact follow-up `--bbox` crops.
+- Interactive inspection and agent integration:
+  - **Native Desktop Viewer (`laylark-viewer`, Tauri 2)**: recommended for medium-to-large `.lyk` workspaces, large GDS streams, and daily design; runs the Rust core in-process with paged disk-spilled recordings, OS file associations (`.lyk`/`.gds`/`.gdsii`), zero open network ports by default, and zero background network egress (contacting GitHub Releases only on explicit Help > Check for Updates), streaming 4K HiDPI single-canvas RGBA over object-bitmap, layer-bitmap, and vector engines with four precision tiers, 7-item object Display Filter, 1 um physical text with Stick CAD vector font and dimming, layer search by name or `L/D`, persistent local disk index cache, point/edge-snapping CAD ruler (`K`), and interactive `Pick Layers` (`Shift+Right-click`, `Through`/`Level` `H`). Enable File > Connect to Agent (and close the dialog after copying port/key) to drive live sessions via `laylark-viewer --agent-exec --port P --key K COMMAND` (`state`, `set-view`, `set-render-mode`, `pick-layers`, `export-png --out view.png`).
+  - **Browser Web & offline sidebar panel**: zero-install Wasm worker runtime (`@laylark/runtime` + `@laylark/viewer`, WebGL2 with Canvas 2D fallback) for quick previews and sharing small-to-medium workspaces. Stage an offline panel for small source previews via `laylark-viewer --panel-push --no-browser main.lyk`, then drive it over a single-job loopback key with `--panel-exec` / `--panel-pull` or the frozen `window.laylarkViewer` v1 API (`state()`, `commands()`, `run()` for view, layer, pick, offline assertion, and `export-png` actions; file open/save and GDS export remain human-only).
+  - `laylark view main.lyk` opens a local loopback inspector; `laylark serve main.lyk` starts it without launching a browser; `laylark lsp` speaks JSON-RPC over stdio; `laylark import` brings existing GDS into a private source workspace; `laylark compare` verifies record or geometric equivalence.
+  - Pair this file and `docs/spec/laylark_builtins.pyi` with the `laylark` Agent Skill bundle (language reference, assertion guide, CLI/render/viewer playbook, and worked portable analog layout patterns). The conformance suite is 2026.12-r1.
+
+## Rules for .lyk files
+
+- `.lyk` extension; first statement `from __future__ import laylark_0_2` (only comments and a docstring before it).
+- Top-level `@cell(...)` sets `tech=Interface` (read via `tech()`) or `tech=BaseTech`. Inside a `BaseTech` subclass, define `@cell` or `@cell(name="...")` methods directly with `self` and no `tech=`. Simple passive/bridge cells (vias, guard rings, MIMs) may declare `check_flatten=True` for zero-depth-cost check expansion without changing `own` boundaries.
+- `@entry(tech=Impl, dbu=Impl.dbu, grid=Impl.grid)`: `dbu=` and `grid=` are required. `DBU` is the GDS database unit; `GRID`, an integer multiple of it, is the grid placed coordinates must lie on. Entries call `place(structure)` for output roots; no shapes in entries.
+- Mark abstract process interfaces with `@abstract` and `ABSTRACT` (never removed `REQUIRED`); concrete subclasses define `dbu` and `grid` in um. Class bodies allow only single-name assignments, methods, a docstring, and `pass`.
+- `DBU`, `GRID`, and `ABSTRACT` are the three system constants: never bind these names (`E3-12`). Read `DBU` and `GRID` only in cells and entries, not at load time.
+- Construct layers with `layer(L, D)` (never removed `gds`). Declare explicit semantic bounds inside an active `@cell` with `set_bbox(box)` (never removed `BOUNDARY` or `BaseTech.boundary_output`): rounds outward to `GRID`, shapes may protrude, not inherited by `flatten=True`, repeated calls emit `warning:bbox-redefined` with the last box winning. Place physical boundary layers like `prBoundary` explicitly.
+- `int` and exact rational `num` are distinct runtime types (no `float`; `um = 1`, `nm = 1/1000`, `mm = 1000`; default 333-bit cap via `--max-number-bits`). `int` promotes implicitly to `num`; `num` never implicitly converts to `int` (`E2-2`).
+- `floor`, `ceil`, `round`, `trunc` (toward zero), `sqrt_floor`, and `sqrt_ceil` return `int` when `grid` is omitted and `num` when `grid` is given. `fixed_num_str(x, digits)` formats exact decimal fixed-point strings (`0..1000` digits, half-toward-+∞, never `-0.00`). `int(num)` warns (`warning:int-from-num`) on integer rationals and fails on fractions (`E2-3`); use `num(x)` for explicit conversion. Placements off `GRID` fail, `AREF` origins and steps included.
+- Optional runtime type annotations (`x: T = expr`, parameters, `-> T`) use predeclared types (including abstract parent `Shape` for `Box`, `Polygon`, `Path`, `Text`, `Region`) with no `import typing`. Bare `x: T` without a value is a syntax error (`E1-5`). Single-value positions allow `|` unions; `list[T]`, `dict[K, V]`, and `set[T]` forbid unions in element slots and check mutations in O(1). Direct `list`/`dict` literals and comprehensions inherit target tags in annotated bindings and call arguments; convert existing variables explicitly with `list[T](raw)`.
+- Only `place()` writes: `layer=L` for shapes, `layer=L.neg` to cut, `x, y, orient` or `cols, rows, col_step, row_step` for structures, and `place(pin(...), render_pin=False)` when wrapping external GDS macros that already carry physical pin shapes and labels. `text(pos, string, *, height=None, angle=None, align=None, reflect=False)` emits plain GDS `TEXT` by default or physical height (`MAG`), angle (`ANGLE`), reflection (`STRANS`), and 9-point alignment (`"tl".."br"`, `PRESENTATION`). `anchor(name, target)` accepts a 2D point or any `Shape`; `Path.points` and `Polygon.points` expose read-only vertex tuples `tuple[tuple[num, num], ...]`.
+- `grow(dx, dy=None)` and `shrink(dx, dy=None)` scale by rectangles; a `Box` stays a `Box`, and shrinking one to nothing fails (`E6-8`): write `region(b).shrink(...)` when the result may be empty.
+- `region(L)` reads back only prior placements in this cell (subcells included).
+- `place(s, ..., flatten=True)` copies the elements of `s`, one level deep, into the current cell: they become its own shapes, cut by its negatives and seen by its readback. References inside `s` stay references. Pins, anchors, nets, `set_bbox()`, and pin labels stay behind; it returns `None`; a structure only flattened is not written to GDS. Flatten only inside a PDK's device pcells; above them, place by reference.
+- Globals freeze after load; cells see only parameters, frozen globals, and locals, rejecting functions, placement handles, built-in type objects, or `sel` (`E5-1`).
+- Name structures by template: `name_num(x)` makes a number name-safe (`1.5` -> `1p5`), `name_layer(L)` makes a layer name-safe (`layer(68, 20)` -> `L68_20`), and `@cell(name="mos_{arg_hash()}")` hashes bound arguments (encoding `int`/`num` kinds and container tags). Call `arg_hash()` only inside that template.
+- Subclass method and `@cell` overrides must match ancestor parameter names, order, required/optional status, and compatible types (`E3-13`), allowing optional trailing parameters with defaults; do not override ancestor methods by assigning a top-level `@cell`. Calls through `tech()` enforce the declared interface signature (`E3-8`) and block implementation-private tail parameters.
+- Device cells belong to each PDK: shared code gets them from `tech()`, reads pins and outlines, and places them by reference. Interfaces may export DRC constants for shared wells and implants.
+- Netlists and connectivity: entries declare `netlists=...` (SPICE/CDL or Spectre); `netlist()` yields `num` parameters (`.params`) and `int` parallel counts (`.count`). Pure-point `pin` (`label_pos` only, `shape=None`) attaches on the closed set of each conductor island without bridging. `connectivity(..., stop=..., pin_map=...)` and `connect(..., stop=..., within=...)` declare blockers, conditional vias, and explicit pin-layer mappings; running electrical checks without a process `connectivity` table emits `warning:unmodeled-connectivity`.
+- All 11 assertions are normative and predeclared in 0.2: `assert_keepout` (`scope="own"|"self"|"outside"|"global"`), `assert_width`, `assert_space`, `assert_enclosure`, `assert_area` (`min_area` / `max_area` hole-deducted connected-component area in um^2), `assert_symmetric`, `assert_inside_ring`, `assert_isolated`, `assert_connected` (net name or same-net pin selection), `assert_param_match`, and `assert_count`, paired with `sel.*` (including `sel.own`) and downward-only `waiver`. `laylark assert` takes `--check-level 0|<k>|auto|full` (default `auto` is implementation-defined and disclosed in the report; `full` is full-tree reference; all shallower levels preserve strict soundness) plus `--max-occurrences N` and `--max-check-work N`.
+- Import explicit names via `load("local.lyk", "PAD")` or `load("@cells/array.lyk", "ARRAY")`. In `eval-config.json` map each slot in the importing root’s `mounts` to a declared root (roots also accept `kind="module"|"data"`, `maturity="release"|"placeholder"`, `visibility="public"|"private"`, and `allow_overrides="all"|"slots"|"none"` for OpenPDK `laylark deliver` and `--production`). Set `entry_root`, `entry_file` and optional `entry_name`. Do not load the documentation stub.
+
+## Common errors
+
+- E4-1 indicates a load path problem. E4-2 indicates a missing or private name or a private module.
+- E4-9 means the requested slot is unmounted in the caller’s root. Check its `mounts` table.
+- E4-10 means the assembly configuration is invalid. Check `eval-config.json` for errors such as a mount targeting an undeclared root.
+
+- `E1-5`: bare type annotation `x: T` without `= ...`. Write `x: T = ABSTRACT` in an `@abstract` class or supply an initial value.
+- `E1-6`: several names assigned in one class-body statement. Assign one name per statement.
+- `E2-2`: `num` passed where `int` is required, or untagged variable passed to a typed container parameter. Round explicitly (`floor`/`ceil`/`round`) or wrap with `list[T](raw)`.
+- `E2-8`: calling `float()`. Use exact decimal literals or exact division `/`.
+- `E2-12`: concrete class leaves an `ABSTRACT` attribute or method unimplemented, or `ABSTRACT` appears outside an `@abstract` class.
+- `E3-1`: removed names: `gds()` -> `layer()`, `REQUIRED` -> `ABSTRACT`, `BOUNDARY` -> `set_bbox()`, `assert_short` -> `assert_isolated`, `assert_open`/`assert_same_net` -> `assert_connected`.
+- `E3-8`: calling an implementation-private tail parameter through a narrower `tech()` interface view, or bad call arguments.
+- `E3-12`: binding a system constant (`ABSTRACT`, `DBU`, `GRID`). Choose another name.
+- `E3-13`: subclass method or `@cell` override breaks ancestor parameter signature, or overrides an ancestor method with a top-level `@cell`.
+- `E5-4`: `@entry` without `dbu=` or `grid=`. Write `dbu=Impl.dbu, grid=Impl.grid`.
+- `E5-5`: placing a shape in `@entry`. Entries place structures only.
+- `E6-8`: a `Box` shrunk to nothing. Write `region(b).shrink(...)` to allow an empty result.
+- `E8-1`: a coordinate, `AREF` origin, or step off `GRID`. Round with `floor`, `ceil`, or `round(x, GRID)` before placing.
+- `E8-10`: array parameters (`cols`, `rows`, `col_step`, `row_step`) with `flatten=True`. Flatten in a loop instead.
+- `E9-5`: `flatten=True` on an external GDS structure. Read back its layers and place them instead.
+- `E11-8`: `arg_hash()` called outside a `@cell` name template, e.g. in an explicit `name=` at the call site.
+- `E16-2`: `assert_connected(pin_sel)` selects pins from more than one effective net.
+- `E18-7`: top-level `@cell` without `tech=`. Cells needing no process data declare `tech=BaseTech`.
+- Not an error, but a mistake: `flatten=True` in arrays, routing, or modules. Place subcells by reference there.
+
+## Complete example
+
+{{example:hero.en}}
+
+## Pages
+
+- [Home]({{site}}en/index.html): overview, interactive example, scope, status
+- [Language]({{site}}en/language.html): semantics and 0.2 spec chapters
+{{spec-llms}}
+- [Built-in type stub]({{site}}spec/laylark_builtins.pyi): read-only declaration stub for LSP and agents
+- [Cases]({{site}}en/gallery.html): open-PDK and scenario cases with WebGL2/Canvas 2D viewer
+- [Tools]({{site}}en/tools.html): Rust CLI, headless PNG/SVG render, and Desktop / Web Viewer
+- [For agents]({{site}}en/agents.html): closed-loop visual workflow, HTML guide, and error diagnostics
+- [Progress]({{site}}en/timeline.html): milestones and next steps
+
+Chinese pages: `{{site}}zh/`.

@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (4, 2)), layer=M)
+    place(pin("A", layer=M, label_pos=(0, 0)))
+    place(pin("B", layer=M, label_pos=(4, 2)))
+    assert_count(sel.self_nets(), 0, name="members")
+    assert_count(sel.self_nets("A"), 0, name="named")
+    assert_connected("A", expect=1, name="attached")
+    assert_isolated(name="all")
+    assert_isolated("B", name="named_short")
+    assert_isolated(["A", "B"], name="listed")
+    assert_isolated(sel.self_nets(), name="filtered")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

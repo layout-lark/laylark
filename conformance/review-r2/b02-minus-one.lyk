@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: minus one is available as an ordinary non-output special layer
+# expect: success
+# clauses: 7.1.4, R2 item 1
+# gds: structures top
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    m = layer(-1, 0)
+    assert_eq(str(m), "layer(-1, 0)")
+    place(box((0, 0), (1, 1)), layer=m)
+    assert_eq(region(m), region(box((0, 0), (1, 1))))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

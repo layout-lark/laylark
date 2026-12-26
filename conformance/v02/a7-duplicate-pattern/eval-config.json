@@ -1,0 +1,21 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "..",
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "X_{name}"
+        },
+        {
+          "pattern": "*",
+          "template": "Y_{name}"
+        }
+      ]
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "basic.lyk"
+}

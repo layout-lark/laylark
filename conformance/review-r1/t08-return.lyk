@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: a num result cannot be returned as an int
+# expect: error E2-2
+# clauses: 5.1, REVIEW-R1 9.4
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def bad() -> int:
+    return 2.0  # <- error
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    bad()
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+
+# error-column: 5

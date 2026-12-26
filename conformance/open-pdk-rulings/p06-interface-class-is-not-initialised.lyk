@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: an explicitly abstract class is not initialised
+# expect: success
+# clauses: I.3, 3.7.5, 3.7.6
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Iface(BaseTech):
+    dbu = 0
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

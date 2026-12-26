@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+A = layer(1, 0)
+
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(name="child", tech=T)
+def child():
+    place(box((0, 0), (1, 1)), layer=A)
+    assert_width(A, 1)
+
+@cell(name="contracts", tech=T)
+def contracts():
+    place(child(), x=5)
+    place(box((0, 0), (1, 1)), layer=A)
+    place(box((0, 0), (1, 1)), x=2, layer=A)
+    assert_width(A, 2, name="width")
+    waiver("review", target="width", max_hits=1)
+    assert_width(A, 1, name="ok")
+    assert_width(A, 2, name="allowed")
+    waiver("accepted", target="allowed")
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(contracts())
+    place(child())

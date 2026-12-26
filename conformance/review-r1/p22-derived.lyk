@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: the selected derived implementation receives the inherited generator
+# expect: success
+# clauses: REVIEW-R1 4.3
+# gds: structures top, alpha_2
+# gds: top sref alpha_2 0,0
+# gds: top sref alpha_2 5,0
+# gds: alpha_2 rect 3/0 0,0 3,2
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha")
+
+class Derived(Alpha):
+    metal = layer(3, 0)
+
+@cell(name="top", tech=Common)
+def TOP():
+    place(tech().DEVICE(3))
+    place(Derived.DEVICE(3), x=5)
+
+@entry(tech=Derived, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

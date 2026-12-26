@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Laylark Viewer",
+  "version": "0.2.0",
+  "identifier": "io.github.laylark.viewer",
+  "build": {
+    "frontendDist": "gen/frontend",
+    "beforeBuildCommand": "node scripts/stage-ui.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Laylark Viewer",
+        "dragDropEnabled": true,
+        "width": 1440,
+        "height": 900,
+        "minWidth": 640,
+        "minHeight": 420,
+        "backgroundColor": "#1f1f22"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https://api.github.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "Laylark",
+    "copyright": "Copyright (c) 2026 Laylark Contributors",
+    "homepage": "https://github.com/layout-lark/laylark",
+    "license": "MIT OR Apache-2.0",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "SimpChinese"],
+        "installerHooks": "nsis-hooks.nsh"
+      },
+      "wix": {
+        "language": "en-US",
+        "upgradeCode": "7f8c9b42-3a61-4d58-9e14-2b7a6c8e5104"
+      }
+    }
+  }
+}

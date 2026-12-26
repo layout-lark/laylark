@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="top", tech=BaseTech)
+def TOP(sub):
+    device("dev", "mos", params={"w": 1}, netlist_dev=sub.devices["m1"])
+    assert_param_match("dev", "w", name="match")
+    if False:
+        assert_count(sel.own(layer(1, 0)), 1, name="dead")
+@cell(name="good", tech=BaseTech)
+def GOOD(sub):
+    device("dev", "mos", params={"w": 2}, netlist_dev=sub.devices["m2"])
+    assert_param_match("dev", "w", name="match")
+@entry(tech=Process, dbu=nm, grid=nm, netlists={"sch": "absent.sp"})
+def main():
+    sub = netlist("sch").subckts["pair"]
+    place(TOP(sub), subckt=sub)
+    place(GOOD(sub), subckt=sub)

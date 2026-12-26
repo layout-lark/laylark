@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/misc.star lines 118-137 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Test plus folding optimization.
+
+
+s = "s"
+l = [4]
+t = (4,)
+
+assert_eq("a" + "b" + "c", "abc", at="L125")
+assert_eq("a" + "b" + s + "c", "absc", at="L126")
+assert_eq(() + (1,) + (2, 3), (1, 2, 3), at="L127")
+assert_eq(() + (1,) + t + (2, 3), (1, 4, 2, 3), at="L128")
+assert_eq([] + [1] + [2, 3], [1, 2, 3], at="L129")
+assert_eq([] + [1] + l + [2, 3], [1, 4, 2, 3], at="L130")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

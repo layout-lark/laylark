@@ -1,0 +1,681 @@
+//! State shared by all calls of one generation request. Only final bytes
+//! and immutable language values cross the publication boundary.
+use super::net::{Net, NetInput};
+use super::*;
+use laylark_diag::{Context, Frame};
+use laylark_geom as geom;
+use laylark_layout as layout;
+use laylark_record::{Hash, RecordError, blob::MemoryBlobStore};
+use std::collections::BTreeSet;
+mod cells;
+mod declarations;
+mod definitions;
+mod names;
+mod snapshot;
+pub(crate) use names::fill;
+pub(super) use snapshot::{key_part, part};
+
+#[derive(Clone, Debug, Default)]
+pub struct GenerateOptions {
+    pub lenient: bool,
+    pub netlist_rounding: Option<Num>,
+    pub single_cell: Option<SingleCell>,
+    pub gds_search_paths: Vec<VPath>,
+    pub cache: bool,
+    pub measurement_default: Option<(Num, String)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SingleCell {
+    pub cell: String,
+    pub root: String,
+    pub file: String,
+    pub tech: crate::Tech,
+    pub netlist_binding: Option<crate::NetlistBinding>,
+    pub name: Option<String>,
+    pub dbu: Num,
+    pub grid: Num,
+    pub libname: Option<ArgumentValue>,
+    pub units: Option<ArgumentValue>,
+    pub gds_header: Option<ArgumentValue>,
+    pub netlists: Option<ArgumentValue>,
+    pub args: Vec<ArgumentValue>,
+    pub kwargs: Vec<(String, ArgumentValue)>,
+}
+#[derive(Clone, Debug)]
+pub enum ArgumentValue {
+    None,
+    Bool(bool),
+    Int(Num),
+    Num(Num),
+    String(String),
+    Bytes(Vec<u8>),
+    Tuple(Vec<Self>),
+    List(Vec<Self>),
+    Dict(Vec<(Self, Self)>),
+    Set(Vec<Self>),
+    Layer(Num, Num),
+    /// The element tag, or the key and value tags of a dictionary.
+    Tagged {
+        tags: Vec<String>,
+        value: Box<Self>,
+    },
+    /// A declared netlist followed by field, member and array-index steps.
+    Netlist {
+        name: String,
+        path: Vec<ViewStep>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub enum ViewStep {
+    Field(String),
+    Key(String),
+    Index(Num),
+}
+
+// Configuration may be deeper than the language limit even on rejected requests.
+impl Drop for ArgumentValue {
+    fn drop(&mut self) {
+        fn drain(value: &mut ArgumentValue, queue: &mut Vec<ArgumentValue>) {
+            match value {
+                ArgumentValue::List(xs) | ArgumentValue::Tuple(xs) | ArgumentValue::Set(xs) => {
+                    queue.append(xs)
+                }
+                ArgumentValue::Tagged { value, .. } => {
+                    queue.push(std::mem::replace(value.as_mut(), ArgumentValue::None))
+                }
+                ArgumentValue::Dict(xs) => {
+                    for (key, val) in xs.drain(..) {
+                        queue.push(key);
+                        queue.push(val);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut queue = Vec::new();
+        drain(self, &mut queue);
+        while let Some(mut v) = queue.pop() {
+            drain(&mut v, &mut queue);
+        }
+    }
+}
+
+/// Compact sequence of logical placement identities for one structure.
+/// Virtual flatten spans are stored as O(1) runs rather than O(N) elements.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PlacementList {
+    runs: Vec<PlacementRun>,
+    len: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PlacementRun {
+    Single(layout::PlacementId),
+    FlattenSpan { place_seq: u64, count: u64 },
+}
+
+impl PlacementList {
+    pub(crate) fn push_single(&mut self, id: layout::PlacementId) -> Result<()> {
+        self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.runs.push(PlacementRun::Single(id));
+        self.len = self.len.saturating_add(1);
+        Ok(())
+    }
+
+    pub(crate) fn push_flatten_span(&mut self, place_seq: u64, count: u64) -> Result<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.runs.push(PlacementRun::FlattenSpan { place_seq, count });
+        self.len = self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn iter(&self) -> PlacementListIter<'_> {
+        PlacementListIter { runs: self.runs.iter(), active: None }
+    }
+}
+
+pub struct PlacementListIter<'a> {
+    runs: std::slice::Iter<'a, PlacementRun>,
+    active: Option<(u64, u64, u64)>,
+}
+
+impl Iterator for PlacementListIter<'_> {
+    type Item = layout::PlacementId;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if let Some((place_seq, next, end)) = &mut self.active {
+                if *next < *end {
+                    let copy = *next;
+                    *next += 1;
+                    return Some(layout::PlacementId {
+                        place_seq: *place_seq,
+                        flatten_copy: Some(copy),
+                        member: None,
+                    });
+                }
+                self.active = None;
+            }
+            match *self.runs.next()? {
+                PlacementRun::Single(id) => return Some(id),
+                PlacementRun::FlattenSpan { place_seq, count } => {
+                    self.active = Some((place_seq, 0, count));
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Generated {
+    pub evaluation: crate::Evaluation,
+    pub gds: Vec<u8>,
+    pub gds_md5: [u8; 16],
+    pub gds_length: u64,
+    /// Ordered logical placement identities, grouped in assembly structure order.
+    pub placements: Vec<PlacementList>,
+    pub structures: Vec<Vec<u8>>,
+    pub roots: Vec<Vec<u8>>,
+    pub cache_hits: u64,
+}
+#[derive(Default)]
+pub(crate) struct Output {
+    pub(crate) gds: Vec<u8>,
+    pub(crate) gds_md5: [u8; 16],
+    pub(crate) gds_length: u64,
+    pub(crate) placements: Vec<PlacementList>,
+    pub(crate) structures: Vec<Vec<u8>>,
+    pub(crate) roots: Vec<Vec<u8>>,
+    pub(crate) hits: u64,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum Role {
+    Plain,
+    Cell(Arc<Cell>),
+    Entry(Arc<Entry>),
+}
+impl Role {
+    pub(super) fn bind_receiver(&self) -> bool {
+        match self {
+            Self::Plain => true,
+            Self::Cell(c) => c.owner.is_some(),
+            Self::Entry(_) => false,
+        }
+    }
+    pub(super) fn compatible(&self, other: &Self) -> bool {
+        matches!((self, other), (Self::Plain, Self::Plain) | (Self::Cell(_), Self::Cell(_)))
+            && self.bind_receiver()
+            && other.bind_receiver()
+    }
+}
+#[derive(Debug)]
+pub(super) struct Cell {
+    stmt: StmtId,
+    identity: u64,
+    tech: Arc<[Id]>,
+    owner: Option<Id>,
+    flat: bool,
+    source: layout::CellSource,
+    site: Loc,
+}
+#[derive(Debug)]
+pub(super) struct Entry {
+    name: String,
+    grid: layout::Grid,
+    tech: Id,
+    header: Header,
+    nets: Vec<(String, NetInput)>,
+    site: Loc,
+}
+#[derive(Debug, Default)]
+struct Header {
+    name: Vec<u8>,
+    version: i16,
+    generations: Option<i16>,
+    fonts: Option<[Vec<u8>; 4]>,
+    libs: Option<[Vec<u8>; 2]>,
+    table: Option<Vec<u8>>,
+}
+impl Header {
+    fn view(&self, grid: &layout::Grid) -> laylark_gds::writer::LibraryHeader<'_> {
+        laylark_gds::writer::LibraryHeader {
+            version: self.version,
+            timestamps: [100, 1, 1, 0, 0, 0, 100, 1, 1, 0, 0, 0],
+            name: &self.name,
+            generations: self.generations,
+            fonts: self.fonts.as_ref().map(|a| a.each_ref().map(Vec::as_slice)),
+            reference_libraries: self.libs.as_ref().map(|a| a.each_ref().map(Vec::as_slice)),
+            attribute_table: self.table.as_deref(),
+            units: grid.units(),
+        }
+    }
+}
+
+pub(super) type Mapping = BTreeMap<(u16, u16), Option<layout::Layer>>;
+pub(crate) enum Domain {
+    Sel,
+    Selection(&'static str, laylark_evidence::Value),
+    Rule(&'static str, laylark_evidence::Value),
+    Derived(u32),
+    Shape(layout::Shape),
+    Layer(layout::Layer),
+    Map(Mapping),
+    Tech(Id, Arc<[Id]>),
+    Pin(layout::Pin),
+    Structure(Arc<layout::FrozenCell>, u64),
+    Placement(layout::Instance),
+    Access(Id, String, bool),
+    Net(Net),
+}
+impl std::fmt::Debug for Domain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.kind())
+    }
+}
+impl Domain {
+    pub(crate) fn kind(&self) -> &'static str {
+        use layout::Shape::*;
+        match self {
+            Self::Shape(shape) => match shape {
+                Box(_) => "box",
+                Polygon(_) => "polygon",
+                Path(_) => "path",
+                Region(_) => "region",
+                Text(_) => "text",
+                _ => "record_shape",
+            },
+            Self::Sel => "selection_namespace",
+            Self::Selection(..) => "selection",
+            Self::Rule(kind, _) => kind,
+            Self::Derived(_) => "derived_layer",
+            Self::Layer(_) => "layer",
+            Self::Map(_) => "layer_map",
+            Self::Tech(..) => "tech",
+            Self::Pin(_) => "pin",
+            Self::Structure(..) => "structure",
+            Self::Placement(_) => "placement",
+            Self::Access(..) => "interface entry",
+            Self::Net(_) => "netlist_view",
+        }
+    }
+}
+
+impl Engine<'_, '_> {
+    pub(super) fn truth(&mut self, id: Id) -> Result<bool> {
+        let Data::Domain(value) = &self.run.objects[id].data else {
+            return Ok(self.data(id).truth());
+        };
+        Ok(match value.as_ref() {
+            Domain::Shape(layout::Shape::Region(r)) => !r.is_empty(&mut self.run.job.geom)?,
+            Domain::Map(m) => !m.is_empty(),
+            _ => true,
+        })
+    }
+}
+
+pub(super) struct Active {
+    pub builder: Option<Box<layout::CellBuilder>>,
+    pub tech: Arc<[Id]>,
+    pub devices: BTreeSet<String>,
+    pub sites: delivery::SiteList,
+    pub rendering: bool,
+    pub retained_net_reference: std::cell::Cell<bool>,
+    pub marks: delivery::Marks,
+}
+pub(super) type Pages = laylark_record::spill::SpillPagePool;
+pub(super) type Keys = Vec<(laylark_netlist::Dialect, laylark_netlist::CacheKey)>;
+type Submitted = (u64, Arc<layout::FrozenCell>, Option<delivery::Binding>);
+pub(super) struct CachedMount {
+    pub root: Arc<layout::FrozenCell>,
+    pub index: usize,
+    pub work: u64,
+    pub geometry_work: u64,
+}
+pub(crate) struct Job {
+    pub(super) layers: layers::Nodes,
+    pub(super) trace: delivery::Trace,
+    pub(crate) sources: Vec<(layout::CellSource, String, Option<String>)>,
+    pub(crate) enabled: bool,
+    pub(crate) recording: bool,
+    pub(crate) query: Option<Box<delivery::Query>>,
+    pub(crate) options: GenerateOptions,
+    pub(crate) workspace: VPath,
+    single: Option<Prepared>,
+    pub(super) netlist_map: Option<laylark_evidence::Value>,
+    pub(super) grid: Option<layout::Grid>,
+    pub(super) bound: Option<Id>,
+    pub(super) geom: geom::GeomContext,
+    pub(super) active: Vec<Active>,
+    pub(super) defaults: u32,
+    pub(super) read_only_before: Option<Id>,
+    pub(super) naming: Option<(layout::CellSource, Vec<(String, Id)>)>,
+    pub(super) pages: Pages,
+    pub(super) blobs: MemoryBlobStore,
+    pub(super) roots: Vec<Submitted>,
+    pub(super) nets: BTreeMap<String, Net>,
+    pub(super) snapshots: BTreeMap<VPath, laylark_host::Blob>,
+    pub(super) external: BTreeMap<Vec<u8>, CachedMount>,
+    pub(super) entries: Vec<(usize, Id)>,
+    pub(super) cells: Vec<Arc<Cell>>,
+    pub(super) gates: BTreeMap<Id, Vec<Arc<Closure>>>,
+    pub(super) next: u64,
+    pub(super) frames: Vec<Frame>,
+    pub(super) trials: Vec<(String, Loc)>,
+    pub(super) routes: Vec<Arc<assertions::WaiverRoute>>,
+    cache: BTreeMap<CellKey, Cached>,
+    hits: u64,
+}
+#[derive(Eq, PartialEq, Ord, PartialOrd)]
+struct CellKey {
+    definition: u64,
+    source: layout::CellSource,
+    check_flatten: bool,
+    explicit: bool,
+    name: String,
+    dependencies: Arc<crate::assembly::Dependencies>,
+    arguments: Vec<u8>,
+    nets: Vec<Keys>,
+}
+struct Cached {
+    net_views: Vec<Id>,
+    children: std::ops::Range<u64>,
+    marks: Arc<delivery::Marks>,
+    cell: Arc<layout::FrozenCell>,
+    work: u64,
+    geometry_work: u64,
+    depth: u32,
+    prefix: usize,
+    warnings: Vec<laylark_diag::Diagnostic>,
+    routes: Vec<Arc<assertions::WaiverRoute>>,
+    relaxations: Vec<laylark_evidence::Value>,
+    warning_owners: Vec<(usize, u64)>,
+}
+impl Job {
+    pub(crate) fn new(
+        options: Option<&GenerateOptions>,
+        cfg: &crate::Config,
+        shared: crate::SharedBytes,
+        spill: Option<&crate::SpillConfig>,
+    ) -> Result<Self> {
+        let limits = cfg.limits.effective();
+        let workspace = VPath::root_dir(laylark_diag::RootId(0));
+        let mut previous = 0u64;
+        Ok(Self {
+            layers: Default::default(),
+            trace: delivery::Trace::default(),
+            sources: Vec::new(),
+            enabled: options.is_some(),
+            recording: false,
+            query: None,
+            // Single-cell inputs are borrowed and traversed under the depth guard.
+            options: options
+                .map(|o| GenerateOptions {
+                    lenient: o.lenient,
+                    netlist_rounding: o.netlist_rounding.clone(),
+                    single_cell: None,
+                    cache: o.cache,
+                    gds_search_paths: o.gds_search_paths.clone(),
+                    measurement_default: o.measurement_default.clone(),
+                })
+                .unwrap_or_default(),
+            workspace,
+            single: None,
+            netlist_map: None,
+            grid: None,
+            bound: None,
+            geom: geom::GeomContext::with_budget_hook(
+                geom::GeomLimits {
+                    number_bits: limits.number_bits,
+                    scratch_bytes: limits.memory_bytes,
+                    vertices: limits.memory_bytes / 32,
+                    work: limits.steps.saturating_mul(1000),
+                },
+                move |usage| {
+                    let Some(bytes) = usage
+                        .vertices
+                        .checked_mul(32)
+                        .and_then(|n| n.checked_add(usage.index_build_bytes))
+                        .and_then(|n| n.checked_add(usage.peak_scratch_bytes))
+                    else {
+                        return false;
+                    };
+                    let delta = bytes.saturating_sub(previous);
+                    previous = bytes;
+                    delta == 0 || shared.charge(delta, limits.memory_bytes)
+                },
+            ),
+            active: vec![],
+            defaults: 0,
+            read_only_before: None,
+            naming: None,
+            pages: Pages::new(spill.cloned().unwrap_or_else(crate::SpillConfig::disabled)),
+            blobs: MemoryBlobStore::default(),
+            roots: vec![],
+            nets: BTreeMap::new(),
+            snapshots: BTreeMap::new(),
+            external: BTreeMap::new(),
+            entries: vec![],
+            cells: vec![],
+            gates: BTreeMap::new(),
+            next: 0,
+            frames: vec![],
+            trials: vec![],
+            routes: Vec::new(),
+            cache: BTreeMap::new(),
+            hits: 0,
+        })
+    }
+    pub(super) fn context(&self) -> Context {
+        if self.active.is_empty() {
+            Context::EntryCall(self.frames.clone())
+        } else {
+            Context::Generation(self.frames.clone())
+        }
+    }
+}
+
+impl From<geom::GeomError> for EvalError {
+    fn from(e: geom::GeomError) -> Self {
+        match e {
+            geom::GeomError::Diagnostic(d) => Self::Diagnostic(d),
+            geom::GeomError::NotImplemented { operation } => Self::NotImplemented(operation),
+            _ => Self::Internal("geometry invariant"),
+        }
+    }
+}
+impl From<layout::LayoutError> for EvalError {
+    fn from(e: layout::LayoutError) -> Self {
+        match e {
+            layout::LayoutError::Diagnostic(d) => Self::Diagnostic(d),
+            layout::LayoutError::Geometry(g) => g.into(),
+            layout::LayoutError::Gds(laylark_gds::GdsError::Invalid { code, message, .. }) => {
+                error(code, message)
+            }
+            layout::LayoutError::Gds(laylark_gds::GdsError::Io { source, .. })
+                if source.kind() == std::io::ErrorKind::OutOfMemory =>
+            {
+                limit("memory")
+            }
+            layout::LayoutError::Gds(laylark_gds::GdsError::Io { source, .. }) => Self::Host(
+                laylark_host::HostError::new(
+                    laylark_host::HostErrorKind::Io,
+                    &VPath::root_dir(laylark_diag::RootId(u32::MAX)),
+                    format!("GDS output write failed: {source}"),
+                ),
+            ),
+            layout::LayoutError::Gds(laylark_gds::GdsError::Limit { .. }) => limit("gds"),
+            layout::LayoutError::Record(ref err)
+                if laylark_record::spill::spill_disk_limit(err).is_some() =>
+            {
+                crate::spill_limit(laylark_record::spill::spill_disk_limit(err).unwrap())
+            }
+            layout::LayoutError::Record(RecordError::Capacity | RecordError::Limit) => {
+                limit("memory")
+            }
+            layout::LayoutError::NotImplemented(op) => Self::NotImplemented(op),
+            _ => Self::Internal("layout storage or writer failure"),
+        }
+    }
+}
+
+pub(super) fn bad_entry() -> EvalError {
+    error(codes::E5_4, "invalid entry declaration")
+}
+pub(super) fn phase() -> EvalError {
+    error(codes::E3_6, "operation requires an active cell")
+}
+pub(super) fn load_page(
+    pages: &Pages,
+    blobs: &MemoryBlobStore,
+    h: Hash,
+) -> laylark_record::Result<Arc<[u8]>> {
+    use laylark_record::blob::BlobStore;
+    if let Some(page) = pages.get(h)? {
+        return Ok(page);
+    }
+    // I-08 §5 stages oversized imported elements separately from their pages.
+    let source = blobs.get(h)?.ok_or(RecordError::MissingBlob(h))?;
+    let len = usize::try_from(source.length()).map_err(|_| RecordError::Capacity)?;
+    let mut data = Vec::new();
+    data.try_reserve_exact(len).map_err(|_| RecordError::Capacity)?;
+    data.resize(len, 0);
+    let mut offset = 0;
+    while offset < len {
+        let n = source.read_at(offset as u64, &mut data[offset..])?;
+        if n == 0 || n > len - offset {
+            return Err(RecordError::Format("invalid external blob length"));
+        }
+        offset += n;
+    }
+    Ok(data.into())
+}
+pub(super) fn save_page(pages: &Pages, h: Hash, b: &[u8]) -> laylark_record::Result<()> {
+    pages.insert(h, b)
+}
+pub(crate) fn digest(bytes: &[u8]) -> Result<String> {
+    let mut s = String::new();
+    laylark_evidence::Md5State::new()
+        .and_then(|mut h| {
+            h.update(bytes)?;
+            h.finish()?.write_hex(&mut s)
+        })
+        .map_err(|_| EvalError::Internal("digest"))?;
+    Ok(s)
+}
+
+// A compact signature for domain builtins. A star separates keyword-only
+// names. A trailing question mark permits omission, including before a star.
+pub(super) fn bind<const N: usize>(
+    spec: [&str; N],
+    pos: usize,
+    args: &[Id],
+    kw: &[(String, Id)],
+) -> Result<[Option<Id>; N]> {
+    let mut slots = [None; N];
+    if args.len() > pos || args.len() > N {
+        return Err(signature());
+    }
+    for (slot, &id) in slots.iter_mut().zip(args) {
+        *slot = Some(id)
+    }
+    for (key, id) in kw {
+        let i = spec.iter().position(|n| n.trim_end_matches('?') == key).ok_or_else(signature)?;
+        if slots[i].replace(*id).is_some() {
+            return Err(signature());
+        }
+    }
+    if slots.iter().zip(spec).any(|(v, k)| v.is_none() && !k.ends_with('?')) {
+        return Err(signature());
+    }
+    Ok(slots)
+}
+
+impl Engine<'_, '_> {
+    pub(super) fn domain(&mut self, v: Domain) -> Result<Id> {
+        let extra = match &v {
+            Domain::Shape(layout::Shape::Box(_)) => 64,
+            _ => 320,
+        };
+        self.run.budget.reserve(extra)?;
+        self.alloc(Data::Domain(Arc::new(v)))
+    }
+    pub(super) fn dv(&self, id: Id) -> Result<Arc<Domain>> {
+        match self.data(id) {
+            Data::Domain(v) => Ok(v.clone()),
+            _ => Err(invalid()),
+        }
+    }
+    pub(super) fn opt(&self, v: Option<Id>) -> Option<Id> {
+        v.filter(|&x| !matches!(self.data(x), Data::None))
+    }
+    pub(super) fn flag(&self, v: Option<Id>) -> Result<bool> {
+        match v.map(|i| self.data(i)) {
+            None => Ok(false),
+            Some(Data::Bool(b)) => Ok(*b),
+            _ => Err(invalid()),
+        }
+    }
+    pub(super) fn scalar(&self, v: Option<Id>) -> Result<Num> {
+        v.map(|id| self.number(id)).transpose().map(|n| n.unwrap_or(Num::ZERO))
+    }
+    pub(super) fn seq(&self, id: Id) -> Result<&[Id]> {
+        match self.data(id) {
+            Data::Tuple(v) | Data::List(v) => Ok(v),
+            _ => Err(invalid()),
+        }
+    }
+    pub(super) fn dict(&self, id: Id) -> Result<&[(Id, Id)]> {
+        match self.data(id) {
+            Data::Dict(v) => Ok(v),
+            _ => Err(invalid()),
+        }
+    }
+    pub(super) fn named(&self, id: Id) -> Result<Vec<(String, Id)>> {
+        self.dict(id)?.iter().map(|&(k, v)| Ok((self.string(k)?.into(), v))).collect()
+    }
+    pub(super) fn unit(&self, name: &str) -> Result<Num> {
+        let grid = self.run.job.grid.as_ref().ok_or_else(phase)?;
+        Ok(if name == "DBU" { grid.dbu() } else { grid.step() }.clone())
+    }
+    pub(super) fn satisfies(&self, id: Id, base: Id) -> bool {
+        match self.data(id) {
+            Data::Class(c) => c.mro.contains(&base),
+            Data::Domain(d) => {
+                matches!(d.as_ref(),Domain::Tech(impl_id,decls) if (decls.is_empty() && self.class(*impl_id).mro.contains(&base)) || decls.iter().any(|&c|self.class(c).mro.contains(&base)))
+            }
+            _ => false,
+        }
+    }
+    pub(super) fn structure(&mut self, cell: Arc<layout::FrozenCell>) -> Result<Id> {
+        self.run.job.next = self.run.job.next.checked_add(1).ok_or_else(|| limit("steps"))?;
+        self.domain(Domain::Structure(cell, self.run.job.next))
+    }
+    pub(super) fn warn(&mut self, mut d: laylark_diag::Diagnostic) {
+        d.context = Some(self.run.job.context());
+        let i = self.run.warnings.len();
+        self.run.warnings.push(d);
+        self.run.emit(crate::Event::Warning(i));
+    }
+}
+pub(crate) use declarations::preflight_single;
+pub(crate) use definitions::start;
+struct Prepared {
+    grid: layout::Grid,
+    header: Header,
+    default_libname: bool,
+    nets: Vec<(String, NetInput)>,
+}

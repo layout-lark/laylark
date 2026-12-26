@@ -1,0 +1,12 @@
+from __future__ import laylark_0_1
+load("mono.lyk", "MONO")
+
+# A heavier cut of the same skeleton on a 15 x 20 lattice. Extend strokes
+# to three units, leaving at least one unit in every two-unit counter.
+# Lower the top bar and stop the bar beneath it early to keep the cap at 20.
+def _heavy(run):
+    l, b, r, t = run
+    return (2*l, 17 if b == 9 else 2*b, 2*r + 1, 2*t if t in (8, 10) else 2*t + 1)
+
+
+BOLD = {ch: [_heavy(run) for run in runs] for ch, runs in MONO.items()}

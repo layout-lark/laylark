@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: a method in a container cannot shed the view restriction
+# expect: error E3-8
+# clauses: REVIEW-R1 9.3
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+@cell(name="top", tech=Common)
+def TOP():
+    saved = [tech().DEVICE]
+    saved[0](3, sd_l=None)  # <- error
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: a common view cannot be passed as the selected implementation
+# expect: error E2-2
+# clauses: 18.2.4, 18.4.3, 18.4.4
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+def read(t: Alpha) -> Layer:
+    return t.metal
+
+@cell(name="top", tech=Common)
+def TOP():
+    read(tech())  # <- error
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

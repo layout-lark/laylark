@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+load("@types/types.lyk", pkg="Types")
+class T: pass
+class C:
+    Alias = T
+    def method(self, x: Alias, y: T, *args: BaseTech, z: dict[str, list[pkg.Part]], **kw: dict[str, T]) -> T | None:
+        def nested(t: T) -> tuple[pkg.Part, ...]: pass
+        return x
+    T = Alias
+    BaseTech = Alias

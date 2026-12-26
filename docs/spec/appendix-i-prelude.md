@@ -1,24 +1,24 @@
-# 附录 I　预声明前导库（规范性）
+# Appendix I Predeclared Prelude (Normative)
 
-本附录是规范性附录，逐字给出 Laylark 0.1 的预声明前导库，并规定它的加载方式、成员、标识与版本演进。前导库目前只定义抽象工艺基类 `BaseTech`。工艺接口与工艺实现怎样继承和使用它见第 18 章，`@abstract` 与 `ABSTRACT` 见第 3 章 3.7.6；预声明块其余内置类型与函数的只读声明桩文件 `docs/spec/laylark_builtins.pyi` 由工具链配套提供，不参与运行时前导库加载（第 2 章 2.7.2）。
+This appendix is normative. It gives the exact source text of the Laylark 0.2 predeclared prelude and specifies its loading semantics, members, digest identifier, and version evolution rules. In Laylark 0.2, the prelude defines solely the abstract root process class `BaseTech`. How process interfaces and process implementations inherit and use `BaseTech` is specified in Chapter 18, and `@abstract` and `ABSTRACT` are specified in Chapter 3, 3.7.6; the companion read-only declaration stub [`docs/spec/laylark_builtins.pyi`](laylark_builtins.pyi) for all remaining built-in types and functions in the predeclared block is provided by the toolchain for reference, IDE completion, and agent prompting, and is never loaded by the runtime interpreter (Chapter 2, 2.7.2).
 
-## I.1 定位与加载
+## I.1 Role and Loading
 
-I.1.1 **前导库是一段 Laylark 源码**：前导库是用 Laylark 写成的一个模块，源码见 I.2。它向预声明块（第 3 章 3.1.1）只公开一个名字 `BaseTech`；以 `_` 开头的名字不公开。`ABSTRACT` 是语言的原生占位系统常量，不由前导库定义（第 3 章 3.1.9、3.7.6）。
+I.1.1 **The prelude is Laylark source text**: The prelude is a module written in Laylark whose verbatim source text is given in I.2. It exports solely one public name, `BaseTech`, into the predeclared block (Chapter 3, 3.1.1); names beginning with `_` are private and not exported. `ABSTRACT` is a native system placeholder constant of the language and is not defined by the prelude (Chapter 3, 3.1.9 and 3.7.6).
 
-I.1.2 **自动加载，无须导入**：每次运行在加载任何用户模块之前加载前导库。前导库属于语言本身，不是包：用户不能也不需要用 `use` 或 `load` 导入它，它不出现在包搜索路径、锁定文件与包清单中。`BaseTech` 与其他预声明名字一样可以在每个模块中直接读取，也可以被模块顶层的同名绑定遮蔽（第 3 章 3.1.8）；遮蔽只影响该模块中这个名字指向什么，判定“是否继承 `BaseTech`”时始终以前导库定义的类为准（第 18 章 18.1.2）。遮蔽按第 3 章 3.1 的静态解析处理：模块中只要有对 `BaseTech` 的顶层绑定，整个模块中的 `BaseTech` 都指这个模块全局。例如 `class BaseTech(BaseTech): ...` 的基类表达式读到的是尚未赋值的模块全局，报 `E3-2`。
+I.1.2 **Loaded automatically without import**: Every evaluation loads the prelude unconditionally before loading any user module. The prelude belongs to the language itself rather than to any mount root (Chapter 4, 4.1.1): user code neither can nor needs to import it via `load`, and it never appears in the mount root table `roots` or the loaded source list `sources[]`. Like other non-system predeclared names, `BaseTech` may be read directly in every module and may be shadowed by a same-named module-top-level binding (Chapter 3, 3.1.8); shadowing affects only what the identifier resolves to inside that module, whereas determining whether a class "inherits `BaseTech`" always tests against the true `BaseTech` class defined by the prelude (Chapter 18, 18.1.2). Shadowing obeys the static name resolution rules of Chapter 3, Section 3.1: if a module contains any top-level binding to `BaseTech`, every occurrence of `BaseTech` across that entire module refers to that module global. For example, in `class BaseTech(BaseTech): ...`, evaluating the base-class expression reads the not-yet-assigned module global and raises `E3-2`.
 
-I.1.3 **每个解释器原样提供**：每个合规解释器都必须提供 I.2 的源码，一字不改，并按普通 Laylark 源码的语义执行它：模块顶层执行完毕后冻结，`BaseTech` 参加类的加载收尾（第 3 章 3.7.5）。实现可以预先编译或缓存前导库，但可观察的行为必须与执行 I.2 的源码相同。实现不得选择性地内置其中一部分，也不得增删或改写成员。
+I.1.3 **Provided verbatim by every interpreter**: Every conforming interpreter must provide the source text in I.2 byte-for-byte without alteration and execute it under ordinary Laylark module semantics: once top-level execution finishes, its bindings are frozen, and `BaseTech` participates in class load finalization (Chapter 3, 3.7.5). An implementation may precompile or cache the prelude internally, provided all observable behavior is identical to executing the I.2 source text. An implementation must not selectively hardcode only a subset of it, nor add, remove, or alter its members.
 
-I.1.4 **`BaseTech` 是抽象类**：`BaseTech` 显式标有 `@abstract`，且其 `dbu` 与 `grid` 为 `ABSTRACT`，按第 3 章 3.7.6 是抽象类，因此不单独作为接收类初始化，也不能作为入口的 `tech=`（第 18 章 18.4.2，`E18-11`）。全部工艺接口类与工艺实现类都必须继承 `BaseTech`（第 18 章 18.1.2）。不需要任何工艺数据的模块顶层 cell 写 `@cell(tech=BaseTech)`，它与任何具体实现都兼容。
+I.1.4 **`BaseTech` is an abstract class**: `BaseTech` is explicitly decorated with `@abstract` and declares `dbu` and `grid` as `ABSTRACT`. Under Chapter 3, 3.7.6 it is an abstract class; consequently, it is not initialized on its own as a receiver class during class load finalization, and it must not be bound as `tech=` on an entry (Chapter 18, 18.4.2, raising `E18-11`). Every process interface class and process implementation class must inherit `BaseTech` (Chapter 18, 18.1.2). Module-top-level cells that require no process-specific data declare `@cell(tech=BaseTech)`, which is compatible with every concrete process implementation.
 
-## I.2 `BaseTech` 源码
+## I.2 `BaseTech` Source Text
 
-下列源码按 UTF-8 编码、LF 换行，末尾有一个换行符，不含其他空白差异。I.4.1 的标识按这些字节计算。
+The following source text is UTF-8 encoded with LF (`\n`) line endings, terminated by a single trailing LF and containing no other whitespace variations. The digest identifier in I.4.1 is computed over these exact bytes.
 
 ```python
-# Laylark 0.1 predeclared prelude. Every interpreter provides this text verbatim.
-from __future__ import laylark_0_1
+# Laylark 0.2 predeclared prelude. Every interpreter provides this text verbatim.
+from __future__ import laylark_0_2
 
 _EMPTY_LAYER_MAP = layer_map({})
 
@@ -47,28 +47,28 @@ class BaseTech:
             place(text(p.label_pos, p.name), layer=p.layer)
 ```
 
-## I.3 成员说明
+## I.3 Member Reference
 
-下表中 `dbu`、`grid` 以外的成员是语言按约定名从所绑定实现读取的标准成员（第 18 章 18.1.3）。所绑定实现的这些成员（含从 `BaseTech` 继承的缺省值），取值须符合第 18 章 18.1.3 的约定，否则在兼容性检查时报 `E18-9`（第 18 章 18.4.3 第 3 项）。`dbu`、`grid` 由每个实现给值，语言不读它们；它们的取值由 `BaseTech` 的初始化方法检查（见下）。
+In the table below, members other than `dbu` and `grid` are standard members read by the language under reserved names from the bound process implementation (Chapter 18, 18.1.3). On the bound implementation, those members (including defaults inherited from `BaseTech`) must satisfy the contracts in Chapter 18, 18.1.3, or compatibility checking raises `E18-9` (Chapter 18, 18.4.3, item 3). Each concrete implementation supplies `dbu` and `grid`; the language runtime itself does not read them, and their validity is enforced by the `BaseTech` initializer method (see below).
 
-| 成员 | `BaseTech` 中的值 | 含义 |
+| Member | Value in `BaseTech` | Meaning |
 | --- | --- | --- |
-| `dbu` | `ABSTRACT` | 工艺的数据库单位，正数（`int` 或 `num`），单位 μm。设计代码经 `tech().dbu` 读取；本次输出的 `DBU` 由入口的 `dbu=` 声明，通常写 `dbu=Sky130.dbu`（第 3 章 3.1.9、第 5 章 5.6.2） |
-| `grid` | `ABSTRACT` | 制造网格，正数（`int` 或 `num`），单位 μm，是 `dbu` 的正整数倍。设计代码经 `tech().grid` 读取；离网判定用的 `GRID` 由入口的 `grid=` 声明（第 3 章 3.1.9、第 18 章 18.1.3） |
-| `layer_map` | 空的 `layer_map` | 工艺提供的源 GDS 层映射（第 12 章 12.4） |
-| `connectivity` | `None` | 连通规则表；为 `None` 时依赖连通图的检查按第 15 章 15.1.1 处理 |
-| `tool_config` | `None` | 工具名到包内文件相对路径的字典，或 `None`：把包内的工具配置文件（例如版图查看器的显示样式）指给工具。语言不读这些文件，也不规定格式；只在兼容性检查时核对所绑定实现的取值形状、路径留在包根之内与文件存在（第 18 章 18.1.3、18.4.3），`BaseTech` 的初始化方法不检查它 |
-| 初始化方法 `BaseTech(self)` | 检查 `dbu`、`grid` | 加载收尾时对每个继承 `BaseTech` 的实现类执行（第 3 章 3.7.5）：`dbu`、`grid` 不是正精确有理数，或 `grid / dbu` 不是整数，由 `fail(...)` 报 `E2-9`。项目为多个工艺各写一个入口时，已加载而未被绑定的实现类同样检查 |
-| `render_pin(self, p)` | 缺省画法（见下） | `place(p)` 放置 pin 对象时调用的渲染方法（第 13 章 13.4.2、第 18 章 18.1.7）；覆盖时`self` 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 `*args`），且没有必填的仅关键字形参，否则报 `E18-9`（第 18 章 18.1.7） |
+| `dbu` | `ABSTRACT` | Process database unit, a positive number (`int` or `num`) in μm. Design code reads it via `tech().dbu`; the active output `DBU` of a run is declared by `dbu=` on `@entry`, typically written `dbu=Sky130.dbu` (Chapter 3, 3.1.9; Chapter 5, 5.6.2) |
+| `grid` | `ABSTRACT` | Manufacturing grid, a positive number (`int` or `num`) in μm that is a positive integer multiple of `dbu`. Design code reads it via `tech().grid`; the `GRID` used for off-grid checking is declared by `grid=` on `@entry` (Chapter 3, 3.1.9; Chapter 18, 18.1.3) |
+| `layer_map` | Empty `layer_map` | Source GDS layer map supplied by the process implementation (Chapter 12, 12.4) |
+| `connectivity` | `None` | Connectivity rule table; when `None`, checks that depend on the connectivity graph follow Chapter 15, 15.1.1 |
+| `tool_config` | `None` | Dictionary mapping tool names to relative file paths within the defining class's mount root, or `None`: points external tools to tool configuration files (such as layout viewer display styles) inside that mount root (the comment in the I.2 source text is preserved verbatim). The language neither reads these files nor prescribes their format; during compatibility checking it verifies only the value shape on the bound implementation, containment within the mount root of the class that wrote the assignment, and regular-file existence (Chapter 18, 18.1.3 and 18.4.3). `BaseTech(self)` does not check `tool_config` |
+| Initializer `BaseTech(self)` | Validates `dbu` and `grid` | Executed during class load finalization on every concrete class inheriting `BaseTech` (Chapter 3, 3.7.5): if `dbu` or `grid` is not a positive exact rational number, or `grid / dbu` is not an integer, `fail(...)` raises `E2-9`. When a project defines multiple entries for different processes, loaded concrete implementation classes not bound by the selected entry are checked as well |
+| `render_pin(self, p)` | Default rendering (see below) | Rendering method invoked when `place(p)` places a `Pin` object with `render_pin=True` (Chapter 13, 13.4.2; Chapter 18, 18.1.7). Any override must accept `self` followed either by exactly one required ordinary parameter, or by zero required parameters while still accepting one positional argument (an optional ordinary parameter or `*args`), with no required keyword-only parameters; otherwise `E18-9` is raised (Chapter 18, 18.1.7) |
 
-**`render_pin` 的缺省画法**：pin 一律由所绑定实现的 `render_pin` 渲染；实现没有覆盖时，使用 `BaseTech` 的缺省画法：`p` 有 `shape` 时把 `shape` 放到 `p.layer` 上；有 `label_pos` 时在 `p.layer` 上于 `label_pos` 处放置内容为 `p.name` 的普通文字。pin 的 `layer` 必定是普通层（第 13 章 13.4.1），因此缺省画法总能写出。这些放置是当前 cell 的普通放置，照常判网格并受同层负片裁剪（第 8 章）。
+**Default rendering of `render_pin`**: When `render_pin=True`, every placed pin is rendered by the bound implementation's `render_pin` method; if the implementation does not override it, `BaseTech.render_pin` executes: if `p.shape` is not `None`, it places `p.shape` onto `p.layer`; if `p.label_pos` is not `None`, it places an ordinary `text(p.label_pos, p.name)` label onto `p.layer`. Because a pin's `layer` is always an ordinary layer (Chapter 13, 13.4.1), the default rendering can always be emitted. These placements are ordinary placements of the active cell, subject to normal grid checking and same-layer negative clipping (Chapter 8).
 
-## I.4 标识、缓存与版本演进
+## I.4 Digest Identifier, Caching, and Version Evolution
 
-I.4.1 **标识**：前导库的标识是 I.2 源码字节的 MD5，写成 32 位小写十六进制。Laylark 0.1 前导库的标识为 **`5ed1f90002c14c8cc21ba981302bcc17`**（此前依次为 `38619a76d188ad015f378dad4b8362dc`、`72803249e1eecf35877ae741850ae7fa`、`398c08dd0227aa8e9b3777577aa87dca`、`366cca3353cdd4609e4c7ced9eb43e8e`、`654ce445ced26d2c39b30ffd20603cda`）。求值报告记录本次运行所用前导库的标识（第 17 章）。实现所提供的前导库算出的标识与此不同，即不符合本附录。
+I.4.1 **Digest identifier**: The identifier of the predeclared prelude is the MD5 digest of the exact UTF-8 LF source bytes in I.2, formatted as 32 lowercase hexadecimal digits. For Laylark 0.2, the prelude digest is **`7095291bba5ab78d7a3f0021c7bbeb1b`** (updating the header comment and file marker on the first two lines to `Laylark 0.2` and `from __future__ import laylark_0_2`, while keeping `_EMPTY_LAYER_MAP` and all remaining `BaseTech` bytes verbatim, totaling **1191 bytes** in UTF-8 LF including the trailing newline; the frozen Laylark 0.1 baseline digest was `5ed1f90002c14c8cc21ba981302bcc17`, preceded by earlier draft digests `38619a76d188ad015f378dad4b8362dc`, `72803249e1eecf35877ae741850ae7fa`, `398c08dd0227aa8e9b3777577aa87dca`, `366cca3353cdd4609e4c7ced9eb43e8e`, and `654ce445ced26d2c39b30ffd20603cda`). The evaluation report records the prelude digest used for the run (Chapter 17). Any implementation whose prelude yields a different digest fails to conform to this appendix.
 
-I.4.2 **缓存**：前导库的内容是每个 `@cell` 的隐式输入，缓存键必须覆盖它（第 5 章 5.4.2）。缓存键使用什么哈希算法，规范不作规定。
+I.4.2 **Caching**: The content of the predeclared prelude is an implicit input to every `@cell`, and any `@cell` reuse cache key must cover it (Chapter 5, 5.4.2). The hash algorithm used internally for cache keys is not prescribed by this specification.
 
-I.4.3 **版本演进**：前导库随语言版本发布。一次运行使用入口所在文件声明的语言版本（第 5 章 5.6.2）对应的前导库；单 cell 测试没有入口，取目标 cell 所在文件声明的语言版本（第 5 章 5.7.1）。后续语言版本只能给 `BaseTech` 增加带缺省值的具体成员：新增的属性不能是 `ABSTRACT`，新增的方法须有具体方法体。已有成员与它们的缺省值不变。因此按较早版本写成的接口与实现在较新版本下仍然完整。
+I.4.3 **Version evolution**: The prelude is versioned and released together with the language specification. Because Laylark 0.2 is incompatible with 0.1 and forbids cross-version mixed loading (Chapter 1, Section 1.5), every Laylark 0.2 evaluation unconditionally loads the 0.2 prelude given in I.2 before any user module. Future compatible revisions may only add concrete members with defaults to `BaseTech`: newly added attributes must not be `ABSTRACT`, and newly added methods must provide concrete bodies, while existing members and their defaults remain unchanged so that interfaces and implementations written against earlier compatible versions remain complete.
 
-I.4.4 **相关错误**：本附录不另设错误码。类不继承 `BaseTech` 却出现在 `tech=` 中报 `E18-7`；非 `@abstract` 具体类漏实现 `ABSTRACT` 成员在加载收尾报 `E2-12`（第 3 章 3.7.5）；入口的 `tech=` 绑定了 `@abstract` 抽象类报 `E18-11`；标准成员取值不符合约定报 `E18-9`（第 18 章）；读取值为 `ABSTRACT` 的成员报 `E2-12`（第 3 章 3.7.6）。
+I.4.4 **Related errors**: This appendix introduces no new error codes. Referencing a class that does not inherit `BaseTech` in `tech=` raises `E18-7`; a concrete class not marked `@abstract` that leaves any `ABSTRACT` member unimplemented raises `E2-12` during class load finalization (Chapter 3, 3.7.5); binding an `@abstract` class as `tech=` on an entry raises `E18-11`; a standard member value violating its contract raises `E18-9` (Chapter 18); and reading an attribute or method whose resolved value is `ABSTRACT` raises `E2-12` (Chapter 3, 3.7.6).

@@ -1,0 +1,60 @@
+from __future__ import laylark_0_2
+
+# High-voltage and mixed-voltage capability module (`tech=HasHv`).
+# Uses PDK-owned `hv_pair_offset` and `l_m1` inverter pins; zero HV marker or li1 leakage.
+
+load("cmos.lyk", "HasHv")
+
+
+@cell(name="hvset", tech=HasHv)
+def HVSET() -> Structure:
+    """Row of high-voltage devices: taps, NMOS, PMOS, 2-finger NMOS, and HV inverter."""
+    t: HasHv = tech()
+    l: num = t.hv_gate_l_min
+    items = [
+        t.PTAP_HV(3),
+        t.NTAP_HV(3),
+        t.NMOS_HV(1, l),
+        t.PMOS_HV(1, l),
+        t.NMOS_HV(2, 1, nf=2),
+        t.INV_HV(1),
+    ]
+    x: num = 0
+    for s in items:
+        b = s.bbox()
+        place(s, x=x - b.x0, y=-b.y0)
+        x = x + b.width + 3
+
+
+@cell(name="mixv_s{name_num(short)}", tech=HasHv)
+def MIXV(short: num = 0) -> Structure:
+    """Core inverter driving an HV inverter across the PDK voltage-domain clearance."""
+    t: HasHv = tech()
+    lo = t.INV(1)
+    hi = t.INV_HV(1)
+    off: num = t.hv_pair_offset(lo, hi)
+    dx: num = ceil(max(lo.bbox().x1 - hi.bbox().x0, off - short), t.sc_site)
+    a = place(lo)
+    b = place(hi, x=dx)
+
+    # Core Y to HV A directly on l_m1 using native path (both SKY130 and GF180 publish on l_m1).
+    y = a.pins["Y"][0].shape
+    pa = a.pins["A"][0].shape
+    pb = b.pins["A"][0].shape
+    ya: num = floor(pa.cy, GRID)
+    yb: num = floor(pb.cy, GRID)
+    xm: num = floor((a.bbox().x1 + b.bbox().x0) / 2, GRID)
+    w_m1: num = t.metal_rules(t.l_m1)["w"]
+    place(path([(floor(y.cx, GRID), ya), (xm, ya), (xm, yb), (floor(pb.cx, GRID), yb)],
+               width=w_m1, pathtype=2), layer=t.l_m1)
+
+    # Shared VSS rail on l_m1; separate core and HV power supplies.
+    vl = a.pins["VSS"][0].shape
+    vh = b.pins["VSS"][0].shape
+    vss_bar = box((vl.x0, vl.y0), (vh.x1, vh.y1))
+    place(vss_bar, layer=t.l_m1)
+    place(pin("A", layer=t.l_m1, shape=pa, direction="input"))
+    place(pin("Y", layer=t.l_m1, shape=b.pins["Y"][0].shape, direction="output"))
+    place(pin("VDDL", layer=t.l_m1, shape=a.pins["VDD"][0].shape, use="power"))
+    place(pin("VDDH", layer=t.l_m1, shape=b.pins["VDD"][0].shape, use="power"))
+    place(pin("VSS", layer=t.l_m1, shape=vss_bar, use="ground"))

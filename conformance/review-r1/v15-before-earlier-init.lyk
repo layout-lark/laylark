@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: all signatures are checked before even the first initializer
+# expect: error E3-13
+# clauses: REVIEW-R1 4.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class Early:
+    def Early(self):
+        fail("initialisation must wait")
+
+class Base:
+    def f(self, x):  # <- related
+        pass
+
+class Child(Base):
+    def f(self, y):  # <- error
+        pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

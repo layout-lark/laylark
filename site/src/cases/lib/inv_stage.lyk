@@ -1,0 +1,72 @@
+from __future__ import laylark_0_2
+
+load("cmos.lyk", "OpenCmos")
+
+
+@cell(name="inv_stage", tech=OpenCmos)
+def INV_STAGE(wn: num=1.0, wp: num=1.6, nf: int=4) -> Structure:
+    t: OpenCmos = tech()
+    l: num = t.gate_l_min
+    r1, r2 = t.metal_rules(t.l_m1), t.metal_rules(t.l_m2)
+    w1, s1, w2 = r1["w"], r1["s"], r2["w"]
+
+    # 1. Generate process-native MOS, M1->M2 via, and query landing width
+    nm = t.NMOS(wn, l, nf=nf, gate="t")
+    pm = t.PMOS(wp, l, nf=nf, gate="b")
+    v12 = t.VIA(t.l_m1, t.l_m2, "v", "v")
+    vhw: num = ceil(v12.region(t.l_m2).bbox().width / 2, GRID)
+
+    # 2. Place NMOS and PMOS facing a central gate/drain channel
+    hn = place(nm, netmap={"g": "IN", "d": "OUT", "s": "VSS"})
+    nb, pb = hn.bbox(), pm.bbox()
+    cgap: num = ceil(max(t.imp_s, t.diff_s, 2 * s1 + max(w1, w2)), GRID)
+    hp = place(
+        pm,
+        x=floor(nb.cx - pb.cx, GRID),
+        y=ceil(nb.y1 + cgap - pb.y0, GRID),
+        netmap={"g": "IN", "d": "OUT", "s": "VDD"},
+    )
+
+    # 3. Place VSS / VDD taps and join PMOS + NTAP n-wells via readback
+    x0: num = min(nb.x0, hp.bbox().x0)
+    span: num = ceil(max(nb.x1, hp.bbox().x1) - x0, GRID)
+    pt, nt = t.PTAP(span), t.NTAP(span)
+    tgap: num = ceil(max(t.imp_s, t.diff_s, s1), GRID)
+    ht_p = place(pt, x=x0, y=floor(nb.y0 - tgap - pt.bbox().y1, GRID), netmap={"b": "VSS"})
+    ht_n = place(nt, x=x0, y=ceil(hp.bbox().y1 + tgap - nt.bbox().y0, GRID), netmap={"b": "VDD"})
+    place(region(t.l_nwell).bbox(), layer=t.l_nwell)
+
+    # 4. Route M1 gate input (IN), M1 source ties, and M2 drains (OUT)
+    gn, gp = hn.pins["g"][0].shape, hp.pins["g"][0].shape
+    gx, ym = floor(gn.cx, GRID), floor((gn.y1 + gp.y0) / 2, GRID)
+    in_bar = box((x0, ym - ceil(w1 / 2, GRID)), (gx + ceil(w1 / 2, GRID), ym + ceil(w1 / 2, GRID)))
+    place(path([(gx, gn.cy), (gx, gp.cy)], width=w1), layer=t.l_m1)
+    place(in_bar, layer=t.l_m1)
+    vss, vdd = ht_p.pins["b"][0].shape, ht_n.pins["b"][0].shape
+    for sp in hn.pins["s"]:
+        place(box((sp.shape.x0, vss.y0), (sp.shape.x1, sp.shape.y1)), layer=t.l_m1)
+    for sp in hp.pins["s"]:
+        place(box((sp.shape.x0, sp.shape.y0), (sp.shape.x1, vdd.y1)), layer=t.l_m1)
+    dxs: list[num] = []
+    for dn, dp in zip(hn.pins["d"], hp.pins["d"]):
+        dx, ny, py = floor(dn.shape.cx, GRID), floor(dn.shape.cy, GRID), floor(dp.shape.cy, GRID)
+        dxs.append(dx)
+        place(v12, x=dx, y=ny)
+        place(v12, x=dx, y=py)
+        place(path([(dx, ny), (dx, py)], width=w2), layer=t.l_m2)
+    oy: num = floor(hp.pins["d"][0].shape.cy, GRID)
+    out_bar = box((min(dxs) - vhw, oy - ceil(w2 / 2, GRID)), (x0 + span, oy + ceil(w2 / 2, GRID)))
+    place(out_bar, layer=t.l_m2)
+
+    # 5. Declare ports, cell outline, and 8 physical & electrical assertions
+    place(pin("IN", layer=t.l_m1, shape=in_bar, label_pos=(x0, ym), direction="input"))
+    place(pin("OUT", layer=t.l_m2, shape=out_bar, label_pos=(x0 + span, oy), direction="output"))
+    place(pin("VDD", layer=t.l_m1, shape=vdd, label_pos=(floor(vdd.cx, GRID), vdd.cy), use="power"))
+    place(pin("VSS", layer=t.l_m1, shape=vss, label_pos=(floor(vss.cx, GRID), vss.cy), use="ground"))
+    set_bbox(box((x0, vss.y0), (x0 + span, vdd.y1)))
+    for net in ("IN", "OUT", "VDD", "VSS"):
+        assert_connected(net, expect=1, name="conn_" + net)
+    assert_isolated(expect=4, name="no_shorts")
+    assert_space(t.l_m1, s1, name="m1_space")
+    assert_width(t.l_m2, w2, name="m2_width")
+    assert_area(t.l_m2, min_area=r2["area"], name="m2_area")

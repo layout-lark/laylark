@@ -1,0 +1,34 @@
+from __future__ import laylark_0_2
+# title: only the structure's own references are checked
+# expect: success
+# clauses: 9.4.4, 9.4.2
+# gds: structures lyk_top, lyk_mid, lyk_gg
+# gds: lyk_gg rect 20/0 0,0 2,1
+# gds: lyk_mid sref lyk_gg 0,0 abs_mag
+# gds: lyk_top sref lyk_mid 0,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_gg", tech=BaseTech)
+def GG():
+    place(box((0, 0), (2, 1)), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(GG(), abs_mag=True)
+
+@cell(name="lyk_outer", tech=BaseTech)
+def OUTER():
+    place(MID())
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(OUTER(), flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

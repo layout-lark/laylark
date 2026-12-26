@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: one list reached through three parameters is frozen through every path
+# expect: error E2-6
+# clauses: 2.6.3, 5.3.1, 5.3.2
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+def poke(mapping):
+    mapping["k"].append(2)  # <- error
+
+@cell(name="b02", tech=BaseTech)
+def C(a, b, c):
+    assert_eq(a, [1])
+    assert_eq(b, [[1]])
+    poke(c)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    shared = [1]
+    place(C(shared, [shared], {"k": shared}))

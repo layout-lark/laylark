@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a copied pin shape may be cut to nothing
+# expect: success
+# clauses: 9.4.2, 9.4.5
+# ruling: G3 supplement (flatten and pins), author 2026-12-08
+# gds: structures lyk_top
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M2 = layer(22, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(pin("top", layer=M2, shape=box((0, 0), (4, 4)), label_pos=(2, 2)))
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), flatten=True)
+    place(box((0, 0), (4, 4)), layer=M2.neg)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

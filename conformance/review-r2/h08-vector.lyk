@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: H2 reference vector 3
+# expect: success
+# clauses: 11.1.2, REVIEW-R2 4.2
+# hash text: cell("probe.lyk", "PROBE")(x=[])
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+# files: probe.lyk
+load("./probe.lyk", "PROBE")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(PROBE([])), "v_338a48eaf518")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

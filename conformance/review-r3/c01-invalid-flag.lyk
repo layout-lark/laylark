@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: invalid flag
+# clauses: R3, 5.2, 3.4.3
+# expect: error E3-8
+
+@cell(tech=BaseTech, name="leaf", check_flatten=True, check_flatten=False)  # <- error
+def Leaf():
+    pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

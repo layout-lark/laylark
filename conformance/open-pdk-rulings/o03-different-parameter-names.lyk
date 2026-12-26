@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: renaming a class cell parameter fails during finalisation
+# expect: error E3-13
+# clauses: 18.2.4
+# ruling: review R1 L3, section 9.25
+
+@abstract
+class lyk_Iface(BaseTech):
+    @cell
+    def PTAP(self, l=7):  # <- related
+        ABSTRACT
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+
+    @cell(name="lyk_ptap_{width}")
+    def PTAP(self, width=2):  # <- error
+        place(box((0, 0), (width, 1)), layer=layer(20, 0))
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("signature checks must precede entry")

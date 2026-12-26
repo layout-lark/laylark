@@ -1,0 +1,15 @@
+from __future__ import laylark_0_2
+# title: placement is checked against the configured grid
+# expect: error E8-1
+# clauses: 5.7.1, 8.2.2
+# cell: TOP tech=lyk_Tech dbu=0.001 grid=0.005
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (0.003, 0.005)), layer=M1)  # <- error

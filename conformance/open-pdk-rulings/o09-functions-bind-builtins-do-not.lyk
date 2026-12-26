@@ -1,0 +1,41 @@
+from __future__ import laylark_0_2
+# title: plain functions in class attributes get self; builtins and bound methods do not
+# expect: success
+# clauses: 3.7.3
+# ruling: R4-5, author 2026-12-08
+load("./testlib.lyk", "assert_eq")
+
+def _scaled(self, w):
+    return self.k * w
+
+def _named(me):
+    return me.k
+
+@abstract
+class lyk_Iface(BaseTech):
+    k = 5
+    scaled = _scaled
+    named = _named
+    twice = lambda self, x: self.k * 2 + x
+    size = len
+    shout = "abc".upper
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    pass
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    t = tech()
+    assert_eq(t.scaled(3), 15)
+    assert_eq(t.named(), 5)
+    assert_eq(t.twice(1), 11)
+    assert_eq(t.size([1, 2]), 2)
+    assert_eq(t.shout(), "ABC")
+    assert_eq(lyk_Impl.scaled(2), 10)
+    assert_eq(lyk_Impl.size([]), 0)
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,14 @@
+from __future__ import laylark_0_2
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="pad", tech=BaseTech)
+def PAD(w):
+    b = box((0, 0), (w, w))
+    place(b.shrink(0.5), layer=layer(31, 0))
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(PAD(w=0.8))

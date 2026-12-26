@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: a label-only pin leaves nothing, a shape-only pin leaves its shape
+# expect: success
+# clauses: 9.4.2, 13.4.2
+# ruling: G3 supplement (flatten and pins), author 2026-12-08
+# gds: structures lyk_top
+# gds: lyk_top rect 22/0 0,0 2,2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+M2 = layer(22, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(pin("l", layer=M1, label_pos=(1, 1)))
+    place(pin("s", layer=M2, shape=box((0, 0), (2, 2))))
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

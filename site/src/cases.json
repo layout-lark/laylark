@@ -1,0 +1,194 @@
+[
+ {
+  "id": "inv-sky",
+  "project": "opdk-inv",
+  "entry": "sky_inv",
+  "pdk": "sky130",
+  "group": "open-pdk",
+  "title": {
+   "en": "INV_STAGE on SKY130"
+  },
+  "summary": {
+   "en": "Homepage four-finger CMOS inverter stage on <code>OpenCmos</code>: taps, readback-joined n-wells, M1/M2 routing and 8 full-depth design-intent assertions."
+  },
+  "shows": [
+   {
+    "en": "SKY130"
+   },
+   {
+    "en": "Cross-PDK cell"
+   },
+   {
+    "en": "8 assertions"
+   }
+  ]
+ },
+ {
+  "id": "inv-gf",
+  "project": "opdk-inv",
+  "entry": "gf_inv",
+  "pdk": "gf180mcu",
+  "group": "open-pdk",
+  "title": {
+   "en": "INV_STAGE on GF180MCU"
+  },
+  "summary": {
+   "en": "The exact same <code>INV_STAGE</code> source bound to <code>Gf180</code>: adapts transistor rules, contacts, vias and metal widths while passing all 8 assertions."
+  },
+  "shows": [
+   {
+    "en": "GF180MCU"
+   },
+   {
+    "en": "Cross-PDK cell"
+   },
+   {
+    "en": "8 assertions"
+   }
+  ]
+ },
+ {
+  "id": "opdk-gf180mcu",
+  "project": "opdk-gf180mcu",
+  "entry": "gf",
+  "pdk": "gf180mcu",
+  "group": "open-pdk",
+  "title": {
+   "en": "GF180MCU device library"
+  },
+  "summary": {
+   "en": "Explore MOS generators, guard rings and a MIM capacitor. Compare abutted inverters with the high-voltage and mixed-voltage cells above them."
+  },
+  "shows": [
+   {
+    "en": "GF180MCU"
+   },
+   {
+    "en": "Process interface"
+   },
+   {
+    "en": "Layer styles"
+   }
+  ]
+ },
+ {
+  "id": "opdk-sky130",
+  "project": "opdk-sky130",
+  "entry": "sky",
+  "pdk": "sky130",
+  "group": "open-pdk",
+  "title": {
+   "en": "SKY130 device library"
+  },
+  "summary": {
+   "en": "Explore MOS generators, guard rings and a MIM capacitor. Compare abutted inverters with the high-voltage and mixed-voltage cells above them."
+  },
+  "shows": [
+   {
+    "en": "SKY130"
+   },
+   {
+    "en": "Process interface"
+   },
+   {
+    "en": "Layer styles"
+   }
+  ]
+ },
+ {
+  "id": "opdk-ota2-gf",
+  "project": "opdk-ota2",
+  "entry": "gf_ota2",
+  "pdk": "gf180mcu",
+  "group": "open-pdk",
+  "title": {
+   "en": "OTA2 on GF180MCU"
+  },
+  "summary": {
+   "en": "Follow the five transistors in <code>ota.spi</code> into matched finger groups. At full depth all 25 design-intent assertions are satisfied, including the MIM plate isolation check."
+  },
+  "shows": [
+   {
+    "en": "GF180MCU"
+   },
+   {
+    "en": "SPICE netlist"
+   },
+   {
+    "en": "25 assertions"
+   }
+  ]
+ },
+ {
+  "id": "opdk-ota2-sky",
+  "project": "opdk-ota2",
+  "entry": "sky_ota2",
+  "pdk": "sky130",
+  "group": "open-pdk",
+  "title": {
+   "en": "OTA2 on SKY130"
+  },
+  "summary": {
+   "en": "Follow the five transistors in <code>ota.spi</code> into matched finger groups. At full depth all 25 design-intent assertions are satisfied, including the MIM plate isolation check."
+  },
+  "shows": [
+   {
+    "en": "SKY130"
+   },
+   {
+    "en": "SPICE netlist"
+   },
+   {
+    "en": "25 assertions"
+   }
+  ]
+ },
+ {
+  "id": "array-gf",
+  "project": "arrays",
+  "entry": "gf_array",
+  "pdk": "gf180mcu",
+  "group": "scenario",
+  "title": {
+   "en": "GF180MCU device array"
+  },
+  "summary": {
+   "en": "Load <code>ARRAY</code> from a mounted library. The same 4 × 2 array uses the bounding box of each process’s two-finger NMOS to set both pitches."
+  },
+  "shows": [
+   {
+    "en": "GF180MCU"
+   },
+   {
+    "en": "Two roots"
+   },
+   {
+    "en": "Array reference"
+   }
+  ]
+ },
+ {
+  "id": "array-sky",
+  "project": "arrays",
+  "entry": "sky_array",
+  "pdk": "sky130",
+  "group": "scenario",
+  "title": {
+   "en": "SKY130 device array"
+  },
+  "summary": {
+   "en": "Load <code>ARRAY</code> from a mounted library. The same 4 × 2 array uses the bounding box of each process’s two-finger NMOS to set both pitches."
+  },
+  "shows": [
+   {
+    "en": "SKY130"
+   },
+   {
+    "en": "Two roots"
+   },
+   {
+    "en": "Array reference"
+   }
+  ]
+ }
+]

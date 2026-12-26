@@ -1,0 +1,54 @@
+{
+  "name": "@laylark/runtime",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Host-driven Laylark evaluation, verification and display sessions for WebAssembly",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/layout-lark/laylark.git",
+    "directory": "packages/runtime"
+  },
+  "homepage": "https://github.com/layout-lark/laylark#readme",
+  "bugs": {
+    "url": "https://github.com/layout-lark/laylark/issues"
+  },
+  "keywords": [
+    "laylark",
+    "ic-layout",
+    "gdsii",
+    "eda",
+    "analog-layout",
+    "wasm",
+    "webassembly"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./worker": {
+      "types": "./worker.d.ts",
+      "import": "./worker.js"
+    },
+    "./wasm": "./laylark_wasm.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "*.js",
+    "*.d.ts",
+    "laylark_wasm.wasm",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/runtime.test.js"
+  }
+}

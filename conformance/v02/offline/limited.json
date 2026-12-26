@@ -1,0 +1,25 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "."
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "distinct.lyk",
+  "netlist_map": {
+    "sch": {
+      "path": "main.sp",
+      "roots": [
+        "left",
+        "right"
+      ],
+      "format": "spice"
+    }
+  },
+  "check_level": "full",
+  "resource_limits": {
+    "max_occurrences": 1
+  }
+}

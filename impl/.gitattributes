@@ -1,0 +1,6 @@
+# Text is stored and checked out with LF line ends on every platform, so tests that embed or read
+# files see the same bytes on Windows, Linux and wasm32 (toolchain.md 1, 11).
+* text=auto eol=lf
+*.gds binary
+*.bin binary
+*.wasm binary

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: an earlier argument that fails to evaluate is reported first
+# expect: error E2-1
+# clauses: 5.6.2
+# ruling: entry argument shape, lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(
+    tech=lyk_Tech,
+    libname=1 // 0,  # <- error
+    gds_roots=[],
+    dbu=0.001,
+    grid=0.005
+)
+def lyk_entry():
+    place(TOP())

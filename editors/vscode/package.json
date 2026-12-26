@@ -1,0 +1,51 @@
+{
+  "name": "laylark",
+  "displayName": "Laylark",
+  "description": "Syntax highlighting and a local language client for Laylark layout sources.",
+  "version": "0.1.0",
+  "publisher": "layout-lark",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:laylark"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "languages": [{
+      "id": "laylark",
+      "aliases": ["Laylark"],
+      "extensions": [".lyk"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "laylark",
+      "scopeName": "source.laylark",
+      "path": "./syntaxes/laylark.tmLanguage.json"
+    }],
+    "configuration": {
+      "title": "Laylark",
+      "properties": {
+        "laylark.serverPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "laylark",
+          "description": "Executable providing the lsp subcommand. Reload after changes."
+        },
+        "laylark.workspaceLoading": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": false,
+          "description": "Grant the single open local folder to the server. Loading runs top-level Laylark code. Reload after changes."
+        },
+        "laylark.packagePaths": {
+          "type": "array",
+          "scope": "machine",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Package search directories relative to the granted folder, with forward slashes."
+        }
+      }
+    }
+  }
+}

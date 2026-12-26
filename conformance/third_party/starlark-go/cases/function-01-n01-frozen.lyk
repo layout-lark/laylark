@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 33-48 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+def squares():
+    x = [0]
+    def f():
+      x[0] += 1
+      return x[0] * x[0]
+    return f
+
+sq = squares()
+skip_check(sq(), 1)
+skip_check(sq(), 4)
+skip_check(sq(), 9)
+skip_check(sq(), 16)
+
+sq2 = sq

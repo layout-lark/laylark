@@ -1,249 +1,249 @@
-# 第 10 章　GDS 数据模型与输出
+# Chapter 10 GDS Data Model and Output
 
-本章规定 Laylark 所对应的 GDSII 数据模型（库头、结构、七类元素、属性与单位）、`REAL8` 实数字段的精确有理数与正规化约束、坐标范围与单记录点数上限、文字与字节编码、缺省字段等价约定、从根可达性与输出前提，以及基于 Calma *GDSII Stream Format Manual* Release 6.0（B97E060，1987-02）的逐记录、逐字段三档支持表和 Laylark 扩展表。
+This chapter specifies the GDSII data model corresponding to Laylark (library header, structures, seven element types, properties, and units), exact rational and normalization constraints on `REAL8` floating-point fields, coordinate bounds and single-record point limits, text and raw byte encodings, default-field equivalence rules, root reachability and output prerequisites, as well as the record-by-record and field-by-field three-tier support table and Laylark extension table grounded in the Calma *GDSII Stream Format Manual* Release 6.0 (B97E060, 1987-02).
 
-## 10.1 GDS 数据模型总览
+## 10.1 GDS Data Model Overview
 
-10.1.1 Laylark 的输出数据模型严格遵循 Calma GDSII Release 6.0 二进制流文法（手册第 5-2 页），完整覆盖下列层次、出现次序与元素：
+10.1.1 Laylark's output data model strictly follows the Calma GDSII Release 6.0 binary stream grammar (Manual p. 5-2), covering the following hierarchy levels, record orderings, and elements:
 
-- **库（Library）**：按文法次序由 `HEADER`、`BGNLIB`、可选前组库头 `[LIBDIRSIZE] [SRFNAME] [LIBSECUR]`、`LIBNAME`、可选后组库头 `[REFLIBS] [FONTS] [ATTRTABLE] [GENERATIONS] [FORMAT [{MASK}+ ENDMASKS]]`、`UNITS`、零个或多个结构以及 `ENDLIB` 组成；其中 `FORMAT == 1` 时必须包含至少一条 `MASK` 记录并紧随 `ENDMASKS`，`FORMAT == 0` 或省略时不得出现 `MASK` 与 `ENDMASKS`（违反次序或配对条件报 `E10-4`）；
-- **结构（Structure）**：由 `BGNSTR`、`STRNAME`、可选结构级记录 `[STRCLASS]`、零个或多个元素以及 `ENDSTR` 组成；结构名规则与同名合并见第 11 章；
-- **七类元素**：`BOUNDARY`、`BOX`、`PATH`、`TEXT`、`NODE`、`SREF`、`AREF`，各自以 `ENDEL` 结束；
-- **通用元素字段与属性**：可选 `ELFLAGS`（2 字节大端位域，有效掩码 `0x0003`，见 10.6.2）、`PLEX`（32 位有符号整数）以及零对或多对有序的 `PROPATTR`（16 位无符号属性编号 `0..65535`，单元素内唯一，见 10.6.3）/`PROPVALUE`（属性字符串值）。`PROPATTR`/`PROPVALUE` **仅允许**出现在元素内部；库级或结构级属性以及单个元素拆分多条 `XY` 记录属主流工具非默认写法，Laylark 不支持，读到报 `E10-4`（10.6.3）。
+- **Library**: consists in grammar order of `HEADER`, `BGNLIB`, optional pre-`LIBNAME` header records `[LIBDIRSIZE] [SRFNAME] [LIBSECUR]`, `LIBNAME`, optional post-`LIBNAME` header records `[REFLIBS] [FONTS] [ATTRTABLE] [GENERATIONS] [FORMAT [{MASK}+ ENDMASKS]]`, `UNITS`, zero or more structures, and `ENDLIB`; whenever `FORMAT == 1`, at least one `MASK` record followed immediately by `ENDMASKS` must appear, whereas when `FORMAT == 0` or `FORMAT` is omitted, neither `MASK` nor `ENDMASKS` may appear (violating grammar order or pairing conditions reports `E10-4`);
+- **Structure**: consists of `BGNSTR`, `STRNAME`, optional structure-level `[STRCLASS]`, zero or more elements, and `ENDSTR`; structure naming rules and same-name merging are specified in Chapter 11;
+- **Seven element types**: `BOUNDARY`, `BOX`, `PATH`, `TEXT`, `NODE`, `SREF`, and `AREF`, each terminated by `ENDEL`;
+- **Common element fields and properties**: optional `ELFLAGS` (2-byte big-endian bitfield, valid mask `0x0003`, see 10.6.2), `PLEX` (32-bit signed integer), and zero or more ordered pairs of `PROPATTR` (16-bit unsigned attribute number `0..65535`, unique within an element, see 10.6.3) / `PROPVALUE` (property string value). `PROPATTR`/`PROPVALUE` **may appear only** inside elements; library-level or structure-level properties, as well as splitting a single element across multiple `XY` records, are non-default tool encodings not supported by Laylark and report `E10-4` upon reading (10.6.3).
 
-10.1.2 GDS 记录中的 2 字节层号与类型号字段（`LAYER`、`DATATYPE`、`TEXTTYPE`、`BOXTYPE`、`NODETYPE`）在 Laylark 中一律按无符号 16 位整数范围 `0..65535` 编解码（第 7 章 7.1.3，见 10.6.3 扩展表）。只有不含负编号的普通层元素（经本 cell 负片裁剪后）才写入 GDS 流；负片层与全部非输出特殊层（`L <= -1`）均不写出（显式外框声明 `set_bbox(box)` 仅决定结构元数据 `s.bbox()`，不写出 GDS 记录，第 7 章 7.1.2、第 8 章 8.5.1）。
+10.1.2 The 2-byte layer and type fields in GDS records (`LAYER`, `DATATYPE`, `TEXTTYPE`, `BOXTYPE`, `NODETYPE`) are always encoded and decoded in Laylark as unsigned 16-bit integers in `0..65535` (Chapter 7, 7.1.3; see extension table in 10.6.3). Only elements on ordinary layers without negative numbers (after negative-layer clipping in their enclosing cell) are written into the GDS stream; negative layers and all non-output special layers (`L <= -1`) are never emitted (an explicit bounding-box declaration `set_bbox(box)` determines structure metadata `s.bbox()` only and emits no GDS records, Chapter 7, 7.1.2; Chapter 8, 8.5.1).
 
-10.1.3 凡落入 10.6 节支持表范围内的合法 GDSII 文件，均应支持与原文件**记录等价**（10.6.4、第 19 章）的无损往返（外部 GDS 原样往返是对实现的一致性测试要求，见第 19 章，不再作为语言内的 `@entry` 模式）：
+10.1.3 Every valid GDSII file falling within the support tables of Section 10.6 must support lossless round-tripping **record-equivalent** to the original file (10.6.4, Chapter 19) (verbatim external GDS round-tripping is an implementation conformance test requirement in Chapter 19 rather than an in-language `@entry` mode):
 
-1. **外部 GDS 引用路径（第 12 章）**：使用不改变层号与结构名的恒等映射配置（及一致性测试往返路径），无损保留 10.6.2 中全部“两路径均支持”及“仅外部引用原样保留”的记录与字段；
-2. **源码逐元素构造路径**：使用第 6 章 6.2.7 与第 8 章 8.1 节的记录级构造，将原文件逐元素写为放置语句并在入口给出与原文件一致的库头声明（含显式指定的 `UNITS` 双 `REAL8` 或原始 16 字节，10.2.6），无损表达 10.6.2 中全部“两路径均支持”的记录与字段。结构名例外：源码路径新生成的结构名只能取第 11 章 11.2.1 的范围 `[A-Za-z0-9_]{1,32}`；原文件中超出该范围的结构名，只能经外部引用路径作为保留的原名写出（第 11 章 11.2.2）。
+1. **External GDS reference path (Chapter 12)**: using an identity mapping configuration that preserves layer numbers and structure names (and the conformance test round-trip path), losslessly preserving all records and fields marked either "Supported on both paths" or "Preserved verbatim via external reference only" in 10.6.2;
+2. **Element-by-element source construction path**: using the record-level constructors of Chapter 6, 6.2.7 and Chapter 8, Section 8.1 to write each element of the original file as a placement statement while declaring matching library header records on the entry (including explicitly specified dual-`REAL8` or raw 16-byte `UNITS`, 10.2.6), losslessly expressing all records and fields marked "Supported on both paths" in 10.6.2. Exception for structure names: structure names newly generated on the source path are restricted to `[A-Za-z0-9_]{1,32}` per Chapter 11, 11.2.1; structure names in an original file outside that character set or length can only be emitted as preserved original names via the external reference path (Chapter 11, 11.2.2).
 
-## 10.2 库头记录、`REAL8` 与单位（`UNITS`）
+## 10.2 Library Header Records, `REAL8`, and Units (`UNITS`)
 
-10.2.1 **库头来源**：输出 GDS 的库头记录取自本次求值选定入口的声明（第 5 章）。入口至少确定库名 `LIBNAME`、GDS 版本号 `HEADER`（默认 `600`，对应 Release 6.0）以及单位 `UNITS`（常规生成时由入口声明的精确 `dbu`，即系统常量 `DBU`，导出；外部引用往返或源码逐元素提升时可显式指定源库原始 `UNITS`，其隐含的物理 `dbu` 须等于入口的 `dbu`，见 10.2.6）。
+10.2.1 **Origin of Library Header Records**: The library header records of an output GDS come from the declaration of the selected entry for the evaluation (Chapter 5). An entry determines at minimum the library name `LIBNAME`, the GDS version `HEADER` (default `600`, corresponding to Release 6.0), and `UNITS` (derived during ordinary generation from the exact `dbu` declared on the entry, i.e. the system constant `DBU`; for external-reference round-tripping or element-by-element source lifting, the source library's raw `UNITS` may be specified explicitly provided its implied physical `dbu` matches the entry's `dbu`, see 10.2.6).
 
-10.2.2 **受支持库头记录的往返与比较**：除 `BGNLIB` 与 `BGNSTR` 中的时间戳字段外，10.6.2 支持表允许的全部库头记录——按 Calma Release 6.0 文法分为 `LIBNAME` 之前的 `[LIBDIRSIZE]`、`[SRFNAME]`、`[LIBSECUR]`（仅外部引用原样保留）与 `LIBNAME` 之后的 `[REFLIBS]`、`[FONTS]`、`[ATTRTABLE]`、`[GENERATIONS]`（两路径均支持）及 `[FORMAT [{MASK}+ ENDMASKS]]`（仅外部引用原样保留），连同必选 `HEADER`、`LIBNAME`、`UNITS`——均保留在数据模型中，并全部参与往返与记录等价比较（10.6.4、第 19 章）。手册标为未发布的 `STYPTABLE`（`0x24`）不属于合法库头，读到报 `E10-4`（10.6.2）。
+10.2.2 **Round-Tripping and Comparison of Supported Header Records**: Aside from timestamp fields in `BGNLIB` and `BGNSTR`, all library header records permitted by the 10.6.2 support table—partitioned by the Calma Release 6.0 grammar into pre-`LIBNAME` `[LIBDIRSIZE]`, `[SRFNAME]`, `[LIBSECUR]` (preserved verbatim via external reference only) and post-`LIBNAME` `[REFLIBS]`, `[FONTS]`, `[ATTRTABLE]`, `[GENERATIONS]` (supported on both paths) plus `[FORMAT [{MASK}+ ENDMASKS]]` (preserved verbatim via external reference only), together with mandatory `HEADER`, `LIBNAME`, and `UNITS`—are retained in the data model and participate in round-tripping and record equivalence comparison (10.6.4, Chapter 19). `STYPTABLE` (`0x24`), marked unreleased in the manual, is not a valid library header record and reports `E10-4` upon reading (10.6.2).
 
-10.2.3 **常规生成库中的可选库头记录**：当入口未显式声明某可选库头记录时，常规生成的 GDS 库省略该记录，不得为缺席的 `REFLIBS`、`FONTS`、`ATTRTABLE` 臆造空记录；省略 `GENERATIONS` 与 `FORMAT` 在记录等价比较中分别等价于 GDSII 6.0 标准缺省值 `3` 与 `0`（10.4.5）。两路径均支持的可选库头（`REFLIBS`、`FONTS`、`ATTRTABLE`、`GENERATIONS`）在入口中的声明语法见第 5 章。
+10.2.3 **Optional Header Records in Newly Generated Libraries**: When an entry does not explicitly declare an optional library header record, an ordinarily generated GDS library omits that record and must not fabricate empty records for absent `REFLIBS`, `FONTS`, or `ATTRTABLE`; omitting `GENERATIONS` and `FORMAT` is equivalent in record equivalence comparison to the GDSII 6.0 standard defaults `3` and `0`, respectively (10.4.5). Entry declaration syntax for optional headers supported on both paths (`REFLIBS`, `FONTS`, `ATTRTABLE`, `GENERATIONS`) is specified in Chapter 5.
 
-10.2.4 **时间戳处理**：`BGNLIB` 与 `BGNSTR` 中的修改/访问时间戳不参与几何等价与记录等价比较（10.6.4、第 19 章）；实现写出时间戳的具体值未规定（建议同一实现版本写入固定常量时间戳以获得确定字节流，附录 F）。
+10.2.4 **Timestamp Handling**: Modification and access timestamps in `BGNLIB` and `BGNSTR` do not participate in geometric equivalence or record equivalence comparison (10.6.4, Chapter 19); the concrete timestamp values emitted by an implementation are unspecified (implementations should emit fixed constant timestamps within a given version to produce deterministic byte streams; see Appendix F).
 
-10.2.5 **GDS `REAL8` 正规化实数编码与舍入规则**：GDSII 中 `UNITS`、`MAG` 与 `ANGLE` 采用 8 字节大端序以 16 为底的正规化浮点实数格式（`REAL8`）：
+10.2.5 **GDS `REAL8` Normalized Floating-Point Encoding and Rounding Rules**: `UNITS`, `MAG`, and `ANGLE` in GDSII use the 8-byte big-endian base-16 normalized floating-point format (`REAL8`):
 
-- **唯一零编码**：精确值 `0` 必须编码为 8 字节全零 `0x00 * 8`；尾数为 0 但指数或符号位非零的字节串（如 `41 00 00 00 00 00 00 00`）是非正规编码，写出时绝不得产生，读入时按格式损坏报 `E10-4`；
-- **非零正规编码**：首字节最高位为符号位 $s \in \{0, 1\}$（`1` 为负），低 7 位为偏置 64 的指数 $e \in [0, 127]$（实际指数 $E = e - 64 \in [-64, 63]$），后 7 字节为 56 位大端无符号整数尾数 $m$，且**必须正规化**满足 $2^{52} \le m < 2^{56}$（即尾数最高十六进制位非零，`0x10_0000_0000_0000 <= m <= 0xFF_FFFF_FFFF_FFFF`），其精确数学值为：
+- **Unique zero encoding**: exact `0` must be encoded as eight zero bytes `0x00 * 8`; byte sequences with a zero mantissa but nonzero exponent or sign bit (such as `41 00 00 00 00 00 00 00`) are unnormalized encodings that must never be emitted and must report `E10-4` as corrupted streams upon reading;
+- **Nonzero normalized encoding**: the most significant bit of the first byte is the sign bit $s \in \{0, 1\}$ (`1` for negative), the low 7 bits form the excess-64 exponent $e \in [0, 127]$ (true exponent $E = e - 64 \in [-64, 63]$), and the remaining 7 bytes form a 56-bit big-endian unsigned integer mantissa $m$ that **must be normalized** to satisfy $2^{52} \le m < 2^{56}$ (i.e. a nonzero most significant hexadecimal digit, `0x10_0000_0000_0000 <= m <= 0xFF_FFFF_FFFF_FFFF`), representing the exact mathematical value:
 
 $$v = (-1)^s \cdot \frac{m}{2^{56}} \cdot 16^{e - 64}$$
 
-由此可见，最小正正规 `REAL8` 为 $16^{-65}$（$e = 0, m = 2^{52}$），最大正正规 `REAL8` 为 $(1 - 2^{-56}) \cdot 16^{63}$（$e = 127, m = 2^{56} - 1$）。任意非零有理数 $q = p / d$（最简分数）能被 `REAL8` **精确表示**，当且仅当分母 $d$ 为 2 的幂且正规化后的指数 $e \in [0, 127]$、尾数 $m$ 为满足 $2^{52} \le m < 2^{56}$ 的精确整数。
+Consequently, the smallest positive normalized `REAL8` is $16^{-65}$ ($e = 0, m = 2^{52}$), and the largest positive normalized `REAL8` is $(1 - 2^{-56}) \cdot 16^{63}$ ($e = 127, m = 2^{56} - 1$). A nonzero rational number $q = p / d$ (in lowest terms) is **exact in `REAL8`** if and only if its denominator $d$ is a power of 2 and its normalized exponent $e \in [0, 127]$ and mantissa $m$ form an exact integer satisfying $2^{52} \le m < 2^{56}$.
 
-**`UNITS` 编码的全区间正规化舍入与越界报错**：令最小正正规 `REAL8` 为 $s = 16^{-65}$（$e = 0, m = 2^{52}$），最大正正规 `REAL8` 为 $M = (1 - 2^{-56}) \cdot 16^{63}$（$e = 127, m = 2^{56} - 1$）。当 10.2.6 需要将理论正有理数 $q$ 舍入至最接近的正规 `REAL8` 时，按下列完备分段规则处理（对 `UNITS` 的两个字段分别独立校验）：
+**Full-range normalized rounding and overflow errors for `UNITS` encoding**: Let $s = 16^{-65}$ ($e = 0, m = 2^{52}$) be the smallest positive normalized `REAL8` and $M = (1 - 2^{-56}) \cdot 16^{63}$ ($e = 127, m = 2^{56} - 1$) be the largest positive normalized `REAL8`. Whenever 10.2.6 rounds a theoretical positive rational $q$ to the nearest normalized `REAL8`, it applies the following complete piecewise rule independently to each of the two `UNITS` fields:
 
-1. $q$ 恒为正：`dbu` 由入口声明的检查保证为正（`E5-4`，第 5 章 5.6.2），不会出现 $q \le 0$；
-2. 若 $0 < q < s$（零与最小正正规值之间的不连续区间）：若 $q \le s / 2$（含恰半步 $q = s / 2$，下溢无法给出合法非零 `UNITS`），报基本错误（`E10-7`）；若 $s / 2 < q < s$，直接取最小正正规值 $s$（即 $e = 0, m = 2^{52}$，不进入负指数）；
-3. 若 $q \ge s$：取唯一整数 $e \ge 0$ 使 $q \cdot 16^{-(e - 64)} \in [1/16, 1)$，对 $q \cdot 16^{-(e - 64)} \cdot 2^{56}$ 取最近整数 $m$，恰好居中（小数部分恰为 $1/2$）时向**偶数尾数**舍入；若舍入进位得 $m = 2^{56}$，重正规化为 $m \leftarrow 2^{52},\, e \leftarrow e + 1$；若最终 $e > 127$（含最大值附近进位上溢），报基本错误（`E10-7`）。
+1. $q$ is strictly positive: entry declaration validation guarantees `dbu > 0` (`E5-4`, Chapter 5, 5.6.2), so $q \le 0$ never arises;
+2. If $0 < q < s$ (the gap between zero and the smallest positive normalized value): if $q \le s / 2$ (including the exact midpoint $q = s / 2$, underflowing so no valid nonzero `UNITS` exists), report basic error `E10-7`; if $s / 2 < q < s$, round directly to the smallest positive normalized value $s$ ($e = 0, m = 2^{52}$, without entering negative exponents);
+3. If $q \ge s$: choose the unique integer $e \ge 0$ such that $q \cdot 16^{-(e - 64)} \in [1/16, 1)$, round $q \cdot 16^{-(e - 64)} \cdot 2^{56}$ to the nearest integer $m$, breaking exact half-way ties (fractional part equal to $1/2$) to the **even mantissa**; if rounding carries to $m = 2^{56}$, renormalize to $m \leftarrow 2^{52},\, e \leftarrow e + 1$; if finally $e > 127$ (including carry overflow near the maximum), report basic error `E10-7`.
 
-10.2.6 **库单位 `UNITS` 与有效 `dbu` 的三类模式**：依据 Calma 手册第 4-3 页，`UNITS` 记录包含两个 `REAL8` 字段：第一字段为“**一个数据库单位等于多少用户单位**”（user-units / dbu；例如用户单位 1 μm、dbu 为 1 nm 时等于 $10^{-3}$），第二字段为“**一个数据库单位等于多少米**”（meters / dbu；例如 1 nm 时等于 $10^{-9}$）。按来源区分下列三种模式（绝不采用“1 ULP 容差”弱化记录比较）：
+10.2.6 **Three Modes for Library `UNITS` and Effective `dbu`**: Per page 4-3 of the Calma manual, a `UNITS` record contains two `REAL8` fields: the first is "**size of a database unit in user units**" (user-units / dbu; e.g. $10^{-3}$ when 1 user unit is 1 μm and dbu is 1 nm), and the second is "**size of a database unit in meters**" (meters / dbu; e.g. $10^{-9}$ for 1 nm). Three modes are distinguished by origin (never weakening record equivalence with a "1-ULP tolerance"):
 
-1. **新生成库（常规模式）**：由入口声明的精确 `dbu`（系统常量 `DBU`，第 5 章 5.6.2；单位 μm；$\text{dbu} > 0$ 由入口声明的检查保证，否则在进入入口之前报 `E5-4`）决定 `UNITS` 与坐标的整数编码（第 8 章 8.2.1）；离网判定按 `GRID`，不按 `DBU`。用户单位固定为 1 μm，因此 `UNITS` 的两个 `REAL8` 字段分别由理论正有理数 `dbu` 与 `dbu / 1000000` 按 10.2.5 分段规则正规化编码（任一字段下溢或上溢报 `E10-7`）；此编码不算隐式舍入，精确 `dbu` 与实际写出的 `UNITS` 均须记入求值报告（第 17 章）；
-2. **恒等往返与源码精确指定模式（覆盖外部引用与源码逐元素提升两条路径）**：外部 GDS 恒等往返时保留源库头 `UNITS` 的原始 16 字节，纯源码逐元素提升时入口（第 5 章）同样允许显式指定源库 `UNITS` 的两个正规 `REAL8` 有理值（或原始 16 字节）原样写出（即使源库用户单位并非 1 μm，也不按 1 μm 重算第一字段）。外部引用路径中，源库的物理数据库单位按第 3 模式的识别规则确定。**一致性判定**：`UNITS` 字段的精确值 $f$ 与目标精确值 $t$ 满足 $\lvert f - t \rvert \le 2^{-50} \cdot t$，即视为同一物理单位；比较第二字段时 $t = \text{dbu} \times 10^{-6}$（米），比较第一字段时取对应的精确值。入口以 `units` 指定时，按此判定检查第二字段与入口的 `dbu`，不满足报第 5 章 `E5-4`。例如 `dbu = 0.001`（1 nm）时 $t = 10^{-9}$ 不能被 `REAL8` 精确表示：按 10.2.5 最近值舍入得到的 `3944B82FA09B5A53`、常见工具写出的截断值 `3944B82FA09B5A52`，以及 KLayout 0.30.6 写出的 `3944B82FA09B5A54`（最接近 $10^{-9}$ 的双精度数的精确 `REAL8`，相对偏差约 $6.2 \times 10^{-17}$）都视为同一物理单位。一致时本次求值的整数编码仍用入口的精确 `dbu`，网格判定用 `GRID`，`UNITS` 只按入口给出的值原样写出。这是物理单位的识别，不是记录比较的容差：记录等价（10.6.4）仍逐字节比较 `UNITS`，本节开头“绝不采用 1 ULP 容差”针对的是记录比较，二者不冲突。入口以 `(uu, dm)` 元组给出 `units` 时，两个值都须能被正规 `REAL8` 精确表示，否则报 `E5-4`；元组形式同样按上述判定检查第二字段；
-3. **混合多来源模式（多次外部 GDS 引用共存，或外部 GDS 与新生成几何共存）**：单个输出 GDS 库仅有唯一库头 `UNITS`（由入口按模式 1 或模式 2 唯一确定输出有效物理 `dbu` 与用户单位）：外部源库的物理 `dbu` 按下列次序**识别**：令 $u$ 为源库 `UNITS` 第二字段的精确值乘以 $10^6$（μm），$\varepsilon = 2^{-50}$，“$a$ 与 $u$ 的相对差不超过 $\varepsilon$”指 $\lvert a - u \rvert \le \varepsilon \cdot u$。（1）`gds_file` 声明了 `dbu=` 时取声明值，声明值与 $u$ 的相对差须不超过 $\varepsilon$，否则报第 12 章 `E12-6`；（2）否则，输出 `dbu` 与 $u$ 的相对差不超过 $\varepsilon$ 时取输出 `dbu`；（3）否则取闭区间 $[u(1 - \varepsilon), u(1 + \varepsilon)]$ 内分母最小的有理数，即区间内的最简有理数，可由连分数精确求得；分母最小者不止一个时取其中最小者。例如 1 nm、5 nm、250 nm 都不能被 `REAL8` 精确表示，按最近值、截断或 KLayout 0.30.6 的写法得到的 $u$ 在第（3）步分别识别为 `1/1000`、`1/200`、`1/4`，因此 5 nm 的源库可以按比例 5 合入 1 nm 的输出。识别出的 `dbu` 记为 $\text{dbu}_{\text{src}}$。这是物理单位的识别，不是记录比较的容差：记录等价（10.6.4）仍逐字节比较 `UNITS`。若 $\text{dbu}_{\text{src}}$ 等于输出 `dbu` 但用户单位不同，其原生坐标无需换算而输出库头采用所选唯一 `UNITS`；若不等，**仅当**源结构的全部原生整数坐标、宽度与延伸按比例 $(\text{dbu}_{\text{src}} / \text{dbu}_{\text{out}})$ 换算后均为精确整数且落在 32 位有符号整数范围内时，才允许精确换算并合入：换算结果不是精确整数报 `E10-7`，是整数但越出 32 位有符号整数范围报 `E10-1`（10.4.1）。严禁隐式舍入，宽松模式也不放宽这一换算（第 0 章 0.4.3 未列此项）。
+1. **Newly generated library (ordinary mode)**: the exact `dbu` declared on the entry (system constant `DBU`, Chapter 5, 5.6.2, in μm; $\text{dbu} > 0$ guaranteed prior to entry execution, otherwise `E5-4`) determines both `UNITS` and integer coordinate encoding (Chapter 8, 8.2.1); off-grid checks use `GRID`, not `DBU`. Because the user unit is fixed at 1 μm, the two `REAL8` fields of `UNITS` are encoded by normalizing the theoretical positive rationals `dbu` and `dbu / 1000000` per the piecewise rule of 10.2.5 (reporting `E10-7` on underflow or overflow of either field); this encoding does not count as implicit coordinate rounding, and both the exact `dbu` and the emitted `UNITS` must be recorded in the evaluation report (Chapter 17);
+2. **Identity round-trip and explicit source specification mode (covering both external references and element-by-element source lifting)**: identity round-tripping of external GDS retains the raw 16 bytes of the source header's `UNITS`, and pure source lifting likewise allows an entry (Chapter 5) to specify explicitly two normalized `REAL8` rational values (or raw 16 bytes) for `UNITS` to be emitted verbatim (without recomputing the first field against a 1 μm user unit even when the source library's user unit differs from 1 μm). On the external reference path, the source library's physical database unit is identified using the recognition rule of Mode 3. **Consistency check**: an exact `UNITS` field value $f$ and target exact value $t$ are recognized as the same physical unit whenever $\lvert f - t \rvert \le 2^{-50} \cdot t$, taking $t = \text{dbu} \times 10^{-6}$ (meters) for the second field and the corresponding exact value for the first field. When an entry specifies `units`, its second field is checked against the entry's `dbu` by this criterion, reporting `E5-4` (Chapter 5) on mismatch. For example, when `dbu = 0.001` (1 nm), $t = 10^{-9}$ is not exact in `REAL8`: `3944B82FA09B5A53` (nearest rounding per 10.2.5), `3944B82FA09B5A52` (truncation emitted by common tools), and `3944B82FA09B5A54` (emitted by KLayout 0.30.6, the exact `REAL8` of the IEEE double closest to $10^{-9}$, relative error $\sim 6.2 \times 10^{-17}$) are all recognized as the same physical unit. Once consistent, integer coordinate encoding for the evaluation still uses the entry's exact `dbu`, grid checks use `GRID`, and `UNITS` is emitted verbatim as specified on the entry. This tolerance applies strictly to physical-unit recognition, not to record comparison: record equivalence (10.6.4) still compares `UNITS` byte for byte, so there is no conflict with forbidding 1-ULP tolerance in record comparison. When an entry gives `units` as a `(uu, dm)` tuple, both values must be exact in normalized `REAL8` (otherwise `E5-4`), and the second field undergoes the same consistency check;
+3. **Mixed multi-source mode (coexisting external GDS references, or external GDS coexisting with newly generated geometry)**: a single output GDS library has a single library header `UNITS` (uniquely determining the output effective physical `dbu` and user unit via Mode 1 or Mode 2 on the entry). Each external source library's physical `dbu` is **identified** in the following priority order: let $u$ be the exact value of the source `UNITS` second field multiplied by $10^6$ (in μm) and let $\varepsilon = 2^{-50}$, where "$a$ differs from $u$ in relative terms by at most $\varepsilon$" means $\lvert a - u \rvert \le \varepsilon \cdot u$: (1) if `gds_file` declares `dbu=`, use the declared value, which must differ from $u$ in relative terms by at most $\varepsilon$ or else report `E12-6` (Chapter 12); (2) otherwise, if the output `dbu` differs from $u$ in relative terms by at most $\varepsilon$, use the output `dbu`; (3) otherwise, pick the rational number with smallest denominator inside the closed interval $[u(1 - \varepsilon), u(1 + \varepsilon)]$—the simplest rational in that interval, computable exactly via continued fractions—breaking ties among equal minimal denominators in favor of the smallest numerator. For instance, 1 nm, 5 nm, and 250 nm cannot be represented exactly in `REAL8`, yet under nearest rounding, truncation, or KLayout 0.30.6's encoding, step (3) identifies $u$ as `1/1000`, `1/200`, and `1/4` respectively, allowing a 5 nm source library to merge cleanly into a 1 nm output by exact factor 5. Denote the identified `dbu` by $\text{dbu}_{\text{src}}$. Again, this is physical-unit recognition, while record equivalence (10.6.4) compares `UNITS` byte for byte. If $\text{dbu}_{\text{src}}$ equals the output `dbu` while user units differ, native coordinates require no scaling and the output header uses the selected single `UNITS`; if $\text{dbu}_{\text{src}} \neq \text{dbu}_{\text{out}}$, exact scaling and merging are permitted **only if** every native integer coordinate, width, and extension of the source structures scales by $(\text{dbu}_{\text{src}} / \text{dbu}_{\text{out}})$ to an exact integer within the signed 32-bit integer range: non-integer scaled results report `E10-7`, and integer results exceeding the 32-bit signed range report `E10-1` (10.4.1). Implicit rounding is strictly forbidden, and lenient mode does not relax this scaling (not listed in Chapter 0, 0.4.3).
 
-## 10.3 七类元素与字段规范
+## 10.3 The Seven Element Types and Field Specifications
 
-10.3.1 **`BOUNDARY`（填充多边形）**：包含 `LAYER`、`DATATYPE`、`XY` 及可选通用字段/属性。`XY` 必须是闭合顶点序列（尾点与首点相同），最少 4 个点（含闭合尾点，对应三角形或 3 点共线退化多边形），最多 8191 个点（10.4.2）。普通 `polygon(pts)`（第 6 章 6.2.2）在构造时剥去至多一个闭合哨兵并要求剩余 $\ge 3$ 点，原样写出为 `BOUNDARY` 时在末尾追加首顶点，从而闭合点数 $\ge 4$。
+10.3.1 **`BOUNDARY` (Filled Polygon)**: Contains `LAYER`, `DATATYPE`, `XY`, and optional common fields/properties. `XY` must be a closed vertex sequence (last point equal to first point) with at least 4 points (including the closing trailing point, corresponding to a triangle or 3-point collinear degenerate polygon) and at most 8191 points (10.4.2). Ordinary `polygon(pts)` (Chapter 6, 6.2.2) strips at most one closing sentinel at construction while requiring $\ge 3$ remaining points, and appends the first vertex when written out verbatim as `BOUNDARY`, ensuring $\ge 4$ closed points.
 
-10.3.2 **区域与多边形写出到 `BOUNDARY` 的拆分规则**：
+10.3.2 **Splitting Rules When Writing Regions and Polygons to `BOUNDARY`**:
 
-- **区域（`Region`，含负片裁剪结果）**：写出为 `BOUNDARY` 时必须遵守第 6 章 6.7 节不变式（不改点集、不引入新顶点），接受带桥边的弱简单多边形；当单块多边形闭合顶点序列超过 8191 点时，实现**必须**仅使用已有顶点将其无损拆分为多个几何等价的 `BOUNDARY` 元素写出（具体切法由实现定义，0.2.3，须在报告中记录稳定算法名及版本，0.2.2）；
-- **普通 `polygon` 超出 8191 点**：当普通 `polygon`（非记录级 `boundary_rec`）未被负片切割但其原始闭合顶点序列超过 8191 点时，按三类情形分别处理：
-  1. **非自相交且有正面积**（转为区域后 $R \neq \emptyset$）：实现**必须**将其转为区域并按上述不变式无损拆分写出（保点集、不报 `E10-2`）；
-  2. **非自相交但零面积退化**（如全部顶点共线、闭合点数超过 8191 的序列）：因 10.6.4 规定零面积 `BOUNDARY` 按逐元素字段比较，不可静默转为空区域丢弃，亦无法在单条 8191 点 `XY` 内保真写出，报基本错误 **`E10-2`**；
-  3. **自相交多边形**（无法转为区域，6.2.3）超过 8191 点：报基本错误 **`E10-2`**；
-- **记录级构造 `boundary_rec`**：显式承诺单条 `BOUNDARY` 原样保真，其闭合点数必须严格在 `4..8191` 之间，越界报 `E10-2`（构造期亦报 `E6-6`）。
+- **Regions (`Region`, including negative-layer clipping results)**: writing out as `BOUNDARY` must obey the invariants of Chapter 6, Section 6.7 (preserving point set and inventing no new vertices), accepting weakly simple polygons with bridge edges; whenever a single polygon's closed vertex sequence exceeds 8191 points, the implementation **must** losslessly decompose it into multiple geometrically equivalent `BOUNDARY` elements using exclusively existing vertices (the exact cut strategy is implementation-defined, 0.2.3, and must record a stable algorithm name and version in the report, 0.2.2);
+- **Ordinary `polygon` exceeding 8191 points**: when an ordinary `polygon` (not record-level `boundary_rec`) is unclipped by negative layers but its raw closed vertex sequence exceeds 8191 points, three cases apply:
+  1. **Non-self-intersecting with positive area** ($R \neq \emptyset$ upon region conversion): the implementation **must** convert it to a region and decompose it losslessly per the invariants above (preserving point set without reporting `E10-2`);
+  2. **Non-self-intersecting but zero-area degenerate** (e.g. an all-collinear sequence exceeding 8191 closed points): because 10.6.4 compares zero-area `BOUNDARY` elements field by field element-wise, it can neither be silently dropped as an empty region nor written faithfully within a single 8191-point `XY`, so basic error **`E10-2`** is reported;
+  3. **Self-intersecting polygon** (not convertible to a region, 6.2.3) exceeding 8191 points: reports basic error **`E10-2`**;
+- **Record-level `boundary_rec`**: explicitly promises single-`BOUNDARY` verbatim fidelity, so its closed point count must lie strictly within `4..8191`, reporting `E10-2` on overflow (and `E6-6` at construction time).
 
-10.3.3 **`BOX`（矩形记录元素）**：包含 `LAYER`、`BOXTYPE`、`XY`（恰好 5 个点构成的闭合轴对齐矩形，首尾相同）及可选通用字段/属性。仅由记录级构造 `box_rec` 或外部 GDS 产生（常规 `box()` 放置后写出为 5 点闭合的 `BOUNDARY`）。`BOX` 仅透传，不参与负片、回读或区域运算（6.2.7、8.3.6），但与记录级 `box_rec` 一样计入结构外框（第 8 章 8.5.1–8.5.2），外部 GDS 中的 `BOX` 也是如此；在几何等价与记录等价中均按元素字段比较（10.6.4）。
+10.3.3 **`BOX` (Box Record Element)**: Contains `LAYER`, `BOXTYPE`, `XY` (a closed axis-aligned rectangle of exactly 5 points with matching first and last points), and optional common fields/properties. Produced exclusively by record-level `box_rec` or external GDS (ordinary `box()` placements emit 5-point closed `BOUNDARY` elements). `BOX` is pass-through only and does not participate in negative layers, readback, or region operations (6.2.7, 8.3.6), yet contributes to structure bounding boxes just like `box_rec` (Chapter 8, 8.5.1–8.5.2), including `BOX` elements in external GDS; compared element-wise by fields under both geometric equivalence and record equivalence (10.6.4).
 
-10.3.4 **`PATH`（路径）**：包含 `LAYER`、`DATATYPE`、`XY`（中心线点序列，2..8191 点）、可选 `WIDTH`（32 位有符号整数，单位 dbu；省略时缺省为 `0`；负值表示不受父引用 `MAG` 缩放的绝对宽度，仅记录级 `path_rec` 与外部 GDS 引用允许负 `WIDTH`，普通 `path()` 要求非负，第 6 章 6.2.4、6.2.7）、可选 `PATHTYPE`（允许值 `0`、`1`、`2`、`4`，缺省 `0`）、`PATHTYPE == 4` 时的可选 `BGNEXTN` 与 `ENDEXTN`（32 位有符号整数，单位 dbu，缺省 `0`）及可选通用字段/属性。
+10.3.4 **`PATH` (Path)**: Contains `LAYER`, `DATATYPE`, `XY` (centerline point sequence, 2..8191 points), optional `WIDTH` (32-bit signed integer in dbu; defaults to `0` when omitted; negative values denote absolute width unscaled by parent reference `MAG`, permitted only in record-level `path_rec` and external GDS references whereas ordinary `path()` requires non-negative width, Chapter 6, 6.2.4 and 6.2.7), optional `PATHTYPE` (permitted values `0`, `1`, `2`, `4`, default `0`), optional `BGNEXTN` and `ENDEXTN` when `PATHTYPE == 4` (32-bit signed integers in dbu, default `0`), and optional common fields/properties.
 
-10.3.5 **`TEXT`（文字）**：包含 `LAYER`、`TEXTTYPE`、`XY`（恰好 1 个点）、`STRING`（文字内容，字节长度上限见 10.4.3），以及可选 `PRESENTATION`（2 字节大端位域，有效掩码 `0x003F`，缺省 `0`）、`PATHTYPE`（缺省 `0`）、`WIDTH`（32 位有符号整数，缺省 `0`，允许负绝对宽度）、`STRANS`（2 字节大端位域：掩码 `0x8000` 为 `reflect`、`0x0004` 为 `abs_mag`、`0x0002` 为 `abs_angle`，保留位 `0x7FF9` 须为 0，缺省 `0`）、`MAG`（缺省 `1`）、`ANGLE`（缺省 `0`）与通用字段/属性（`ELFLAGS`、`PLEX`、`props`）；上述全部字段在外部引用与源码 `text_rec`（6.2.7）两条路径中均完整支持（`text_rec` 在恒等姿态与纯平移下逐字段保留原始 `ANGLE`，6.4.2–6.4.3）。
+10.3.5 **`TEXT` (Text)**: Contains `LAYER`, `TEXTTYPE`, `XY` (exactly 1 point), `STRING` (text payload, byte-length limit in 10.4.3), and optional `PRESENTATION` (2-byte big-endian bitfield, valid mask `0x003F`, default `0`), `PATHTYPE` (default `0`), `WIDTH` (32-bit signed integer, default `0`, negative absolute width permitted), `STRANS` (2-byte big-endian bitfield: mask `0x8000` for `reflect`, `0x0004` for `abs_mag`, `0x0002` for `abs_angle`; reserved bits `0x7FF9` must be 0; default `0`), `MAG` (default `1`), `ANGLE` (default `0`), and common fields/properties (`ELFLAGS`, `PLEX`, `props`). High-level `text(pos, string, *, height=None, angle=None, align=None, reflect=False)` (Chapter 6, 6.2.6) emits `PRESENTATION` (`align` mapped to `0x0000`–`0x000a`), `STRANS` (`0x8000` when `reflect=True`; `0x0000` when `reflect=False` and either `height` or nonzero `angle` is given), `MAG` (`height`), and `ANGLE` (nonzero normalized `angle`) for non-default optional arguments, omitting all optional transformation and alignment records when all four arguments are at their defaults; the complete underlying field set is supported on both the external reference path and source `text_rec` (6.2.7) (`text_rec` preserves raw `ANGLE` field by field under identity orientation and pure translation, 6.4.2–6.4.3; when read via `gds_file`, UTF-8 text containing only the four base records reconstructs as an ordinary unstyled `Text`, whereas text carrying any optional extended record is retained as a lossless `RecordShape`).
 
-10.3.6 **`NODE`（节点）**：包含 `LAYER`、`NODETYPE`、`XY`（1..50 个点，GDSII 6.0 上限为 50 点）及可选通用字段/属性。`NODE` 原样写出并参与记录等价与几何等价（按元素字段比，10.6.4），但不参与负片、回读、外框或任何电气/几何断言检查。
+10.3.6 **`NODE` (Node)**: Contains `LAYER`, `NODETYPE`, `XY` (1..50 points, matching the GDSII 6.0 limit of 50 points), and optional common fields/properties. `NODE` is emitted verbatim and participates in both record equivalence and geometric equivalence (compared by element fields, 10.6.4), but does not participate in negative layers, readback, bounding boxes, or any electrical/geometric assertion checking.
 
-10.3.7 **`SREF`（结构引用）与 `AREF`（阵列引用）**：
+10.3.7 **`SREF` (Structure Reference) and `AREF` (Array Reference)**:
 
-- **`SREF`**：包含 `SNAME`（目标结构名）、`XY`（1 个原生点，即引用原点），以及可选 `STRANS`（2 字节大端掩码：`0x8000` 镜像 `reflect`、`0x0004` 绝对放大 `abs_mag`、`0x0002` 绝对角度 `abs_angle`，保留位 `0x7FF9` 须为 0，缺省 `0`）、`MAG`（正数，缺省 `1`）、`ANGLE`（逆时针角度，单位度，缺省 `0`）与通用字段/属性（`ELFLAGS`、`PLEX`、`props`）；
-- **`AREF`**：包含 `SNAME`、`COLROW`（两个 16 位正整数 `(cols, rows)`，取值范围 `1..32767`，`int` 整数越界报 `E10-5`；源码中 `cols` 或 `rows` 运行时类型不是 `int`——含任意 `num` 如 `2.0`、`3 / 2`——一律报 `E2-2`）、`XY`（恰好 3 个原生点：原点 $P_0$、列端点 $P_1$、行端点 $P_2$），以及可选 `STRANS`/`MAG`/`ANGLE` 与通用字段/属性（`ELFLAGS`、`PLEX`、`props`）。`AREF` 始终按三个原生点与行列数存储、写出和比较，**不展开**为多个 `SREF`。语言写出的 `AREF`，其单元步距 $(P_1 - P_0) / \text{cols}$ 与 $(P_2 - P_0) / \text{rows}$ 就是源码给出的 `col_step`、`row_step`，必须在网格 `GRID` 上（第 8 章 8.1.4、8.2.2）；外部 GDS 中的 `AREF` 原样保留，单元步距可以是分数，不按 `GRID` 重判（第 12 章 12.5.1）。
+- **`SREF`**: contains `SNAME` (target structure name), `XY` (1 native point, the reference origin), and optional `STRANS` (2-byte big-endian mask: `0x8000` reflection `reflect`, `0x0004` absolute magnification `abs_mag`, `0x0002` absolute angle `abs_angle`; reserved bits `0x7FF9` must be 0; default `0`), `MAG` (positive, default `1`), `ANGLE` (counterclockwise angle in degrees, default `0`), and common fields/properties (`ELFLAGS`, `PLEX`, `props`);
+- **`AREF`**: contains `SNAME`, `COLROW` (two 16-bit positive integers `(cols, rows)` in `1..32767`, reporting `E10-5` on `int` range overflow; in source code, any runtime type other than `int` for `cols` or `rows`—including any `num` such as `2.0` or `3 / 2`—reports `E2-2`), `XY` (exactly 3 native points: origin $P_0$, column endpoint $P_1$, row endpoint $P_2$), and optional `STRANS`/`MAG`/`ANGLE` and common fields/properties (`ELFLAGS`, `PLEX`, `props`). `AREF` is always stored, emitted, and compared via its three native points and column/row counts and is **never expanded** into individual `SREF` records. For an `AREF` emitted by the language, its unit steps $(P_1 - P_0) / \text{cols}$ and $(P_2 - P_0) / \text{rows}$ equal the source `col_step` and `row_step` and must lie on `GRID` (Chapter 8, 8.1.4 and 8.2.2); `AREF` elements in external GDS are preserved verbatim, where unit steps may be fractional and are not re-checked against `GRID` (Chapter 12, 12.5.1).
 
-上述 `SREF`/`AREF` 的全部字段在外部引用与源码结构放置（第 8 章 8.1.2、8.1.5）两条路径中均完整支持。
+All `SREF`/`AREF` fields above are supported in full on both the external reference path and source structure placement (Chapter 8, 8.1.2 and 8.1.5).
 
-10.3.8 **`MAG` 与 `ANGLE` 的精确 `REAL8` 约束**：在 `SREF`、`AREF` 或 `TEXT` 中指定的任意非缺省 `MAG`（必须 $> 0$）或 `ANGLE` 值，必须是 10.2.5 定义的正规 GDS `REAL8` **能够精确表示的有理数**；传入非正 `MAG`（`mag <= 0`，与第 8 章 8.1.5 一致）或不能精确表示为 `REAL8` 的有理数（例如 `mag=1/3`、`angle=1/10`）是基本错误（`E10-3`），用户必须显式取整为可精确表示的 `REAL8` 有理数后再传入。
+10.3.8 **Exact `REAL8` Constraint on `MAG` and `ANGLE`**: Any non-default `MAG` (must be $> 0$) or `ANGLE` specified on `SREF`, `AREF`, or `TEXT` must be a **rational number exactly representable** in normalized GDS `REAL8` as defined in 10.2.5; passing a non-positive `MAG` (`mag <= 0`, consistent with Chapter 8, 8.1.5) or a rational not exact in `REAL8` (such as `mag=1/3` or `angle=1/10`) is a basic error (`E10-3`), requiring the user to round explicitly to an exact `REAL8` rational before passing it.
 
-## 10.4 格式上限、编码、未知记录与缺省值等价
+## 10.4 Format Limits, Encodings, Unknown Records, and Default-Value Equivalence
 
-10.4.1 **32 位有符号整数上限**：所有写入 GDS 的坐标分量（`XY` 中的每个 $x$ 与 $y$）以及 `WIDTH`、`BGNEXTN`、`ENDEXTN`（换算为 dbu 整数后）必须位于 32 位有符号整数闭区间 $[-2^{31}, 2^{31} - 1]$（即 `-2147483648..2147483647`）内。越界按实际触发的阶段报错：放置时（含负片裁剪后）换算得到的整数已越界，在放置处报第 8 章 `E8-2`；读入外部 GDS 并换算数据库单位后得到的整数越界（第 12 章 12.5.1），以及写出时才发现的越界，报 `E10-1`。
+10.4.1 **32-Bit Signed Integer Bounds**: Every coordinate component written to GDS (each $x$ and $y$ in `XY`) together with `WIDTH`, `BGNEXTN`, and `ENDEXTN` (after scaling to dbu integers) must lie within the closed 32-bit signed integer interval $[-2^{31}, 2^{31} - 1]$ (`-2147483648..2147483647`). Overflows report the error code of the phase where they occur: integers overflowing at placement time (including after negative-layer clipping) report `E8-2` (Chapter 8) at the placement site; integers overflowing when scaling database units on external GDS import (Chapter 12, 12.5.1), or overflows discovered only during GDS output emission, report `E10-1`.
 
-10.4.2 **单条 `XY` 记录点数上限与单元素单 `XY` 约束**：GDSII 记录头的 2 字节无符号长度字段上限为 65534 字节（偶数对齐，扣除 4 字节记录头后载荷最多 65530 字节，每点占 8 字节），因此 Laylark 将单条 `BOUNDARY` 或 `PATH` 的 `XY` 记录上限扩展至 $\lfloor 65530 / 8 \rfloor = 8191$ 个点（相对 Calma 手册 200 点传统上限的显式扩展，10.6.3；含 `BOUNDARY` 闭合尾点）。每个元素**有且仅有一条** `XY` 记录（主流工具非默认选项产生的“单个元素拆成多条 `XY` 记录”不支持，读到报 `E10-4`）。单条记录级 `BOUNDARY` 或 `PATH` 超出 8191 点（或 `BOX` 非 5 点、`NODE` 超出 50 点）报 `E10-2`；区域及普通非自相交有面积多边形超限时按 10.3.2 拆分为多个 `BOUNDARY` 元素无损写出。
+10.4.2 **Single-`XY`-Record Point Limit and One-`XY`-per-Element Constraint**: Because the 2-byte unsigned record-header length field in GDSII has a maximum even-aligned value of 65534 bytes (leaving at most 65530 payload bytes after the 4-byte record header, at 8 bytes per point), Laylark extends the single-record `XY` point limit on `BOUNDARY` and `PATH` to $\lfloor 65530 / 8 \rfloor = 8191$ points (an explicit extension beyond the traditional 200-point limit in the Calma manual, 10.6.3, counting the closing trailing point on `BOUNDARY`). Every element has **one and only one** `XY` record (the non-default tool encoding that splits a single element across multiple `XY` records is unsupported and reports `E10-4` upon reading). A single record-level `BOUNDARY` or `PATH` exceeding 8191 points (or a `BOX` without 5 points, or a `NODE` exceeding 50 points) reports `E10-2`; regions and ordinary non-self-intersecting positive-area polygons exceeding 8191 points are split losslessly into multiple `BOUNDARY` elements per 10.3.2.
 
-10.4.3 **字符串记录编码、原始字节、长度上限与属性校验**：
+10.4.3 **String Record Encoding, Raw Bytes, Length Limits, and Property Validation**:
 
-- **偶数长度对齐与互逆编解码**：GDSII 字符串记录（`LIBNAME`、`STRNAME`、`SNAME`、`STRING`、`PROPVALUE` 等）载荷必须为偶数字节：写出时若逻辑字节序列长度为奇数，必须在末尾追加一个 `0x00` 填充字节；读入时若载荷非空且末尾字节为 `0x00`，剥离末尾这**一个** `0x00` 字节还原逻辑字节序列（例如 `41 00` 还原为 `b"A"`，`41 00 00 00` 还原为 3 字节 `b"A\x00\x00"`）；
-- **源码 `string` 与原始 `bytes` 输入的可逆边界**：由 Laylark 源码 `string` 构造的普通文本与属性字符串按 UTF-8 编码写出，且**禁止包含 NUL（`\x00`）字节**：普通 `text()` 与记录级构造显式传入的文本或属性值含 NUL，在构造处报第 6 章 `E6-6`。外部 GDS 中的原始字节序列（含非 ASCII 或非法 UTF-8 字节）在外部引用路径下原样保留不转码；源码逐元素路径可通过记录级 `text_rec` 与 `props` 传入 `bytes`（第 2 章 2.1.2、第 6 章 6.2.7）精确复现任意原始字节序列（比较单位为逻辑字节序列）。在上述互逆编解码下，**非空、长度为偶数且以 `0x00` 结尾的逻辑 `bytes`**（如 `b"A\x00"` 写出 `41 00` 后读回变为 `b"A"`）无法可逆往返，源码 `bytes` 入口在构造处拒绝此类值并报 `E6-6`；**长度为奇数且以 `0x00` 结尾的逻辑 `bytes`**（如 `b"A\x00\x00"` 写出补零为 `41 00 00 00` 后读回严格复原为 `b"A\x00\x00"`）与空串 `b""` 均完全可逆，**允许**在 `bytes` 入口构造并无损往返；
-- **放宽至 GDS 记录上限的字段长度与属性校验**：主流工具默认设置会写出超出 Release 6.0 传统限值的 `STRING`、`PROPVALUE` 与 `PROPATTR`（10.6.3），Laylark 统一将单条字符串记录（含 `STRING`、`PROPVALUE` 等）的上限放宽至**单条 GDS 记录载荷物理上限 `65530` 字节**（偶数填充后不超过 `65530` 字节），`PROPATTR` 编号放宽为 **16 位无符号整数 `0..65535`**（同一元素内属性号仍须唯一），并取消 Release 6.0 对单元素属性总量的 128/512 字节人为限制。违反上述任一上限或属性号重复时按发现的阶段报错：普通 `text()` 与记录级构造显式传入的值在构造处报 `E6-6`，诊断分别说明非法字符或实际长度；读入外部 GDS 时发现的，以及写出阶段才发现的字符串字段错误，报 `E10-6`。
+- **Even-byte alignment and mutually inverse encoding/decoding**: GDSII string records (`LIBNAME`, `STRNAME`, `SNAME`, `STRING`, `PROPVALUE`, etc.) must have even-byte payloads: on output, if a logical byte sequence has odd length, a single `0x00` padding byte must be appended; on input, if the payload is non-empty and ends with `0x00`, **only that single** trailing `0x00` byte is stripped to recover the logical byte sequence (e.g. `41 00` decodes to `b"A"`, while `41 00 00 00` decodes to the 3-byte `b"A\x00\x00"`);
+- **Reversibility boundary for source `string` and raw `bytes` inputs**: ordinary text and property strings constructed from Laylark `string` values are encoded in UTF-8 and **must not contain NUL (`\x00`) bytes**: NUL characters in text or property values explicitly passed to ordinary `text()` or record-level constructors report `E6-6` (Chapter 6) at construction time. Raw byte sequences in external GDS (including non-ASCII or invalid-UTF-8 bytes) are preserved verbatim without transcoding on the external reference path; on the element-by-element source path, `bytes` values may be passed to record-level `text_rec` and `props` (Chapter 2, 2.1.2; Chapter 6, 6.2.7) to reproduce arbitrary raw byte payloads (compared by logical byte sequence). Under the inverse encoding/decoding rule above, **non-empty even-length logical `bytes` ending in `0x00`** (such as `b"A\x00"`, which writes `41 00` and reads back as `b"A"`) cannot round-trip reversibly and are rejected at construction time on source `bytes` entry points with `E6-6`; **odd-length logical `bytes` ending in `0x00`** (such as `b"A\x00\x00"`, padded to `41 00 00 00` on output and restored to `b"A\x00\x00"` on input) and the empty byte string `b""` are strictly reversible and **permitted** for lossless round-tripping;
+- **Field lengths and property validation relaxed to GDS physical record limits**: because mainstream EDA tools in default configurations emit `STRING`, `PROPVALUE`, and `PROPATTR` values exceeding traditional Release 6.0 limits (10.6.3), Laylark uniformly relaxes single string records (`STRING`, `PROPVALUE`, etc.) up to the **physical single-GDS-record payload limit of `65530` bytes** (at most `65530` bytes after even-byte padding), relaxes `PROPATTR` attribute numbers to **16-bit unsigned integers `0..65535`** (attribute numbers within a single element must still be unique), and removes the artificial 128/512-byte per-element total property limits of Release 6.0. Violating any of these limits or duplicating attribute numbers reports an error according to phase: values explicitly passed to ordinary `text()` or record-level constructors report `E6-6` at construction time (distinguishing illegal characters from actual byte length); violations encountered while reading external GDS or discovered only at GDS output time report `E10-6`.
 
-10.4.4 **不支持的记录类型与损坏流判定**：读入外部 GDS 时，凡遇到下列任一情形一律报基本错误（`E10-4`）：
+10.4.4 **Unsupported Record Types and Corrupted Stream Detection**: When reading external GDS, encountering any of the following conditions immediately reports a basic error (`E10-4`):
 
-1. 10.6.2 支持表中标为“不支持”的记录类型（包括 Release 6.0 未发布或已废弃记录、多盘磁带记录、`REAL4` 数据类型 `0x04` 及任何大于 `0x3B` 的未知/私有记录码）；
-2. 主流工具非默认选项产生、10.6.3 明确列为不支持的写法——包括单个元素拆分多条 `XY` 记录，以及出现在元素之外的库级或结构级 `PROPATTR`/`PROPVALUE`；
-3. 记录头长度字段小于 `4`、为奇数或超出流尾，流被截断，缺少 `ENDLIB`/`ENDSTR`/`ENDEL`，或载荷字节数与该记录类型的固定要求不符；
-4. 违反 10.1.1 库头/结构记录文法次序（如 `LIBDIRSIZE` 出现在 `LIBNAME` 之后、`FORMAT == 1` 缺少 `MASK`/`ENDMASKS` 或 `FORMAT == 0` 附带 `MASK`），出现 10.2.5 禁止的非正规 `REAL8` 编码，或 `ELFLAGS`/`STRANS`/`PRESENTATION` 置位了 10.6.2 规定的保留位；
-5. 同一文件内 `STRNAME` 重复，或 `PATHTYPE` 取 `3` 等不在 `{0, 1, 2, 4}` 中的值。
+1. Any record type marked "Unsupported" in the 10.6.2 support table (including unreleased or discontinued Release 6.0 records, multi-reel tape records, the `REAL4` data type `0x04`, and any unknown/proprietary record code `> 0x3B`);
+2. Non-default tool encodings explicitly listed as unsupported in 10.6.3—namely splitting a single element across multiple `XY` records, or library-level / structure-level `PROPATTR`/`PROPVALUE` outside elements;
+3. A record-header length `< 4`, odd, or extending past end-of-stream; a truncated stream; missing `ENDLIB`/`ENDSTR`/`ENDEL`; or a payload byte length mismatching the fixed size required by that record type;
+4. Violating the library-header or structure grammar order of 10.1.1 (such as `LIBDIRSIZE` after `LIBNAME`, `FORMAT == 1` missing `MASK`/`ENDMASKS`, or `FORMAT == 0` accompanied by `MASK`), containing an unnormalized `REAL8` encoding forbidden by 10.2.5, or setting reserved bits in `ELFLAGS`, `STRANS`, or `PRESENTATION` per 10.6.2;
+5. Duplicate `STRNAME` definitions within the same file, or a `PATHTYPE` value such as `3` outside `{0, 1, 2, 4}`.
 
-同一条记录有多个错误时，按流中先遇到者报。
+If a single record exhibits multiple errors, whichever is encountered first in stream order is reported.
 
-10.4.5 **缺省字段与显式缺省值等价**：在 GDS 数据模型与记录等价比较（10.6.4、第 19 章）中，某记录省略可选字段与显式写出该字段的 GDSII 6.0 标准缺省值视为语义相同，包括：
+10.4.5 **Equivalence Between Omitted Optional Fields and Explicit Default Values**: In the GDS data model and in record equivalence comparison (10.6.4, Chapter 19), omitting an optional field on a record is semantically identical to explicitly writing that field's GDSII 6.0 standard default value, specifically:
 
-- 元素级：`PATHTYPE = 0`、`STRANS = 0`、`MAG = 1`、`ANGLE = 0`、`PRESENTATION = 0`、`ELFLAGS = 0`、`WIDTH = 0`、`BGNEXTN = 0`（`PATHTYPE == 4` 时）、`ENDEXTN = 0`（`PATHTYPE == 4` 时）；
-- 库头级：`GENERATIONS = 3`、`FORMAT = 0`。
+- Element level: `PATHTYPE = 0`, `STRANS = 0`, `MAG = 1`, `ANGLE = 0`, `PRESENTATION = 0`, `ELFLAGS = 0`, `WIDTH = 0`, `BGNEXTN = 0` (when `PATHTYPE == 4`), `ENDEXTN = 0` (when `PATHTYPE == 4`);
+- Library-header level: `GENERATIONS = 3`, `FORMAT = 0`.
 
-改变任一合法非默认字段（例如将 `GENERATIONS` 设为 `5`，或保持相同 `STRANS` 而将文字 `ANGLE` 从 `0` 改为 `90`）必须判为不等价（第 19 章）。
+Changing any legal non-default field (such as setting `GENERATIONS` to `5`, or changing text `ANGLE` from `0` to `90` under the same `STRANS`) must compare as non-equivalent (Chapter 19).
 
-## 10.5 可达性、输出格式与零错误前提
+## 10.5 Reachability, Output Format, and the Zero-Error Prerequisite
 
-10.5.1 **从根可达性与非空输出根**：输出 GDS 文件**只包含**从本次求值的输出根集合出发，经 `SREF` 与 `AREF` 放置引用可达的全部结构。试生成但未被任何可达结构放置、且未在入口经 `place(s)` 写出为输出根的结构不得写出到 GDS（但在报告中单列，第 5、17 章）。
+10.5.1 **Reachability from Output Roots and Non-Empty Output Roots**: An output GDS file **contains exclusively** those structures reachable via `SREF` and `AREF` placement references starting from the evaluation's output root set. Trial-generated structures that are neither placed by any reachable structure nor emitted as an output root via entry-level `place(s)` must not be written to GDS (though they are listed separately in reports, Chapters 5 and 17).
 
-- **非空输出根集合**：输出根集合由入口经入口级 `place(s)` 写出的全部结构构成（或单 cell 测试入口的唯一目标结构，第 5 章 5.6.3、5.7.2），且**至少包含一个结构**——入口未写出任何结构即报基本错误 `E5-5`（0.1 不设允许空库的入口开关）；
-- **外部 GDS 原样往返**：外部 GDS 原样往返（含零结构或多顶层源库）是对实现的一致性测试要求，见第 19 章，不再作为语言内的 `@entry` 模式。
+- **Non-empty output root set**: the output root set consists of all structures emitted via entry-level `place(s)` inside the entry (or the sole target structure of a single-cell test entry, Chapter 5, 5.6.3 and 5.7.2), and **must contain at least one structure**—an entry emitting no structures reports basic error `E5-5` (0.2 provides no entry switch permitting empty libraries);
+- **External GDS verbatim round-tripping**: verbatim round-tripping of external GDS (including zero-structure or multi-top source libraries) is an implementation conformance test requirement in Chapter 19, not an in-language `@entry` mode.
 
-10.5.2 **结构顺序与流式输出**：GDSII 通过结构名（`SNAME`）解析引用，不要求被引用的子结构出现在父结构之前或之后；因此各结构在输出 GDS 流中的先后次序与各结构内元素的先后次序均**未规定**（不参与几何等价与记录等价比较，10.6.4、第 19 章），实现可以按层次流式写出。
+10.5.2 **Structure Ordering and Streaming Output**: GDSII resolves references by structure name (`SNAME`) without requiring child structures to precede or follow parent structures; consequently, both the order of structures in the output GDS stream and the order of elements within each structure are **unspecified** (and ignored by both geometric equivalence and record equivalence, 10.6.4 and Chapter 19), allowing implementations to stream structures out hierarchically.
 
-10.5.3 **输出格式**：本规范规定的标准输出格式是**无压缩的 GDSII 二进制流**。OASIS、压缩包或其他版图格式属于后续外部转换，本规范不对其另设一致性要求。
+10.5.3 **Output Format**: The standard output format defined by this specification is an **uncompressed GDSII binary stream**. OASIS, compressed archives, or other layout formats belong to downstream external conversion tools and carry no conformance requirements in this specification.
 
-10.5.4 **零错误输出前提**：只要整次求值过程中存在任何基本错误（第 20 章，含试生成结构内的基本错误），实现**必须不能**产出有效 GDS 输出（若实现采用流式写出，须在求值全部成功后再提交生效）。存在断言违例或未检查项时允许产出 GDS，但必须在断言报告中明确标明（第 16、17 章）。
+10.5.4 **Zero-Error Output Prerequisite**: Whenever any basic error occurs anywhere during evaluation (Chapter 20, including basic errors inside trial-generated structures), an implementation **must not** produce a valid GDS output file (implementations using streaming writers must commit/publish output only after evaluation succeeds completely). GDS output is permitted when assertion violations or `unchecked` items exist, provided they are clearly reported in the assertion check report (Chapters 16 and 17).
 
-示例：精确 `REAL8` 与 `AREF`（虚构层号 `M1 = layer(10, 0)`，假设入口写 `dbu=1 * nm, grid=1 * nm`）：
+Example: Exact `REAL8` and `AREF` (fictitious layer `M1 = layer(10, 0)`, assuming entry `dbu=1 * nm, grid=1 * nm`):
 
 ```python
-# MAG = 3 / 2 = 1.5 可被 REAL8 精确表示（分母为 2 的幂），合法
+# MAG = 3 / 2 = 1.5 is exact in REAL8 (denominator is a power of 2): legal
 place(sub, x=0, y=0, mag=3 / 2, angle=45)
-# place(sub, x=0, y=0, mag=1 / 3)           # 错误 E10-3：1/3 不能由 REAL8 精确表示
+# place(sub, x=0, y=0, mag=1 / 3)           # error E10-3: 1/3 is not exact in REAL8
 
-# 2×2 AREF，原点与步距都在网格上（第 8 章 8.1.4）；列端点 (4 nm, 0)、行端点 (0, 6 nm)
+# 2×2 AREF with origin and steps on-grid (Chapter 8, 8.1.4); column endpoint (4 nm, 0), row endpoint (0, 6 nm)
 place(sub, x=0, y=0, cols=2, rows=2, col_step=(2 * nm, 0), row_step=(0, 3 * nm))
-# place(sub, x=0, y=0, cols=2, rows=2, col_step=(2.5 * nm, 0), row_step=(0, 3 * nm))  # 错误 E8-1：步距 2.5 nm 不在网格上，即使列端点 (5 nm, 0) 在网格上
+# place(sub, x=0, y=0, cols=2, rows=2, col_step=(2.5 * nm, 0), row_step=(0, 3 * nm))  # error E8-1: step 2.5 nm is off-grid even though column endpoint (5 nm, 0) lies on-grid
 ```
 
-## 10.6 GDS 记录与字段支持表
+## 10.6 GDS Record and Field Support Tables
 
-10.6.1 **版本基线与分档原则**：本节支持表以 Calma *GDSII Stream Format Manual* Release 6.0（B97E060，1987-02）列出的全部 60 个记录码（`0x00`–`0x3B`）及全部 7 种记录数据类型（`0x00`–`0x06`）为基线，划分为三档：
+10.6.1 **Baseline Version and Three-Tier Classification**: Grounded in all 60 record codes (`0x00`–`0x3B`) and all 7 record data types (`0x00`–`0x06`) of the Calma *GDSII Stream Format Manual* Release 6.0 (B97E060, 1987-02), support is partitioned into three tiers:
 
-1. **两路径均支持**：主流 EDA 工具（KLayout、Virtuoso 等）在默认设置下实际写出的全部库头、结构与元素记录及字段，在外部 GDS 引用与 Laylark 源码记录级构造两条路径中均完整支持读写与无损往返；超出 Release 6.0 传统限值但主流工具默认写出的字段域按 10.6.3 放宽至 GDS 记录物理上限；
-2. **仅外部引用原样保留**：`STRCLASS`、`FORMAT`、`MASK`、`ENDMASKS`、`LIBDIRSIZE`、`SRFNAME`、`LIBSECUR` 七种 Release 6.0 文法合法的旧版 Calma / 过滤格式元数据记录，定为仅在外部 GDS 引用路径中按原字段保留并参与记录等价，不支持逐元素源码构造；
-3. **不支持（读到即报 `E10-4`）**：手册标为未发布（unreleased）、已废弃/未使用、过时多盘磁带分卷记录、未使用数据类型（`REAL4`）、大于 `0x3B` 的私有扩展记录码，以及主流工具非默认选项产生的结构外写法（单元素多条 `XY`、库级与结构级属性，10.6.3），读入时一律报 `E10-4`。
+1. **Supported on both paths**: all library-header, structure, and element records and fields emitted under default settings by mainstream EDA tools (KLayout, Virtuoso, etc.), supporting full read/write and lossless round-tripping on both the external GDS reference path and the Laylark source record-level construction path; field domains exceeding traditional Release 6.0 limits that mainstream tools emit by default are relaxed to physical GDS record limits per 10.6.3;
+2. **Preserved verbatim via external reference only**: the seven grammatically legal legacy Calma / filtered-format metadata records `STRCLASS`, `FORMAT`, `MASK`, `ENDMASKS`, `LIBDIRSIZE`, `SRFNAME`, and `LIBSECUR`, preserved verbatim with original fields and compared in record equivalence on the external GDS reference path only, without source-level constructors;
+3. **Unsupported (reports `E10-4` upon reading)**: records marked unreleased, discontinued/unused, or obsolete multi-reel tape records in the manual, the unused `REAL4` data type, proprietary record codes `> 0x3B`, and non-default structural encodings from mainstream tools (multiple `XY` records per element and library-/structure-level properties, 10.6.3), all reporting `E10-4` upon reading.
 
-10.6.2 **Calma GDSII Release 6.0 逐记录支持表（`0x00`–`0x3B` 及数据类型/扩展码）**：本表中所有 2 字节大端 `BITARRAY` 位域均以**大端 16 位十六进制掩码**为规范依据，括注位号按 Calma 手册惯例从最高位（MSB = 位 0）起算至最低位（LSB = 位 15）：
+10.6.2 **Calma GDSII Release 6.0 Record-by-Record Support Table (`0x00`–`0x3B`, Data Types, and Extended Codes)**: Every 2-byte big-endian `BITARRAY` bitfield in this table is governed normatively by its **big-endian 16-bit hexadecimal mask**, with parenthetical bit numbers following the Calma manual convention counting from most significant bit (MSB = bit 0) to least significant bit (LSB = bit 15):
 
-| 记录码 | 记录名 | 数据类型 | 出现位置 | 支持档位 | 字段说明 / 不支持理由 |
+| Record code | Record name | Data type | Location | Support tier | Field description / rationale if unsupported |
 | --- | --- | --- | --- | --- | --- |
-| `0x00` | `HEADER` | `0x02` INT2 | 库头首条 | 两路径均支持 | 版本号（默认 `600`，兼容 `3`/`4`/`5`/`600`） |
-| `0x01` | `BGNLIB` | `0x02` INT2×12 | 库头 | 两路径均支持 | 修改/访问时间戳（不参与等价比较，10.2.4） |
-| `0x02` | `LIBNAME` | `0x06` ASCII | 库头 | 两路径均支持 | 库名字符串（原始字节往返，见 10.6.3） |
-| `0x03` | `UNITS` | `0x05` REAL8×2 | 库头 | 两路径均支持 | 正规化双 `REAL8` 单位（两路径均可原样指定 16 字节，10.2.5–10.2.6） |
-| `0x04` | `ENDLIB` | `0x00` 无数据 | 库尾 | 两路径均支持 | 库结束标记 |
-| `0x05` | `BGNSTR` | `0x02` INT2×12 | 结构头 | 两路径均支持 | 创建/修改时间戳（不参与等价比较，10.2.4） |
-| `0x06` | `STRNAME` | `0x06` ASCII | 结构头 | 两路径均支持 | 结构名（新生成或显式改写的名字须匹配 `[A-Za-z0-9_]{1,32}`，外部原名可原样保留，见 10.6.3 与第 11 章 11.2） |
-| `0x07` | `ENDSTR` | `0x00` 无数据 | 结构尾 | 两路径均支持 | 结构结束标记 |
-| `0x08` | `BOUNDARY` | `0x00` 无数据 | 结构内 | 两路径均支持 | 填充多边形元素起点（含 `box`/`polygon`/`Region`/`boundary_rec`） |
-| `0x09` | `PATH` | `0x00` 无数据 | 结构内 | 两路径均支持 | 路径元素起点（含 `path`/`path_rec`） |
-| `0x0A` | `SREF` | `0x00` 无数据 | 结构内 | 两路径均支持 | 单个结构引用起点 |
-| `0x0B` | `AREF` | `0x00` 无数据 | 结构内 | 两路径均支持 | 阵列结构引用起点（按 3 原生点保留，不展开） |
-| `0x0C` | `TEXT` | `0x00` 无数据 | 结构内 | 两路径均支持 | 文字元素起点（含 `text`/`text_rec`） |
-| `0x0D` | `LAYER` | `0x02` INT2 | 图形/文字/NODE | 两路径均支持 | 层号（按无符号 `0..65535` 编解码，见 10.6.3） |
-| `0x0E` | `DATATYPE` | `0x02` INT2 | `BOUNDARY`/`PATH` | 两路径均支持 | 数据类型号（按无符号 `0..65535` 编解码，见 10.6.3） |
-| `0x0F` | `WIDTH` | `0x03` INT4 | `PATH`/`TEXT` | 两路径均支持 | 可选，缺省 `0`；有符号 32 位 dbu（负值表示绝对宽度） |
-| `0x10` | `XY` | `0x03` INT4 对 | 全部 7 类元素（每元素限 1 条） | 两路径均支持 | 32 位有符号 dbu 坐标；`BOUNDARY`/`PATH` 单条上限扩至 8191 点（10.6.3） |
-| `0x11` | `ENDEL` | `0x00` 无数据 | 元素尾 | 两路径均支持 | 元素结束标记 |
-| `0x12` | `SNAME` | `0x06` ASCII | `SREF`/`AREF` | 两路径均支持 | 被引用结构名 |
-| `0x13` | `COLROW` | `0x02` INT2×2 | `AREF` | 两路径均支持 | 列数与行数，各 `1..32767`（越界报 `E10-5`） |
-| `0x14` | `TEXTNODE` | `0x00` 无数据 | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为未使用/未发布，主流工具不写出 |
-| `0x15` | `NODE` | `0x00` 无数据 | 结构内 | 两路径均支持 | 节点元素（1..50 点；透传，不参与负片/回读/检查） |
-| `0x16` | `TEXTTYPE` | `0x02` INT2 | `TEXT` | 两路径均支持 | 文字类型号（按无符号 `0..65535` 编解码，见 10.6.3） |
-| `0x17` | `PRESENTATION` | `0x01` BITARRAY | `TEXT` | 两路径均支持 | 2 字节大端掩码：`0x0030` 字体（Calma 位 10–11）、`0x000C` 纵对齐（位 12–13）、`0x0003` 横对齐（位 14–15）；保留位 `0xFFC0` 须为 0（非零报 `E10-4`/`E6-6`），缺省 `0` |
-| `0x18` | `SPACING` | — | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册已废弃（discontinued），无载荷定义 |
-| `0x19` | `STRING` | `0x06` ASCII | `TEXT` | 两路径均支持 | 文字正文（放宽至单条记录载荷 ≤65530 字节；支持原始字节与可逆 `bytes`，10.4.3、10.6.3） |
-| `0x1A` | `STRANS` | `0x01` BITARRAY | `SREF`/`AREF`/`TEXT` | 两路径均支持 | 2 字节大端掩码：`0x8000` `reflect`（Calma 位 0）、`0x0004` `abs_mag`（位 13）、`0x0002` `abs_angle`（位 14）；保留位 `0x7FF9` 须为 0（非零报 `E10-4`/`E6-6`），缺省 `0` |
-| `0x1B` | `MAG` | `0x05` REAL8 | `SREF`/`AREF`/`TEXT` | 两路径均支持 | 正放大倍率（正规 `REAL8` 精确有理数），缺省 `1` |
-| `0x1C` | `ANGLE` | `0x05` REAL8 | `SREF`/`AREF`/`TEXT` | 两路径均支持 | 逆时针旋转度（正规 `REAL8` 精确有理数，恒等姿态保留原值），缺省 `0` |
-| `0x1D` | `UINTEGER` | — | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为流格式中未使用 |
-| `0x1E` | `USTRING` | — | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为流格式中未使用 |
-| `0x1F` | `REFLIBS` | `0x06` ASCII | 库头（`LIBNAME` 后） | 两路径均支持 | 附加参考库文件名（每项 44 字节槽，可选；第 5 章声明） |
-| `0x20` | `FONTS` | `0x06` ASCII | 库头（`LIBNAME` 后） | 两路径均支持 | 字体定义文件名（四槽各 44 字节，可选；第 5 章声明） |
-| `0x21` | `PATHTYPE` | `0x02` INT2 | `PATH`/`TEXT` | 两路径均支持 | 端型 `{0, 1, 2, 4}`（含 CustomPlus `4`），缺省 `0` |
-| `0x22` | `GENERATIONS` | `0x02` INT2 | 库头（`LIBNAME` 后） | 两路径均支持 | 备份代数（`2..99`），省略缺省 `3` |
-| `0x23` | `ATTRTABLE` | `0x06` ASCII | 库头（`LIBNAME` 后） | 两路径均支持 | 属性定义文件名（≤44 字节，可选；第 5 章声明） |
-| `0x24` | `STYPTABLE` | `0x06` ASCII | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册第 4-14 页标为未发布功能，不在库头 BNF 文法中 |
-| `0x25` | `STRTYPE` | `0x02` INT2 | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为未发布功能，不在合法流文法中 |
-| `0x26` | `ELFLAGS` | `0x01` BITARRAY | 全部 7 类元素 | 两路径均支持 | 2 字节大端掩码：`0x0001` `TEMPLATE` 模板数据（Calma 位 15）、`0x0002` `EXTERNAL` 外部数据（Calma 位 14）；保留位 `0xFFFC` 须为 0（非零报 `E10-4`/`E6-6`），缺省 `0` |
-| `0x27` | `ELKEY` | `0x03` INT4 | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为未发布功能，不在合法流文法中 |
-| `0x28` | `LINKTYPE` | `0x02` INT2 | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为未发布功能，不在合法流文法中 |
-| `0x29` | `LINKKEYS` | `0x03` INT4 | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为未发布功能，不在合法流文法中 |
-| `0x2A` | `NODETYPE` | `0x02` INT2 | `NODE` | 两路径均支持 | 节点类型号（按无符号 `0..65535` 编解码，见 10.6.3） |
-| `0x2B` | `PROPATTR` | `0x02` INT2 | 全部 7 类元素内（不含库/结构级） | 两路径均支持 | 属性编号（放宽为 16 位无符号 `0..65535`，单元素内唯一；10.4.3、10.6.3） |
-| `0x2C` | `PROPVALUE` | `0x06` ASCII | 全部 7 类元素内（不含库/结构级） | 两路径均支持 | 属性值（放宽至单条记录载荷 ≤65530 字节，取消单元素总量上限；支持可逆 `bytes`，10.4.3、10.6.3） |
-| `0x2D` | `BOX` | `0x00` 无数据 | 结构内 | 两路径均支持 | 矩形记录元素（5 点闭合；透传，不参与区域运算/负片/回读） |
-| `0x2E` | `BOXTYPE` | `0x02` INT2 | `BOX` | 两路径均支持 | 矩形类型号（按无符号 `0..65535` 编解码，见 10.6.3） |
-| `0x2F` | `PLEX` | `0x03` INT4 | 全部 7 类元素 | 两路径均支持 | 32 位有符号整数 Plex 组号（可选） |
-| `0x30` | `BGNEXTN` | `0x03` INT4 | `PATH`（`PATHTYPE=4`） | 两路径均支持 | CustomPlus 起点延伸（有符号 32 位 dbu），缺省 `0` |
-| `0x31` | `ENDEXTN` | `0x03` INT4 | `PATH`（`PATHTYPE=4`） | 两路径均支持 | CustomPlus 终点延伸（有符号 32 位 dbu），缺省 `0` |
-| `0x32` | `TAPENUM` | `0x02` INT2 | — | **不支持（`E10-4`）** | 理由：过时的多盘磁带分卷编号记录，现代磁盘流文件与主流工具不使用 |
-| `0x33` | `TAPECODE` | `0x02` INT2×6 | — | **不支持（`E10-4`）** | 理由：过时的多盘磁带分卷校验记录，现代磁盘流文件与主流工具不使用 |
-| `0x34` | `STRCLASS` | `0x01` BITARRAY | 结构头（`STRNAME` 后） | 仅外部引用原样保留 | Calma 内部结构类标志，仅外部引用原样保留，不支持逐元素源码构造 |
-| `0x35` | `RESERVED` | `0x03` INT4 | — | **不支持（`E10-4`）** | 理由：Release 6.0 手册标为未来保留字，不在合法流文法中 |
-| `0x36` | `FORMAT` | `0x02` INT2 | 库头（`LIBNAME` 后） | 仅外部引用原样保留 | 归档 `0`（缺省）或过滤格式 `1`（须配 `MASK+`/`ENDMASKS`），仅外部引用原样保留 |
-| `0x37` | `MASK` | `0x06` ASCII | 库头（`FORMAT=1` 后） | 仅外部引用原样保留 | 过滤格式层/类型掩码列表，可重复出现，仅外部引用原样保留 |
-| `0x38` | `ENDMASKS` | `0x00` 无数据 | 库头（`MASK+` 后） | 仅外部引用原样保留 | 过滤掩码段结束标记，与 `FORMAT=1` 配对，仅外部引用原样保留 |
-| `0x39` | `LIBDIRSIZE` | `0x02` INT2 | 库头（`BGNLIB` 与 `LIBNAME` 间） | 仅外部引用原样保留 | Calma 库目录页数，旧版 Calma 库头元数据，仅外部引用原样保留 |
-| `0x3A` | `SRFNAME` | `0x06` ASCII | 库头（`BGNLIB` 与 `LIBNAME` 间） | 仅外部引用原样保留 | Calma Sticks Rules File 文件名，仅外部引用原样保留 |
-| `0x3B` | `LIBSECUR` | `0x02` INT2×3n | 库头（`BGNLIB` 与 `LIBNAME` 间） | 仅外部引用原样保留 | Calma 访问控制表（至多 32 组三元组），仅外部引用原样保留 |
-| 类型 `0x04` / 码 `≥ 0x3C` | `REAL4` / 未知私有记录 | `0x04` 或任意 | 任意位置 | **不支持（`E10-4`）** | 理由：Release 6.0 未在任何记录中使用 `REAL4`；`≥ 0x3C` 非标准私有记录无规范语义 |
+| `0x00` | `HEADER` | `0x02` INT2 | First record of library header | Supported on both paths | Version number (default `600`; accepts `3`/`4`/`5`/`600`) |
+| `0x01` | `BGNLIB` | `0x02` INT2×12 | Library header | Supported on both paths | Modification/access timestamps (ignored in equivalence comparisons, 10.2.4) |
+| `0x02` | `LIBNAME` | `0x06` ASCII | Library header | Supported on both paths | Library name string (raw-byte round-tripping, see 10.6.3) |
+| `0x03` | `UNITS` | `0x05` REAL8×2 | Library header | Supported on both paths | Normalized dual-`REAL8` units (raw 16 bytes specifiable on both paths, 10.2.5–10.2.6) |
+| `0x04` | `ENDLIB` | `0x00` No data | Library trailer | Supported on both paths | End-of-library marker |
+| `0x05` | `BGNSTR` | `0x02` INT2×12 | Structure header | Supported on both paths | Creation/modification timestamps (ignored in equivalence comparisons, 10.2.4) |
+| `0x06` | `STRNAME` | `0x06` ASCII | Structure header | Supported on both paths | Structure name (newly generated or explicitly rewritten names must match `[A-Za-z0-9_]{1,32}`; external original names may be preserved verbatim, see 10.6.3 and Chapter 11, 11.2) |
+| `0x07` | `ENDSTR` | `0x00` No data | Structure trailer | Supported on both paths | End-of-structure marker |
+| `0x08` | `BOUNDARY` | `0x00` No data | Inside structure | Supported on both paths | Filled polygon element start (covering `box`/`polygon`/`Region`/`boundary_rec`) |
+| `0x09` | `PATH` | `0x00` No data | Inside structure | Supported on both paths | Path element start (covering `path`/`path_rec`) |
+| `0x0A` | `SREF` | `0x00` No data | Inside structure | Supported on both paths | Single structure reference start |
+| `0x0B` | `AREF` | `0x00` No data | Inside structure | Supported on both paths | Array structure reference start (retained as 3 native points, unexpanded) |
+| `0x0C` | `TEXT` | `0x00` No data | Inside structure | Supported on both paths | Text element start (covering `text`/`text_rec`) |
+| `0x0D` | `LAYER` | `0x02` INT2 | Shape/text/`NODE` | Supported on both paths | Layer number (encoded/decoded as unsigned `0..65535`, see 10.6.3) |
+| `0x0E` | `DATATYPE` | `0x02` INT2 | `BOUNDARY`/`PATH` | Supported on both paths | Datatype number (encoded/decoded as unsigned `0..65535`, see 10.6.3) |
+| `0x0F` | `WIDTH` | `0x03` INT4 | `PATH`/`TEXT` | Supported on both paths | Optional, default `0`; signed 32-bit dbu (negative denotes absolute width) |
+| `0x10` | `XY` | `0x03` INT4 pairs | All 7 element types (1 record per element) | Supported on both paths | Signed 32-bit dbu coordinates; single-record limit extended to 8191 points on `BOUNDARY`/`PATH` (10.6.3) |
+| `0x11` | `ENDEL` | `0x00` No data | Element trailer | Supported on both paths | End-of-element marker |
+| `0x12` | `SNAME` | `0x06` ASCII | `SREF`/`AREF` | Supported on both paths | Referenced structure name |
+| `0x13` | `COLROW` | `0x02` INT2×2 | `AREF` | Supported on both paths | Column and row counts, each `1..32767` (overflow reports `E10-5`) |
+| `0x14` | `TEXTNODE` | `0x00` No data | — | **Unsupported (`E10-4`)** | Rationale: marked unused/unreleased in Release 6.0 manual; not emitted by mainstream tools |
+| `0x15` | `NODE` | `0x00` No data | Inside structure | Supported on both paths | Node element (1..50 points; pass-through, excluded from negative layers/readback/checking) |
+| `0x16` | `TEXTTYPE` | `0x02` INT2 | `TEXT` | Supported on both paths | Text type number (encoded/decoded as unsigned `0..65535`, see 10.6.3) |
+| `0x17` | `PRESENTATION` | `0x01` BITARRAY | `TEXT` | Supported on both paths | 2-byte big-endian mask: `0x0030` font (Calma bits 10–11), `0x000C` vertical alignment (bits 12–13), `0x0003` horizontal alignment (bits 14–15); reserved bits `0xFFC0` must be 0 (nonzero reports `E10-4`/`E6-6`); default `0` |
+| `0x18` | `SPACING` | — | — | **Unsupported (`E10-4`)** | Rationale: discontinued in Release 6.0 manual with no payload definition |
+| `0x19` | `STRING` | `0x06` ASCII | `TEXT` | Supported on both paths | Text payload (relaxed to single-record payload ≤65530 bytes; supports raw bytes and reversible `bytes`, 10.4.3, 10.6.3) |
+| `0x1A` | `STRANS` | `0x01` BITARRAY | `SREF`/`AREF`/`TEXT` | Supported on both paths | 2-byte big-endian mask: `0x8000` `reflect` (Calma bit 0), `0x0004` `abs_mag` (bit 13), `0x0002` `abs_angle` (bit 14); reserved bits `0x7FF9` must be 0 (nonzero reports `E10-4`/`E6-6`); default `0` |
+| `0x1B` | `MAG` | `0x05` REAL8 | `SREF`/`AREF`/`TEXT` | Supported on both paths | Positive magnification factor (exact rational in normalized `REAL8`), default `1` |
+| `0x1C` | `ANGLE` | `0x05` REAL8 | `SREF`/`AREF`/`TEXT` | Supported on both paths | Counterclockwise rotation in degrees (exact rational in normalized `REAL8`; raw value preserved under identity orientation), default `0` |
+| `0x1D` | `UINTEGER` | — | — | **Unsupported (`E10-4`)** | Rationale: marked unused in stream format in Release 6.0 manual |
+| `0x1E` | `USTRING` | — | — | **Unsupported (`E10-4`)** | Rationale: marked unused in stream format in Release 6.0 manual |
+| `0x1F` | `REFLIBS` | `0x06` ASCII | Library header (after `LIBNAME`) | Supported on both paths | Reference library filenames (44-byte slots, optional; declared per Chapter 5) |
+| `0x20` | `FONTS` | `0x06` ASCII | Library header (after `LIBNAME`) | Supported on both paths | Font definition filenames (four 44-byte slots, optional; declared per Chapter 5) |
+| `0x21` | `PATHTYPE` | `0x02` INT2 | `PATH`/`TEXT` | Supported on both paths | End style `{0, 1, 2, 4}` (including CustomPlus `4`), default `0` |
+| `0x22` | `GENERATIONS` | `0x02` INT2 | Library header (after `LIBNAME`) | Supported on both paths | Retained backup generations (`2..99`), default `3` when omitted |
+| `0x23` | `ATTRTABLE` | `0x06` ASCII | Library header (after `LIBNAME`) | Supported on both paths | Attribute definition filename (≤44 bytes, optional; declared per Chapter 5) |
+| `0x24` | `STYPTABLE` | `0x06` ASCII | — | **Unsupported (`E10-4`)** | Rationale: marked unreleased on p. 4-14 of Release 6.0 manual; absent from library-header BNF grammar |
+| `0x25` | `STRTYPE` | `0x02` INT2 | — | **Unsupported (`E10-4`)** | Rationale: marked unreleased in Release 6.0 manual; absent from valid stream grammar |
+| `0x26` | `ELFLAGS` | `0x01` BITARRAY | All 7 element types | Supported on both paths | 2-byte big-endian mask: `0x0001` `TEMPLATE` data (Calma bit 15), `0x0002` `EXTERNAL` data (Calma bit 14); reserved bits `0xFFFC` must be 0 (nonzero reports `E10-4`/`E6-6`); default `0` |
+| `0x27` | `ELKEY` | `0x03` INT4 | — | **Unsupported (`E10-4`)** | Rationale: marked unreleased in Release 6.0 manual; absent from valid stream grammar |
+| `0x28` | `LINKTYPE` | `0x02` INT2 | — | **Unsupported (`E10-4`)** | Rationale: marked unreleased in Release 6.0 manual; absent from valid stream grammar |
+| `0x29` | `LINKKEYS` | `0x03` INT4 | — | **Unsupported (`E10-4`)** | Rationale: marked unreleased in Release 6.0 manual; absent from valid stream grammar |
+| `0x2A` | `NODETYPE` | `0x02` INT2 | `NODE` | Supported on both paths | Node type number (encoded/decoded as unsigned `0..65535`, see 10.6.3) |
+| `0x2B` | `PROPATTR` | `0x02` INT2 | Inside all 7 element types (not library/structure level) | Supported on both paths | Property attribute number (relaxed to 16-bit unsigned `0..65535`, unique within each element; 10.4.3, 10.6.3) |
+| `0x2C` | `PROPVALUE` | `0x06` ASCII | Inside all 7 element types (not library/structure level) | Supported on both paths | Property value (relaxed to single-record payload ≤65530 bytes with per-element total limit removed; supports reversible `bytes`, 10.4.3, 10.6.3) |
+| `0x2D` | `BOX` | `0x00` No data | Inside structure | Supported on both paths | Box record element (5-point closed; pass-through, excluded from region ops/negative layers/readback) |
+| `0x2E` | `BOXTYPE` | `0x02` INT2 | `BOX` | Supported on both paths | Box type number (encoded/decoded as unsigned `0..65535`, see 10.6.3) |
+| `0x2F` | `PLEX` | `0x03` INT4 | All 7 element types | Supported on both paths | Signed 32-bit Plex group number (optional) |
+| `0x30` | `BGNEXTN` | `0x03` INT4 | `PATH` (`PATHTYPE=4`) | Supported on both paths | CustomPlus begin extension (signed 32-bit dbu), default `0` |
+| `0x31` | `ENDEXTN` | `0x03` INT4 | `PATH` (`PATHTYPE=4`) | Supported on both paths | CustomPlus end extension (signed 32-bit dbu), default `0` |
+| `0x32` | `TAPENUM` | `0x02` INT2 | — | **Unsupported (`E10-4`)** | Rationale: obsolete multi-reel magnetic-tape volume number record unused by modern disk streams and tools |
+| `0x33` | `TAPECODE` | `0x02` INT2×6 | — | **Unsupported (`E10-4`)** | Rationale: obsolete multi-reel magnetic-tape verification record unused by modern disk streams and tools |
+| `0x34` | `STRCLASS` | `0x01` BITARRAY | Structure header (after `STRNAME`) | Preserved verbatim via external reference only | Calma internal structure-class flags; preserved verbatim via external reference only, no source-level constructor |
+| `0x35` | `RESERVED` | `0x03` INT4 | — | **Unsupported (`E10-4`)** | Rationale: marked reserved for future use in Release 6.0 manual; absent from valid stream grammar |
+| `0x36` | `FORMAT` | `0x02` INT2 | Library header (after `LIBNAME`) | Preserved verbatim via external reference only | Archive `0` (default) or filtered format `1` (must pair with `MASK+`/`ENDMASKS`); preserved verbatim via external reference only |
+| `0x37` | `MASK` | `0x06` ASCII | Library header (after `FORMAT=1`) | Preserved verbatim via external reference only | Filtered-format layer/type mask list, repeatable; preserved verbatim via external reference only |
+| `0x38` | `ENDMASKS` | `0x00` No data | Library header (after `MASK+`) | Preserved verbatim via external reference only | End of filtered mask block paired with `FORMAT=1`; preserved verbatim via external reference only |
+| `0x39` | `LIBDIRSIZE` | `0x02` INT2 | Library header (between `BGNLIB` and `LIBNAME`) | Preserved verbatim via external reference only | Calma library directory page count, legacy header metadata; preserved verbatim via external reference only |
+| `0x3A` | `SRFNAME` | `0x06` ASCII | Library header (between `BGNLIB` and `LIBNAME`) | Preserved verbatim via external reference only | Calma Sticks Rules File name; preserved verbatim via external reference only |
+| `0x3B` | `LIBSECUR` | `0x02` INT2×3n | Library header (between `BGNLIB` and `LIBNAME`) | Preserved verbatim via external reference only | Calma access-control list (up to 32 triples); preserved verbatim via external reference only |
+| Type `0x04` / code `≥ 0x3C` | `REAL4` / unknown proprietary record | `0x04` or any | Anywhere | **Unsupported (`E10-4`)** | Rationale: Release 6.0 uses `REAL4` in no record; non-standard proprietary codes `≥ 0x3C` have no normative semantics |
 
-注：外部 GDS 原样往返是对实现的一致性测试要求，见第 19 章（本表中标为“仅外部引用原样保留”的库级/结构级记录在该一致性测试与外部引用路径中原样保留，不作为语言内 `@entry` 模式）。
+Note: Verbatim external GDS round-tripping is an implementation conformance test requirement in Chapter 19 (library-level and structure-level records marked "Preserved verbatim via external reference only" in this table are preserved verbatim in that conformance test and on the external reference path, rather than via an in-language `@entry` mode).
 
-10.6.3 **Laylark 相对 Calma GDSII Release 6.0 手册的显式扩展与主流工具非默认写法边界**：
+10.6.3 **Explicit Laylark Extensions Beyond the Calma GDSII Release 6.0 Manual and Boundaries Against Non-Default Tool Encodings**:
 
-| 扩展 / 边界项 | Release 6.0 手册原规定 | Laylark 0.1 规定 | 依据与说明 |
+| Extension / boundary item | Original Release 6.0 manual rule | Laylark 0.2 specification | Rationale and notes |
 | --- | --- | --- | --- |
-| 单条 `BOUNDARY`/`PATH` 的 `XY` 点数上限 | 传统上限 200 点（手册第 4-6 页） | 扩展至单条记录 16 位长度物理上限 **8191 点** | 主流工具（KLayout、Virtuoso）默认读写；超出 8191 点的普通有面积多边形/区域无损拆分（10.3.2、10.4.2） |
-| `LAYER`/`DATATYPE`/`TEXTTYPE`/`BOXTYPE`/`NODETYPE` 值域 | 早期 `0..63`（部分版本扩至 `0..255`） | 按 16 位无符号整数 **`0..65535`** 编解码 | 与现代工艺 PDK 和 KLayout/Virtuoso 一致，永不解码为负值（7.1.3、10.1.2） |
-| `PROPATTR` 属性编号值域 | 手册规定 `1..127` | 放宽至 16 位无符号整数 **`0..65535`**（单元素内仍唯一） | KLayout 0.30.6 默认写出如 `321` 并无损回读 |
-| `PROPVALUE` 长度与单元素属性总量 | 手册规定单值 ≤126 字节、总量 ≤128/512 字节 | 单条 `PROPVALUE` 放宽至单条 GDS 记录载荷上限 **`65530` 字节**，取消元素属性总量人为限制 | KLayout 0.30.6 默认写出 130 字节属性值并无损回读 |
-| `STRING` 文字长度 | 手册规定 ≤512 字节 | 放宽至单条 GDS 记录载荷上限 **`65530` 字节**（偶数填充后） | KLayout 0.30.6 默认写出 514 字节文字并无损回读 |
-| `STRNAME`/`SNAME` 字符与长度 | 传统上限 32 字符 | 新生成或显式改写的结构名须完整匹配 **`[A-Za-z0-9_]{1,32}`**；外部 GDS 未经显式改名、也未加非空前缀的原名原样保留（可含其他字符或超过 32 字符），仅受单条记录字节上限约束 | 输出目标需要另行兼容时由导出工具处理，语言不设兼容改名（第 0 章 0.4.4、第 11 章 11.2） |
-| 字符串记录非 ASCII 字节 | 仅定义 7 位 ASCII | 外部引用原样保留原始字节；源码 `string` 按 UTF-8（无 NUL），记录级 `text_rec`/`props` 支持可逆 `bytes` | 保证遗留非 ASCII 文本库无损往返（2.1.2、6.2.7、10.4.3） |
-| 单元素多条 `XY` 记录（非默认选项） | 手册每元素仅一条 `XY` | **不支持（读到即报 `E10-4`）** | 属 KLayout 等工具非默认选项写法 |
-| 库级与结构级属性（非默认选项） | 手册属性仅允许位于元素内 | **不支持（读到即报 `E10-4`）** | 属 KLayout 等工具非默认选项写法 |
+| Single-record `XY` point limit on `BOUNDARY`/`PATH` | Traditional 200-point limit (Manual p. 4-6) | Extended to the physical 16-bit record-length limit of **8191 points** | Default read/write behavior of mainstream tools (KLayout, Virtuoso); ordinary positive-area polygons/regions exceeding 8191 points split losslessly (10.3.2, 10.4.2) |
+| `LAYER`/`DATATYPE`/`TEXTTYPE`/`BOXTYPE`/`NODETYPE` range | Originally `0..63` (later `0..255` in some editions) | Encoded/decoded as 16-bit unsigned integers **`0..65535`** | Matches modern PDKs and KLayout/Virtuoso; never decoded as negative (7.1.3, 10.1.2) |
+| `PROPATTR` attribute number range | Manual specifies `1..127` | Relaxed to 16-bit unsigned integers **`0..65535`** (still unique per element) | KLayout 0.30.6 writes values such as `321` by default and round-trips them losslessly |
+| `PROPVALUE` length and per-element total property size | Manual specifies ≤126 bytes per value and ≤128/512 bytes total per element | Single `PROPVALUE` relaxed to single-GDS-record payload limit **`65530` bytes**; artificial per-element total limit removed | KLayout 0.30.6 writes 130-byte property values by default and round-trips them losslessly |
+| `STRING` text payload length | Manual specifies ≤512 bytes | Relaxed to single-GDS-record payload limit **`65530` bytes** (after even-byte padding) | KLayout 0.30.6 writes 514-byte strings by default and round-trips them losslessly |
+| `STRNAME`/`SNAME` character set and length | Traditional 32-character limit | Newly generated or explicitly rewritten structure names must match **`[A-Za-z0-9_]{1,32}`** in full; external GDS original names neither explicitly renamed nor given a non-empty prefix are preserved verbatim (may contain other characters or exceed 32 characters), bounded only by single-record byte limits | Downstream target compatibility is handled by export tools rather than in-language compatibility renaming (Chapter 0, 0.4.4; Chapter 11, 11.2) |
+| Non-ASCII bytes in string records | Defines 7-bit ASCII only | External references preserve raw bytes verbatim; source `string` encodes as NUL-free UTF-8, and record-level `text_rec`/`props` accept reversible `bytes` | Guarantees lossless round-tripping of legacy libraries with non-ASCII text (2.1.2, 6.2.7, 10.4.3) |
+| Multiple `XY` records per element (non-default option) | One `XY` record per element in manual | **Unsupported (reports `E10-4` upon reading)** | Produced only by non-default options in tools such as KLayout |
+| Library-level and structure-level properties (non-default option) | Manual permits properties inside elements only | **Unsupported (reports `E10-4` upon reading)** | Produced only by non-default options in tools such as KLayout |
 
-10.6.4 **几何等价与记录等价的统一比较字段表（与 0.6.24、第 19 章对齐）**：
+10.6.4 **Unified Field Comparison Table for Geometric Equivalence and Record Equivalence (Aligned with 0.6.24 and Chapter 19)**:
 
-| 比较维度 | 几何等价（合规实现间比较） | 记录等价（10.6.2 支持表内 GDS 往返） |
+| Comparison dimension | Geometric equivalence (across conforming implementations) | Record equivalence (GDS round-tripping within 10.6.2 support table) |
 | --- | --- | --- |
-| 库头与 `UNITS` | 比较物理单位（每 dbu 的米数与用户单位）；其余可选库头不要求一致 | 比较 `HEADER`、`LIBNAME`、原始 16 字节 `UNITS` 及全部受支持可选库头（10.2.2）；`BGNLIB` 时间戳忽略 |
-| 结构集合与结构级记录 | 结构名集合相同；不要求结构顺序与 `STRCLASS` | 结构名集合相同；比较 `STRCLASS`（若有）；`BGNSTR` 时间戳与结构顺序忽略 |
-| 非零面积图形（`BOUNDARY` 及有理/已裁剪区域） | 按 `(LAYER, DATATYPE, 属性无序集合)` 分组后各层点集 XOR 为空；不约束切分方式与多边形顶点数 | 按 `BOUNDARY` 逐元素多重集精确比较 `LAYER`/`DATATYPE`/`XY`（含起点、绕向、共线点）/`ELFLAGS`/`PLEX`/有序 `props` |
-| 零面积 `BOUNDARY` 与自相交 `BOUNDARY` | 按逐元素字段比较（起点/绕向与属性无序集合） | 同上，逐元素多重集比较全部字段与有序 `props` |
-| `PATH` | 逐元素比较 `LAYER`/`DATATYPE`/`XY`/`WIDTH`/`PATHTYPE`/`BGNEXTN`/`ENDEXTN`/`ELFLAGS`/`PLEX` 及属性无序集合 | 逐元素多重集比较全部字段及有序 `props` |
-| `TEXT`、`BOX`、`NODE` | 逐元素比较全部各自字段（`STRING` 按字节、`STRANS` 全部位、`MAG`/`ANGLE` 等）及属性无序集合 | 逐元素多重集比较全部字段及有序 `props` |
-| `SREF`、`AREF` | 逐元素比较 `SNAME`/`XY`（`AREF` 为 3 原生点不展开）/`COLROW`/`STRANS`/`MAG`/`ANGLE`/`ELFLAGS`/`PLEX` 及属性无序集合 | 逐元素多重集比较全部字段及有序 `props` |
-| 缺省字段与属性次序 | 省略字段等价于 10.4.5 缺省值；同一元素属性按 `(attr, val)` 无序集合比较 | 省略字段等价于 10.4.5 缺省值；同一元素属性按 `(attr, val)` **有序列表**比较；元素先后不限 |
+| Library header and `UNITS` | Compare physical units (meters per dbu and user units per dbu); other optional header records need not match | Compare `HEADER`, `LIBNAME`, raw 16-byte `UNITS`, and all supported optional headers (10.2.2); ignore `BGNLIB` timestamps |
+| Structure set and structure-level records | Identical set of structure names; structure order and `STRCLASS` not required to match | Identical set of structure names; compare `STRCLASS` (if present); ignore `BGNSTR` timestamps and structure order |
+| Positive-area shapes (`BOUNDARY` and rational/clipped regions) | Group by `(LAYER, DATATYPE, unordered property set)` and require empty point-set XOR per group; polygon slicing and vertex counts unconstrained | Compare `BOUNDARY` multiset element by element across exact `LAYER`/`DATATYPE`/`XY` (including start point, winding, collinear points)/`ELFLAGS`/`PLEX`/ordered `props` |
+| Zero-area `BOUNDARY` and self-intersecting `BOUNDARY` | Compare element by element across fields (start point/winding and unordered property set) | Same as above: element-by-element multiset comparison across all fields and ordered `props` |
+| `PATH` | Compare element by element across `LAYER`/`DATATYPE`/`XY`/`WIDTH`/`PATHTYPE`/`BGNEXTN`/`ENDEXTN`/`ELFLAGS`/`PLEX` and unordered property set | Element-by-element multiset comparison across all fields and ordered `props` |
+| `TEXT`, `BOX`, `NODE` | Compare element by element across all respective fields (`STRING` by bytes, all `STRANS` bits, `MAG`/`ANGLE`, etc.) and unordered property set | Element-by-element multiset comparison across all fields and ordered `props` |
+| `SREF`, `AREF` | Compare element by element across `SNAME`/`XY` (`AREF` as 3 native points unexpanded)/`COLROW`/`STRANS`/`MAG`/`ANGLE`/`ELFLAGS`/`PLEX` and unordered property set | Element-by-element multiset comparison across all fields and ordered `props` |
+| Omitted default fields and property order | Omitted fields equal 10.4.5 defaults; properties on an element compared as unordered `(attr, val)` set | Omitted fields equal 10.4.5 defaults; properties on an element compared as **ordered list** of `(attr, val)`; element order within structure unrestricted |
 
-## 10.7 本章基本错误
+## 10.7 Basic Errors in This Chapter
 
-本章规定下列基本错误（第 20 章统一编号）：
+This chapter defines the following basic errors (uniformly numbered in Chapter 20):
 
-- **E10-1（32 位有符号整数越界）**：导入外部 GDS 换算数据库单位后得到的整数坐标、`WIDTH`、`BGNEXTN` 或 `ENDEXTN` 越出 $[-2^{31}, 2^{31} - 1]$，或写出时才发现上述字段越界（10.2.6、10.4.1；第 12 章 12.5.1）。放置时已越界的报第 8 章 `E8-2`。
-- **E10-2（单记录点数越界或不足）**：记录级 `BOUNDARY`、无法区域化的自相交普通 `polygon` 或不可保真的超限零面积共线普通 `polygon` 闭合点数不在 `4..8191`，`PATH` 点数不在 `2..8191`，`BOX` 不等于 `5` 点，或 `NODE` 点数不在 `1..50`（10.3.2、10.4.2）。
-- **E10-3（`MAG` 或 `ANGLE` 不能由 `REAL8` 精确表示）**：在 `SREF`、`AREF` 或 `TEXT` 中指定的 `MAG`（含非正值）或 `ANGLE` 无法在正规 GDS `REAL8` 56 位基 16 格式中无损编码（10.3.8）。
-- **E10-4（不支持的记录类型、非默认写法、文法违规或损坏的 GDS 流）**：外部 GDS 含 10.6.2 标为不支持的记录类型（含 `REAL4` 或 `≥ 0x3C` 私有码）、单元素多条 `XY` 或库级/结构级属性（10.6.3）、违反 10.1.1 库头文法次序或 `FORMAT=1` 配对、含非正规 `REAL8`、`ELFLAGS`/`STRANS`/`PRESENTATION` 置位保留位、同一文件内 `STRNAME` 重复、`PATHTYPE` 不在 `{0, 1, 2, 4}`，或记录长度非法/流被截断/缺少结束记录（10.2.5、10.4.4、10.6.2–10.6.3）。写出阶段才发现的字段越界同样报 `E10-4`：`ELFLAGS`/`STRANS`/`PRESENTATION` 保留位置位、`PATHTYPE` 不在 `{0, 1, 2, 4}`、层号或类型号越出 `0..65535`、`HEADER` 版本不在 `3`/`4`/`5`/`600`，或 `GENERATIONS` 不在 `2..99`。这些值在语言内通常已在构造、放置或入口声明时拦下（`E6-6`、`E8-10`、`E5-4` 等），写出期遇到多属实现内部错误。
-- **E10-5（`AREF` 行列数越界）**：`AREF` 的 `cols` 或 `rows` 运行时类型为 `int` 但不在 `1..32767` 范围内（10.3.7）；不是 `int`（含任意 `num` 如 `2.0`、`3 / 2`）报第 2 章 `E2-2`。
-- **E10-6（字符串或属性记录越界或编码错误）**：读入外部 GDS 时或写出阶段才发现的字符串字段错误：GDS 字符串字段超出单条记录 `65530` 字节载荷上限、源码 `string` 值含 NUL 字节（原始 `bytes` 可以含 NUL，10.4.3）或为不可逆的非空偶长尾零字节串，或同一元素属性号越出 `0..65535`/重复（10.4.3）。普通 `text()` 与记录级构造显式传入的值在构造处报第 6 章 `E6-6`。
-- **E10-7（库单位 `UNITS` 非法或跨 `dbu` 换算得到非整数）**：`UNITS` 正规 `REAL8` 编码下溢（$q \le 16^{-65}/2$）或上溢（$e > 127$），或合入外部 GDS 时按 10.2.6 第 3 模式识别出的源库 `dbu` 与输出 `dbu` 之比换算后，坐标/宽度/延伸不是精确整数（10.2.5、10.2.6；第 12 章 12.5.1）；换算为整数但越界报 `E10-1`。
+- **E10-1 (32-bit signed integer overflow)**: an integer coordinate, `WIDTH`, `BGNEXTN`, or `ENDEXTN` obtained after scaling database units on external GDS import exceeds $[-2^{31}, 2^{31} - 1]$, or an overflow in any of those fields is discovered at GDS output time (10.2.6, 10.4.1; Chapter 12, 12.5.1). Overflows already occurring at placement time report `E8-2` (Chapter 8).
+- **E10-2 (Single-record point count out of bounds or insufficient)**: closed point count outside `4..8191` on a record-level `BOUNDARY`, non-regionalizable self-intersecting ordinary `polygon`, or over-limit zero-area collinear ordinary `polygon` that cannot be preserved faithfully; `PATH` point count outside `2..8191`; `BOX` point count not equal to `5`; or `NODE` point count outside `1..50` (10.3.2, 10.4.2).
+- **E10-3 (`MAG` or `ANGLE` not exact in `REAL8`)**: a `MAG` (including non-positive values) or `ANGLE` specified on `SREF`, `AREF`, or `TEXT` cannot be encoded losslessly in normalized GDS `REAL8` 56-bit base-16 floating-point format (10.3.8).
+- **E10-4 (Unsupported record type, non-default encoding, grammar violation, or corrupted GDS stream)**: external GDS contains an unsupported record type in 10.6.2 (including `REAL4` or proprietary codes `≥ 0x3C`), multiple `XY` records per element or library-/structure-level properties (10.6.3), violates the library-header grammar order or `FORMAT=1` pairing of 10.1.1, contains an unnormalized `REAL8`, sets reserved bits in `ELFLAGS`/`STRANS`/`PRESENTATION`, contains duplicate `STRNAME` definitions in the same file, has `PATHTYPE` outside `{0, 1, 2, 4}`, or has illegal record lengths / truncated stream / missing end records (10.2.5, 10.4.4, 10.6.2–10.6.3). Field out-of-range conditions discovered only at GDS output time likewise report `E10-4`: reserved bits set in `ELFLAGS`/`STRANS`/`PRESENTATION`, `PATHTYPE` outside `{0, 1, 2, 4}`, layer or type number outside `0..65535`, `HEADER` version outside `3`/`4`/`5`/`600`, or `GENERATIONS` outside `2..99` (such values are normally caught earlier at construction, placement, or entry declaration as `E6-6`, `E8-10`, `E5-4`, etc., so hitting them at output time typically indicates an internal implementation bug).
+- **E10-5 (`AREF` column or row count out of bounds)**: `cols` or `rows` on an `AREF` has runtime type `int` outside `1..32767` (10.3.7); non-`int` values (including any `num` such as `2.0` or `3 / 2`) report `E2-2` (Chapter 2).
+- **E10-6 (String or property record out of bounds or encoding error)**: string-field errors encountered while reading external GDS or discovered at GDS output time: a GDS string field exceeding the single-record `65530`-byte payload limit, a source `string` containing a NUL byte (raw `bytes` may contain NUL, 10.4.3), a non-reversible non-empty even-length trailing-zero byte string, or property attribute numbers outside `0..65535` or duplicated on the same element (10.4.3). Values explicitly passed to ordinary `text()` or record-level constructors report `E6-6` (Chapter 6) at construction time.
+- **E10-7 (Illegal library `UNITS` or non-integer cross-`dbu` scaling)**: `UNITS` normalized `REAL8` encoding underflows ($q \le 16^{-65}/2$) or overflows ($e > 127$), or scaling coordinates/widths/extensions by the ratio of identified source `dbu` to output `dbu` under Mode 3 of 10.2.6 when merging external GDS produces a non-integer value (10.2.5, 10.2.6; Chapter 12, 12.5.1); exact-integer results overflowing 32-bit bounds report `E10-1`.

@@ -1,0 +1,31 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "..",
+      "mounts": {
+        "a": "first",
+        "b": "second"
+      }
+    },
+    "first": {
+      "path": "../iface"
+    },
+    "second": {
+      "path": "../iface"
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "use-tech.lyk",
+  "load_overrides": [
+    {
+      "caller_root": "app",
+      "from_path": "@b/tech.lyk",
+      "from_symbol": "Interface",
+      "to_root": "second",
+      "to_path": "tech.lyk",
+      "to_symbol": "Real"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: previously bound class alias takes precedence over a module value
+# expect: success
+# clauses: REVIEW-R2 5.3 at 9af49f9, 1.4.2, 3.1.10, 3.4.4, 4.3.1
+load("./testlib.lyk", "assert_eq")
+
+class Item:
+    marker = 73
+
+Kind = 7
+
+class Container:
+    Kind = Item
+    saved: Kind = Item
+    def take(self, x: Kind) -> Kind:
+        return x
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(Container.take(Container.saved).marker, 73)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

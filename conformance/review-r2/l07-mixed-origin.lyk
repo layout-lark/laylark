@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: a generated cell cannot reuse a reachable external GDS name
+# expect: error E11-2
+# where: unspecified
+# clauses: 11.3.2
+# files: support/ext_leaf.gds
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="ext_leaf", tech=BaseTech)
+def LOCAL():
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    ext = gds_file("support/ext_leaf.gds", root="ext_leaf", layers={(1, 0): layer(1, 0)})
+    place(ext)
+    place(LOCAL(), x=5)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

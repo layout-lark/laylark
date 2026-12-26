@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: a method reports its own return site
+# expect: error E2-2
+# clauses: REVIEW-R1 9.4
+
+# error-column: 9
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class C:
+    def read(self) -> int:
+        return 2.0  # <- error
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    C.read()
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

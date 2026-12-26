@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: grow and shrink of a box give a box
+# expect: success
+# clauses: 6.4.5, 6.1.4
+# ruling: R2-5, author 2026-12-08
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    b = box((0, 0), (4, 2))
+    assert_eq(type(b.grow(1)), "box")
+    assert_eq(type(b.shrink(0.5)), "box")
+    assert_eq(b.grow(1, 0), box((-1, 0), (5, 2)))
+    assert_eq(b.shrink(1, 0), box((1, 0), (3, 2)))
+    assert_eq(b.grow(1, 2), box((-1, -2), (5, 4)))
+    assert_eq(b.shrink(0.5), box((0.5, 0.5), (3.5, 1.5)))
+    assert_eq(repr(b.grow(1, 0)), "box((-1, 0), (5, 2))")
+    assert_eq(b.grow(1).shrink(1), b)
+    assert_eq(type(polygon([(0, 0), (3, 0), (0, 2)]).bbox().grow(1)), "box")
+    place(TOP())

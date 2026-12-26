@@ -1,0 +1,58 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/and_or_not.star lines 1-43 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+assert_eq(8 or 9, 8, at="L1")
+assert_eq(0 or 9, 9, at="L2")
+assert_eq(8 and 9, 9, at="L3")
+assert_eq(0 and 9, 0, at="L4")
+
+assert_eq(1 and 2 or 3, 2, at="L6")
+assert_eq(0 and 2 or 3, 3, at="L7")
+assert_eq(1 and 0 or 3, 3, at="L8")
+
+assert_eq(1 or 2 and 3, 1, at="L10")
+assert_eq(0 or 2 and 3, 3, at="L11")
+assert_eq(0 or 0 and 3, 0, at="L12")
+assert_eq(1 or 0 and 3, 1, at="L13")
+
+assert_eq(None and 1, None, at="L15")
+assert_eq("" or 9, 9, at="L16")
+assert_eq("abc" or 9, "abc", at="L17")
+
+# check that fail() is not evaluated
+assert_eq(8 or fail("do not execute"), 8, at="L20")
+assert_eq(0 and fail("do not execute"), 0, at="L21")
+
+assert_eq(not 1, False, at="L23")
+assert_eq(not "", True, at="L24")
+assert_eq(not not 1, True, at="L25")
+
+assert_eq(not 0 + 0, True, at="L27")
+assert_eq(not 2 - 1, False, at="L28")
+
+assert_eq(not (0 and 0), True, at="L30")
+assert_eq(not (1 or 0), False, at="L31")
+
+assert_eq(0 and not 0, 0, at="L33")
+assert_eq(not 0 and 0, 0, at="L34")
+
+assert_eq(1 and not 0, True, at="L36")
+assert_eq(not 0 or 0, True, at="L37")
+
+assert_eq(not 1 or 0, 0, at="L39")
+assert_eq(not 1 or 1, 1, at="L40")
+
+assert_eq(not [], True, at="L42")
+assert_eq(not {"a": 1}, False, at="L43")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: return checking and primary location: inner-return
+# expect: error E2-2
+# clauses: 3.6.3, REVIEW-R1 9.4
+
+# error-column: 5
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def inner() -> int:
+    return 2.0  # <- error
+
+def bad() -> int:
+    return inner()
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    bad()
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: tolerant display after one child cell fails (viewer only)
+# expect: viewer
+# clauses: 3.6.3, viewer.md 6
+# viewer: strict export fails with E2-9 and writes no GDS
+# viewer: e07_sibling is shown complete
+# viewer: e07_bad holds only the first box and is marked partial
+# viewer: e07_top is marked partial because it places a partial structure
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(1, 0)
+
+@cell(name="e07_bad", tech=BaseTech)
+def BAD():
+    place(box((0, 0), (1, 1)), layer=M1)
+    fail("stop here")
+    place(box((2, 0), (3, 1)), layer=M1)
+
+@cell(name="e07_sibling", tech=BaseTech)
+def SIBLING():
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="e07_top", tech=BaseTech)
+def TOP():
+    place(SIBLING())
+    place(BAD(), x=5)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

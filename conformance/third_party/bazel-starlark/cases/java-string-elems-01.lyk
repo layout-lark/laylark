@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_elems.star lines 1-15 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# _inconsistency_: rust elems() returns list of ints
+
+# string.elems
+# assert_eq(list("abcd".elems()), ["a", "b", "c", "d"])
+
+# assert_eq(len("aaa".elems()), 3)
+
+def test_iter():
+  i = 0
+  for c in "abcd".elems():
+    assert_eq(c, "abcd"[i], at="L11")
+    i += 1
+  assert_eq(i, 4, at="L13")
+
+# test_iter()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

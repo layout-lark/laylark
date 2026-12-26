@@ -1,0 +1,110 @@
+# Keep this filename: npm's OIDC Trusted Publisher for @laylark/runtime and @laylark/viewer
+# is bound to .github/workflows/publish-core.yml.
+# Until both packages exist on npmjs.com and bind this workflow as a Trusted Publisher, a one-off
+# repository secret NPM_TOKEN (granular token for @laylark) authenticates the first publish while
+# still emitting --provenance; delete NPM_TOKEN and revoke it once OIDC is configured.
+name: Publish core
+
+on:
+  push:
+    tags: ["core-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-core-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/core-release.yml
+
+  publish-npm:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/core-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: laylark-core-${{ needs.build.outputs.version }}
+          path: assets
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Validate dist-tag and verify artifact checksums
+        env:
+          RAW_DIST_TAG: ${{ vars.CORE_NPM_DIST_TAG }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          dist_tag="${RAW_DIST_TAG:-latest}"
+          case "$dist_tag" in
+            latest|next) ;;
+            *)
+              echo "::error::CORE_NPM_DIST_TAG must be 'latest' or 'next' (got '$dist_tag')."
+              exit 1
+              ;;
+          esac
+          if [ "$PRERELEASE" = true ] && [ "$dist_tag" = latest ]; then
+            echo "::error::Prerelease versions must use CORE_NPM_DIST_TAG=next, not latest."
+            exit 1
+          fi
+          (cd assets && sha256sum --check SHA256SUMS.txt)
+          echo "dist_tag=$dist_tag" >> "$GITHUB_ENV"
+      - name: Install the pinned trusted-publishing npm CLI
+        run: npm install --global npm@11.21.0
+      - name: Publish @laylark/runtime and @laylark/viewer (OIDC or one-off NPM_TOKEN bootstrap)
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+            echo "Publishing with one-off repository secret NPM_TOKEN (revoke after configuring OIDC)."
+          else
+            echo "No NPM_TOKEN secret: publishing via npm OIDC Trusted Publishing."
+          fi
+          npm publish "./assets/laylark-runtime-$VERSION.tgz" --access public --tag "$dist_tag" --provenance
+          npm publish "./assets/laylark-viewer-$VERSION.tgz" --access public --tag "$dist_tag" --provenance
+
+  release:
+    needs: [build, publish-npm]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/core-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: laylark-core-${{ needs.build.outputs.version }}
+          path: assets
+      - name: Publish Laylark Core GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          RAW_DIST_TAG: ${{ vars.CORE_NPM_DIST_TAG }}
+        run: |
+          (cd assets && sha256sum --check SHA256SUMS.txt)
+          dist_tag="${RAW_DIST_TAG:-latest}"
+          latest=true
+          flags=()
+          if [ "$PRERELEASE" = true ]; then
+            latest=false
+            flags+=(--prerelease)
+          elif [ "$dist_tag" = next ]; then
+            latest=false
+          fi
+          gh release create "core-v$VERSION" assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Laylark Core $VERSION" \
+            --notes-file "release-notes/core/$VERSION.md" \
+            --latest="$latest" \
+            --verify-tag \
+            "${flags[@]}"

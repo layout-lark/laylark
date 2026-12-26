@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: a path has no closing sentinel even after a repeated return to its start
+# expect: success
+# clauses: 6.2.4, 6.4.2, 6.4.3, Appendix A
+# ruling: point order at 3710592, geometry chapter takes precedence over R2 baseline line 220
+# files: support/point_order.lyk
+load("./support/point_order.lyk", "check_points")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    closed = path([(1, 2), (5, 2), (5, 4), (1, 2)], width=0)
+    check_points(closed, ((1, 2), (5, 2), (5, 4), (1, 2)))
+    p = path([(1, 2), (5, 2), (5, 4), (1, 2), (1, 2)], width=0)
+    check_points(p, ((1, 2), (5, 2), (5, 4), (1, 2), (1, 2)))
+    check_points(p.oriented("R90"), ((-2, 1), (-2, 5), (-4, 5), (-2, 1), (-2, 1)))
+    check_points(p.moved(2, -1), ((3, 1), (7, 1), (7, 3), (3, 1), (3, 1)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

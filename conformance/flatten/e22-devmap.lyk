@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: devmap is rejected
+# expect: error E8-10
+# clauses: 9.4.4, 14.6.3
+# files: support/lyk_pair.spi
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+M2 = layer(22, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (0.01, 0.01)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP(sub):
+    place(LEAF(), devmap={"m1": sub.devices["M2"]}, flatten=True)  # <- error
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001, netlists={"sch": {"path": "support/lyk_pair.spi", "format": "spice"}})
+def lyk_entry():
+    top = netlist("sch").subckts["lyk_pair"]
+    place(TOP(sub=top), subckt=top)

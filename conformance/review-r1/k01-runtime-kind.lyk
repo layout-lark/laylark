@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: equal arguments cannot share a result that observes type
+# expect: success
+# clauses: 5.4.1, 5.4.2, 13.6.2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="observed", tech=BaseTech)
+def OBSERVE(x):
+    anchor("kind", (1 if type(x) == "int" else 2, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = OBSERVE(1)
+    b = OBSERVE(1.0)
+    assert_eq(a.anchors["kind"], (1, 0))
+    assert_eq(b.anchors["kind"], (2, 0))
+    assert_eq(OBSERVE(1).anchors["kind"], (1, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

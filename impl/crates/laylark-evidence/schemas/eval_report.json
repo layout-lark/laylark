@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "eval_report.json",
+  "$ref": "appendix-e.json#/$defs/eval_report"
+}

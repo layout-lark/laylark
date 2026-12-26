@@ -1,0 +1,32 @@
+from __future__ import laylark_0_2
+# title: regions and clipped shapes are copied as written
+# expect: success
+# clauses: 9.4.2
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 10,0 16,2
+# gds: lyk_top rect 20/0 10,4 16,6
+# gds: lyk_top rect 20/0 10,2 12,4
+# gds: lyk_top rect 20/0 14,2 16,4
+# gds: lyk_top rect 22/0 10,10 12,12
+# gds: lyk_top rect 22/0 14,10 16,12
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+M2 = layer(22, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (6, 6)) - box((2, 2), (4, 4)), layer=M1)
+    place(box((0, 10), (6, 12)), layer=M2)
+    place(box((2, 10), (4, 12)), layer=M2.neg)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=10, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

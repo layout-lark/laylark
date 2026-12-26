@@ -1,0 +1,36 @@
+from __future__ import laylark_0_2
+# title: native reflect and angle with the same effective transform are accepted
+# expect: success
+# clauses: 8.1.5, 9.4.4
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 9,1 10,3
+# gds: lyk_top text 20/0 9,3 "t"
+# gds: lyk_top rect 20/0 1,-11 3,-10
+# gds: lyk_top text 20/0 3,-11 "t"
+# gds: lyk_top rect 20/0 -3,20 -1,21
+# gds: lyk_top text 20/0 -3,21 "t"
+# gds: lyk_top rect 20/0 30,-3 31,-1
+# gds: lyk_top text 20/0 31,-3 "t"
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((1, 0), (3, 1)), layer=M1)
+    place(text((3, 1), "t"), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, x=10, y=0, angle=90, flatten=True)
+    place(v, x=0, y=-10, reflect=True, mag=1, flatten=True)
+    place(v, x=0, y=20, reflect=True, angle=180, flatten=True)
+    place(v, x=30, y=0, angle=-90, abs_mag=False, abs_angle=False, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

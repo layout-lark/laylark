@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/int_function.star lines 1-12 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# int
+assert_eq(int(0), 0, at="L2")
+assert_eq(int(42), 42, at="L3")
+assert_eq(int(-1), -1, at="L4")
+assert_eq(int(2147483647), 2147483647, at="L5")
+# _inconsistency_: rust doesn't allow -2147483648 as an int value
+# -2147483648 is not actually a valid int literal even though it's a
+# valid int value, hence the -1 expression.
+# assert_eq(int(-2147483647 - 1), -2147483647 - 1)
+assert_eq(int(True), 1, at="L10")
+assert_eq(int(False), 0, at="L11")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

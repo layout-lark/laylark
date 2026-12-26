@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: integral lengths, multiplicity and finger parameters share the scalar kind: omitted
+# expect: success
+# clauses: 14.2.2, 14.2.3, REVIEW-R1 9.5
+# ruling: provisional, N-A, netlist scalar kinds at d98fa2b
+load("./support/scalars.lyk", "check_netlist")
+
+# files: support/values.spi, support/scalars.lyk, testlib.lyk
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005, netlists={"sch": {"path": "support/values.spi"}})
+def main():
+    check_netlist(netlist("sch"))
+    place(TOP())

@@ -1,0 +1,48 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_splitlines.star lines 1-33 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Empty line
+assert_eq(''.splitlines(), [], at="L2")
+assert_eq('\n'.splitlines(), [''], at="L3")
+
+# Starts with line break
+assert_eq('\ntest'.splitlines(), ['', 'test'], at="L6")
+
+# Ends with line break
+assert_eq('test\n'.splitlines(), ['test'], at="L9")
+
+# Different line breaks
+assert_eq('this\nis\na\ntest'.splitlines(), ['this', 'is', 'a', 'test'], at="L12")
+
+# _inconsistency_: go splits on \n only
+# Only line breaks
+# assert_eq('\r\r\r'.splitlines(), ['', '', ''])
+# assert_eq('\n\r\n\r'.splitlines(), ['', '', ''])
+# assert_eq('\r\n\r\n\r\n'.splitlines(), ['', '', ''])
+assert_eq('\n\n\n'.splitlines(), ['', '', ''], at="L19")
+
+# Escaped sequences
+assert_eq('\n\\n\\\n'.splitlines(), ['', '\\n\\'], at="L22")
+
+# KeepEnds
+assert_eq(''.splitlines(True), [], at="L25")
+assert_eq('\n'.splitlines(True), ['\n'], at="L26")
+assert_eq('this\nis\na\ntest'.splitlines(True), ['this\n', 'is\n', 'a\n', 'test'], at="L27")
+assert_eq('\ntest'.splitlines(True), ['\n', 'test'], at="L28")
+assert_eq('test\n'.splitlines(True), ['test\n'], at="L29")
+assert_eq('\n\\n\\\n'.splitlines(True), ['\n', '\\n\\\n'], at="L30")
+
+# _inconsistency_: go splits on \n only
+# assert_eq('this\nis\r\na\rtest'.splitlines(True), ['this\n', 'is\r\n', 'a\r', 'test'])
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

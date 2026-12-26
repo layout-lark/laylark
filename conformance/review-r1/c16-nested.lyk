@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: inner aliases keep their tags when stored inside an untyped list
+# expect: error E2-2
+# clauses: REVIEW-R1 3.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs: list[int] = []
+    raw = [xs]
+    raw[0].append("no")  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,202 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/bytes.star lines 1-187 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_ne", "assert_true", "assert_lt")
+# Tests of 'bytes' (immutable byte strings).
+
+
+
+# bytes(string) -- UTF-k to UTF-8 transcoding with U+FFFD replacement
+hello = bytes("hello, 世界")
+goodbye = bytes("goodbye")
+empty = bytes("")
+nonprinting = bytes("\t\n\x7F\u200D")  # TAB, NEWLINE, DEL, ZERO_WIDTH_JOINER
+assert_eq(bytes("hello, 世界"[:-1]), b"hello, 世", at="L10")
+
+# bytes(iterable of int) -- construct from numeric byte values
+assert_eq(bytes([65, 66, 67]), b"ABC", at="L13")
+assert_eq(bytes((65, 66, 67)), b"ABC", at="L14")
+assert_eq(bytes([0xf0, 0x9f, 0x98, 0xbf]), b"😿", at="L15")
+
+
+
+
+
+
+# literals
+assert_eq(b"hello, 世界", hello, at="L23")
+assert_eq(b"goodbye", goodbye, at="L24")
+assert_eq(b"", empty, at="L25")
+assert_eq(b"\t\n\x7F\u200D", nonprinting, at="L26")
+assert_ne("abc", b"abc", at="L27")
+assert_eq(b"\012\xff\u0400\U0001F63F", b"\n\xffЀ😿", at="L28") # see scanner tests for more
+assert_eq(rb"\r\n\t", b"\\r\\n\\t", at="L29") # raw
+
+# type
+assert_eq(type(hello), "bytes", at="L32")
+
+# len
+assert_eq(len(hello), 13, at="L35")
+assert_eq(len(goodbye), 7, at="L36")
+assert_eq(len(empty), 0, at="L37")
+assert_eq(len(b"A"), 1, at="L38")
+assert_eq(len(b"Ѐ"), 2, at="L39")
+assert_eq(len(b"世"), 3, at="L40")
+assert_eq(len(b"😿"), 4, at="L41")
+
+# truth
+assert_true(hello, at="L44")
+assert_true(goodbye, at="L45")
+assert_true(not empty, at="L46")
+
+# str(bytes) does UTF-8 to UTF-k transcoding.
+# TODO(adonovan): specify.
+assert_eq(str(hello), "hello, 世界", at="L50")
+assert_eq(str(hello[:-1]), "hello, 世��", at="L51")  # incomplete UTF-8 encoding => U+FFFD
+assert_eq(str(goodbye), "goodbye", at="L52")
+assert_eq(str(empty), "", at="L53")
+assert_eq(str(nonprinting), "\t\n\x7f\u200d", at="L54")
+assert_eq(str(b"\xED\xB0\x80"), "���", at="L55") # UTF-8 encoding of unpaired surrogate => U+FFFD x 3
+
+# repr
+assert_eq(repr(hello), r'b"hello, \xe4\xb8\x96\xe7\x95\x8c"', at="L58")
+assert_eq(repr(hello[:-1]), r'b"hello, \xe4\xb8\x96\xe7\x95"', at="L59")  # (incomplete UTF-8 encoding )
+assert_eq(repr(goodbye), 'b"goodbye"', at="L60")
+assert_eq(repr(empty), 'b""', at="L61")
+assert_eq(repr(nonprinting), 'b"\\t\\n\\x7f\\xe2\\x80\\x8d"', at="L62")
+
+# equality
+assert_eq(hello, hello, at="L65")
+assert_ne(hello, goodbye, at="L66")
+assert_eq(b"goodbye", goodbye, at="L67")
+
+# ordered comparison
+assert_lt(b"abc", b"abd", at="L70")
+assert_lt(b"abc", b"abcd", at="L71")
+assert_lt(b"\x7f", b"\x80", at="L72") # bytes compare as uint8, not int8
+
+# bytes are dict-hashable
+dict = {hello: 1, goodbye: 2}
+dict[b"goodbye"] = 3
+assert_eq(len(dict), 2, at="L77")
+assert_eq(dict[goodbye], 3, at="L78")
+
+# hash(bytes) is 32-bit FNV-1a.
+assert_eq(hash(b""), -2128831035, at="L81")
+assert_eq(hash(b"a"), -468965076, at="L82")
+assert_eq(hash(b"ab"), 0x4d2505ca, at="L83")
+assert_eq(hash(b"abc"), 0x1a47e90b, at="L84")
+
+# indexing
+assert_eq(goodbye[0], 103, at="L87")
+assert_eq(goodbye[-1], 101, at="L88")
+
+
+# slicing
+assert_eq(goodbye[:4], b"good", at="L92")
+assert_eq(goodbye[4:], b"bye", at="L93")
+assert_eq(goodbye[::2], b"gobe", at="L94")
+assert_eq(goodbye[3:4], b"d", at="L95")  # special case: len=1
+assert_eq(goodbye[4:4], b"", at="L96")  # special case: len=0
+
+# bytes in bytes
+assert_eq(b"bc" in b"abcd", True, at="L99")
+assert_eq(b"bc" in b"dcab", False, at="L100")
+
+
+# int in bytes
+assert_eq(97 in b"abc", True, at="L104")  # 97='a'
+assert_eq(100 in b"abc", False, at="L105") # 100='d'
+
+
+
+# ord   TODO(adonovan): specify
+
+
+
+
+# concatenation (bytes + bytes)
+# The compiler folds sums of adjacent bytes literals, so each case below keeps at
+# least one operand dynamic to exercise the interpreter instead.
+def concat(x, y):
+    return x + y
+
+assert_eq(concat(b"abc", b"def"), b"abc" + b"def", at="L120")  # both paths must agree
+assert_eq(goodbye + b"!", b"goodbye!", at="L121")
+assert_eq(b"good" + goodbye[4:], goodbye, at="L122")
+assert_eq(b"[" + goodbye + b"]", b"[goodbye]", at="L123")
+assert_eq(goodbye + empty, goodbye, at="L124")
+assert_eq(empty + goodbye, goodbye, at="L125")
+
+# Concatenation joins bytes, not text: no UTF-8 validation or U+FFFD replacement.
+assert_eq(concat(b"\xed\xb0", b"\x80"), b"\xed\xb0\x80", at="L128")
+assert_eq(concat(hello[:-1], hello[-1:]), hello, at="L129")  # split mid-code-point
+
+def inplace():
+    x = goodbye
+    x += b"!"
+    return x
+
+assert_eq(inplace(), b"goodbye!", at="L136")
+
+# Text and binary strings do not mix.
+
+
+
+# repeat (bytes * int)
+assert_eq(goodbye * 3, b"goodbyegoodbyegoodbye", at="L143")
+assert_eq(3 * goodbye, b"goodbyegoodbyegoodbye", at="L144")
+
+# elems() returns an iterable value over 1-byte substrings.
+assert_eq(type(hello.elems()), "bytes.elems", at="L147")
+assert_eq(str(hello.elems()), r'b"hello, \xe4\xb8\x96\xe7\x95\x8c".elems()', at="L148")
+assert_eq(list(hello.elems()), [104, 101, 108, 108, 111, 44, 32, 228, 184, 150, 231, 149, 140], at="L149")
+assert_eq(bytes([104, 101, 108, 108, 111, 44, 32, 228, 184, 150, 231, 149, 140]), hello, at="L150")
+assert_eq(list(goodbye.elems()), [103, 111, 111, 100, 98, 121, 101], at="L151")
+assert_eq(list(empty.elems()), [], at="L152")
+assert_eq(bytes(hello.elems()), hello, at="L153") # bytes(iterable) is dual to bytes.elems()
+
+# x[i] = ...
+def f():
+    b"abc"[1] = b"B"
+
+
+
+# TODO(adonovan): the specification is not finalized in many areas:
+# - chr, ord functions
+# - encoding/decoding bytes to string.
+# - methods: find, index, split, etc.
+#
+# Summary of string operations (put this in spec).
+#
+# string to number:
+# - bytes[i]  returns numeric value of ith byte.
+# - ord(string)  returns numeric value of sole code point in string.
+# - ord(string[i])  is not a useful operation: fails on non-ASCII; see below.
+#   Q. Perhaps ord should return the first (not sole) code point? Then it becomes a UTF-8 decoder.
+#      Perhaps ord(string, index=int) should apply the index and relax the len=1 check.
+# - string.codepoint()  iterates over 1-codepoint substrings.
+# - string.codepoint_ords()  iterates over numeric values of code points in string.
+# - string.elems()  iterates over 1-element (UTF-k code) substrings.
+# - string.elem_ords()  iterates over numeric UTF-k code values.
+# - string.elem_ords()[i]  returns numeric value of ith element (UTF-k code).
+# - string.elems()[i]  returns substring of a single element (UTF-k code).
+# - int(string)  parses string as decimal (or other) numeric literal.
+#
+# number to string:
+# - chr(int) returns string, UTF-k encoding of Unicode code point (like Python).
+#   Redundant with '%c' % int (which Python2 calls 'unichr'.)
+# - bytes(chr(int)) returns byte string containing UTF-8 encoding of one code point.
+# - bytes([int]) returns 1-byte string (with regrettable list allocation).
+# - str(int) - format number as decimal.
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

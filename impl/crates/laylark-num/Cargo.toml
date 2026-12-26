@@ -1,0 +1,19 @@
+[package]
+name = "laylark-num"
+description = "Exact numbers: an i64 fast path, big integers and reduced rationals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-diag.workspace = true
+dashu-int.workspace = true
+dashu-ratio.workspace = true
+
+[dev-dependencies]
+laylark-testkit.workspace = true
+
+[lints]
+workspace = true

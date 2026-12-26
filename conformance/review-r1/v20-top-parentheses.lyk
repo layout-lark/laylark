@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: a missing technology in a call is checked only during loading
+# expect: error E2-1
+# clauses: REVIEW-R1 4.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+x = 1 // 0  # <- error
+
+@cell(name="unused")
+def GEN():
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

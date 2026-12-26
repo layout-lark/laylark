@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: a zero-width bent anchor mirrors and translates without acquiring area
+# expect: success
+# clauses: 6.2.5, 6.5.1, 13.6.2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="source", tech=BaseTech)
+def SOURCE():
+    anchor("line", path([(1, 2), (4, 2), (4, 5)], width=0))
+    anchor("triangle", polygon([(0, 0), (2, 0), (0, 3)]))
+    anchor("label", text((1, 2), "a"))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = SOURCE()
+    assert_eq(a.anchors["line"], path([(1, 2), (4, 2), (4, 5)], width=0))
+    p = place(a, x=10, y=20, orient="MY")
+    moved = p.anchors["line"]
+    assert_eq(type(moved), "path")
+    assert_eq(moved, path([(9, 22), (6, 22), (6, 25)], width=0))
+    assert_eq(moved.bbox(), None)
+    assert_eq(p.anchors["triangle"], polygon([(10, 20), (8, 20), (10, 23)]))
+    assert_eq(p.anchors["label"], text((1, 2), "a").oriented("MY").moved(10, 20))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

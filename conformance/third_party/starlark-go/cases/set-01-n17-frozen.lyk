@@ -1,0 +1,11 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/set.star lines 230-240 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+discard_set = set([1,2,3])
+discard_set.discard(3)
+skip_check(3 not in discard_set)
+skip_check(discard_set.discard(3), None)
+
+def discard_during_iteration(s, v):
+    for _ in s:
+        s.discard(v)

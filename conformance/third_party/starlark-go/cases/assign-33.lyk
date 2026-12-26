@@ -1,0 +1,32 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/assign.star lines 266-283 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+
+# assign singleton sequence to 1-tuple
+(x,) = (1,)
+assert_eq(x, 1, at="L270")
+(y,) = [1]
+assert_eq(y, 1, at="L272")
+
+# assign 1-tuple to variable
+z = (1,)
+assert_eq(type(z), "tuple", at="L276")
+assert_eq(len(z), 1, at="L277")
+assert_eq(z[0], 1, at="L278")
+
+# assign value to parenthesized variable
+(a) = 1
+assert_eq(a, 1, at="L282")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

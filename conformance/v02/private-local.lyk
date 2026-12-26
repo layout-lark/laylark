@@ -1,0 +1,12 @@
+from __future__ import laylark_0_2
+load("./_internal.lyk", "A")
+if A != 1: fail("missing local export")
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+@entry(tech=Process, dbu=nm, grid=nm)
+def main():
+    place(TOP())

@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "logical_bytes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"utf8": {"type": "string", "pattern": "^[^\\u0000]*$"}},
+          "required": ["utf8"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"bytes_hex": {"type": "string", "pattern": "^([0-9a-f]{2})*$"}},
+          "required": ["bytes_hex"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "schema": {"const": "laylark.import_manifest"},
+    "schema_version": {"const": "0.2"},
+    "level": {"enum": ["L0", "L1", "L2"]},
+    "md5": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "source": {"$ref": "#/$defs/logical_bytes"},
+    "technology": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string",
+              "pattern": "^(\\./|@[A-Za-z0-9_][A-Za-z0-9_-]*/)([^/\\\\\\u0000]+/)*[^/\\\\\\u0000]*\\.lyk(?![\\s\\S])",
+              "not": {"pattern": "/(\\.{1,2}/|\\.git/|[A-Za-z]:)"}
+            },
+            "interface": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+            "implementation": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"}
+          },
+          "required": ["module", "interface", "implementation"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "libname": {"$ref": "#/$defs/logical_bytes"},
+    "dbu_um": {
+      "type": "object",
+      "properties": {
+        "num": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+        "den": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+        "text": {"type": "string"}
+      },
+      "required": ["num", "den", "text"],
+      "additionalProperties": false
+    },
+    "units_hex": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "headers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {"enum": [0, 31, 32, 34, 35, 54, 55, 56, 57, 58, 59]},
+          "payload_hex": {"type": "string", "pattern": "^([0-9a-f]{2})*$"}
+        },
+        "required": ["code", "payload_hex"],
+        "additionalProperties": false
+      }
+    },
+    "exact": {"const": true},
+    "raw_layers": {
+      "type": "object",
+      "properties": {"count": {"type": "integer", "minimum": 0}, "files": {"type": "array", "items": {"type": "string"}}},
+      "required": ["count", "files"],
+      "additionalProperties": false
+    },
+    "unmapped_layers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "array",
+        "items": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ld": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0, "maximum": 65535},
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "symbol": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"}
+        },
+        "required": ["ld", "symbol"],
+        "additionalProperties": false
+      }
+    },
+    "structures": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "name": {"$ref": "#/$defs/logical_bytes"},
+              "root": {"type": "boolean"},
+              "elements": {"type": "integer", "minimum": 0},
+              "offset": {"type": "integer", "minimum": 0},
+              "file": {"type": "string", "pattern": "^cell_[0-9]+\\.lyk$"},
+              "function": {"type": "string", "pattern": "^Cell_[0-9]+$"}
+            },
+            "required": ["name", "root", "elements", "offset", "file", "function"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {"$ref": "#/$defs/logical_bytes"},
+              "root": {"type": "boolean"},
+              "elements": {"type": "integer", "minimum": 0},
+              "offset": {"type": "integer", "minimum": 0},
+              "reference": {
+                "enum": ["L0", "name", "threshold", "STRCLASS", "closure", "binary_child", "fractional_pitch", "syntax_limit"]
+              }
+            },
+            "required": ["name", "root", "elements", "offset", "reference"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "verification": {
+      "oneOf": [
+        {"const": {"status": "not_run"}},
+        {"const": {"status": "see_report", "file": "import-report.json"}}
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "level",
+    "md5",
+    "source",
+    "technology",
+    "libname",
+    "dbu_um",
+    "units_hex",
+    "headers",
+    "exact",
+    "raw_layers",
+    "unmapped_layers",
+    "layers",
+    "structures",
+    "warnings",
+    "verification"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Laylark",
+  "scopeName": "source.laylark",
+  "patterns": [
+    { "match": "^\\s*(@(?:abstract|cell|entry))\\b", "captures": { "1": { "name": "entity.name.function.decorator.laylark" } } },
+    { "match": "\\b(?:ABSTRACT|laylark_0_1)\\b", "name": "constant.language.laylark" },
+    { "match": "\\b(?:package|load|use|tech|layer|box|region|pin)\\b(?=\\s*\\()", "name": "support.function.laylark" },
+    { "include": "source.python" }
+  ]
+}

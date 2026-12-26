@@ -1,0 +1,53 @@
+from __future__ import laylark_0_2
+
+load("@cells/sky130.lyk", "Sky130")
+load("@cells/gf180mcu.lyk", "Gf180")
+load("@cells/inv_stage.lyk", "INV_STAGE")
+load("@cells/ota2.lyk", "OTA2")
+load("@cells/showcase.lyk", "SHOWCASE")
+load("@cells/array.lyk", "ARRAY")
+
+
+SCHEMATIC = {"sch": {"path": "ota.spi", "format": "spice"}}
+
+
+@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)
+def sky():
+    place(SHOWCASE())
+
+
+@entry(tech=Gf180, dbu=Gf180.dbu, grid=Gf180.grid)
+def gf():
+    place(SHOWCASE())
+
+
+@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid, netlists=SCHEMATIC)
+def sky_ota2():
+    sch = netlist("sch").subckts["ota"]
+    place(OTA2(circuit=sch), subckt=sch)
+
+
+@entry(tech=Gf180, dbu=Gf180.dbu, grid=Gf180.grid, netlists=SCHEMATIC)
+def gf_ota2():
+    sch = netlist("sch").subckts["ota"]
+    place(OTA2(circuit=sch), subckt=sch)
+
+
+@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)
+def sky_array():
+    place(ARRAY())
+
+
+@entry(tech=Gf180, dbu=Gf180.dbu, grid=Gf180.grid)
+def gf_array():
+    place(ARRAY())
+
+
+@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)
+def sky_inv():
+    place(INV_STAGE())
+
+
+@entry(tech=Gf180, dbu=Gf180.dbu, grid=Gf180.grid)
+def gf_inv():
+    place(INV_STAGE())

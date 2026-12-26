@@ -1,0 +1,356 @@
+from __future__ import laylark_0_2
+
+# Matched five-transistor OTA with MIM load capacitor — positive schematic-driven example.
+# Uses explicit-direction `VIA`, abutted `NMOS_STRIP`/`PMOS_STRIP` primitives, and PDK guard rings.
+# - Connectivity assertions span the full M1..l_mim_pin stack including the MIM capacitor plates
+#   (`netmap={"top": "out", "bot": "vss"}`) via conditional `stop`/`within` via rules.
+
+load("cmos.lyk", "HasMim", "OpenCmos")
+
+
+# ---- Section 1: Transparent Strip Netmap, Routing & Centroid Helpers -------------------------
+def _gate_sides(pattern: str, nf_unit: int, side_of: dict[str, str]) -> str:
+    """Per-finger gate exit sides ('t'/'b') for 1 left dummy + pattern * nf_unit + 1 right dummy."""
+    d_left: str = "b" if side_of[pattern[0]] == "t" else "t"
+    d_right: str = "b" if side_of[pattern[-1]] == "t" else "t"
+    mid: str = ""
+    for g in pattern.elems():
+        mid = mid + side_of[g] * nf_unit
+    return d_left + mid + d_right
+
+
+def _row_maps(pattern: str, nf_unit: int, gate_net: dict[str, str], sd_src: str,
+              sd_drain: dict[str, str], dum_gate: str) -> tuple:
+    """Explicit netmap (every g* and sd* pin -> net) and per-column/per-finger lists.
+    Each unit has `nf_unit` (even) fingers so neighbouring units share their source columns;
+    each end dummy's two S/D columns both tie to `sd_src` (never mechanically grounded)."""
+    units: int = len(pattern) * nf_unit
+    F: int = units + 2
+    col_nets: list[str] = []
+    for c in range(F + 1):
+        k: int = c - 1
+        if k <= 0 or k >= units or (k % nf_unit) % 2 == 0:
+            col_nets.append(sd_src)
+        else:
+            col_nets.append(sd_drain[pattern[k // nf_unit]])
+    netmap: dict[str, str] = {}
+    finger_nets: list[str] = []
+    for i in range(F):
+        if i == 0 or i == F - 1:
+            gn: str = dum_gate
+        else:
+            gn = gate_net[pattern[(i - 1) // nf_unit]]
+        netmap["g" + str(i)] = gn
+        finger_nets.append(gn)
+    for c in range(F + 1):
+        netmap["sd" + str(c)] = col_nets[c]
+    return netmap, col_nets, finger_nets
+
+
+def _fingers_of(pattern: str, nf_unit: int, group: str) -> list[int]:
+    """Active finger indices belonging to `group` inside a 1-dummy-per-end strip."""
+    out: list[int] = []
+    for u in range(len(pattern)):
+        if pattern[u] == group:
+            base: int = 1 + u * nf_unit
+            for k in range(nf_unit):
+                out.append(base + k)
+    return out
+
+
+def _strap_sd(t: OpenCmos, h: Placement, col_nets: list, net_order: tuple,
+              v12_vh: Structure, m2_w: num) -> dict:
+    """Draw one horizontal l_m2 path per net across a strip's S/D columns, with v12_vh vias."""
+    v1_m1 = v12_vh.region(t.l_m1).bbox()
+    v1_m2 = v12_vh.region(t.l_m2).bbox()
+    hw: num = ceil(v1_m2.width / 2, GRID)
+    hh: num = ceil(max(v1_m1.height, m2_w) / 2, GRID)
+    cols = [h.pins["sd" + str(c)][0].shape for c in range(len(col_nets))]
+    lo: num = ceil(cols[0].y0 + hh, GRID)
+    hi: num = floor(cols[0].y1 - hh, GRID)
+    n: int = len(net_order)
+    if n == 1:
+        ys = [floor((lo + hi) / 2, GRID)]
+    else:
+        ys = [lo + floor(i * (hi - lo) / (n - 1), GRID) for i in range(n)]
+        s_m2: num = t.metal_rules(t.l_m2)["s"]
+        for i in range(n - 1):
+            if ys[i + 1] - ys[i] < m2_w + s_m2:
+                fail("W too small for " + str(n) + " S/D M2 straps")
+    x0: num = cols[0].cx - hw
+    x1: num = cols[-1].cx + hw
+    out = {}
+    for i in range(n):
+        net_name: str = net_order[i]
+        y: num = ys[i]
+        for c in range(len(cols)):
+            if col_nets[c] == net_name:
+                place(v12_vh, x=cols[c].cx, y=y)
+        place(path([(x0, y), (x1, y)], width=m2_w), layer=t.l_m2)
+        out[net_name] = y
+    return out
+
+
+def _strap_gates(t: OpenCmos, h: Placement, f_idxs: list[int], v12_hh: Structure,
+                 m2_w: num, x_req_lo: num, x_req_hi: num) -> Box:
+    """Join a strip's same-side gate pins `f_idxs` onto one horizontal l_m2 path."""
+    v1_m2 = v12_hh.region(t.l_m2).bbox()
+    hw: num = ceil(v1_m2.width / 2, GRID)
+    pads = [h.pins["g" + str(i)][0].shape for i in f_idxs]
+    y: num = floor(pads[0].cy, GRID)
+    xs: list[num] = []
+    for p in pads:
+        cx: num = floor(p.cx, GRID)
+        place(v12_hh, x=cx, y=y)
+        xs.append(cx)
+    x0: num = min(min(xs) - hw, x_req_lo)
+    x1: num = max(max(xs) + hw, x_req_hi)
+    wire = path([(x0, y), (x1, y)], width=m2_w)
+    place(wire, layer=t.l_m2)
+    return wire.bbox()
+
+
+def _riser(t: OpenCmos, x: num, ys: list[num], v23_hv: Structure, m3_w: num, m3_ext: num) -> Box:
+    """Vertical l_m3 path at x through all strap heights `ys`, with horizontal-to-vertical v23."""
+    for y in ys:
+        place(v23_hv, x=x, y=y)
+    wire = path([(x, min(ys) - m3_ext), (x, max(ys) + m3_ext)], width=m3_w)
+    place(wire, layer=t.l_m3)
+    return wire.bbox()
+
+
+def _channel_centroid(items: list) -> tuple:
+    """Gate-channel centroid over [(strip_handle, [finger_indices])], using f* anchors."""
+    sx: num = 0
+    sy: num = 0
+    cnt: int = 0
+    for h, idxs in items:
+        for i in idxs:
+            pt = h.anchors["f" + str(i)]
+            sx = sx + pt[0]
+            sy = sy + pt[1]
+            cnt = cnt + 1
+    return (sx / cnt, sy / cnt)
+
+
+def _cap_hookup(t: HasMim, c: num, rext: num, xo: num, ym: num, xr: num, yv: num) -> Placement:
+    """Place a c x c MIM right of rext and wire top -> (xo, ym) on l_m3 and bot -> (xr, yv)
+    on l_m1, routing on t.l_mim_pin (M4 in SKY130, MetalTop in GF180MCU)."""
+    lp = t.l_mim_pin
+    v3p = t.VIA(t.l_m3, lp, lo_dir="v", hi_dir="h")
+    v1p = t.VIA(t.l_m1, lp, lo_dir="v", hi_dir="h")
+    r_lp = t.metal_rules(lp)
+    wl: num = ceil(max(r_lp["w"], v3p.region(lp).bbox().height, v1p.region(lp).bbox().height), 2 * GRID)
+    sl: num = r_lp["s"]
+    if ym - yv < wl + sl:
+        fail("no room between out and vss capacitor routes")
+    rext = max(rext, xr + v1p.bbox().x1, xo + v3p.bbox().x1)
+    cap = t.MIM(c, c)
+    mb = cap.bbox()
+    tp = cap.pins["top"][0].shape
+    cx: num = ceil(rext + max(t.mim_bot_s, sl) - mb.x0, GRID)
+    cy: num = floor(ym - tp.cy, GRID)
+    if cy + mb.y0 < yv + wl / 2 + sl:
+        cy = ceil(yv + wl / 2 + sl - mb.y0, GRID)
+    hc = place(cap, x=cx, y=cy, netmap={"top": "out", "bot": "vss"})
+    tpp = hc.pins["top"][0].shape
+    bpp = hc.pins["bot"][0].shape
+    place(v3p, x=xo, y=ym)
+    if ym - wl / 2 >= tpp.y0 and ym + wl / 2 <= tpp.y1:
+        place(path([(xo, ym), (tpp.x0 + wl, ym)], width=wl), layer=lp)
+    else:
+        xt: num = ceil(tpp.x0 + wl / 2, GRID)
+        place(path([(xo, ym), (xt, ym), (xt, tpp.cy)], width=wl, pathtype=2), layer=lp)
+    place(v1p, x=xr, y=yv)
+    xb: num = ceil(bpp.x0 + wl / 2, GRID)
+    place(path([(xr, yv), (xb, yv), (xb, bpp.cy)], width=wl, pathtype=2), layer=lp)
+    return hc
+
+
+# ---- Section 2: Flat Positive OTA2 Cell ------------------------------------------------------
+@cell(name="ota2_w{name_num(w)}_l{name_num(l)}_f{nf}_c{name_num(c)}", tech=HasMim)
+def OTA2(circuit: NetlistView, w: num = 3, l: num = 0.5, nf: int = 2, c: num = 6) -> Structure:
+    """Matched five-transistor OTA with MIM load capacitor and embedded schematic assertions."""
+    t: HasMim = tech()
+    if nf < 2 or nf % 2 != 0:
+        fail("OTA2 needs an even unit finger count nf >= 2")
+
+    # 1. Generate the four abutted strips (front-end + contacts to l_m1 only; no M2 inside).
+    #    Tail M5: 1 row "TTTT"; Pair M1/M2: 2 common-centroid rows "ABBA"/"BAAB"; Load M3/M4: "ABBA".
+    F: int = 4 * nf + 2
+    tail_s = t.NMOS_STRIP(w, 2 * l, F, gate=_gate_sides("TTTT", nf, {"T": "b"}))
+    p0_s = t.NMOS_STRIP(w, l, F, gate=_gate_sides("ABBA", nf, {"A": "t", "B": "b"}))
+    p1_s = t.NMOS_STRIP(w, l, F, gate=_gate_sides("BAAB", nf, {"A": "t", "B": "b"}))
+    load_s = t.PMOS_STRIP(w, 2 * l, F, gate=_gate_sides("ABBA", nf, {"A": "b", "B": "b"}))
+
+    # 2. Query actual via landing pads to compute DRC-safe M2 strap width and M3 riser pitch.
+    v12_vh = t.VIA(t.l_m1, t.l_m2, lo_dir="v", hi_dir="h")
+    v12_hh = t.VIA(t.l_m1, t.l_m2, lo_dir="h", hi_dir="h")
+    v23_hv = t.VIA(t.l_m2, t.l_m3, lo_dir="h", hi_dir="v")
+    s_m1: num = t.metal_rules(t.l_m1)["s"]
+    s_m2: num = t.metal_rules(t.l_m2)["s"]
+    s_m3: num = t.metal_rules(t.l_m3)["s"]
+    m1_w: num = t.metal_rules(t.l_m1)["w"]
+    m2_w: num = ceil(max(t.metal_rules(t.l_m2)["w"],
+                         v12_vh.region(t.l_m2).bbox().height,
+                         v12_hh.region(t.l_m2).bbox().height,
+                         v23_hv.region(t.l_m2).bbox().height), 2 * GRID)
+    v23_m2 = v23_hv.region(t.l_m2).bbox()
+    v23_m3 = v23_hv.region(t.l_m3).bbox()
+    m3_w: num = ceil(max(t.metal_rules(t.l_m3)["w"], v23_m3.width), 2 * GRID)
+    m3_ext: num = ceil(v23_m3.height / 2, GRID)
+    m3_pitch: num = ceil(max(m3_w + s_m3, v23_m2.width + s_m2), 2 * GRID)
+
+    # 3. Floorplan centred on x = 0 via each strip's `axis` anchor; PDK computes ring clearance.
+    bt, bp0, bp1, bl = tail_s.bbox(), p0_s.bbox(), p1_s.bbox(), load_s.bbox()
+    xT: num = floor(-tail_s.anchors["axis"][0], GRID)
+    xP0: num = floor(-p0_s.anchors["axis"][0], GRID)
+    xP1: num = floor(-p1_s.anchors["axis"][0], GRID)
+    xL: num = floor(-load_s.anchors["axis"][0], GRID)
+
+    dgap: num = ceil(max(t.imp_s, t.diff_s, t.poly_s, s_m1, s_m2, s_m3), GRID)
+    pair_gap: num = ceil(max(t.poly_s, t.imp_s, s_m1, s_m2), GRID)
+    yP0: num = ceil(bt.y1 - bp0.y0 + dgap, GRID)
+    yP1: num = ceil(yP0 + bp0.y1 - bp1.y0 + pair_gap, GRID)
+    half0: num = max([max(-(x + b.x0), x + b.x1)
+                      for x, b in ((xT, bt), (xP0, bp0), (xP1, bp1), (xL, bl))])
+    margin: num = t.ring_margin((t.l_m1, t.l_m2))
+    half: num = ceil(half0 + margin, GRID)
+
+    p_free = box((-half, bt.y0 - margin), (half, yP1 + bp1.y1 + margin))
+    n_y0: num = ceil(p_free.y1 + t.ring_pair_gap((t.l_m1, t.l_m2, t.l_m3)), GRID)
+    yL: num = n_y0 + ceil(margin - bl.y0, GRID)
+    n_free = box((-half, n_y0), (half, yL + bl.y1 + margin))
+
+    # 4. Place guard rings and all four strips with explicit per-pin netmaps.
+    hp = place(t.PRING_AROUND(p_free), netmap={"b": "vss"})
+    hn = place(t.NRING_AROUND(n_free), netmap={"b": "vdd"})
+    xl: num = hp.anchors["line"].x0
+    xr: num = hp.anchors["line"].x1
+
+    tm, t_cols, _ = _row_maps("TTTT", nf, {"T": "vbias"}, "vss", {"T": "tail"}, "vss")
+    p0m, p0_cols, _ = _row_maps("ABBA", nf, {"A": "inp", "B": "inn"}, "tail", {"A": "x", "B": "out"}, "vss")
+    p1m, p1_cols, _ = _row_maps("BAAB", nf, {"A": "inp", "B": "inn"}, "tail", {"A": "x", "B": "out"}, "vss")
+    lm, l_cols, _ = _row_maps("ABBA", nf, {"A": "x", "B": "x"}, "vdd", {"A": "x", "B": "out"}, "vdd")
+
+    hT = place(tail_s, x=xT, y=0, netmap=tm)
+    hP0 = place(p0_s, x=xP0, y=yP0, netmap=p0m)
+    hP1 = place(p1_s, x=xP1, y=yP1, netmap=p1m)
+    hL = place(load_s, x=xL, y=yL, netmap=lm)
+    t.ring_fits(hp, (hT, hP0, hP1), margin)
+    t.ring_fits(hn, (hL,), margin)
+
+    # Bridge n+ implant across the two input-pair rows through the PDK's fill_nimp method.
+    t.fill_nimp((region(hP0.bbox()) | hP1.bbox()).bbox())
+
+    # 5. Horizontal l_m2 straps for every S/D and gate net, plus l_m1 dummy ties to the rings.
+    m3_hw: num = ceil(v23_m2.width / 2, GRID)
+    k_inn, k_inp, k_tail, k_x, k_out = [(2 * i + 1) * m3_pitch / 2 for i in range(5)]
+
+    ys_T = _strap_sd(t, hT, t_cols, ("vss", "tail"), v12_vh, m2_w)
+    ys_P0 = _strap_sd(t, hP0, p0_cols, ("tail", "x", "out"), v12_vh, m2_w)
+    ys_P1 = _strap_sd(t, hP1, p1_cols, ("tail", "x", "out"), v12_vh, m2_w)
+    ys_L = _strap_sd(t, hL, l_cols, ("x", "out", "vdd"), v12_vh, m2_w)
+
+    f_T = _fingers_of("TTTT", nf, "T")
+    f_P0_A, f_P0_B = _fingers_of("ABBA", nf, "A"), _fingers_of("ABBA", nf, "B")
+    f_P1_A, f_P1_B = _fingers_of("BAAB", nf, "A"), _fingers_of("BAAB", nf, "B")
+    f_L_A, f_L_B = _fingers_of("ABBA", nf, "A"), _fingers_of("ABBA", nf, "B")
+
+    vb_box = _strap_gates(t, hT, f_T, v12_hh, m2_w, 0, 0)
+    g_P0_A = _strap_gates(t, hP0, f_P0_A, v12_hh, m2_w, -k_inp - m3_hw, k_inp + m3_hw)
+    g_P0_B = _strap_gates(t, hP0, f_P0_B, v12_hh, m2_w, -k_inn - m3_hw, k_inn + m3_hw)
+    g_P1_A = _strap_gates(t, hP1, f_P1_A, v12_hh, m2_w, -k_inp - m3_hw, k_inp + m3_hw)
+    g_P1_B = _strap_gates(t, hP1, f_P1_B, v12_hh, m2_w, -k_inn - m3_hw, k_inn + m3_hw)
+    g_L_x = _strap_gates(t, hL, [idx for idx in f_L_A + f_L_B], v12_hh, m2_w, -k_x - m3_hw, k_x + m3_hw)
+
+    # Supply straps out to left/right guard-ring bands (right vss via is placed by _cap_hookup).
+    yv: num = ys_T["vss"]
+    yd: num = ys_L["vdd"]
+    place(path([(xl, yv), (xr, yv)], width=m2_w, pathtype=2), layer=t.l_m2)
+    place(v12_vh, x=xl, y=yv)
+    place(path([(xl, yd), (xr, yd)], width=m2_w, pathtype=2), layer=t.l_m2)
+    place(v12_vh, x=xl, y=yd)
+    place(v12_vh, x=xr, y=yd)
+
+    # Tie end dummy gates on l_m1 to the nearest band of their enclosing guard ring.
+    for h in (hT, hP0, hP1, hL):
+        for g_idx in (0, F - 1):
+            d = h.pins["g" + str(g_idx)][0].shape
+            cy: num = floor(d.cy, GRID)
+            tx: num = xl if d.cx < 0 else xr
+            place(path([(floor(d.cx, GRID), cy), (tx, cy)], width=m1_w, pathtype=2), layer=t.l_m1)
+
+    # 6. Mirror-symmetric l_m3 vertical buses about x = 0 (inn, inp, tail, x, out).
+    risers = {}
+    for sgn in (-1, 1):
+        risers[("inn", sgn)] = _riser(t, sgn * k_inn, [g_P0_B.cy, g_P1_B.cy], v23_hv, m3_w, m3_ext)
+        risers[("inp", sgn)] = _riser(t, sgn * k_inp, [g_P0_A.cy, g_P1_A.cy], v23_hv, m3_w, m3_ext)
+        _riser(t, sgn * k_tail, [ys_T["tail"], ys_P0["tail"], ys_P1["tail"]], v23_hv, m3_w, m3_ext)
+        _riser(t, sgn * k_x, [ys_P0["x"], ys_P1["x"], ys_L["x"], g_L_x.cy], v23_hv, m3_w, m3_ext)
+        risers[("out", sgn)] = _riser(t, sgn * k_out, [ys_P0["out"], ys_P1["out"], ys_L["out"]],
+                                      v23_hv, m3_w, m3_ext)
+
+    # 7. MIM load capacitor right of the guard rings (out -> top, vss -> bot on t.l_mim_pin).
+    ym: num = floor((ys_P1["out"] + g_L_x.cy) / 2, GRID)
+    _cap_hookup(t, c, max(hp.bbox().x1, hn.bbox().x1), k_out, ym, xr, yv)
+
+    # 8. Top-level pins (no set_bbox on analog module; pin shapes are Box/Region, never Path).
+    gap_y: num = floor((g_P1_A.cy + g_L_x.cy) / 2, GRID)
+    for name in ("inp", "inn"):
+        for sgn in (-1, 1):
+            rb = risers[(name, sgn)]
+            place(pin(name, layer=t.l_m3, shape=rb, label_pos=(rb.cx, floor(rb.cy, GRID)),
+                      direction="input", use="analog"))
+    ob = risers[("out", 1)]
+    place(pin("out", layer=t.l_m3, shape=ob, label_pos=(ob.cx, gap_y),
+              direction="output", use="analog"))
+    place(pin("vbias", layer=t.l_m2, shape=vb_box, label_pos=(floor(vb_box.cx, GRID), vb_box.cy),
+              direction="input", use="analog"))
+    place(pin("vdd", layer=t.l_m1, shape=hn.pins["b"][0].shape,
+              label_pos=(xl, hn.anchors["line"].y1), use="power"))
+    place(pin("vss", layer=t.l_m1, shape=hp.pins["b"][0].shape,
+              label_pos=(xl, hp.anchors["line"].y0), use="ground"))
+
+    # Exact gate-channel centroids (using f* channel anchors, not offset contact pads).
+    cA = _channel_centroid([(hP0, f_P0_A), (hP1, f_P1_A)])
+    cB = _channel_centroid([(hP0, f_P0_B), (hP1, f_P1_B)])
+    anchor("axis", (0, 0))
+    anchor("cA", cA)
+    anchor("cB", cB)
+
+    # 9. Device declarations and natural design assertions directly inside OTA2.
+    pair_box = (region(hP0.bbox()) | hP1.bbox()).bbox()
+    specs = (
+        ("M1", "nmos", pair_box, {"d": "x", "g": "inp", "s": "tail", "b": "vss"}, l, 4 * nf),
+        ("M2", "nmos", pair_box, {"d": "out", "g": "inn", "s": "tail", "b": "vss"}, l, 4 * nf),
+        ("M3", "pmos", hL.bbox(), {"d": "x", "g": "x", "s": "vdd", "b": "vdd"}, 2 * l, 2 * nf),
+        ("M4", "pmos", hL.bbox(), {"d": "out", "g": "x", "s": "vdd", "b": "vdd"}, 2 * l, 2 * nf),
+        ("M5", "nmos", hT.bbox(), {"d": "tail", "g": "vbias", "s": "vss", "b": "vss"}, 2 * l, 4 * nf),
+    )
+    for tag, kind, reg, terms, dev_l, fingers in specs:
+        device(tag, kind, region=reg, terminals=terms, netlist_dev=tag,
+               params={"w": w, "l": dev_l, "count": fingers})
+        assert_param_match(tag, expect=3, name="size_" + tag)
+    assert_count(sel.self_devices(), 5, name="five_mos")
+    assert_param_match("centroid", cA, cB, name="matched")
+    sch_gates = (circuit.devices["M1"].terminals["g"], circuit.devices["M2"].terminals["g"])
+    assert_param_match("input order", ("inp", "inn"), sch_gates, name="polarity")
+    assert_inside_ring(sel.self_devices(), t.l_m1, expect=5, name="guard")
+
+    # Own-scope keepout in the M3 channel between the right inp and inn risers.
+    a, b = risers[("inp", 1)], risers[("inn", 1)]
+    ky: num = floor((max(a.y0, b.y0) + min(a.y1, b.y1)) / 2, GRID)
+    assert_keepout(t.l_m3, box((b.x1, ky - GRID), (a.x0, ky + GRID)), "own", name="input_gap")
+
+    # Full-stack interconnect assertions (including MIM top->out / bot->vss via stop/within):
+    # - pin-selection form counts pin attachment points (expect=2 for the symmetric inp/inn pins);
+    # - net-name form counts connected electrical components (expect=1).
+    for n in ("inp", "inn"):
+        assert_connected(sel.self_pins(name=n), expect=2, name="pins_" + n)
+        assert_connected(n, expect=1, name="open_" + n)
+        assert_symmetric(sel.net(n, layer=t.l_m3), ("x", 0), expect=2, name="mirror_" + n)
+    for n in ("tail", "x", "out", "vbias", "vdd", "vss"):
+        assert_connected(n, expect=1, name="open_" + n)
+    assert_isolated(sel.self_nets("inp") | sel.self_nets("inn"), expect=2, name="inputs")
+    assert_isolated(name="no_shorts")

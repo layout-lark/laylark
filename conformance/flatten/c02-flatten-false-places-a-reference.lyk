@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: flatten=False is an ordinary placement; obj may be named
+# expect: success
+# clauses: 8.1.2, 9.4.4
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf rect 20/0 0,0 4,2
+# gds: lyk_top rect 20/0 10,0 14,2
+# gds: lyk_top sref lyk_leaf 5,0
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 2)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    p = place(LEAF(), x=5, y=0, flatten=False)
+    assert_eq(p.bbox(), box((5, 0), (9, 2)))
+    assert_eq(place(obj=LEAF(), x=10, flatten=True), None)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

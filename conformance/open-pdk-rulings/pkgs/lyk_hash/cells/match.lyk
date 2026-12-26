@@ -1,0 +1,12 @@
+from __future__ import laylark_0_2
+
+@cell(tech=BaseTech, name="match_{arg_hash()}")
+def MATCH(kind, w, l, nf, rows, dummy=1, gates="split"):
+    pass
+
+class Opt:
+    w = 1
+
+@cell(tech=BaseTech, name="pone_{arg_hash()}")
+def ONE(v):
+    pass

@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/misc.star lines 59-62 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+cyclic = [1, 2, 3] # list cycle
+cyclic[1] = cyclic
+skip_check(str(cyclic), "[1, [...], 3]")
+(lambda: cyclic < cyclic)()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

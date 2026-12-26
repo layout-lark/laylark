@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: a later class alias cannot supply an earlier method annotation
+# expect: error E3-2
+# clauses: REVIEW-R2 5.3 at 9af49f9, 1.4.2, 3.1.10, 3.4.4, 4.3.1
+
+class C:
+    def take(self, x: Later):  # <- error
+        return x
+    Later = C
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

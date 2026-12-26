@@ -1,0 +1,2551 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "origin": "round-two author decisions 9.26 and REVIEW-R2-BASELINE.md at 726af7a",
+  "license": "same as this repository"
+ },
+ "generator": "conformance/tools/hardcases.py",
+ "cases": [
+  {
+   "id": "review-r2/a01-list",
+   "title": "direct literals and comprehensions acquire the formal list tag",
+   "file": "a01-list.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a02-dict",
+   "title": "dict literals and comprehensions carry promoted values",
+   "file": "a02-dict.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a03-existing",
+   "title": "typed arguments reject existing",
+   "file": "a03-existing.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a03-existing.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a04-return",
+   "title": "typed arguments reject return",
+   "file": "a04-return.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a04-return.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a05-star",
+   "title": "typed arguments reject star",
+   "file": "a05-star.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a05-star.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a06-double-star",
+   "title": "typed arguments reject double-star",
+   "file": "a06-double-star.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a06-double-star.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a07-mismatch",
+   "title": "typed arguments reject mismatch",
+   "file": "a07-mismatch.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a07-mismatch.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a08-set",
+   "title": "set construction is explicit",
+   "file": "a08-set.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a09-set-raw",
+   "title": "ordinary set construction has no element tag",
+   "file": "a09-set-raw.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a09-set-raw.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a10-nested",
+   "title": "nested list and dictionary literals propagate their target types",
+   "file": "a10-nested.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a10-nested.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a11-order",
+   "title": "callee and arguments execute once in source order",
+   "file": "a11-order.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a12-tagged-expansion",
+   "title": "expansion preserves existing labels",
+   "file": "a12-tagged-expansion.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a13-cell",
+   "title": "cell formals tag arguments before making snapshots",
+   "file": "a13-cell.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a14-earlier-error",
+   "title": "an earlier argument error takes priority over a later invalid literal",
+   "file": "a14-earlier-error.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "a14-earlier-error.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a15-wrong-alias",
+   "title": "the returned list retains its original tag",
+   "file": "a15-wrong-alias.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "a15-wrong-alias.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "review-r2/a16-untyped",
+   "title": "untyped formals do not infer a tag from literal contents",
+   "file": "a16-untyped.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "2.4.6",
+    "3.4.3",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/a17-forbidden",
+   "title": "nested type objects cannot cross a cell snapshot",
+   "file": "a17-forbidden.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-context",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.2",
+    "P-51.7"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-1",
+    "file": "a17-forbidden.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b01-physical",
+   "title": "explicit metadata rounds outwards without clipping or adding GDS geometry",
+   "file": "b01-physical.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.5.1",
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures top",
+     "top rect 1/0 -1,-1 2,2"
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b02-minus-one",
+   "title": "minus one is available as an ordinary non-output special layer",
+   "file": "b02-minus-one.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "7.1.4",
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures top"
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b03-no-boundary",
+   "title": "the old pseudo-layer is not predeclared",
+   "file": "b03-no-boundary.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.4",
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "b03-no-boundary.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b04-redefinitions",
+   "title": "each declaration after the first warns and the last valid box wins",
+   "file": "b04-redefinitions.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.5.1",
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success",
+    "bbox_warnings": [
+     {
+      "line": 15,
+      "col": 5,
+      "box": [
+       [
+        "0",
+        "0"
+       ],
+       [
+        "2",
+        "1"
+       ]
+      ],
+      "previous": {
+       "line": 19,
+       "col": 15,
+       "box": [
+        [
+         "0",
+         "0"
+        ],
+        [
+         "1",
+         "1"
+        ]
+       ]
+      }
+     },
+     {
+      "line": 21,
+      "col": 15,
+      "box": [
+       [
+        "-0.001",
+        "-0.002"
+       ],
+       [
+        "4.001",
+        "2.002"
+       ]
+      ],
+      "previous": {
+       "line": 15,
+       "col": 5,
+       "box": [
+        [
+         "0",
+         "0"
+        ],
+        [
+         "2",
+         "1"
+        ]
+       ]
+      }
+     }
+    ],
+    "gds": [
+     "structures top",
+     "top rect 25/0 -5,-5 8,9"
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b05-identical",
+   "title": "repeating the same bounds still counts as a declaration",
+   "file": "b05-identical.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "bbox_warnings": [
+     {
+      "line": 17,
+      "col": 9,
+      "box": [
+       [
+        "0",
+        "0"
+       ],
+       [
+        "2",
+        "2"
+       ]
+      ],
+      "previous": {
+       "line": 15,
+       "col": 5,
+       "box": [
+        [
+         "0",
+         "0"
+        ],
+        [
+         "2",
+         "2"
+        ]
+       ]
+      }
+     },
+     {
+      "line": 17,
+      "col": 9,
+      "box": [
+       [
+        "0",
+        "0"
+       ],
+       [
+        "2",
+        "2"
+       ]
+      ],
+      "previous": {
+       "line": 17,
+       "col": 9,
+       "box": [
+        [
+         "0",
+         "0"
+        ],
+        [
+         "2",
+         "2"
+        ]
+       ]
+      }
+     }
+    ],
+    "gds": [
+     "structures top"
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b06-no-projection",
+   "title": "a user attribute named boundary_output has no projection semantics",
+   "file": "b06-no-projection.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures top"
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b07-invalid",
+   "title": "invalid replacement cannot issue a redefinition warning",
+   "file": "b07-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 2.1-2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E13-2",
+    "file": "b07-invalid.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ],
+    "bbox_warnings": []
+   }
+  },
+  {
+   "id": "review-r2/b08-invalid",
+   "title": "invalid replacement cannot issue a redefinition warning",
+   "file": "b08-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 2.1-2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E13-2",
+    "file": "b08-invalid.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ],
+    "bbox_warnings": []
+   }
+  },
+  {
+   "id": "review-r2/b09-invalid",
+   "title": "invalid replacement cannot issue a redefinition warning",
+   "file": "b09-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 2.1-2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "b09-invalid.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ],
+    "bbox_warnings": []
+   }
+  },
+  {
+   "id": "review-r2/b10-invalid",
+   "title": "invalid replacement cannot issue a redefinition warning",
+   "file": "b10-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 2.1-2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "b10-invalid.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ],
+    "bbox_warnings": []
+   }
+  },
+  {
+   "id": "review-r2/b11-entry",
+   "title": "a declaration requires an active cell",
+   "file": "b11-entry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-6",
+    "file": "b11-entry.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "review-r2/b12-unsealed",
+   "title": "a later error retains earlier raw boxes without a sealed identity",
+   "file": "b12-unsealed.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "explicit-bounds",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 2.1-2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E13-2",
+    "file": "b12-unsealed.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ],
+    "bbox_warnings": [
+     {
+      "line": 14,
+      "col": 5,
+      "box": [
+       [
+        "0",
+        "0"
+       ],
+       [
+        "2",
+        "2"
+       ]
+      ],
+      "previous": {
+       "line": 13,
+       "col": 5,
+       "box": [
+        [
+         "0",
+         "0"
+        ],
+        [
+         "1",
+         "1"
+        ]
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "review-r2/d01-keys",
+   "title": "named expressions use structural keys in ordinary and typed containers",
+   "file": "d01-keys.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "derived-keys",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 7.3",
+    "2.5.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 6
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h01-promotion",
+   "title": "hashing follows promotion and default binding",
+   "file": "h01-promotion.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.4.2",
+    "11.1.2",
+    "H2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h02-nested",
+   "title": "labels distinguish equal nested values in generated names",
+   "file": "h02-nested.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.4.2",
+    "11.1.2",
+    "H2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h03-first-representative",
+   "title": "dictionary and set hashes preserve the first representative kind",
+   "file": "h03-first-representative.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.4.2",
+    "11.1.2",
+    "H2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h04-context",
+   "title": "a contextual list and a constructed list hash the same after binding",
+   "file": "h04-context.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.4.2",
+    "11.1.2",
+    "H2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h05-explicit",
+   "title": "explicit equal names still collide when their content differs",
+   "file": "h05-explicit.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.3.2",
+    "H2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-1"
+   }
+  },
+  {
+   "id": "review-r2/h06-vector",
+   "title": "H2 reference vector 1",
+   "file": "h06-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h07-vector",
+   "title": "H2 reference vector 2",
+   "file": "h07-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h08-vector",
+   "title": "H2 reference vector 3",
+   "file": "h08-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h09-vector",
+   "title": "H2 reference vector 4",
+   "file": "h09-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h10-vector",
+   "title": "H2 reference vector 5",
+   "file": "h10-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h11-vector",
+   "title": "H2 reference vector 6",
+   "file": "h11-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h12-vector",
+   "title": "H2 reference vector 7",
+   "file": "h12-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "pkgs/sky130_opdk/pkg.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "config": "configs/h12-vector.json",
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "review-r2/h13-vector",
+   "title": "H2 reference vector 12",
+   "file": "h13-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h14-vector",
+   "title": "H2 reference vector 13",
+   "file": "h14-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h15-vector",
+   "title": "H2 reference vector 14",
+   "file": "h15-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h16-vector",
+   "title": "H2 reference vector 15",
+   "file": "h16-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h17-vector",
+   "title": "H2 reference vector 16",
+   "file": "h17-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "probe.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/h18-duplicate",
+   "title": "old vector 9 binds a twice before H2",
+   "file": "h18-duplicate.lyk",
+   "extra_files": [
+    "cells/kinds.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.4.3",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "h18-duplicate.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "review-r2/h19-extra-order",
+   "title": "H2 vector 9 preserves extras without rebinding a",
+   "file": "h19-extra-order.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "argument-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "REVIEW-R2 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "vector 9 corrected at 726af7a, REVIEW-R2 4.2"
+  },
+  {
+   "id": "review-r2/l01-fragments",
+   "title": "name_layer produces explicit legal name fragments",
+   "file": "l01-fragments.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 7
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/l02-invalid",
+   "title": "name_layer rejects invalid values or bindings",
+   "file": "l02-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "l02-invalid.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "review-r2/l03-invalid",
+   "title": "name_layer rejects invalid values or bindings",
+   "file": "l03-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "l03-invalid.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "review-r2/l04-invalid",
+   "title": "name_layer rejects invalid values or bindings",
+   "file": "l04-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "l04-invalid.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "review-r2/l05-invalid",
+   "title": "name_layer rejects invalid values or bindings",
+   "file": "l05-invalid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "l05-invalid.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "review-r2/l06-implicit",
+   "title": "layer interpolation requires explicit name_layer",
+   "file": "l06-implicit.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.2.1",
+    "11.3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-3"
+   },
+   "ruling": "R2 coordinator correction of section 4.1"
+  },
+  {
+   "id": "review-r2/l07-mixed-origin",
+   "title": "a generated cell cannot reuse a reachable external GDS name",
+   "file": "l07-mixed-origin.lyk",
+   "extra_files": [
+    "support/ext_leaf.gds"
+   ],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-2"
+   }
+  },
+  {
+   "id": "review-r2/l08-datatype-boundaries",
+   "title": "negative fragments preserve the entire original datatype",
+   "file": "l08-datatype-boundaries.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "7.2.1",
+    "REVIEW-R2 4.1 (datatype correction)"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/l09-netlist-root",
+   "title": "forbidden root view precedes hashing a nested argument",
+   "file": "l09-netlist-root.lyk",
+   "extra_files": [
+    "support/pair.spi"
+   ],
+   "group": "negative-errors",
+   "category": "layer-names",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.4",
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-1",
+    "file": "l09-netlist-root.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   }
+  },
+  {
+   "id": "review-r2/p01-points",
+   "title": "zero-width path and polygon expose ordered immutable num pairs",
+   "file": "p01-points.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.5",
+    "6.5.1",
+    "R8-1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 6
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/p02-transformed",
+   "title": "anchor points transform with their instance",
+   "file": "p02-transformed.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.3",
+    "13.6.2",
+    "R8-1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/p03-path-repeats",
+   "title": "positive-width path keeps leading, interior and trailing duplicates",
+   "file": "p03-path-repeats.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.4",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p04-path-closed",
+   "title": "a path has no closing sentinel even after a repeated return to its start",
+   "file": "p04-path-closed.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.4",
+    "6.4.2",
+    "6.4.3",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p05-path-no-segment",
+   "title": "a legal two-point path can have zero distinct segments",
+   "file": "p05-path-no-segment.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.4",
+    "6.2.5",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p06-polygon-order",
+   "title": "one sentinel is removed without rotating or reversing the clockwise ring",
+   "file": "p06-polygon-order.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p07-polygon-two-tails",
+   "title": "only construction consumes one closing point from a double tail",
+   "file": "p07-polygon-two-tails.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p08-polygon-moved",
+   "title": "only construction consumes one closing point .moved(0.5, -1)",
+   "file": "p08-polygon-moved.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "6.4.2",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p09-polygon-oriented",
+   "title": "only construction consumes one closing point .oriented(\"R90\")",
+   "file": "p09-polygon-oriented.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "6.4.3",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p10-polygon-local",
+   "title": "only construction consumes one closing point .to_local(1, 2, \"R90\")",
+   "file": "p10-polygon-local.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "6.4.4",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p11-polygon-anchor",
+   "title": "a mirrored polygon anchor keeps its remaining closing point",
+   "file": "p11-polygon-anchor.lyk",
+   "extra_files": [
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "6.4.3",
+    "6.4.4",
+    "13.6.2",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p12-path-anchor",
+   "title": "P3 anchor retains duplicate points and the closing point",
+   "file": "p12-path-anchor.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "support/point_order.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.4",
+    "6.2.5",
+    "6.4.3",
+    "6.4.4",
+    "13.6.2",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/p13-region-control",
+   "title": "geometry algorithms may ignore coincident vertices independently of points",
+   "file": "p13-region-control.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "shape-points",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.2.2",
+    "6.2.3",
+    "6.2.5",
+    "6.5.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "point order at 3710592, geometry chapter takes precedence over R2 baseline line 220"
+  },
+  {
+   "id": "review-r2/s01-saved-default",
+   "title": "saved methods inherit annotations and use implementation defaults",
+   "file": "s01-saved-default.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "support/methods.lyk"
+   ],
+   "group": "core-eval",
+   "category": "saved-methods",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.5",
+    "18.4.4",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/s02-private",
+   "title": "saved views still intercept private keywords",
+   "file": "s02-private.lyk",
+   "extra_files": [
+    "support/methods.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "saved-methods",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.5",
+    "18.4.4",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "s02-private.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "review-r2/s03-concrete",
+   "title": "a concrete view exposes its implementation tail",
+   "file": "s03-concrete.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "support/methods.lyk"
+   ],
+   "group": "core-eval",
+   "category": "saved-methods",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.5",
+    "18.4.4",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/s04-saved-raw",
+   "title": "saving a method does not allow relabeling an existing value",
+   "file": "s04-saved-raw.lyk",
+   "extra_files": [
+    "support/methods.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "saved-methods",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.5",
+    "18.4.4",
+    "R8-4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "s04-saved-raw.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t01-class-scope",
+   "title": "previously bound class alias takes precedence over a module value",
+   "file": "t01-class-scope.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r2/t02-forward",
+   "title": "a later class alias cannot supply an earlier method annotation",
+   "file": "t02-forward.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-2",
+    "file": "t02-forward.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t03-non-type",
+   "title": "a bound non-type is rejected at evaluation",
+   "file": "t03-non-type.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "t03-non-type.lyk",
+    "line": 8,
+    "line_span": [
+     8,
+     8
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t04-static-first",
+   "title": "earlier removed name beats later unbound annotation",
+   "file": "t04-static-first.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-8",
+    "file": "t04-static-first.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t05-static-reverse",
+   "title": "earlier unbound name beats later removed type",
+   "file": "t05-static-reverse.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "t05-static-reverse.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t06-uncalled",
+   "title": "invalid annotation root is static inside an unused function",
+   "file": "t06-uncalled.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-12",
+    "file": "t06-uncalled.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t07-dynamic-first",
+   "title": "earlier default evaluation precedes later invalid container annotation",
+   "file": "t07-dynamic-first.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "t07-dynamic-first.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t08-static-before-eval",
+   "title": "unbound return root precedes runtime default failure",
+   "file": "t08-static-before-eval.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "t08-static-before-eval.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t09-use-inner",
+   "title": "inner bindings do not shadow a top-level import",
+   "file": "t09-use-inner.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "pkgs/sky130_opdk/pkg.lyk"
+   ],
+   "group": "core-eval",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   },
+   "config": "configs/t09-use-inner.json",
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "review-r2/t10-use-module",
+   "title": "an ordinary use binding is read before assignment",
+   "file": "t10-use-module.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-2",
+    "file": "t10-use-module.lyk",
+    "line": 8,
+    "line_span": [
+     8,
+     8
+    ]
+   },
+   "config": "configs/t10-use-module.json",
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "review-r2/t11-return-order",
+   "title": "earlier default fails before return annotation evaluation",
+   "file": "t11-return-order.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "t11-return-order.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r2/t12-same-slot",
+   "title": "static parameter annotation precedes its own default",
+   "file": "t12-same-slot.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "annotation-order-and-use",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "REVIEW-R2 5.3 at 9af49f9",
+    "1.4.2",
+    "3.1.10",
+    "3.4.4",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-8",
+    "file": "t12-same-slot.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  }
+ ]
+}

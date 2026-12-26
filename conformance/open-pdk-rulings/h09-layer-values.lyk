@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: layers are written by their numbers
+# expect: success
+# clauses: 11.1.2, 7.5.1
+# ruling: H2, REVIEW-R2 4.2
+# files: cells/kinds.lyk
+# hash text of one_21ca12cb5587: cell("cells/kinds.lyk", "ONE")(v=[layer(68, 20), layer(68, 20).neg, layer(-1, 0)])
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(68, 20)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE([M1, M1.neg, layer(-1, 0)])), "one_21ca12cb5587")
+    place(TOP())

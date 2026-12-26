@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(tech=BaseTech, name="unit_{value}")
+def Unit(value):
+    pass
+
+@cell(tech=BaseTech, name="top")
+def TOP(value):
+    place(Unit(value))
+    place(Unit(value), x=1)
+
+@entry(tech=Process, dbu=nm, grid=nm, netlists={"sch": "missing.sp"})
+def main():
+    place(TOP(netlist("sch").params["size"]))

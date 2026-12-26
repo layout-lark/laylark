@@ -1,0 +1,246 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/builtins.star lines 1-231 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_ne", "assert_true", "assert_contains")
+# Tests of Starlark built-in functions
+# option:set
+
+
+
+# len
+assert_eq(len([1, 2, 3]), 3, at="L7")
+assert_eq(len((1, 2, 3)), 3, at="L8")
+assert_eq(len({1: 2}), 1, at="L9")
+
+
+# and, or
+assert_eq(123 or "foo", 123, at="L13")
+assert_eq(0 or "foo", "foo", at="L14")
+assert_eq(123 and "foo", "foo", at="L15")
+assert_eq(0 and "foo", 0, at="L16")
+none = None
+_1 = none and none[0]      # rhs is not evaluated
+_2 = (not none) or none[0] # rhs is not evaluated
+
+# abs
+assert_eq(abs(2.0), 2.0, at="L22")
+assert_eq(abs(0.0), 0.0, at="L23")
+assert_eq(abs(-2.0), 2.0, at="L24")
+assert_eq(abs(2), 2, at="L25")
+assert_eq(abs(0), 0, at="L26")
+assert_eq(abs(-2), 2, at="L27")
+
+
+
+
+maxint32 = (1 << 31) - 1
+assert_eq(abs(+123 * maxint32), +123 * maxint32, at="L33")
+assert_eq(abs(-123 * maxint32), +123 * maxint32, at="L34")
+
+# any, all
+assert_true(all([]), at="L37")
+assert_true(all([1, True, "foo"]), at="L38")
+assert_true(not all([1, True, ""]), at="L39")
+assert_true(not any([]), at="L40")
+assert_true(any([0, False, "foo"]), at="L41")
+assert_true(not any([0, False, ""]), at="L42")
+
+# in
+assert_true(3 in [1, 2, 3], at="L45")
+assert_true(4 not in [1, 2, 3], at="L46")
+assert_true(3 in (1, 2, 3), at="L47")
+assert_true(4 not in (1, 2, 3), at="L48")
+
+assert_true(123 in {123: ""}, at="L50")
+assert_true(456 not in {123:""}, at="L51")
+
+
+# sorted
+assert_eq(sorted([42, 123, 3]), [3, 42, 123], at="L55")
+assert_eq(sorted([42, 123, 3], reverse=True), [123, 42, 3], at="L56")
+assert_eq(sorted(["wiz", "foo", "bar"]), ["bar", "foo", "wiz"], at="L57")
+assert_eq(sorted(["wiz", "foo", "bar"], reverse=True), ["wiz", "foo", "bar"], at="L58")
+
+
+# custom key function
+assert_eq(sorted(["two", "three", "four"], key=len),
+          ["two", "four", "three"], at="L62")
+assert_eq(sorted(["two", "three", "four"], key=len, reverse=True),
+          ["three", "four", "two"], at="L64")
+
+# sort is stable
+pairs = [(4, 0), (3, 1), (4, 2), (2, 3), (3, 4), (1, 5), (2, 6), (3, 7)]
+assert_eq(sorted(pairs, key=lambda x: x[0]),
+          [(1, 5),
+           (2, 3), (2, 6),
+           (3, 1), (3, 4), (3, 7),
+           (4, 0), (4, 2)], at="L69")
+
+
+# reversed
+assert_eq(reversed([1, 144, 81, 16]), [16, 81, 144, 1], at="L77")
+
+# set
+assert_contains(set([1, 2, 3]), 1, at="L80")
+assert_true(4 not in set([1, 2, 3]), at="L81")
+assert_eq(len(set([1, 2, 3])), 3, at="L82")
+assert_eq(sorted([x for x in set([1, 2, 3])]), [1, 2, 3], at="L83")
+
+# dict
+assert_eq(dict([(1, 2), (3, 4)]), {1: 2, 3: 4}, at="L86")
+assert_eq(dict([(1, 2), (3, 4)], foo="bar"), {1: 2, 3: 4, "foo": "bar"}, at="L87")
+assert_eq(dict({1:2, 3:4}), {1: 2, 3: 4}, at="L88")
+assert_eq(dict({1:2, 3:4}.items()), {1: 2, 3: 4}, at="L89")
+
+# range
+assert_eq("range", type(range(10)), at="L92")
+assert_eq("range(0, 10)", str(range(0, 10, 1)), at="L93")
+assert_eq("range(1, 10)", str(range(1, 10)), at="L94")
+assert_eq(range(0, 5, 10), range(0, 5, 11), at="L95")
+assert_eq("range(0, 10, -1)", str(range(0, 10, -1)), at="L96")
+
+assert_true(bool(range(1, 2)), at="L98")
+assert_true(not(range(2, 1)), at="L99") # an empty range is false
+assert_eq([x*x for x in range(5)], [0, 1, 4, 9, 16], at="L100")
+assert_eq(list(range(5)), [0, 1, 2, 3, 4], at="L101")
+assert_eq(list(range(-5)), [], at="L102")
+assert_eq(list(range(2, 5)), [2, 3, 4], at="L103")
+assert_eq(list(range(5, 2)), [], at="L104")
+assert_eq(list(range(-2, -5)), [], at="L105")
+assert_eq(list(range(-5, -2)), [-5, -4, -3], at="L106")
+assert_eq(list(range(2, 10, 3)), [2, 5, 8], at="L107")
+assert_eq(list(range(10, 2, -3)), [10, 7, 4], at="L108")
+assert_eq(list(range(-2, -10, -3)), [-2, -5, -8], at="L109")
+assert_eq(list(range(-10, -2, 3)), [-10, -7, -4], at="L110")
+assert_eq(list(range(10, 2, -1)), [10, 9, 8, 7, 6, 5, 4, 3], at="L111")
+assert_eq(list(range(5)[1:]), [1, 2, 3, 4], at="L112")
+assert_eq(len(range(5)[1:]), 4, at="L113")
+assert_eq(list(range(5)[:2]), [0, 1], at="L114")
+assert_eq(list(range(10)[1:]), [1, 2, 3, 4, 5, 6, 7, 8, 9], at="L115")
+assert_eq(list(range(10)[1:9:2]), [1, 3, 5, 7], at="L116")
+assert_eq(list(range(10)[1:10:2]), [1, 3, 5, 7, 9], at="L117")
+assert_eq(list(range(10)[1:11:2]), [1, 3, 5, 7, 9], at="L118")
+assert_eq(list(range(10)[::-2]), [9, 7, 5, 3, 1], at="L119")
+assert_eq(list(range(0, 10, 2)[::2]), [0, 4, 8], at="L120")
+assert_eq(list(range(0, 10, 2)[::-2]), [8, 4, 0], at="L121")
+# range() is limited by the width of the Go int type (int32 or int64).
+
+assert_eq(len(range(0x7fffffff)), 0x7fffffff, at="L124") # O(1)
+# Two ranges compare equal if they denote the same sequence:
+assert_eq(range(0), range(2, 1, 3), at="L126")       # []
+assert_eq(range(0, 3, 2), range(0, 4, 2), at="L127") # [0, 2]
+assert_ne(range(1, 10), range(2, 10), at="L128")
+
+# <number> in <range>
+assert_contains(range(3), 1, at="L131")
+assert_contains(range(3), 2.0, at="L132")    # acts like 2
+
+
+assert_true(4 not in range(4), at="L135")
+assert_true(1e15 not in range(4), at="L136") # too big for int32
+assert_true(1e100 not in range(4), at="L137") # too big for int64
+# https://github.com/google/starlark-go/issues/116
+
+
+# list
+assert_eq(list("abc".elems()), ["a", "b", "c"], at="L142")
+assert_eq(sorted(list({"a": 1, "b": 2})), ['a', 'b'], at="L143")
+
+# min, max
+assert_eq(min(5, -2, 1, 7, 3), -2, at="L146")
+assert_eq(max(5, -2, 1, 7, 3), 7, at="L147")
+assert_eq(min([5, -2, 1, 7, 3]), -2, at="L148")
+assert_eq(min("one", "two", "three", "four"), "four", at="L149")
+assert_eq(max("one", "two", "three", "four"), "two", at="L150")
+
+
+
+assert_eq(min(5, -2, 1, 7, 3, key=lambda x: x*x), 1, at="L154") # min absolute value
+assert_eq(min(5, -2, 1, 7, 3, key=lambda x: -x), 7, at="L155") # min negated value
+
+# enumerate
+assert_eq(enumerate("abc".elems()), [(0, "a"), (1, "b"), (2, "c")], at="L158")
+assert_eq(enumerate([False, True, None], 42), [(42, False), (43, True), (44, None)], at="L159")
+
+# zip
+assert_eq(zip(), [], at="L162")
+assert_eq(zip([]), [], at="L163")
+assert_eq(zip([1, 2, 3]), [(1,), (2,), (3,)], at="L164")
+assert_eq(zip("".elems()), [], at="L165")
+assert_eq(zip("abc".elems(),
+              list("def".elems()),
+              "hijk".elems()),
+          [("a", "d", "h"), ("b", "e", "i"), ("c", "f", "j")], at="L166")
+z1 = [1]
+assert_eq(zip(z1), [(1,)], at="L171")
+z1.append(2)
+assert_eq(zip(z1), [(1,), (2,)], at="L173")
+
+z1.append(3)
+
+# dir for builtin_function_or_method
+
+
+
+
+
+# hasattr, getattr, dir
+# hasfields is an application-defined type defined in eval_test.go.
+
+
+
+
+
+
+
+
+
+
+
+
+# built-in types can have attributes (methods) too.
+myset = set([])
+
+
+
+
+
+
+
+# dir returns a new, sorted, mutable list
+
+
+
+
+# error messages should suggest spelling corrections
+
+
+
+
+
+
+
+
+
+
+# spell check in setfield too
+
+
+
+# repr
+assert_eq(repr(1), "1", at="L227")
+assert_eq(repr("x"), '"x"', at="L228")
+assert_eq(repr(["x", 1]), '["x", 1]', at="L229")
+
+# fail
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

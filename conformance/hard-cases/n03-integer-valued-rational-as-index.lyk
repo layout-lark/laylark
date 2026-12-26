@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: a num with denominator one cannot index a list
+# expect: error E2-2
+# clauses: 2.2.1, 2.4.1
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+xs = [10, 20, 30, 40]
+value = xs[4 / 2]  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

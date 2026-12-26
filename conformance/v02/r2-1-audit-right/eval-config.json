@@ -1,0 +1,21 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "../cache",
+      "mounts": {
+        "audit": "right"
+      }
+    },
+    "left": {
+      "path": "../cache/left"
+    },
+    "right": {
+      "path": "../cache/right"
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "waive.lyk",
+  "check_level": "full"
+}

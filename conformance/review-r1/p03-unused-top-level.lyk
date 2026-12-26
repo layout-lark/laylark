@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: an unused top-level interface cell is checked before entry
+# expect: error E18-4
+# clauses: 18.2.4, 18.4.3, 18.4.4
+# where: unspecified
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+@abstract
+class Extra(BaseTech):
+    pass
+
+@cell(tech=Extra, name="unused")
+def UNUSED():
+    pass
+
+@cell(name="top", tech=Common)
+def TOP():
+    pass
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    fail("entry must not run")

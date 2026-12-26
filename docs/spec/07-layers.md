@@ -1,89 +1,89 @@
-# 第 7 章　层：GDS 编号、别名与系统层
+# Chapter 7 Layers: GDS Numbers, Aliases, and System Layers
 
-本章规定 Laylark 中层的底层身份（GDS 编号）、普通层与负片层/特殊层的编号空间划分、`.neg` 负片层派生规则、别名与层值比较语义、工艺实现提供的层与层映射及编号检查，以及层值的字符串写法与拼名转换。负片、回读、外部 GDS 映射、连通规则与断言均以本章规定的编号为准（结构外框改由第 8 章 8.5.1 `set_bbox(box)` 显式声明，语言不再设 `BOUNDARY` 外框伪层）。
+This chapter specifies the underlying identity of layers in Laylark (GDS numbers), the partitioning of the numbering space across ordinary layers, negative layers, and special layers, `.neg` negative-layer derivation rules, layer alias and comparison semantics, layers and layer maps provided by process implementations together with numbering checks, and string formatting and structure-name encoding of layer values. Negative-layer clipping, readback, external GDS mapping, connectivity rules, and assertions all operate strictly on the underlying numbers defined in this chapter (explicit structure bounding boxes are declared via `set_bbox(box)` in Chapter 8, 8.5.1; the language no longer defines a `BOUNDARY` bounding-box pseudo-layer).
 
-## 7.1 层的本质与编号空间
+## 7.1 Nature of Layers and Numbering Space
 
-7.1.1 层值（内置类型 `Layer`，`type()` 为 `"layer"`）是不可变领域值，其底层身份是一对离散整数 `(L, D)`，其中 `L` 为层号（layer number），`D` 为数据类型号（datatype；对 `TEXT`、`BOX`、`NODE` 元素分别对应 GDS 的 `TEXTTYPE`、`BOXTYPE`、`NODETYPE`，本章统称 datatype）。
+7.1.1 A layer value (built-in type `Layer`, `type()` equal to `"layer"`) is an immutable domain value whose underlying identity is a pair of discrete integers `(L, D)`, where `L` is the layer number and `D` is the datatype number (corresponding to GDS `TEXTTYPE`, `BOXTYPE`, and `NODETYPE` on `TEXT`, `BOX`, and `NODE` elements respectively, uniformly referred to as datatype in this chapter).
 
-7.1.2 整数对 `(L, D)` 的编号空间严格划分为三类互不相交的取值域（下列三类域之外的任意整数对，如 `L > 65535`、`D > 65535`、`D < -65536` 或 `L < 0` 且 `D < 0`，均属非法编号，在构造时报错，7.1.4）：
+7.1.2 The numbering space of integer pairs `(L, D)` is partitioned strictly into three pairwise disjoint domains (any integer pair outside these three domains—such as `L > 65535`, `D > 65535`, `D < -65536`, or `L < 0` with `D < 0`—is an illegal number and reports an error at construction time, 7.1.4):
 
-1. **普通层（输出层）**：`0 <= L <= 65535` 且 `0 <= D <= 65535`。两数均为非负整数，放置于普通层的图形经负片裁剪后写进 GDS；
-2. **负片层（系统层）**：`0 <= L <= 65535` 且 `-65536 <= D <= -1`。具体由普通层 `(L, d)` 经 `.neg` 派生为 `(L, ~d) = (L, -d - 1)`，与 16 位无符号普通 datatype 一一对应。负片层不写进 GDS；
-3. **特殊层（非输出辅助与检查层）**：`L <= -1` 且 `0 <= D <= 65535`（层号为负，从而与 `L >= 0` 的普通层和负片层天然互不相交；datatype 要求非负，原保留给外框伪层的层号 `-1` 已释放归入普通特殊层空间）。特殊层不写进 GDS，用 `layer(L, D)` 构造（7.1.4，例如 `layer(-1, 0)`、`layer(-2, 0)`、`layer(-3, 1)`），按惯例由工艺实现或设计用于只供回读、连通或断言检查的非输出辅助层（如阻挡层、内部导电标记层）。
+1. **Ordinary layers (output layers)**: `0 <= L <= 65535` and `0 <= D <= 65535`. Both numbers are non-negative integers; shapes placed on an ordinary layer are clipped by its negative layer and written out to GDS;
+2. **Negative layers (system layers)**: `0 <= L <= 65535` and `-65536 <= D <= -1`. Specifically derived from an ordinary layer `(L, d)` via `.neg` as `(L, ~d) = (L, -d - 1)`, in one-to-one correspondence with 16-bit unsigned ordinary datatypes. Negative layers are not written out to GDS;
+3. **Special layers (non-output auxiliary and checking layers)**: `L <= -1` and `0 <= D <= 65535` (a negative layer number, making them naturally disjoint from ordinary and negative layers where `L >= 0`; datatype must be non-negative, and layer number `-1`, formerly reserved for a bounding-box pseudo-layer, has been released into the general special-layer space). Special layers are not written out to GDS; they are constructed via `layer(L, D)` (7.1.4, e.g. `layer(-1, 0)`, `layer(-2, 0)`, `layer(-3, 1)`) and are conventionally used by process implementations or designs as non-output auxiliary layers for readback, connectivity, or assertion checking only (such as blockage layers or internal conductive marker layers).
 
-7.1.3 **GDS 编号的无符号解码**：读入外部 GDS 时，GDS 记录中的 2 字节 `LAYER`、`DATATYPE`、`TEXTTYPE`、`BOXTYPE`、`NODETYPE` 字段必须一律按无符号 16 位整数范围 `0..65535` 解码，绝不得按有符号数解码为负数（例如 `0xFFFF` 解码为 `65535`，不会落入特殊层或负片层空间）。
+7.1.3 **Unsigned Decoding of GDS Numbers**: When reading external GDS files, the 2-byte `LAYER`, `DATATYPE`, `TEXTTYPE`, `BOXTYPE`, and `NODETYPE` fields in GDS records must always be decoded as unsigned 16-bit integers in `0..65535`, and must never be decoded as signed negative integers (for example, `0xFFFF` decodes to `65535` and never falls into the special-layer or negative-layer space).
 
-7.1.4 **直接编号构造 `layer(L, D)`**：源码允许使用内置构造函数 `layer(L, D)` 直接构造层值，`L` 与 `D` 的运行时类型均须为离散整数 **`int`**（传入 `num`——即使 `10.0`——或其他非 `int` 类型均报 `E7-1`），且满足下列之一：
+7.1.4 **Direct Numbered Construction `layer(L, D)`**: Source code may construct layer values directly using the built-in constructor `layer(L, D)`, where both `L` and `D` must have runtime type **`int`** (discrete integer; passing `num`—even `10.0`—or any other non-`int` type reports `E7-1`) and satisfy one of the following:
 
-- `0 <= L <= 65535` 且 `0 <= D <= 65535`：普通层；
-- `L <= -1` 且 `0 <= D <= 65535`：特殊层（7.1.2 第 3 项）。工艺实现或检查代码用它分配不写进 GDS 的非输出层，例如阻挡层或辅助标记层。
+- `0 <= L <= 65535` and `0 <= D <= 65535`: an ordinary layer;
+- `L <= -1` and `0 <= D <= 65535`: a special layer (7.1.2, item 3), used by process implementations or checking code to allocate non-output layers not written to GDS, such as blockage layers or auxiliary marker layers.
 
-其余实参均为基本错误（`E7-1`），包括非 `int` 类型、`L > 65535`、`D > 65535` 或负的 datatype `D < 0`（因此不能通过 `layer()` 构造负片层，负片层只能经 `.neg` 派生，7.2.1）。原构造函数名 `gds` 与原预声明常量 `BOUNDARY` 均已移除，未遮蔽引用 `gds` 或 `BOUNDARY` 按第 3 章 3.1.4 报 `E3-1`。
+All other arguments are basic errors (`E7-1`), including non-`int` types, `L > 65535`, `D > 65535`, or negative datatypes `D < 0` (consequently, negative layers cannot be constructed via `layer()` and can only be derived via `.neg`, 7.2.1). The former constructor name `gds` and the former predeclared constant `BOUNDARY` have both been removed; unshadowed references to `gds` or `BOUNDARY` report `E3-1` per Chapter 3, 3.1.4.
 
-7.1.5 在源码中调用 `layer(L, D)` 直接写出的层编号属于某个具体工艺；需要跨工艺复用的代码宜经 `tech()` 读取所声明接口的层值（第 18 章 18.4.4）。语言不划分发布或可迁移等级（第 18 章 18.6.1；工具链可另供静态洁净度检查工具拦截可移植包中的裸 `layer(...)` 调用）。
+7.1.5 Layer numbers written directly via `layer(L, D)` in source code belong to a specific process; code intended for reuse across processes should read layer values from its declared process interface via `tech()` (Chapter 18, 18.4.4). The language does not partition release or portability tiers (Chapter 18, 18.6.1; toolchains may provide separate static cleanliness linters to flag bare `layer(...)` calls in portable packages).
 
-7.1.6 语言不另设层原语：层值只有 `layer(L, D)` 构造的普通层与特殊层，以及由普通层经 `.neg` 派生的负片层。不读工艺数据的 cell 声明 `tech=BaseTech`（第 18 章 18.4.1），直接用 `layer(L, D)` 写出所用的层；这类 cell 读入外部 GDS 时，无需输出的辅助层可按普通层 `layer(L, D)` 读取、映射到 `layer(L, D)` 构造的特殊层（`L <= -1`），或在读入层映射中显式丢弃（第 12 章）。
+7.1.6 The language defines no other layer primitives: layer values consist solely of ordinary layers and special layers constructed via `layer(L, D)`, plus negative layers derived from ordinary layers via `.neg`. A cell that reads no process data declares `tech=BaseTech` (Chapter 18, 18.4.1) and writes its layers directly with `layer(L, D)`; when such a cell reads external GDS, auxiliary layers that need not be emitted may be read as ordinary layers `layer(L, D)`, mapped to special layers constructed via `layer(L, D)` (`L <= -1`), or explicitly discarded in the input layer map (Chapter 12).
 
-示例：虚构层号构造与负片编号关系：
+Example: Fictitious layer construction and negative-layer numbering relationship:
 
 ```python
-l_m1: Layer = layer(10, 0)    # 普通层，底层编号 (10, 0)
-m1_neg: Layer = l_m1.neg      # 负片层，底层编号 (10, -1)，不输出
-l_aux: Layer = layer(-1, 0)   # 特殊层（层号 -1 已释放为普通特殊层），不输出
-l_blk: Layer = layer(-2, 0)   # 特殊层（如阻挡层），不输出
-# layer(10, -1)               # 错误 E7-1：负片层只能经 .neg 派生
-# layer(10, 70000)            # 错误 E7-1：越出 0..65535 范围
-# layer(10.0, 0)              # 错误 E7-1：层号与 datatype 须为 int
+l_m1: Layer = layer(10, 0)    # ordinary layer, underlying number (10, 0)
+m1_neg: Layer = l_m1.neg      # negative layer, underlying number (10, -1), not emitted
+l_aux: Layer = layer(-1, 0)   # special layer (layer -1 released as an ordinary special layer), not emitted
+l_blk: Layer = layer(-2, 0)   # special layer (e.g. blockage layer), not emitted
+# layer(10, -1)               # error E7-1: negative layers can only be derived via .neg
+# layer(10, 70000)            # error E7-1: out of 0..65535 range
+# layer(10.0, 0)              # error E7-1: layer number and datatype must be int
 ```
 
-## 7.2 负片层派生与显式外框机制替代说明
+## 7.2 Negative Layer Derivation and Replacement by Explicit Bounding Boxes
 
-7.2.1 **负片层派生（`.neg`）**：对任一普通层 `L`（底层编号 `(l, d)`，满足 `0 <= l <= 65535` 且 `0 <= d <= 65535`），属性 `L.neg` 返回对应的负片层，其底层编号为 `(l, ~d) = (l, -d - 1)`（按位取反保证 `d = 0` 映射到 `-1`、`d = 65535` 映射到 `-65536`，与全范围 16 位无符号非负 datatype 一一对应且互不重叠）。
+7.2.1 **Negative Layer Derivation (`.neg`)**: For any ordinary layer `L` (with underlying number `(l, d)` satisfying `0 <= l <= 65535` and `0 <= d <= 65535`), the attribute `L.neg` returns the corresponding negative layer, whose underlying number is `(l, ~d) = (l, -d - 1)` (bitwise inversion maps `d = 0` to `-1` and `d = 65535` to `-65536`, providing a non-overlapping bijection across the entire 16-bit unsigned non-negative datatype range).
 
-7.2.2 `.neg` **只能**作用于普通层（两数均非负的层）；对负片层再取 `.neg`（如 `M1.neg.neg`）或对特殊层（`L <= -1`）取 `.neg`，一律是基本错误（`E7-2`）。
+7.2.2 `.neg` **may only** be applied to ordinary layers (layers whose two numbers are both non-negative); accessing `.neg` again on a negative layer (such as `M1.neg.neg`) or accessing `.neg` on a special layer (`L <= -1`) is always a basic error (`E7-2`).
 
-7.2.3 **系统外框伪层 `BOUNDARY` 与 `boundary_output` 的移除**：原草案中的预声明外框层常量 `BOUNDARY` 及 `BaseTech.boundary_output` 输出重映射机制已取消——结构显式外框统一改由活动 `@cell` 内调用 `set_bbox(box)` 声明（第 8 章 8.5.1，不占用任何层编号，不写出 GDS 记录）；标准单元等需要向 GDS 写出物理 `prBoundary` 边界图形的设计，直接向工艺层（如 `place(outline, layer=self.l_prbndry)`）做普通几何放置。
+7.2.3 **Removal of the System Bounding-Box Pseudo-Layer `BOUNDARY` and `boundary_output`**: The predeclared bounding-box layer constant `BOUNDARY` and the `BaseTech.boundary_output` output-remapping mechanism from earlier drafts have been removed—explicit structure bounding boxes are now uniformly declared by calling `set_bbox(box)` inside an active `@cell` (Chapter 8, 8.5.1, occupying no layer number and emitting no GDS records); designs such as standard cells that need to emit physical `prBoundary` outline shapes to GDS place ordinary geometry directly onto the appropriate process layer (e.g. `place(outline, layer=self.l_prbndry)`).
 
-## 7.3 别名与层值比较
+## 7.3 Aliases and Layer Value Comparison
 
-7.3.1 **允许别名**：层值的身份只是其 `(L, D)` 编号；设计代码通过名字（例如工艺实现类的属性 `tech().m1`，7.4.1）取得层值。允许两个或多个不同的名字持有相同 `(L, D)` 编号的层值，称为**别名（alias）**，例如实现把 `mtop` 指向自己的顶层金属；不要求名字到 GDS 编号是单射。
+7.3.1 **Aliases Permitted**: A layer value's identity is solely its `(L, D)` number; design code obtains layer values through names (such as attributes on a process implementation class, `tech().m1`, 7.4.1). Two or more distinct names are permitted to hold layer values with the same `(L, D)` number, known as **aliases**—for example, a process implementation binding `mtop` to its top metal layer; the mapping from names to GDS numbers is not required to be injective.
 
-7.3.2 **按编号统一计算**：两个互为别名的层名指代同一层。以下全部语言机制均按底层 `(L, D)` 编号而非层名计算：
+7.3.2 **Uniform Computation by Number**: Two aliased layer names refer to the exact same layer. All of the following language mechanisms operate by underlying `(L, D)` number rather than by layer name:
 
-- 负片裁剪（第 8 章 8.3.4）；
-- 回读与摊平（第 9 章）；
-- 连通规则的层运算与连接（第 15 章）；
-- 断言与选择条件（第 16 章）；
-- 层值相等比较与字典键/集合去重（7.3.3、第 2 章 2.5.3 与 2.5.5）。
+- Negative-layer clipping (Chapter 8, 8.3.4);
+- Readback and flattening (Chapter 9);
+- Layer operations and connections in connectivity rules (Chapter 15);
+- Assertions and selections (Chapter 16);
+- Layer equality comparison and dictionary-key / set deduplication (7.3.3; Chapter 2, 2.5.3 and 2.5.5).
 
-7.3.3 **层值比较**：在同一次求值内，两个层值使用 `==` 与 `!=` 按底层 `(L, D)` 编号比较：当且仅当两者底层 `(L, D)` 编号相同时 `==` 返回 `True`（因此互为别名的两个层名相等）。层值不支持 `<`、`<=`、`>`、`>=` 有序比较（报 `E2-5`）。不同工艺实现之间的层编号没有可比性。
+7.3.3 **Layer Value Comparison**: Within a single evaluation, two layer values compare via `==` and `!=` by their underlying `(L, D)` numbers: `==` returns `True` if and only if both have identical underlying `(L, D)` numbers (so two aliased layer names compare equal). Layer values do not support ordered comparisons `<`, `<=`, `>`, `>=` (reporting `E2-5`). Layer numbers from different process implementations have no meaningful comparability.
 
-注：若两个接口约定的层名在工艺 A 中互为别名、在工艺 B 中编号不同，同一份只使用接口名的设计源码在两工艺下执行 `if L1 == L2:`、回读或负片裁剪时可能产生不同分支甚至一成一败；因此可能影响基本错误的别名关系应写进工艺接口的约定，并在接口的初始化方法中比较层值检查（第 18 章 18.2.5）。
+Note: If two layer names defined by an interface are aliases in Process A but have distinct numbers in Process B, the exact same design source code using only interface names may take different branches under `if L1 == L2:`, readback, or negative-layer clipping—or even succeed on one process and fail on the other; any aliasing relationship that can affect basic errors should therefore be documented in the process interface contract and verified by comparing layer values in the interface's initializer method (Chapter 18, 18.2.5).
 
-## 7.4 工艺实现提供的层与层映射
+## 7.4 Layers and Layer Maps Provided by Process Implementations
 
-7.4.1 **实现类中的层值与 `tech().layer_map`**：工艺实现以类属性提供层值（用 `layer(L, D)` 构造，7.1.4），设计代码在求值阶段经 `tech()` 读取，例如 `tech().l_m1`（第 18 章 18.4.4；注：以 `l_` 为层属性名前缀属推荐工程编码约定，语言不强制属性名拼写）。标准成员 `layer_map`（第 18 章 18.1.3）由 `BaseTech` 给出缺省值空映射（附录 I），实现可以覆盖：它是第 12 章 12.4.2 规定的只读 `layer_map` 值（内置类型 `LayerMap`），键为源 GDS 的 `(layer, datatype)` 离散整数二元组 `(int, int)`，值为目标层或 `None`；设计代码可以读取、遍历、打印、按内容比较，可以传给 cell，也可以直接作为外部 GDS 读入的层映射或参与映射并集（第 12 章）。
+7.4.1 **Layer Values in Implementation Classes and `tech().layer_map`**: A process implementation provides layer values as class attributes (constructed with `layer(L, D)`, 7.1.4), which design code reads at evaluation time via `tech()`, e.g. `tech().l_m1` (Chapter 18, 18.4.4; Note: prefixing layer attribute names with `l_` is a recommended engineering convention, not enforced by the language). The standard member `layer_map` (Chapter 18, 18.1.3) defaults to an empty map on `BaseTech` (Appendix I) and may be overridden by an implementation: it is a read-only `layer_map` value (built-in type `LayerMap`) as specified in Chapter 12, 12.4.2, mapping source GDS `(layer, datatype)` discrete integer pairs `(int, int)` to target layers or `None`; design code may read, iterate, print, and compare it by content, pass it to cells, or use it directly as an external GDS input layer map or in layer-map unions (Chapter 12).
 
-7.4.2 **可见范围**：在 cell 中，`tech()` 只能读取该 cell 的 `tech=` 所声明的类（含其祖先；声明元组时取各类成员的并集）里有的成员，读取其外的层名报 `E18-12`；在入口体中（没有活动 cell）可以读取所绑定实现的全部成员（第 18 章 18.4.4）。因此 cell 能读到哪些层名，由它声明的工艺接口决定。引脚标记层与标签层由实现的 pin 渲染方法经 `self` 读取（第 18 章 18.1.5、18.1.7），接口可以不列出这些层；可移植的设计代码宜只通过 pin 对象表达引脚。经实现方法返回给设计代码的层值可以照常传递、放置、回读和摊平。
+7.4.2 **Visibility Scope**: Inside a cell, `tech()` may only read members declared on the class(es) specified in that cell's `tech=` (including their ancestors; when a tuple of classes is declared, the union of their members), and reading any layer name outside that set reports `E18-12`; inside an entry body (with no active cell), all members of the bound implementation may be read (Chapter 18, 18.4.4). Which layer names a cell can read is therefore determined by its declared process interface. Pin marker layers and pin label layers are read via `self` inside the implementation's pin-rendering method (Chapter 18, 18.1.5, 18.1.7) and need not be listed on the interface; portable design code should express pins exclusively through pin objects. Layer values returned to design code by implementation methods may be passed around, placed on, read back, and flattened as usual.
 
-7.4.3 **编号检查**：层的编号在构造时检查：`layer(L, D)` 只接受 7.1.4 所列的普通层（`0 <= L <= 65535, 0 <= D <= 65535`）与特殊层（`L <= -1, 0 <= D <= 65535`）`int` 编号，违者报 `E7-1`。除此之外，语言不检查工艺实现的各层是否互相撞号：哪些层必须互异、哪些层允许同号，由工艺接口在初始化方法中检查（`E2-9`，第 18 章 18.2.5）。
+7.4.3 **Numbering Validation**: Layer numbers are checked at construction time: `layer(L, D)` accepts only the `int` numbers for ordinary layers (`0 <= L <= 65535, 0 <= D <= 65535`) and special layers (`L <= -1, 0 <= D <= 65535`) listed in 7.1.4, reporting `E7-1` otherwise. Beyond that, the language does not check whether different layers of a process implementation collide in number: which layers must be distinct and which may alias is checked by the process interface in its initializer method (`E2-9`, Chapter 18, 18.2.5).
 
-## 7.5 层值的字符串格式化
+## 7.5 String Formatting of Layer Values
 
-7.5.1 **层值的文字写法**：在程序内对层值执行 `str()`、`repr()`、f-string、`str.format()`、`%` 插值以及容器内嵌格式化时，一律按底层编号写出明文；`str` 与 `repr` 相同，所有合规实现逐字符一致（第 2 章 2.3.4）：
+7.5.1 **Textual Representation of Layer Values**: Whenever `str()`, `repr()`, f-strings, `str.format()`, `%` interpolation, or container-nested formatting is performed on a layer value inside a program, it always formats in plain text by underlying number; `str` and `repr` are identical and character-for-character consistent across all conforming implementations (Chapter 2, 2.3.4):
 
-1. **普通层与特殊层（含 `L == -1`）**：写作 `layer(L, D)`，`L`、`D` 按第 2 章 2.3.2 写成十进制整数，逗号后一个空格。例如 `str(layer(68, 20)) == "layer(68, 20)"`，`str(layer(-1, 0)) == "layer(-1, 0)"`，`repr(layer(-2, 0)) == "layer(-2, 0)"`。
-2. **负片层**：写作对应普通层的写法后加 `.neg`，例如 `str(layer(68, 20).neg) == "layer(68, 20).neg"`；不写内部 datatype `-d - 1`（7.2.1）。
+1. **Ordinary layers and special layers (including `L == -1`)**: formatted as `layer(L, D)`, where `L` and `D` are decimal integers per Chapter 2, 2.3.2 with a single space after the comma—for example, `str(layer(68, 20)) == "layer(68, 20)"`, `str(layer(-1, 0)) == "layer(-1, 0)"`, and `repr(layer(-2, 0)) == "layer(-2, 0)"`.
+2. **Negative layers**: formatted as the corresponding ordinary layer's representation followed by `.neg`, e.g. `str(layer(68, 20).neg) == "layer(68, 20).neg"`; the internal datatype `-d - 1` is not written out (7.2.1).
 
-每种写法都是一个求值后得到该层值的 Laylark 表达式（7.1.4、7.2.1）。层值只以 `(L, D)` 编号为身份，不携带来源名：无论层值来自 `layer(L, D)`、工艺实现类的属性（如 `tech().l_m1`）还是实现方法的返回值，写法都相同；互为别名的两个层值写法相同，作字典键或集合元素时按第 2 章 2.4.4–2.4.5 视为同一个键。层映射照常显示层号，例如 `layer_map({(91, 0): layer(91, 0), (99, 0): None})`（第 2 章 2.3.4、第 12 章 12.4.2）。
+Every such representation is a valid Laylark expression that evaluates back to that layer value (7.1.4, 7.2.1). Layer values have only their `(L, D)` number as identity and carry no origin name: whether a layer value comes from `layer(L, D)`, a process implementation class attribute (such as `tech().l_m1`), or an implementation method's return value, its formatted text is identical; two aliased layer values format identically and act as the exact same key in dictionaries or sets per Chapter 2, 2.4.4–2.4.5. Layer maps format layer numbers in the same way, e.g. `layer_map({(91, 0): layer(91, 0), (99, 0): None})` (Chapter 2, 2.3.4; Chapter 12, 12.4.2).
 
-7.5.2 **写法的确定性与结构名拼写**：7.5.1 的写法是普通的确定性 `string` 值，只由底层编号决定，不携带隐式来源标记，因此不会因解释器不同而改变字符串比较、长度计算或掩膜结果（避免跨实现分歧）。写法含编号，同一份源码绑定不同实现时，由层值得到的字符串随实现而变；依赖这些字符串的代码因此与所绑定的工艺有关。普通层、特殊层与负片层的 `str()` 写法都含括号、逗号与空格，不属于结构名合法字符集（第 11 章 11.2）；直接把裸层值拼入新生成的结构名，按普通非法字符在输出结构名检查阶段报 `E11-3`；需要将层值编码为合法结构名片段时，调用内置函数 `name_layer(layer)`（第 11 章 11.1.2）。报错消息、离网诊断与求值报告等诊断信息的格式不受 7.5.1 约束（第 2 章 2.3.5）。
+7.5.2 **Determinism and Structure-Name Interpolation**: The representation in 7.5.1 is an ordinary deterministic `string` value determined solely by underlying numbers without hidden provenance tags, ensuring that string comparisons, length calculations, and mask generation never diverge across interpreters. Because the representation contains layer numbers, binding the same source code to different process implementations produces different strings from layer values; code depending on those strings is therefore tied to the bound process. Because the `str()` representations of ordinary, special, and negative layers all contain parentheses, commas, and spaces—which are outside the legal character set for structure names (Chapter 11, Section 11.2)—interpolating a bare layer value directly into a newly generated structure name reports `E11-3` as ordinary illegal characters during output structure-name validation; to encode a layer value into a legal structure-name fragment, call the built-in function `name_layer(layer)` (Chapter 11, 11.1.2). Error messages, off-grid diagnostics, evaluation reports, and other diagnostic text are not constrained by 7.5.1 (Chapter 2, 2.3.5).
 
-## 7.6 本章基本错误
+## 7.6 Basic Errors in This Chapter
 
-本章规定下列基本错误（第 20 章统一编号）：
+This chapter defines the following basic errors (uniformly numbered in Chapter 20):
 
-- **E7-1（非法的直接层编号）**：`layer(L, D)` 的参数运行时类型不是 `int`（含传入 `num` 如 `10.0`）、`L > 65535`、`D > 65535` 或 `D < 0`；即参数既不是普通层编号（`0 <= L <= 65535, 0 <= D <= 65535`）也不是特殊层编号（`L <= -1, 0 <= D <= 65535`）（7.1.4、7.4.3）。
-- **E7-2（对非普通层取负片）**：对负片层（`D < 0`）或特殊层（`L <= -1`）访问 `.neg`（7.2.2）。
-- **E7-3** ［已作废］原“层表装载检查失败”。工艺层表已取消：编号域由 `layer(L, D)` 构造时检查（`E7-1`），层之间是否撞号由工艺接口在初始化方法中检查（`E2-9`）（7.4.3）。
+- **E7-1 (Illegal direct layer number)**: an argument to `layer(L, D)` has a runtime type other than `int` (including passing `num` such as `10.0`), `L > 65535`, `D > 65535`, or `D < 0`—that is, the arguments form neither an ordinary layer number (`0 <= L <= 65535, 0 <= D <= 65535`) nor a special layer number (`L <= -1, 0 <= D <= 65535`) (7.1.4, 7.4.3).
+- **E7-2 (Negative layer requested on non-ordinary layer)**: accessing `.neg` on a negative layer (`D < 0`) or a special layer (`L <= -1`) (7.2.2).
+- **E7-3** [Retired] formerly "Layer-table load check failed". Process layer tables have been removed: number domains are checked at `layer(L, D)` construction time (`E7-1`), and layer-number collisions are checked by process interfaces in their initializer methods (`E2-9`) (7.4.3).

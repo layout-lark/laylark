@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: the class header locates a conflict between two inherited methods
+# expect: error E3-13
+# clauses: REVIEW-R1 4.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class Left:
+    def f(self, x):  # <- related
+        pass
+
+class Right:
+    def f(self, y):  # <- related
+        pass
+
+class Both(Left, Right):  # <- error
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    fail("entry must not run")

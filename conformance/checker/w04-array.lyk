@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    assert_param_match("x", 2, 2, name="match")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(LEAF(), cols=2, rows=1, col_step=(4, 0), row_step=(0, 4))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

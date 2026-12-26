@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: H2 vector 9 preserves extras without rebinding a
+# expect: success
+# clauses: 11.1.2, REVIEW-R2 4.2
+# ruling: vector 9 corrected at 726af7a, REVIEW-R2 4.2
+# hash text: cell("cells/kinds.lyk", "MIX")(a=1, rest=(), flag=False, extra={"b": num(1), "aa": 1})
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+# files: cells/kinds.lyk
+load("./cells/kinds.lyk", "MIX")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(MIX(1, **{"b": 1.0, "aa": 1})), "mix_30ab04693de7")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

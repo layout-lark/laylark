@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: a cancelled evaluation leaves nothing behind (viewer only)
+# expect: viewer
+# clauses: 5.4.3, viewer.md 6
+# viewer: cancel while e08_top is being generated
+# viewer: the cancelled run publishes no cache entry and no report
+# viewer: the next run gives the same output, errors and trial list as a cold run
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(1, 0)
+
+@cell(name="e08_leaf_{i}", tech=BaseTech)
+def LEAF(i):
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="e08_top", tech=BaseTech)
+def TOP():
+    i = 0
+    while i < 2000:
+        place(LEAF(i), x=2 * i)
+        i += 1
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

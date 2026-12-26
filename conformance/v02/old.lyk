@@ -1,0 +1,2 @@
+from __future__ import laylark_0_1
+fail("must not execute")

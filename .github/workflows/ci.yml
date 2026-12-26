@@ -1,0 +1,149 @@
+# Continuous integration for pull requests and pushes to main in layout-lark/laylark.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: 4
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detect Rust or CI workflow changes
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE_SHA...HEAD" | grep -Eq '^(impl/|viewer/desktop/|conformance/|stdlib/|\.github/workflows/ci\.yml$)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install Linux desktop WebView development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      - name: Install Rust and WebAssembly target
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+          echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            impl/target/
+            viewer/desktop/target/
+          key: ci-linux-${{ steps.rust.outputs.version }}-${{ hashFiles('impl/Cargo.lock', 'viewer/desktop/Cargo.lock') }}
+          restore-keys: ci-linux-${{ steps.rust.outputs.version }}-
+      - name: Build path-remapped Wasm module and verify zero host paths
+        run: |
+          cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+          sep=$'\x1f'
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=/user${sep}--remap-path-prefix=${cargo_home}=/cargo${sep}--remap-path-prefix=${GITHUB_WORKSPACE}=/src${sep}--remap-path-prefix=${GITHUB_WORKSPACE}/impl/target=/target" \
+            cargo build --manifest-path impl/Cargo.toml --locked --profile wasm --target wasm32-unknown-unknown -p laylark-wasm
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "site/scripts")
+          import viewer_stage
+          viewer_stage.read_public_wasm(Path("impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm"), Path("."))
+          PY
+      - name: Stage desktop frontend assets
+        env:
+          LAYLARK_WASM_PATH: ${{ github.workspace }}/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm
+        run: node viewer/desktop/scripts/stage-ui.mjs
+      - name: Build release CLI and test Rust workspaces
+        run: |
+          cargo build --manifest-path impl/Cargo.toml --locked --release -p laylark-cli
+          cargo test --manifest-path impl/Cargo.toml --locked
+          cargo test --manifest-path viewer/desktop/Cargo.toml --locked
+      - name: Test npm packages and viewer UI modules
+        env:
+          LAYLARK_WASM: ${{ github.workspace }}/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm
+        run: |
+          (cd packages/runtime && npm test)
+          (cd packages/viewer && npm test)
+          node --test viewer/tests/*.test.mjs
+      - name: Test website builder and release tooling
+        env:
+          LAYLARK_BIN: ${{ github.workspace }}/impl/target/release/laylark
+          LAYLARK_WASM: ${{ github.workspace }}/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm
+        run: |
+          python3 -B -m unittest discover -s site -p "test_*.py" -v
+          python3 -B -m unittest discover -s scripts -p "test_release.py" -v
+
+  cross-rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install Rust
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            impl/target/
+            viewer/desktop/target/
+          key: ci-${{ matrix.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('impl/Cargo.lock', 'viewer/desktop/Cargo.lock') }}
+          restore-keys: ci-${{ matrix.os }}-${{ steps.rust.outputs.version }}-
+      - name: Stage desktop frontend assets
+        run: node viewer/desktop/scripts/stage-ui.mjs
+      - name: Test Core and Desktop Rust workspaces
+        run: |
+          cargo test --manifest-path impl/Cargo.toml --locked
+          cargo test --manifest-path viewer/desktop/Cargo.toml --locked

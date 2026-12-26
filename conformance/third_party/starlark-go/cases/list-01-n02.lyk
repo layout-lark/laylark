@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/list.star lines 17-25 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+abc = list("abc".elems())
+
+skip_check(abc[-3], "a")
+skip_check(abc[-2], "b")
+skip_check(abc[-1], "c")
+skip_check(abc[0], "a")
+skip_check(abc[1], "b")
+skip_check(abc[2], "c")
+(lambda: abc[3])()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

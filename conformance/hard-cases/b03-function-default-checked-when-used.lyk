@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: a function as default is rejected only by the call that actually uses it
+# expect: error E5-1
+# clauses: 2.6.3, 3.4.3, 5.2.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+def helper():
+    return 1
+
+@cell(name="b03_{n}", tech=BaseTech)
+def C(f=helper, n=0):
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(C(7))
+    place(C(n=1))  # <- error

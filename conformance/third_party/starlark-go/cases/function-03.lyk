@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 134-148 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_true")
+# This is a well known corner case of parsing in Python.
+
+
+f = lambda x: 1 if x else 0
+assert_eq(f(True), 1, at="L138")
+assert_eq(f(False), 0, at="L139")
+
+x = True
+f2 = (lambda x: 1) if x else 0
+assert_eq(f2(123), 1, at="L143")
+
+tf = lambda: True, lambda: False
+assert_true(tf[0](), at="L146")
+assert_true(not tf[1](), at="L147")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

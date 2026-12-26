@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: reading an abstract method fails even without calling it
+# expect: error E2-12
+# clauses: 3.7.6
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Interface:
+    def read(self):
+        """Not implemented."""
+        ABSTRACT
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    f = Interface.read  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

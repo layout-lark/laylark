@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+load("@design/rules.lyk", "Audit")
+
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(tech=BaseTech, name="wrapper")
+def Wrapper():
+    place(Audit())
+    waiver("slot only", target="@audit/rules.lyk:Audit:missing")
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(Wrapper())
+    place(Wrapper(), x=1)
+
+@entry(tech=Process, dbu=nm, grid=nm)
+def main():
+    place(TOP())

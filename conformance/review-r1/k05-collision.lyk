@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: distinct hash names permit both geometries
+# expect: success
+# ruling: H2, round-two author decision 11
+# clauses: 5.4.2, 11.1.2, 11.3.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="obs_{arg_hash()}", tech=BaseTech)
+def OBS(x):
+    width = 1 if type(x) == "int" else 2
+    place(box((0, 0), (width, 1)), layer=layer(1, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(OBS(1))
+    place(OBS(1.0), x=4)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

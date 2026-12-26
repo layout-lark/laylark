@@ -1,0 +1,15 @@
+from __future__ import laylark_0_2
+# title: the common view rejects a private argument: direct
+# expect: error E3-8
+# clauses: 18.2.4, 18.4.3, 18.4.4
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+@cell(name="top", tech=Common)
+def TOP():
+    tech().DEVICE(3, sd_l=1)  # <- error
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

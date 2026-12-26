@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/int_function.star lines 20-33 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+# string, no base
+# Includes same numbers as integer test cases above.
+assert_eq(int('0'), 0, at="L23")
+assert_eq(int('42'), 42, at="L24")
+assert_eq(int('-1'), -1, at="L25")
+assert_eq(int('2147483647'), 2147483647, at="L26")
+# _inconsistency_: rust doesn't allow -2147483648 as an int value
+# assert_eq(int('-2147483648'), -2147483647 - 1)
+# Leading zero allowed when not using base = 0.
+assert_eq(int('016'), 16, at="L30")
+# Leading plus sign allowed for strings.
+assert_eq(int('+42'), 42, at="L32")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

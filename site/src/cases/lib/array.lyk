@@ -1,0 +1,11 @@
+from __future__ import laylark_0_2
+
+load("cmos.lyk", "OpenCmos")
+
+@cell(name="device_array", tech=OpenCmos)
+def ARRAY() -> Structure:
+    t: OpenCmos = tech()
+    device_unit = t.NMOS(2, 0.5, nf=2)
+    b = device_unit.bbox()
+    place(device_unit, cols=4, rows=2,
+          col_step=(b.width + 1, 0), row_step=(0, b.height + 1))

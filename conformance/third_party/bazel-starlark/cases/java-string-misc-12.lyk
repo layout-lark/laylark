@@ -1,0 +1,53 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_misc.star lines 135-172 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+# substring
+assert_eq('012345678'[0:-1], "01234567", at="L137")
+assert_eq('012345678'[2:4], "23", at="L138")
+assert_eq('012345678'[-5:-3], "45", at="L139")
+assert_eq('012345678'[2:2], "", at="L140")
+assert_eq('012345678'[2:], "2345678", at="L141")
+assert_eq('012345678'[:3], "012", at="L142")
+assert_eq('012345678'[-1:], "8", at="L143")
+assert_eq('012345678'[:], "012345678", at="L144")
+assert_eq('012345678'[-1:2], "", at="L145")
+assert_eq('012345678'[4:2], "", at="L146")
+
+# count
+assert_eq('abc'.count('a'), 1, at="L149")
+assert_eq('abc'.count('b'), 1, at="L150")
+assert_eq('abc'.count('c'), 1, at="L151")
+assert_eq('abbc'.count('b'), 2, at="L152")
+assert_eq('aba'.count('a'), 2, at="L153")
+assert_eq('aaa'.count('aa'), 1, at="L154")
+assert_eq('aaaa'.count('aa'), 2, at="L155")
+assert_eq('abc'.count('a', 0), 1, at="L156")
+assert_eq('abc'.count('a', 1), 0, at="L157")
+assert_eq('abc'.count('c', 0, 3), 1, at="L158")
+assert_eq('abc'.count('c', 0, 2), 0, at="L159")
+assert_eq('abc'.count('a', -1), 0, at="L160")
+assert_eq('abc'.count('c', -1), 1, at="L161")
+assert_eq('abc'.count('c', 0, 5), 1, at="L162")
+assert_eq('abc'.count('c', 0, -1), 0, at="L163")
+assert_eq('abc'.count('a', 0, -1), 1, at="L164")
+
+# isalpha
+assert_eq(''.isalpha(), False, at="L167")
+assert_eq('abz'.isalpha(), True, at="L168")
+assert_eq('a1'.isalpha(), False, at="L169")
+assert_eq('a '.isalpha(), False, at="L170")
+assert_eq('A'.isalpha(), True, at="L171")
+assert_eq('AbZ'.isalpha(), True, at="L172")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

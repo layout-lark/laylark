@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: copies carry no GDS properties
+# expect: success
+# clauses: 9.4.3
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf rect 20/0 0,0 2,2 prop=1:x
+# gds: lyk_leaf text 20/0 1,1 "n" prop=2:y
+# gds: lyk_top rect 20/0 10,0 12,2
+# gds: lyk_top text 20/0 11,1 "n"
+# gds: lyk_top sref lyk_leaf 0,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (2, 2)), layer=M1, props=[(1, "x")])
+    place(text_rec((1, 1), "n", props=[(2, "y")]), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, x=10, flatten=True)
+    place(v)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

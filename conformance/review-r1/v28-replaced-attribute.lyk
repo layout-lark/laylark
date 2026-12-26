@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+class A:
+    metal: Layer = layer(1, 0)  # <- related
+class B(A):
+    metal = layer(2, 0)
+B.metal = 123  # <- error
+
+# title: an incompatible assignment supersedes a valid class attribute
+# expect: error E2-2
+# clauses: 3.7.4, 3.7.5, REVIEW-R1 4.2

@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: a base receiver is checked after binding and types: Alpha.DEVICE(3)
+# expect: error E18-4
+# clauses: REVIEW-R1 4.3
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha")
+
+class Derived(Alpha):
+    pass
+
+@cell(name="top", tech=Common)
+def TOP():
+    Alpha.DEVICE(3)  # <- error
+
+@entry(tech=Derived, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,842 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "origin": "written from the Laylark 1.0 draft",
+  "license": "same as this repository"
+ },
+ "generator": "conformance/tools/hardcases.py",
+ "cases": [
+  {
+   "id": "hard-cases/b01-cyclic-cell-arguments",
+   "title": "tuple/list and self-referential cycles pass into cells; the caller keeps write access",
+   "file": "b01-cyclic-cell-arguments.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.3",
+    "5.3.1",
+    "5.3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 7
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "hard-cases/b02-alias-across-parameters",
+   "title": "one list reached through three parameters is frozen through every path",
+   "file": "b02-alias-across-parameters.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.3",
+    "5.3.1",
+    "5.3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-6",
+    "file": "b02-alias-across-parameters.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b03-function-default-checked-when-used",
+   "title": "a function as default is rejected only by the call that actually uses it",
+   "file": "b03-function-default-checked-when-used.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.3",
+    "3.4.3",
+    "5.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-1",
+    "file": "b03-function-default-checked-when-used.lyk",
+    "line": 20,
+    "line_span": [
+     20,
+     20
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b04-diamond-class-initialisation",
+   "title": "in a diamond, every initialiser sees the receiver as self and reads along its MRO",
+   "file": "b04-diamond-class-initialisation.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.7.2",
+    "3.7.3",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "hard-cases/b05-init-mutates-class-container",
+   "title": "a container attribute is already frozen when the initialiser runs",
+   "file": "b05-init-mutates-class-container.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.2",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-6",
+    "file": "b05-init-mutates-class-container.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b06-closure-slot-frozen-after-load",
+   "title": "a captured list is writable during loading and frozen afterwards",
+   "file": "b06-closure-slot-frozen-after-load.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.2",
+    "3.1.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-6",
+    "file": "b06-closure-slot-frozen-after-load.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b07-bound-method-receiver-frozen",
+   "title": "a stored bound method does not keep its receiver writable",
+   "file": "b07-bound-method-receiver-frozen.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.2",
+    "3.2.7"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-6",
+    "file": "b07-bound-method-receiver-frozen.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b08-frozen-wins-over-iteration",
+   "title": "mutating a frozen default while iterating it reports the freeze",
+   "file": "b08-frozen-wins-over-iteration.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.6.2",
+    "3.2.7",
+    "3.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-6",
+    "file": "b08-frozen-wins-over-iteration.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b09-diamond-order-d",
+   "title": "the own initialiser of D runs first",
+   "file": "b09-diamond-order-d.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.7.2",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "b09-diamond-order-d.lyk",
+    "line": 36,
+    "line_span": [
+     36,
+     36
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b10-diamond-order-a",
+   "title": "after D comes the initialiser of the left base",
+   "file": "b10-diamond-order-a.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.7.2",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "b10-diamond-order-a.lyk",
+    "line": 22,
+    "line_span": [
+     22,
+     22
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b11-diamond-order-b",
+   "title": "the right base comes before the shared base",
+   "file": "b11-diamond-order-b.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.7.2",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "b11-diamond-order-b.lyk",
+    "line": 25,
+    "line_span": [
+     25,
+     25
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b12-diamond-order-c",
+   "title": "the shared base is initialised for D as well",
+   "file": "b12-diamond-order-c.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.7.2",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "b12-diamond-order-c.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/b13-receivers-in-class-statement-order",
+   "title": "classes are initialised in the order of their class statements",
+   "file": "b13-receivers-in-class-statement-order.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "binding-freeze-classes",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "b13-receivers-in-class-statement-order.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/e01-break-and-continue-in-while",
+   "title": "break and continue act on the innermost loop, also at module top level",
+   "file": "e01-break-and-continue-in-while.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.2.2",
+    "3.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "hard-cases/e02-one-statement-places-twice",
+   "title": "one place statement run twice gives elements 0 and 1, and the next statement gives 2",
+   "file": "e02-one-statement-places-twice.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "8.1.1",
+    "8.2.5",
+    "16.1.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "view": {
+     "structure": "e02_twice",
+     "place_seq": [
+      0,
+      1
+     ],
+     "later": [
+      2
+     ],
+     "same_geometry": true,
+     "line": 17,
+     "later_line": 18
+    }
+   },
+   "ruling": "G14, author 2026-12-07",
+   "migration": "recorded physical placement origins"
+  },
+  {
+   "id": "hard-cases/e03-load-errors-precede-the-entry",
+   "title": "the module finishes loading before the entry runs, whatever the textual order",
+   "file": "e03-load-errors-precede-the-entry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "e03-load-errors-precede-the-entry.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/e04-cell-called-while-loading",
+   "title": "a plain function called at load time may not generate a cell",
+   "file": "e04-cell-called-while-loading.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.5.1",
+    "5.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-7",
+    "file": "e04-cell-called-while-loading.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/e05-unplaced-generation-fails-the-run",
+   "title": "an error in a trial generation fails the whole evaluation",
+   "file": "e05-unplaced-generation-fails-the-run.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.6.3",
+    "5.4.1",
+    "5.5.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "e05-unplaced-generation-fails-the-run.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/e06-arguments-before-binding",
+   "title": "an error while evaluating an argument precedes the binding error",
+   "file": "e06-arguments-before-binding.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "e06-arguments-before-binding.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/e07-viewer-sibling-of-a-failed-cell",
+   "title": "tolerant display after one child cell fails (viewer only)",
+   "file": "e07-viewer-sibling-of-a-failed-cell.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "3.6.3",
+    "viewer.md 6"
+   ],
+   "role": "viewer",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "applicable": false,
+   "not_applicable": "tool behaviour; the prototype has no viewer back end",
+   "expect": {
+    "result": "viewer",
+    "viewer": [
+     "strict export fails with E2-9 and writes no GDS",
+     "e07_sibling is shown complete",
+     "e07_bad holds only the first box and is marked partial",
+     "e07_top is marked partial because it places a partial structure"
+    ]
+   },
+   "migration": "viewer workflow outside full role"
+  },
+  {
+   "id": "hard-cases/e08-viewer-cancel-then-recompute",
+   "title": "a cancelled evaluation leaves nothing behind (viewer only)",
+   "file": "e08-viewer-cancel-then-recompute.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "execution-and-viewer",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "5.4.3",
+    "viewer.md 6"
+   ],
+   "role": "viewer",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "applicable": false,
+   "not_applicable": "tool behaviour; the prototype has no viewer back end",
+   "expect": {
+    "result": "viewer",
+    "viewer": [
+     "cancel while e08_top is being generated",
+     "the cancelled run publishes no cache entry and no report",
+     "the next run gives the same output, errors and trial list as a cold run"
+    ]
+   },
+   "migration": "viewer workflow outside full role"
+  },
+  {
+   "id": "hard-cases/n01-int-and-rational-keys",
+   "title": "an integer and an equal rational are one key, in either insertion order",
+   "file": "n01-int-and-rational-keys.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.2.1",
+    "2.4.4",
+    "2.5.6",
+    "2.3.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 8
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "provisional, L2-1 at 2e09dff"
+  },
+  {
+   "id": "hard-cases/n02-equal-keys-in-literal",
+   "title": "a dict literal with two keys that are equal as numbers",
+   "file": "n02-equal-keys-in-literal.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-10",
+    "file": "n02-equal-keys-in-literal.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "provisional, L2-1 at 2e09dff"
+  },
+  {
+   "id": "hard-cases/n03-integer-valued-rational-as-index",
+   "title": "a num with denominator one cannot index a list",
+   "file": "n03-integer-valued-rational-as-index.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.2.1",
+    "2.4.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n03-integer-valued-rational-as-index.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/n04-repeat-by-non-integer",
+   "title": "sequence repetition by a non-integer rational",
+   "file": "n04-repeat-by-non-integer.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.4.1",
+    "REVIEW-R1 3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n04-repeat-by-non-integer.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/n05-hash-of-a-number",
+   "title": "hash() accepts only string and bytes, not numbers",
+   "file": "n05-hash-of-a-number.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.7.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n05-hash-of-a-number.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "hard-cases/n06-hash-values",
+   "title": "string hash over UTF-16 units, bytes FNV-1a, both signed 32-bit",
+   "file": "n06-hash-values.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.7.1",
+    "2.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 6
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "hard-cases/n07-exact-arithmetic",
+   "title": "exact decimals, division, power, rounding and number text",
+   "file": "n07-exact-arithmetic.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.2.4",
+    "2.2.5",
+    "2.2.8",
+    "2.2.9",
+    "2.3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 24
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "hard-cases/n08-int-of-non-integer",
+   "title": "int() never truncates a negative non-integer",
+   "file": "n08-int-of-non-integer.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers-and-hashing",
+   "disposition": "written",
+   "kind": "hard-case",
+   "clauses": [
+    "2.2.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-3",
+    "file": "n08-int-of-non-integer.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  }
+ ]
+}

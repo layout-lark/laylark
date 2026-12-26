@@ -1,0 +1,62 @@
+<!--
+title: <en>Cases · Laylark</en>
+description: <en>Open-PDK cases (SKY130, GF180MCU, dual-process OTA2 with SPICE netlist and 25 assertions) and minimal scenario cases, with an embedded WebGL2 / Canvas 2D viewer.</en>
+-->
+<section class="hero tour-hero" id="top" aria-labelledby="gallery-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · CASES</span></p>
+      <h1 id="gallery-title" class="tour-h1"><en>Cases</en></h1>
+      <p class="lead"><en>Choose a thumbnail to inspect its source and geometry. The Rust CLI draws the previews. The viewer rebuilds each workspace locally in WebAssembly.</en></p>
+    </div>
+  </div>
+</section>{{translation-notice}}
+
+<div class="layout">
+<nav id="toc" aria-label="<en>Contents</en>">
+  <p class="toc-title"><en>Contents</en></p>
+  <ul>
+    <li><a href="#open-pdk"><en>Open-PDK cases</en></a></li>
+    <li><a href="#scenarios"><en>Multi-root arrays</en></a></li>
+    <li><a href="#viewer"><en>Viewer</en></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="open-pdk" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>01 · Open-PDK cases</en></p>
+      <h2><en>Open-PDK cases</en></h2>
+      <p class="lead"><en>Compare SKY130 and GF180MCU layer by layer. Both OTA2 designs use the same SPICE netlist and the same <code>OTA2</code> cell.</en></p>
+    </header>
+  {{cases:open-pdk}}
+  </div>
+</section>
+
+<section id="scenarios" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>02 · Multi-root arrays</en></p>
+      <h2><en>Multi-root arrays</en></h2>
+      <p class="lead"><en>In <code>eval-config.json</code>, the application mounts the library as <code>cells</code>. Follow <code>load("@cells/array.lyk", "ARRAY")</code> to the shared generator.</en></p>
+    </header>
+  {{cases:scenario}}
+  </div>
+</section>
+
+<section id="viewer" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>03 · Viewer</en></p>
+      <h2><en>Interactive viewer</en></h2>
+      <p class="lead"><en>The 0.2 Viewer displays LLDB v1 geometry using WebGL2 or Canvas 2D. Pick a shape to inspect its hierarchy and source.</en></p>
+    </header>
+  <div class="note"><p><en>Select <strong>Run check</strong> at <code>full</code> depth for the offline E.4.2 report. Assertions check design intent (§17.6.1); final signoff requires official DRC and LVS tools.</en></p><p><en>The browser Wasm viewer requires zero installation and suits small-to-medium workspaces; for large chip-level GDS streams, 4K HiDPI multi-engine rendering, and local disk index caching, use the native <a href="tools.html#viewer">Desktop Viewer</a>.</en></p></div>
+  <div class="viewer-frame"><div data-viewer></div></div>
+  <p class="prose"><a data-standalone href="../viewer/index.html?case=opdk-ota2-sky&amp;lang={{viewer-lang}}" target="_blank" rel="noopener"><en>Open viewer in new window →</en></a></p>
+  </div>
+</section>
+
+</main>
+</div>

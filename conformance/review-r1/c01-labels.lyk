@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: typed copies preserve the source and compare by elements
+# expect: success
+# clauses: 2.4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def consume(xs: list[int]) -> int:
+    return len(xs)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    raw = [1]
+    xs = list[int](raw)
+    alias = xs
+    alias.append(2)
+    assert_eq(raw, [1])
+    assert_eq(xs, [1, 2])
+    assert_eq(xs, list[num]([1, 2]))
+    raw.append("untyped")
+    assert_eq(raw, [1, "untyped"])
+    assert_eq(consume(xs), 2)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

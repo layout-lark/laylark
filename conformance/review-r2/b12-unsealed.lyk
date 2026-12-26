@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: a later error retains earlier raw boxes without a sealed identity
+# expect: error E13-2
+# clauses: REVIEW-R2 2.1-2.2
+# bbox-warnings: first next
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    set_bbox(box((0, 0), (1, 1)))  # <- bbox first 0 0 1 1
+    set_bbox(box((0, 0), (2, 2)))  # <- bbox next 0 0 2 2
+    set_bbox(None)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

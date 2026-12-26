@@ -1,0 +1,28 @@
+# Laylark 0.2 predeclared prelude. Every interpreter provides this text verbatim.
+from __future__ import laylark_0_2
+
+_EMPTY_LAYER_MAP = layer_map({})
+
+@abstract
+class BaseTech:
+    """Root class of every process interface and process implementation."""
+
+    dbu = ABSTRACT                   # process database unit in um
+    grid = ABSTRACT                  # manufacturing grid in um
+    layer_map = _EMPTY_LAYER_MAP     # source GDS layer map
+    connectivity = None              # connectivity rule table, or None
+    tool_config = None               # tool name -> file in the package, or None
+
+    def BaseTech(self):
+        if type(self.dbu) not in ("int", "num") or self.dbu <= 0:
+            fail("dbu must be a positive number")
+        if type(self.grid) not in ("int", "num") or self.grid <= 0:
+            fail("grid must be a positive number")
+        if floor(self.grid / self.dbu) != self.grid / self.dbu:
+            fail("grid must be a positive integer multiple of dbu")
+
+    def render_pin(self, p):
+        if p.shape is not None:
+            place(p.shape, layer=p.layer)
+        if p.label_pos is not None:
+            place(text(p.label_pos, p.name), layer=p.layer)

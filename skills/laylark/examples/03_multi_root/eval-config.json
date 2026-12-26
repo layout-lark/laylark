@@ -1,0 +1,11 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "design": {"path": "top", "mounts": {"cells": "library"}},
+    "library": {"path": "cells"}
+  },
+  "entry_root": "design",
+  "entry_file": "main.lyk",
+  "entry_name": "main"
+}

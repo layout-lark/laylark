@@ -1,0 +1,673 @@
+//! Snapshot the evaluator-owned parts of Appendix E. The checker consumes
+//! these declarations independently of the language VM.
+use super::*;
+use crate::assembly::{display_name, host_absolute};
+use laylark_evidence::{Object, Value as V};
+use laylark_geom as g;
+use laylark_layout as l;
+use laylark_record::graph::ReadKind;
+use std::collections::BTreeSet;
+
+pub(super) fn object<const N: usize>(fields: [(&str, V); N]) -> Object {
+    fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+}
+pub(super) fn obj<const N: usize>(fields: [(&str, V); N]) -> V {
+    V::Object(object(fields))
+}
+// I-05 values can form very wide trees. Charge the full retained payload
+// before copying, including object keys, strings and integer lexemes.
+pub(super) fn charge(budget: &mut crate::Budget<'_>, v: &V) -> Result<()> {
+    let mut todo = vec![(v, 0u32)];
+    let mut bytes = 0u64;
+    while let Some((v, depth)) = todo.pop() {
+        if depth > 76 {
+            return Err(limit("depth"));
+        }
+        let mut add = |n: u64| -> Result<()> {
+            bytes = bytes.checked_add(n).ok_or_else(|| limit("memory"))?;
+            Ok(())
+        };
+        add(64)?;
+        match v {
+            V::Object(m) => {
+                todo.try_reserve(m.len()).map_err(|_| limit("memory"))?;
+                for (k, v) in m {
+                    add(k.len() as u64)?;
+                    todo.push((v, depth + 1));
+                }
+            }
+            V::Array(xs) => {
+                todo.try_reserve(xs.len()).map_err(|_| limit("memory"))?;
+                todo.extend(xs.iter().map(|v| (v, depth + 1)));
+            }
+            V::String(s) | V::Integer(s) => add(s.len() as u64)?,
+            _ => {}
+        }
+    }
+    budget.reserve(bytes)
+}
+fn copy_rows(budget: &mut crate::Budget<'_>, rows: &[V]) -> Result<V> {
+    let mut out = vec![];
+    for row in rows {
+        charge(budget, row)?;
+    }
+    out.try_reserve_exact(rows.len()).map_err(|_| limit("memory"))?;
+    out.extend_from_slice(rows);
+    Ok(V::Array(out))
+}
+pub(super) fn int(n: impl ToString) -> V {
+    V::Integer(n.to_string())
+}
+pub(super) fn text(s: impl Into<String>) -> V {
+    V::String(s.into())
+}
+pub(super) fn arr(xs: impl IntoIterator<Item = V>) -> V {
+    V::Array(xs.into_iter().collect())
+}
+// A single placeholder would collapse distinct keys. Assign aliases in
+// sorted order and skip any literal names already using that spelling.
+pub(super) fn aliases<'a>(
+    names: impl Iterator<Item = &'a str> + Clone,
+) -> BTreeMap<&'a str, String> {
+    if !names.clone().any(host_absolute) {
+        return BTreeMap::new();
+    }
+    let all: BTreeSet<_> = names.collect();
+    let available =
+        (0u64..).map(|i| format!("[redacted:{i}]")).filter(|s| !all.contains(s.as_str()));
+    all.iter().copied().filter(|s| host_absolute(s)).zip(available).collect()
+}
+fn gds_names(root: &crate::MountedRoot) -> V {
+    let patterns = aliases(root.gds_names.iter().map(|g| g.pattern.as_str()));
+    arr(root.gds_names.iter().map(|g| {
+        let pattern = patterns.get(g.pattern.as_str()).unwrap_or(&g.pattern);
+        obj([("pattern", text(pattern)), ("template", text(display_name(&g.template)))])
+    }))
+}
+pub(super) fn loc(site: &Loc) -> V {
+    let (file, line, col) = match site {
+        Loc::Text(t) => (t.path.rel(), t.start.line, t.start.col),
+        // Discovery can abort at a search root. Its VPath is empty, but
+        // Appendix E requires a nonempty file label even for a file-only site.
+        Loc::File(path) if path.is_root() => (".", 0, 0),
+        _ => (site.path().map_or("<config>", VPath::rel), 0, 0),
+    };
+    let (root, file) = file.split_once('/').unwrap_or(("workspace", file));
+    obj([
+        ("root", text(root)),
+        ("file", text(file)),
+        ("line", int(line.max(1))),
+        ("col", int(col.max(1))),
+    ])
+}
+pub(super) fn layer(x: &l::Layer) -> V {
+    arr([int(x.number()), int(x.datatype())])
+}
+pub(super) fn point(x: &g::Point) -> V {
+    arr([V::from(&x.x), V::from(&x.y)])
+}
+pub(super) fn bounds_value(x: &g::Box2) -> V {
+    arr([x.x0(), x.y0(), x.x1(), x.y1()].map(V::from))
+}
+pub(super) fn region(ctx: &mut g::GeomContext, r: &g::Region) -> Result<V> {
+    let c = r.contours(ctx)?;
+    Ok(arr(c.components().map(|c| {
+        obj([
+            ("outer", arr(c.outer.iter().map(point))),
+            ("holes", arr(c.holes().map(|h| arr(h.iter().map(point))))),
+        ])
+    })))
+}
+
+// Only the normalized key participates in layout equivalence. The ordered
+// evidence and diagnostic site belong to one root or one placement.
+pub(super) struct Binding {
+    pub key: Arc<[u8]>,
+    pub row: V,
+    pub hcell: Option<(String, Loc)>,
+}
+
+/// Interned, run-length-encoded list of placement source locations.
+/// Repeated loop iterations at the same `place(...)` site compress to a single run.
+#[derive(Default)]
+pub(super) struct SiteList {
+    intern: std::collections::HashMap<Loc, u32>,
+    unique: Vec<Loc>,
+    runs: Vec<(u32, u64)>,
+    len: u64,
+}
+impl SiteList {
+    pub(super) fn push(&mut self, loc: Loc) -> Result<(bool, bool)> {
+        if let Some(last) = self.runs.last_mut()
+            && self.unique.get(last.0 as usize) == Some(&loc)
+        {
+            self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
+            last.1 = self.len;
+            return Ok((false, false));
+        }
+        let (id, new_unique) = if let Some(&id) = self.intern.get(&loc) {
+            (id, false)
+        } else {
+            let id = u32::try_from(self.unique.len()).map_err(|_| limit("memory"))?;
+            self.unique.try_reserve(1).map_err(|_| limit("memory"))?;
+            self.unique.push(loc.clone());
+            self.intern.insert(loc, id);
+            (id, true)
+        };
+        self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
+        self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.runs.push((id, self.len));
+        Ok((new_unique, true))
+    }
+    pub(super) fn get(&self, index: usize) -> Option<&Loc> {
+        let target = u64::try_from(index).ok()?;
+        if target >= self.len {
+            return None;
+        }
+        let pos = self.runs.partition_point(|&(_, end)| end <= target);
+        let (id, _) = *self.runs.get(pos)?;
+        self.unique.get(id as usize)
+    }
+    pub(super) fn unique_iter(&self) -> std::slice::Iter<'_, Loc> {
+        self.unique.iter()
+    }
+    pub(super) fn unique_len(&self) -> usize {
+        self.unique.len()
+    }
+    pub(super) fn runs_len(&self) -> usize {
+        self.runs.len()
+    }
+    pub(super) fn len(&self) -> usize {
+        self.len as usize
+    }
+}
+
+/// Interned, run-length-encoded list of call stacks for recorded placements.
+#[derive(Default)]
+pub(super) struct StackList {
+    intern: std::collections::HashMap<Vec<Loc>, u32>,
+    unique: Vec<Vec<Loc>>,
+    runs: Vec<(u32, u64)>,
+    len: u64,
+}
+impl StackList {
+    pub(super) fn push_frames<'a>(
+        &mut self,
+        frames: impl Iterator<Item = &'a Loc> + Clone,
+    ) -> Result<(usize, bool)> {
+        if let Some(last) = self.runs.last_mut()
+            && let Some(prev) = self.unique.get(last.0 as usize)
+            && frames.clone().eq(prev.iter())
+        {
+            self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
+            last.1 = self.len;
+            return Ok((0, false));
+        }
+        let count = frames.clone().count();
+        let mut row = Vec::new();
+        row.try_reserve(count).map_err(|_| limit("memory"))?;
+        row.extend(frames.cloned());
+        let (id, new_unique_len) = if let Some(&id) = self.intern.get(&row) {
+            (id, 0)
+        } else {
+            let id = u32::try_from(self.unique.len()).map_err(|_| limit("memory"))?;
+            self.unique.try_reserve(1).map_err(|_| limit("memory"))?;
+            let n = row.len();
+            self.unique.push(row.clone());
+            self.intern.insert(row, id);
+            (id, n)
+        };
+        self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
+        self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.runs.push((id, self.len));
+        Ok((new_unique_len, true))
+    }
+    pub(super) fn get(&self, index: usize) -> Option<&[Loc]> {
+        let target = u64::try_from(index).ok()?;
+        if target >= self.len {
+            return None;
+        }
+        let pos = self.runs.partition_point(|&(_, end)| end <= target);
+        let (id, _) = *self.runs.get(pos)?;
+        self.unique.get(id as usize).map(Vec::as_slice)
+    }
+    pub(super) fn unique_iter(&self) -> std::slice::Iter<'_, Vec<Loc>> {
+        self.unique.iter()
+    }
+    pub(super) fn runs_len(&self) -> usize {
+        self.runs.len()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Marks {
+    pub owner: Option<l::CellSource>,
+    pub capture: bool,
+    pub frame_start: usize,
+    pub stacks: StackList,
+    pub reads: Vec<(u64, ReadKind)>,
+    pub descendants: u64,
+    pub explicit: bool,
+    pub work: u64,
+    pub definition: Option<Loc>,
+    pub lines: u64,
+    pub statements: BTreeSet<(VPath, u32)>,
+    pub slots: BTreeMap<u64, u32>,
+    pub sites: SiteList,
+    pub bindings: BTreeMap<l::PlacementId, Binding>,
+    pub shapes: BTreeMap<l::PlacementId, l::Shape>,
+    pub donors: BTreeMap<u64, (u64, g::Transform)>,
+    pub assembly_site: usize,
+    pub boxes: Vec<(g::Box2, Loc)>,
+
+    pub devices: Vec<V>,
+    pub assertions: Vec<V>,
+    pub waivers: Vec<V>,
+    pub names: BTreeSet<String>,
+    pub unrendered_pins: BTreeSet<u64>,
+    pub candidates: BTreeMap<(VPath, u32), V>,
+    pub executed: BTreeMap<(VPath, u32), u64>,
+}
+#[derive(Clone)]
+pub(super) struct Generation {
+    pub marks: Arc<Marks>,
+    pub site: Loc,
+    pub args: Vec<(String, Id)>,
+    pub cell: Arc<l::FrozenCell>,
+}
+pub(super) struct Mount {
+    pub path: VPath,
+    pub site: V,
+    pub found: V,
+    pub check: Option<V>,
+}
+#[derive(Default)]
+pub(super) struct Trace {
+    pub libname: Option<Vec<u8>>,
+    pub output: BTreeMap<Vec<u8>, laylark_record::sidecar::GdsStructure>,
+    pub imports: BTreeMap<u64, (Arc<l::FrozenCell>, Loc)>,
+    pub entry_reads: Vec<(u64, ReadKind)>,
+    pub entry_statements: BTreeSet<(VPath, u32)>,
+    pub calls: BTreeMap<u64, Generation>,
+    remap: BTreeMap<(u64, u64), u64>,
+    pub entry: Option<(String, Loc)>,
+    pub contexts: Vec<V>,
+    pub context_keys: BTreeMap<String, usize>,
+    pub mounts: BTreeMap<u64, (usize, Arc<Mount>)>,
+    pub assembly_sites: Vec<Loc>,
+    pub gds_files: BTreeMap<VPath, V>,
+    pub net_inputs: Vec<V>,
+    pub snapshots: Vec<V>,
+    pub relaxations: Vec<V>,
+    pub aborted: Vec<(Loc, Marks)>,
+    pub warning_owners: BTreeMap<usize, u64>,
+}
+impl Trace {
+    pub(super) fn mount(
+        &mut self,
+        id: u64,
+        index: usize,
+        argument: Arc<Mount>,
+        budget: &mut crate::Budget<'_>,
+    ) -> Result<()> {
+        charge(budget, &argument.site)?;
+        let Some(V::Object(file)) = self.gds_files.get_mut(&argument.path) else {
+            return Err(invalid());
+        };
+        let Some(V::Array(found)) = file.get_mut("found_in") else { return Err(invalid()) };
+        if !found.contains(&argument.found) {
+            found.try_reserve(1).map_err(|_| limit("memory"))?;
+            found.push(argument.found.clone());
+        }
+        if let Some(check) = &argument.check {
+            charge(budget, check)?;
+            let Some(V::Array(checks)) = file.get_mut("md5_checks") else { return Err(invalid()) };
+            checks.try_reserve(1).map_err(|_| limit("memory"))?;
+            checks.push(check.clone());
+        }
+        let Some(V::Object(o)) = self.contexts.get_mut(index) else { return Err(invalid()) };
+        let Some(V::Array(sites)) = o.get_mut("call_sites") else { return Err(invalid()) };
+        sites.try_reserve(1).map_err(|_| limit("memory"))?;
+        sites.push(argument.site.clone());
+        let count = sites.len() - 1;
+        o.insert("reuse_count".into(), int(count));
+        self.mounts.insert(id, (index, argument));
+        Ok(())
+    }
+    pub(super) fn occurrence(&self, parent: u64, original: u64) -> u64 {
+        self.remap.get(&(parent, original)).copied().unwrap_or(original)
+    }
+    pub(super) fn target(&self, mut id: u64, p: &l::Instance) -> u64 {
+        let Some(original) = p.reference().occurrence else { return id };
+        // A shared reference can be copied from several cached calls. Its
+        // occurrence belongs to the original donor, not the flattening cell.
+        let mut placement = p.id();
+        while let Some(index) = placement.flatten_copy {
+            let Some(call) = self.calls.get(&id) else { break };
+            let Some((child, _)) = call.marks.donors.get(&placement.place_seq) else { break };
+            let Some(origin) = call.cell.flatten_copy_origin(placement.place_seq, index) else {
+                break;
+            };
+            id = self.occurrence(id, *child);
+            placement = origin.source;
+        }
+        self.occurrence(id, original)
+    }
+    pub(super) fn placement_error(&self, mut e: EvalError, roots: &[l::Root<'_>]) -> EvalError {
+        let EvalError::Diagnostic(d) = &mut e else { return e };
+        // I-08 carries the builder site through name conflicts. Resolve its
+        // private occurrence token before returning either diagnostic location.
+        let resolve = |loc: &mut Loc| {
+            let Loc::Config { item, .. } = loc else { return None };
+            let i = item.strip_prefix("assembly:")?.parse::<usize>().ok()?;
+            *loc = self.assembly_sites.get(i)?.clone();
+            Some(i)
+        };
+        let occurrence = d.loc.as_mut().and_then(resolve);
+        for related in &mut d.related {
+            resolve(&mut related.loc);
+        }
+        let name = d.extra.iter().find_map(|(k, v)| match v {
+            laylark_diag::Value::Str(s) if k == "structure" => Some(s),
+            _ => None,
+        });
+        let mut seen = BTreeSet::new();
+        let mut stack: Vec<_> = roots
+            .iter()
+            .rev()
+            .map(|r| (r.id, r.cell, r.cell.info().name.clone(), Vec::new()))
+            .collect();
+        while let Some((id, cell, root, path)) = stack.pop() {
+            if !seen.insert((id, cell.name_bytes())) {
+                continue;
+            }
+            let call = self.calls.get(&id);
+            if name.is_none_or(|n| n == &cell.info().name)
+                && occurrence.map_or_else(
+                    || d.loc.is_none() || call.is_some_and(|c| Some(&c.site) == d.loc.as_ref()),
+                    |i| call.is_some_and(|c| c.marks.assembly_site == i),
+                )
+            {
+                d.context = Some(laylark_diag::Context::placement(root, path));
+                break;
+            }
+            for p in cell.instances().rev() {
+                let seq = p.id().place_seq;
+                let site = call
+                    .and_then(|c| c.marks.sites.get(usize::try_from(seq).ok()?))
+                    .cloned()
+                    .or_else(|| d.loc.clone())
+                    .unwrap_or_else(|| Loc::config("output"));
+                let mut next = path.clone();
+                next.push(laylark_diag::PlacementStep::new(
+                    site,
+                    seq,
+                    None,
+                    p.target().info().name.clone(),
+                ));
+                stack.push((self.target(id, p), p.target(), root.clone(), next))
+            }
+        }
+        e
+    }
+}
+impl Engine<'_, '_> {
+    pub(super) fn track_read(&mut self, receiver: &Domain, kind: ReadKind) -> Result<()> {
+        let job = &mut self.run.job;
+        if !job.recording {
+            return Ok(());
+        }
+        let id = match receiver {
+            Domain::Structure(_, id) => *id,
+            Domain::Placement(p) => p.reference().occurrence.ok_or_else(invalid)?,
+            _ => return Ok(()),
+        };
+        self.run.budget.reserve(64)?;
+        let reads = if let Some(ac) = job.active.last_mut() {
+            &mut ac.marks.reads
+        } else {
+            &mut job.trace.entry_reads
+        };
+        reads.try_reserve(1).map_err(|_| limit("memory"))?;
+        reads.push((id, kind));
+        Ok(())
+    }
+    // Occurrence numbers are local postorder IDs. A hit shares sealed
+    // geometry but copies the cold interval, excluding argument structures.
+    pub(super) fn replay_calls(&mut self, range: std::ops::Range<u64>) -> Result<()> {
+        let job = &mut self.run.job;
+        let offset = job
+            .next
+            .checked_add(1)
+            .and_then(|v| v.checked_sub(range.start))
+            .ok_or_else(|| limit("steps"))?;
+        let trace = &mut job.trace;
+        for old in range.start..=range.end {
+            let new = old.checked_add(offset).ok_or_else(|| limit("steps"))?;
+            if let Some(call) = trace.calls.get(&old).cloned() {
+                for p in call.cell.instances().filter(|p| p.id().flatten_copy.is_none()) {
+                    let child = trace.target(old, p);
+                    if range.contains(&child)
+                        && let Some(key) = p.reference().occurrence
+                    {
+                        self.run.budget.reserve(48)?;
+                        trace.remap.insert(
+                            (new, key),
+                            child.checked_add(offset).ok_or_else(|| limit("steps"))?,
+                        );
+                    }
+                }
+                for key in call
+                    .marks
+                    .donors
+                    .values()
+                    .map(|(id, _)| id)
+                    .chain(call.marks.slots.keys())
+                    .chain(call.marks.reads.iter().map(|(id, _)| id))
+                {
+                    let child = trace.remap.get(&(old, *key)).copied().unwrap_or(*key);
+                    if range.contains(&child) {
+                        self.run.budget.reserve(48)?;
+                        trace.remap.insert(
+                            (new, *key),
+                            child.checked_add(offset).ok_or_else(|| limit("steps"))?,
+                        );
+                    }
+                }
+                if old < range.end {
+                    self.run.budget.reserve(256)?;
+                    trace.calls.insert(new, call);
+                }
+            } else if let Some(mount) = trace.mounts.get(&old).cloned() {
+                self.run.budget.reserve(256)?;
+                trace.mount(new, mount.0, mount.1, &mut self.run.budget)?;
+                if let Some(import) = trace.imports.get(&old).cloned() {
+                    trace.imports.insert(new, import);
+                }
+            }
+            if old < range.end {
+                job.next = new;
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn register(
+        &mut self,
+        cell: Arc<l::FrozenCell>,
+        marks: Arc<Marks>,
+        site: Loc,
+        args: Vec<(String, Id)>,
+    ) -> Result<Id> {
+        let out = self.structure(cell.clone())?;
+        let job = &mut self.run.job;
+        job.trace.calls.insert(job.next, Generation { marks, site, args, cell });
+        Ok(out)
+    }
+    pub(super) fn structural(&mut self, root: Id, comparable: bool) -> Result<V> {
+        enum Task {
+            Visit(Id),
+            End(Id, usize),
+        }
+        let mut pending = vec![Task::Visit(root)];
+        let mut stack = BTreeMap::new();
+        let mut out = Vec::<V>::new();
+        while let Some(task) = pending.pop() {
+            self.run.budget.step()?;
+            let id = match task {
+                Task::Visit(id) => id,
+                Task::End(id, start) => {
+                    stack.remove(&id);
+                    let mut items = out.split_off(start);
+                    let value = match self.data(id) {
+                        Data::Tuple(_) => V::Array(items),
+                        Data::List(_) => obj([("list", V::Array(items))]),
+                        Data::Set(_) => {
+                            items.sort_by_cached_key(|v| format!("{v:?}"));
+                            obj([("set", V::Array(items))])
+                        }
+                        _ => {
+                            let mut pairs = items
+                                .chunks_exact(2)
+                                .map(|p| V::Array(p.to_vec()))
+                                .collect::<Vec<_>>();
+                            pairs.sort_by_cached_key(|v| {
+                                v.as_array().map(|p| format!("{:?}", p[0]))
+                            });
+                            obj([("entries", V::Array(pairs))])
+                        }
+                    };
+                    out.push(value);
+                    continue;
+                }
+            };
+            self.run.budget.reserve(64)?;
+            out.try_reserve(1).map_err(|_| limit("memory"))?;
+            if let Some(n) = stack.get(&id) {
+                if comparable {
+                    return Err(invalid());
+                }
+                out.push(obj([("ancestor_ref", int(n))]));
+                continue;
+            }
+            let data = self.data(id);
+            if matches!(data, Data::Tuple(_) | Data::List(_) | Data::Dict(_) | Data::Set(_)) {
+                if comparable && matches!(data, Data::Set(_)) {
+                    return Err(invalid());
+                }
+                if stack.len() >= 300 {
+                    return Err(limit("depth"));
+                }
+                let n = data.length().unwrap_or(0);
+                pending
+                    .try_reserve(
+                        n.checked_mul(2)
+                            .and_then(|n| n.checked_add(1))
+                            .ok_or_else(|| limit("memory"))?,
+                    )
+                    .map_err(|_| limit("memory"))?;
+                stack.insert(id, stack.len() as u64);
+                pending.push(Task::End(id, out.len()));
+                match data {
+                    Data::Tuple(xs) | Data::List(xs) | Data::Set(xs) => {
+                        pending.extend(xs.iter().rev().copied().map(Task::Visit))
+                    }
+                    Data::Dict(xs) => {
+                        for &(k, v) in xs.iter().rev() {
+                            pending.extend([Task::Visit(v), Task::Visit(k)]);
+                        }
+                    }
+                    _ => return Err(invalid()),
+                }
+                continue;
+            }
+            let value = match data {
+                Data::None => V::Null,
+                Data::Bool(b) => V::Bool(*b),
+                Data::Int(n) | Data::Num(n) => V::from(n),
+                Data::Str(s) => text(s),
+                _ if comparable => return Err(invalid()),
+                Data::Bytes(b) => V::logical_bytes(b),
+                Data::Domain(d) if matches!(d.as_ref(), Domain::Layer(_)) => {
+                    obj([("layer", layer(&self.layer(id)?))])
+                }
+                Data::Domain(d) if matches!(d.kind(), "box" | "region" | "polygon") => {
+                    let s = self.shape(id)?;
+                    match geometry::region(&mut self.run.job.geom, &s) {
+                        Ok(r) => obj([("region", region(&mut self.run.job.geom, &r)?)]),
+                        Err(EvalError::Diagnostic(d))
+                            if d.code == laylark_diag::Code::Error(codes::E6_1) =>
+                        {
+                            let l::Shape::Polygon(p) = s else { return Err(invalid()) };
+                            obj([("polygon", arr(p.points().iter().map(point)))])
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                _ => obj([
+                    ("type", text(data.kind())),
+                    ("description", text(self.display(id, true)?)),
+                ]),
+            };
+            out.push(value)
+        }
+        out.pop().ok_or_else(invalid)
+    }
+}
+
+pub(super) fn hex(b: &[u8]) -> Result<String> {
+    use std::fmt::Write;
+    let mut out = String::new();
+    out.try_reserve_exact(b.len().checked_mul(2).ok_or_else(|| limit("memory"))?)
+        .map_err(|_| limit("memory"))?;
+    for x in b {
+        write!(out, "{x:02x}").map_err(|_| invalid())?;
+    }
+    Ok(out)
+}
+impl Engine<'_, '_> {
+    pub(super) fn capture_device(&mut self, slots: [Option<Id>; 7], span: Span) -> Result<()> {
+        let [name, cls, r, terms, body, params, targets] = slots.map(|v| self.opt(v));
+        let mut refs = vec![];
+        if let Some(i) = targets {
+            match self.data(i) {
+                Data::List(xs) => {
+                    for &x in xs {
+                        refs.push(self.net_reference(x)?);
+                    }
+                }
+                _ => refs.push(self.net_reference(i)?),
+            }
+        }
+        let terms = if let Some(i) = terms {
+            V::Object(
+                self.named(i)?
+                    .into_iter()
+                    .map(|(n, x)| Ok((n, text(self.string(x)?))))
+                    .collect::<Result<_>>()?,
+            )
+        } else {
+            V::Object(Object::new())
+        };
+        let region = r.map(|i| self.structural(i, false)).transpose()?.unwrap_or(V::Null);
+        let params = params.map(|i| self.structural(i, false)).transpose()?.unwrap_or(V::Null);
+        let row = obj([
+            ("name", text(self.string(name.ok_or_else(invalid)?)?)),
+            ("cls", text(self.string(cls.ok_or_else(invalid)?)?)),
+            ("body", body.map(|i| self.string(i).map(text)).transpose()?.unwrap_or(V::Null)),
+            ("terminals", terms),
+            ("region", region),
+            ("params", params),
+            ("netlist_dev", arr(refs)),
+            ("loc", loc(&self.location(span))),
+        ]);
+        self.run.job.active.last_mut().ok_or_else(domain::phase)?.marks.devices.push(row);
+        Ok(())
+    }
+}
+
+mod documents;
+mod record;
+pub(crate) use record::Query;
+mod rows;
+pub(super) use documents::netlist_map;
+pub(crate) use documents::{Documents, EncodedSidecar, publish};

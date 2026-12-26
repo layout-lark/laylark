@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: an empty Region cannot be an anchor
+# expect: error E13-2
+# clauses: 13.6.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    anchor("hole", region())  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

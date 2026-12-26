@@ -1,0 +1,56 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "unit": {
+      "path": "../single"
+    },
+    "tech": {
+      "path": "../single"
+    }
+  },
+  "single_cell": {
+    "root": "unit",
+    "file": "unit.lyk",
+    "cell": "Unit",
+    "tech": {
+      "root": "tech",
+      "file": "tech.lyk",
+      "class": "Process"
+    },
+    "dbu": {
+      "num": "1",
+      "den": "1000",
+      "text": "0.001"
+    },
+    "grid": {
+      "num": "1",
+      "den": "1000",
+      "text": "0.001"
+    },
+    "netlists": {
+      "sch": "discarded.sp"
+    },
+    "args": {
+      "w": 1
+    },
+    "netlist_binding": {
+      "netlist": "sch",
+      "subckt": "pair",
+      "devmap": {
+        "dev": "m1"
+      }
+    }
+  },
+  "netlist_map": {
+    "sch": {
+      "roots": [
+        "../offline/left",
+        "../offline/right"
+      ],
+      "format": "spice",
+      "path": "params.sp"
+    }
+  },
+  "check_level": "full"
+}

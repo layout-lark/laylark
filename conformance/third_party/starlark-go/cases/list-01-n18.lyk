@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/list.star lines 210-229 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+bananas = list("bananas".elems())
+skip_check(bananas.index("a"), 1)  # bAnanas
+
+skip_check(bananas.index("a", -1000), 1)  # bAnanas
+skip_check(bananas.index("a", 0), 1)  # bAnanas
+skip_check(bananas.index("a", 1), 1)  # bAnanas
+skip_check(bananas.index("a", 2), 3)  # banAnas
+skip_check(bananas.index("a", 3), 3)  # banAnas
+skip_check(bananas.index("b", 0), 0)  # Bananas
+skip_check(bananas.index("n", -3), 4)  # banaNas
+
+skip_check(bananas.index("s", -2), 6)  # bananaS
+
+skip_check(bananas.index("s", -1000, 7), 6)  # bananaS
+
+(lambda: bananas.index("d", -1000, 1000))()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

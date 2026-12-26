@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: a path one GRID wide is cut and keeps edges at half a GRID
+# expect: error E8-3
+# clauses: 8.2.3, 8.2.4
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.01
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(path([(0, 0), (0.1, 0)], width=0.01), layer=M1)  # <- error
+    place(box((0.05, -0.02), (0.2, 0.02)), layer=M1.neg)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.01)
+def lyk_entry():
+    place(TOP())

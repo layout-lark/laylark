@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/dict.star lines 115-123 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+x13 = {"a": 1}
+x13.update(a=2, b=3)
+skip_check(x13, {"a": 2, "b": 3})
+x13.update([("b", 4), ("c", 5)])
+skip_check(x13, {"a": 2, "b": 4, "c": 5})
+x13.update({"c": 6, "d": 7})
+skip_check(x13, {"a": 2, "b": 4, "c": 6, "d": 7})

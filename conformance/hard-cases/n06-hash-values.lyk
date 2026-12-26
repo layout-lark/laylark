@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: string hash over UTF-16 units, bytes FNV-1a, both signed 32-bit
+# expect: success
+# clauses: 2.7.1, 2.3.1
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+assert_eq(hash(""), 0)
+assert_eq(hash("\U0001F600"), 1772899)
+assert_eq(len("\U0001F600"), 1)
+assert_eq(hash("polygenelubricants"), -2147483648)
+assert_eq(hash(b""), -2128831035)
+assert_eq(hash(b"a"), -468965076)
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: an interface initialiser fills a derived value of the implementation
+# expect: error E3-10
+# clauses: 3.7.4, 3.7.5, 3.7.6
+# ruling: R5-4, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@abstract
+class lyk_Shape:
+    sides = ABSTRACT
+    angle_sum = None
+
+    def lyk_Shape(self):
+        self.angle_sum = (self.sides - 2) * 180  # <- error
+
+class lyk_Tri(lyk_Shape):
+    sides = 3
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("the entry must not be reached")

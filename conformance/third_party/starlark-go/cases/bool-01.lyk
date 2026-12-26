@@ -1,0 +1,74 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/bool.star lines 1-62 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_true")
+# Tests of Starlark 'bool'
+
+
+
+# truth
+assert_true(True, at="L6")
+assert_true(not False, at="L7")
+assert_true(not not True, at="L8")
+assert_true(not not 1 >= 1, at="L9")
+
+# precedence of not
+assert_true(not not 2 > 1, at="L12")
+# assert.true(not (not 2) > 1)   # TODO(adonovan): fix: gives error for False > 1.
+# assert.true(not ((not 2) > 1)) # TODO(adonovan): fix
+# assert.true(not ((not (not 2)) > 1)) # TODO(adonovan): fix
+# assert.true(not not not (2 > 1))
+
+# bool conversion
+assert_eq(
+    [bool(), bool(1), bool(0), bool("hello"), bool("")],
+    [False, True, False, True, False],
+ at="L19")
+
+# comparison
+assert_true(None == None, at="L25")
+assert_true(None != False, at="L26")
+assert_true(None != True, at="L27")
+assert_eq(1 == 1, True, at="L28")
+assert_eq(1 == 2, False, at="L29")
+assert_true(False == False, at="L30")
+assert_true(True == True, at="L31")
+
+# ordered comparison
+assert_true(False < True, at="L34")
+assert_true(False <= True, at="L35")
+assert_true(False <= False, at="L36")
+assert_true(True > False, at="L37")
+assert_true(True >= False, at="L38")
+assert_true(True >= True, at="L39")
+
+# conditional expression
+assert_eq(1 if 3 > 2 else 0, 1, at="L42")
+assert_eq(1 if "foo" else 0, 1, at="L43")
+assert_eq(1 if "" else 0, 0, at="L44")
+
+# short-circuit evaluation of 'and' and 'or':
+# 'or' yields the first true operand, or the last if all are false.
+assert_eq(0 or "" or [] or 0, 0, at="L48")
+assert_eq(0 or "" or [] or 123 or 1 // 0, 123, at="L49")
+
+
+# 'and' yields the first false operand, or the last if all are true.
+assert_eq(1 and "a" and [1] and 123, 123, at="L53")
+assert_eq(1 and "a" and [1] and 0 and 1 // 0, 0, at="L54")
+
+
+# Built-ins that want a bool want an actual bool, not a truth value.
+# See github.com/bazelbuild/starlark/issues/30
+assert_eq(''.splitlines(True), [], at="L59")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

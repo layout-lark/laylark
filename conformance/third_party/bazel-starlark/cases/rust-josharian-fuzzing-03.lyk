@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/rust/josharian_fuzzing.star lines 12-13 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# https://github.com/google/starlark-rust/issues/56: Non whitespace after 0 should be allowed.
+assert_eq(0in[1,2,3], False, at="L13")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

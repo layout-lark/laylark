@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: dbu=Iface.dbu reads an ABSTRACT member before the implementation check
+# expect: error E2-12
+# clauses: 5.6.2, 3.7.6
+
+@abstract
+class Iface(BaseTech):
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Iface, dbu=Iface.dbu, grid=5 * nm)  # <- error
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: finalisation checks completeness, attributes, signatures, then initialisation
+# expect: error E2-12
+# clauses: REVIEW-R1 4.2
+# where: unspecified
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Interface:
+    metal: Layer = ABSTRACT
+
+    def read(self, x):
+        ABSTRACT
+
+class Concrete(Interface):
+    def read(self, y):
+        pass
+
+    def Concrete(self):
+        fail("initialisation must not run")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

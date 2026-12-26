@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: an invalid default precedes an incompatible override at finalisation
+# expect: error E2-2
+# error-column: 35
+# clauses: REVIEW-R1 9.2
+# ruling: provisional, REVIEW-R1 9.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class Base:
+    def read(self, value: int = 1):
+        pass
+
+class Child(Base):
+    def read(self, renamed: int = "bad"):  # <- error
+        pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

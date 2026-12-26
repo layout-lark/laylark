@@ -1,0 +1,44 @@
+from __future__ import laylark_0_2
+# title: class cell methods bind through the view, class and self
+# expect: success
+# clauses: 3.7.3, 18.1.2, 18.2.4, 18.4.4
+# ruling: review R1 L3, section 9.25
+# gds: structures lyk_top, lyk_ptap_3
+# gds: lyk_ptap_3 rect 20/0 0,0 3,1
+# gds: lyk_top sref lyk_ptap_3 0,0
+# gds: lyk_top sref lyk_ptap_3 10,0
+load("./testlib.lyk", "assert_eq")
+
+@abstract
+class lyk_Iface(BaseTech):
+    @cell
+    def PTAP(self, l=7):
+        ABSTRACT
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+
+    @cell(name="lyk_ptap_{l}")
+    def PTAP(self, l=2):
+        place(box((0, 0), (l, 1)), layer=layer(20, 0))
+
+    def wide(self):
+        return self.PTAP(3)
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    a = tech().PTAP(3)
+    assert_eq(str(a), "lyk_ptap_3")
+    assert_eq(str(lyk_Impl.PTAP(3)), "lyk_ptap_3")
+    place(a)
+    place(lyk_Impl.PTAP(3), x=10)
+
+@cell(name="lyk_via_self", tech=lyk_Impl)
+def VIA_SELF():
+    assert_eq(str(tech().wide()), "lyk_ptap_3")
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    VIA_SELF()
+    place(TOP())

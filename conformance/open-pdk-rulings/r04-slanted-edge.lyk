@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a 45 degree edge moves out by (dx + dy) / sqrt(2)
+# expect: success
+# clauses: 6.4.5, A.4.3
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    t = polygon([(0, 0), (4, 0), (0, 4)])
+    g = t.grow(1, 2)
+    assert_eq(corners(g.bbox()), (-1, -2, 5, 6))
+    assert_eq(g.area(), 40)
+    assert_eq(g, polygon([(-1, -2), (5, -2), (5, 2), (1, 6), (-1, 6)]).grow(0))
+    place(TOP())

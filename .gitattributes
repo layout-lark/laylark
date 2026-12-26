@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bin binary
+*.gds binary
+*.gdsii binary
+*.llsc binary
+*.png binary
+*.ico binary
+*.icns binary
+*.wasm binary
+*.woff2 binary

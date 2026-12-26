@@ -1,0 +1,37 @@
+from __future__ import laylark_0_2
+
+@abstract
+class RailIfc(BaseTech):                    # interface: types and signatures
+    l_m1: Layer = ABSTRACT
+    l_m2: Layer = ABSTRACT
+    rail_w: num = ABSTRACT
+
+class ProcA(RailIfc):                       # implementation A (invented)
+    dbu = 5 * nm
+    grid = 5 * nm
+    l_m1 = layer(31, 0)
+    l_m2 = layer(32, 0)
+    rail_w = 0.6
+
+class ProcB(RailIfc):                       # implementation B
+    dbu = 1 * nm
+    grid = 1 * nm
+    l_m1 = layer(61, 0)
+    l_m2 = layer(63, 0)
+    rail_w = 1.1
+
+@cell(name="rails", tech=RailIfc)
+def RAILS(n: int, length: num = 8) -> Structure:
+    t: RailIfc = tech()
+    for i in range(n):
+        y = i * 2 * t.rail_w
+        place(box((0, y), (length, y + t.rail_w)), layer=t.l_m1)
+    place(box((0, 0), (t.rail_w, (2 * n - 1) * t.rail_w)), layer=t.l_m2)
+
+@entry(tech=ProcA, dbu=ProcA.dbu, grid=ProcA.grid)
+def main_a():
+    place(RAILS(3))
+
+@entry(tech=ProcB, dbu=ProcB.dbu, grid=ProcB.grid)
+def main_b():
+    place(RAILS(3))

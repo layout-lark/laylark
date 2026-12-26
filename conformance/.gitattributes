@@ -1,0 +1,3 @@
+# Cases are judged by line and column and compared byte for byte: keep LF everywhere.
+* text eol=lf
+*.gds binary

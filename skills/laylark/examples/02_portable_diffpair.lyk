@@ -1,0 +1,81 @@
+from __future__ import laylark_0_2
+
+
+# Toy process and terminal geometry for checking intent, without a transistor model.
+@abstract
+class PairTech(BaseTech):
+    metal: Layer = ABSTRACT
+    ring: Layer = ABSTRACT
+    pitch: num = ABSTRACT
+    wire: num = ABSTRACT
+
+    @cell
+    def finger(self) -> Structure:
+        ABSTRACT
+
+
+class Demo(PairTech):
+    dbu = 1 * nm
+    grid = 5 * nm
+    metal = layer(1, 0)
+    ring = layer(2, 0)
+    cut = layer(3, 0)
+    pitch = 6.0
+    wire = 1.0
+    connectivity = connectivity(conductors=[metal])
+
+    @cell(name="contact")
+    def contact(self) -> Structure:
+        place(box((-0.25, -0.25), (0.25, 0.25)), layer=self.cut)
+
+    @cell(name="finger")
+    def finger(self) -> Structure:
+        outline = box((-2.5, -1), (2.5, 1))
+        for name, x in [("D", -2), ("G", 0), ("S", 2)]:
+            pad = box((x - 0.5, -0.5), (x + 0.5, 0.5))
+            place(self.contact(), x=x, flatten=True)
+            place(pin(name, layer=self.metal, shape=pad))
+        device("M", "nmos", region=outline, terminals={"D": "D", "G": "G", "S": "S"})
+        anchor("source", (2, 0))
+        set_bbox(outline)
+
+
+@cell(tech=PairTech, name="guard", check_flatten=True)
+def guard() -> Structure:
+    t = tech()
+    outer = box((-8, -4), (8, 4))
+    place(region(outer) - outer.shrink(1), layer=t.ring)
+    assert_width(t.ring, 1, name="ring_width")
+
+
+@cell(tech=PairTech, name="pair")
+def pair() -> Structure:
+    t = tech()
+    unit = t.finger()
+    dx = ceil(t.pitch / 2, GRID)
+    left = place(unit, x=-dx, netmap={"G": "INP", "D": "OUTP", "S": "TAIL"})
+    right = place(unit, x=dx, orient="MY", netmap={"G": "INN", "D": "OUTN", "S": "TAIL"})
+    x0, y = left.anchors["source"]
+    x1, _ = right.anchors["source"]
+    half = t.wire / 2
+    strap = box((x0, y - half), (x1, y + half))
+    place(strap, layer=t.metal, net="TAIL")
+    place(guard())
+
+    devices = sel.self_devices(cls="nmos")
+    assert_count(devices, 2, name="two_devices")
+    assert_inside_ring(devices, t.ring, name="guarded")
+    assert_symmetric(t.metal, ("x", 0), name="mirror")
+    assert_width(t.metal, t.wire, name="metal_width")
+    assert_space(t.metal, 1, name="metal_gap")
+    assert_connected(sel.self_pins(name="S"), name="common_source", expect=2)
+    assert_isolated(name="distinct_nets")
+
+    # This short local strap is exempt from the wider trunk preference only.
+    assert_width(sel.own(t.metal), 2, name="trunk_width")
+    waiver("Local source link between adjacent pads", target="trunk_width", region=strap, max_hits=1)
+
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(pair())

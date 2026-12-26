@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: arg_hash with an argument
+# expect: error E3-8
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def tag():
+    return "x_" + arg_hash(1)  # <- error
+
+@cell(tech=BaseTech, name="{tag()}")
+def X():
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(X())

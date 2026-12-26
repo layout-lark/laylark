@@ -1,0 +1,170 @@
+@@ interface ok
+@abstract
+class Interface(BaseTech):
+    metal: Layer = ABSTRACT
+    @cell
+    def VIA(cls, n: int = 1) -> Structure:
+        "abstract via"
+        ABSTRACT
+class Impl(Interface):
+    metal = layer(68, 20)
+    @cell(name="via_{self.metal}_{n}")
+    def VIA(self, n: int = 2, tail: num | None = None) -> Structure:
+        set_bbox(box((0, 0), (1.0, 1e0)))
+@@ slots ok
+load("@types/types.lyk", pkg="Types")
+class T: pass
+def f(list, T, x: list[T], *args: int, **kw: dict[str, num]) -> None:
+    x: tuple[Layer, ...] = ()
+    x = list[Box](x)
+    other: pkg.Class = x
+    return None
+@@ direct ok
+def f(a: list[num], b: dict[str, list[int]]): pass
+def tap(x): return x
+f(([tap(1)]), b={"x":[tap(2)]})
+f([i for i in range(3)], {"x":[i] for i in range(1)})
+f(*[[1], {"x":[2]}])
+f([1], **{"b":{"x":[2]}})
+raw = []
+f(raw, tap([1]))
+f([] if True else [], set[int]([1]))
+@@ nested_tuple ok
+def f(x: tuple[list[num], dict[str, list[int]]]): pass
+f((([1], {"x": [2]})))
+f(*[([1], {"x": [2]})])
+@@ inherited_default ok
+class I:
+    def f(self, x: num = 1): pass
+class P(I):
+    def f(cls, x = (2.0)): pass
+@@ saved ok
+def helper(*args, **kw):
+    fn = tech().VIA
+    fn(*args, **kw)
+@@ effective ok
+class A:
+    def f(self): pass
+class B(A):
+    f = A.f
+def replace(x): pass
+B.f = replace
+@@ type_forms ok
+x: tuple[()] = ()
+y: tuple[int, str] = (1, "s")
+z: list[int | str] = []
+q: num = 4 / 2
+t = tuple[int, ...]((1, 2))
+@@ shadow ok
+gds = 1
+REQUIRED = gds
+BOUNDARY = REQUIRED
+K: num = 1e0
+K = 1
+@@ body resolve E2-12 4
+@abstract
+class C:
+    def f(self): ABSTRACT; pass
+@@ priority resolve E3-12 4
+def f(): pass
+def f(): pass
+C.ABSTRACT = 0
+@@ outside resolve E2-12 2
+class C: x = ABSTRACT
+@@ initializer resolve E2-12 4
+@abstract
+class C:
+    def C(me): ABSTRACT
+@@ missing syntax E1-5 3
+class C:
+    x: Layer
+@@ target syntax E1-5 2
+x.y: num = 1
+@@ bare syntax E18-7 2
+@cell
+def f(): pass
+@@ receiver syntax E1-6 4
+class C:
+    @cell
+    def f(me=None): pass
+@@ noncell syntax E1-6 4
+class C:
+    @entry
+    def f(): pass
+@@ set syntax E1-3 2
+x = {1, 2}
+@@ set_comp syntax E1-3 2
+x = {i for i in range(3)}
+@@ ellipsis syntax E1-5 2
+x: list[...] = []
+@@ name_layer_direct ok
+metal = layer(68, 20)
+fragment = name_layer(metal)
+@@ name_layer_keyword ok
+metal = layer(-1, 0)
+fragment = name_layer(layer=metal)
+@@ name_layer_local ok
+def render(name_layer, metal):
+    return name_layer(metal)
+@@ name_layer_module ok
+def name_layer(layer): return "local"
+fragment = name_layer(layer=layer(68, 20))
+@@ assertions ok
+assert_keepout(sel.own(layer(68, 20)), scope="own")
+assert_symmetric()
+assert_inside_ring()
+assert_connected(sel.self_pins(), expect=1)
+assert_isolated()
+assert_param_match()
+assert_count()
+assert_width()
+assert_space()
+assert_enclosure()
+waiver()
+@@ old_short resolve E3-1 2
+assert_short()
+@@ old_open resolve E3-1 2
+assert_open()
+@@ old_same_net resolve E3-1 2
+assert_same_net()
+@@ assertion_shadow ok
+sel = 1
+assert_connected = sel
+def f(assert_short): return assert_short
+@@ retired resolve E3-1 2
+BOUNDARY
+@@ loading ok
+@cell()
+def f(): pass
+class C:
+    @cell(tech=BaseTech)
+    def m(cls): pass
+@@ exact_helpers ok
+trunc(1.0)
+trunc(1.0, grid=1)
+fixed_num_str(x=1/3, digits=2)
+def f(trunc, fixed_num_str): return fixed_num_str(trunc(1), 2)
+@@ shadow_helpers ok
+trunc = 1
+fixed_num_str = trunc
+x = fixed_num_str
+@@ flatten ok
+flag = True
+@cell(tech=BaseTech, check_flatten=flag)
+def Top(check_flatten=False): pass
+class P(BaseTech):
+    flag = False
+    @cell(check_flatten=flag, name="leaf")
+    def Leaf(cls): pass
+Top(check_flatten=True)
+@@ duplicate_options ok
+@cell(tech=BaseTech, check_flatten=True, check_flatten=False)
+def Top(): pass
+class P(BaseTech):
+    @cell(name="a", name="b")
+    def A(cls): pass
+    @cell(tech=BaseTech, tech=BaseTech)
+    def B(cls): pass
+@@ unresolved_option resolve E3-1 2
+@cell(tech=BaseTech, check_flatten=missing)
+def Top(): pass

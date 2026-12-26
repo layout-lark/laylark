@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/set.star lines 251-259 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+pop_set = set([1,2,3])
+skip_check(pop_set.pop(), 1)
+skip_check(pop_set.pop(), 2)
+skip_check(pop_set.pop(), 3)
+
+pop_set.add(1)
+pop_set.add(2)

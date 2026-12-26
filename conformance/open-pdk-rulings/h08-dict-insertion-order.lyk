@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: two insertion orders of one dict give two names
+# expect: success
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+# files: cells/kinds.lyk
+# hash text of one_82c99d665543: cell("cells/kinds.lyk", "ONE")(v={"a": 1, "b": 2})
+# hash text of one_e907062bddff: cell("cells/kinds.lyk", "ONE")(v={"b": 2, "a": 1})
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE({"a": 1, "b": 2})), "one_82c99d665543")
+    assert_eq(str(ONE({"b": 2, "a": 1})), "one_e907062bddff")
+    place(TOP())

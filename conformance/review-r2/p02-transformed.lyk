@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: anchor points transform with their instance
+# expect: success
+# clauses: 6.4.3, 13.6.2, R8-1
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    pts = [(0, 0), (3, 0), (3, 2)]
+    anchor("line", path(pts, width=0))
+    anchor("shape", polygon(pts))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    ref = place(LEAF(), x=10, y=20, orient="MY")
+    for name in ["line", "shape"]:
+        assert_eq(ref.anchors[name].points, ((10, 20), (7, 20), (7, 22)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

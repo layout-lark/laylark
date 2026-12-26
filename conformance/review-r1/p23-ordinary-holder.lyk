@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: ordinary holder attributes keep an independent top-level cell
+# expect: success
+# clauses: REVIEW-R1 9.3
+# ruling: provisional, P0-6 ordinary class attribute
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="held", tech=BaseTech)
+def GEN():
+    pass
+
+class Holder:
+    gen = GEN
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(Holder.gen()), "held")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

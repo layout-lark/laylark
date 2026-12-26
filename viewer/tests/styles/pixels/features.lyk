@@ -1,0 +1,37 @@
+from __future__ import laylark_0_1
+
+# A synthetic scene for the pixel tests of the layer styles (viewer/style-format.md 8):
+# overlapping shapes on one layer (the union within a pass), an L-shaped polygon (frames
+# on the outline only), a slanted polygon (triangles), a path, and the same cell placed
+# plain, rotated, mirrored and overlapping itself. Styles: features.styles.json.
+
+class T(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+A = layer(1, 0)
+B = layer(2, 0)
+C = layer(3, 0)
+D = layer(4, 0)
+
+@cell(tech=BaseTech, name="unit")
+def UNIT():
+    place(box((0, 0), (6, 4)), layer=A)
+    place(box((3, 2), (9, 7)), layer=A)                 # overlaps the first
+    place(polygon([(0, 8), (8, 8), (8, 10), (3, 10), (3, 14), (0, 14)]), layer=B)
+    place(box((10, 0), (14, 3)), layer=B)               # a rectangle: crossed
+    place(polygon([(10, 5), (16, 5), (13, 11)]), layer=C)
+    place(box((5, 11), (12, 13)), layer=C)
+    place(path([(15, 0), (15, 9), (19, 9)], width=1), layer=D)
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(UNIT())
+    place(UNIT(), x=22, orient="R90")
+    place(UNIT(), x=24, y=0, orient="MY")
+    place(UNIT(), x=4, y=18)
+    place(UNIT(), x=7, y=20)                           # overlaps the one before
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def main():
+    place(TOP())

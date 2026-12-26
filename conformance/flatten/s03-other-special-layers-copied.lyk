@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: a blockage layer is copied
+# expect: success
+# clauses: 9.4.2
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 10,0 11,1
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+BLK = layer(-2, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (3, 3)), layer=BLK)
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=10, flatten=True)
+    assert_eq(region(BLK), region(box((10, 0), (13, 3))))
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: single-cell JSON retains integer and decimal input kinds
+# expect: success
+# clauses: 5.7.1, REVIEW-R1 3.2
+# ruling: provisional, prototype CLI JSON mapping
+
+# cell: TOP tech=Process dbu=0.001 grid=0.005
+# args: --args [1,1.0,1e0] --kwargs {"w":1.0,"nf":1}
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP(a, b, c, w, nf):
+    assert_eq([type(v) for v in [a, b, c, w, nf]], ["int", "num", "num", "num", "int"])

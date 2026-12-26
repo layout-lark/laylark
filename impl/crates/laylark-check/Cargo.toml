@@ -1,0 +1,22 @@
+[package]
+name = "laylark-check"
+description = "The checker: connectivity, assertions, waivers, the check report"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-diag.workspace = true
+laylark-evidence.workspace = true
+laylark-gds.workspace = true
+laylark-geom.workspace = true
+laylark-netlist.workspace = true
+laylark-num.workspace = true
+
+[dev-dependencies]
+laylark-testkit.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: load binds an alias named DBU
+# expect: error E3-12
+# clauses: 3.1.9, 3.1.2, 4.3.2
+# files: support/helper.lyk
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+load("./support/helper.lyk", DBU="x")  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    fail("the entry must not be reached")

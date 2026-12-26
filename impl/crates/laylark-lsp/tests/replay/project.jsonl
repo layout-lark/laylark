@@ -1,0 +1,14 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/main.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/main.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","id":7,"result":{"contents":{"kind":"plaintext","value":"function\ndef scale(x: int):\n\non disk"},"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":5}}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/lib%20one.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","id":7,"result":{"uri":"file:///ws/lib%20one.lyk","range":{"start":{"line":2,"character":4},"end":{"line":2,"character":9}}}}
+{"jsonrpc":"2.0","id":7,"result":{"contents":{"kind":"plaintext","value":"function\ndef scale(x: num):\n\nin memory 😀"},"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":5}}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/lib%20one.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","id":7,"result":{"uri":"file:///ws/lib%20one.lyk","range":{"start":{"line":1,"character":4},"end":{"line":1,"character":9}}}}
+{"jsonrpc":"2.0","id":7,"result":{"contents":{"kind":"plaintext","value":"function\ndef scale(x: int):\n\non disk"},"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":5}}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/lib%20one.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/lib%20one.lyk","version":1,"diagnostics":[{"range":{"start":{"line":1,"character":10},"end":{"line":1,"character":28}},"severity":1,"source":"laylark","code":"E2-9","message":"fail: dependency","data":{"kind":"error","code":"E2-9","message":"fail: dependency","loc":{"type":"text","root":"workspace","file":"lib one.lyk","line":2,"col":10,"end_line":2,"end_col":28,"start_byte":47,"end_byte":65},"context":{"kind":"module_load","stack":[{"name":"workspace/main.lyk","loc":null},{"name":"workspace/lib one.lyk","loc":{"type":"text","root":"workspace","file":"main.lyk","line":2,"col":1,"end_line":2,"end_col":31,"start_byte":35,"end_byte":65}}],"placement_path":"not_applicable"},"extra":{},"suggestion":null,"related":[]}}]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/main.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/lib%20one.lyk","version":1,"diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///ws/main.lyk","version":1,"diagnostics":[]}}

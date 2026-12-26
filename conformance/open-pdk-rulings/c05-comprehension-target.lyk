@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: BOUNDARY as a comprehension loop target
+# expect: success
+# clauses: R2 item 1, 3.1.9, 3.1.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+x = [0 for BOUNDARY in [1]]
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

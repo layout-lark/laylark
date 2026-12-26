@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+S = layer(4, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(B, layer=M, x=10)
+    place(path([(0, 1), (1, 1)], width=1, pathtype=1), layer=M)
+    place(B, layer=U, x=5)
+    assert_keepout(M, box((-1, -1), (13, 3)), "own", name="inner")
+    assert_keepout(U, box((5, 0), (7, 2)), "own", name="outer")
+    waiver("one", cls="keepout", region=box((-2, -2), (8, 3)), max_hits=1)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

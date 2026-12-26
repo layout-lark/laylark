@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: the flattening cell has neither the pins nor the anchors; the child keeps them
+# expect: success
+# clauses: 9.4.3, 9.4.6
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(pin("p", layer=M1, shape=box((0, 0), (2, 2))))
+    anchor("c", (1, 1))
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    assert_eq(place(LEAF(), flatten=True), None)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    s = MID()
+    assert_eq(len(s.pins), 0)
+    assert_eq(len(s.anchors), 0)
+    assert_eq(len(LEAF().pins), 1)
+    assert_eq(len(LEAF().anchors), 1)
+    place(s)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

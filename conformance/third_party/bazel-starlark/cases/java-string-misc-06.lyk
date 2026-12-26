@@ -1,0 +1,41 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_misc.star lines 57-82 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+# endswith
+assert_eq('Apricot'.endswith('cot'), True, at="L59")
+assert_eq('a'.endswith(''), True, at="L60")
+assert_eq(''.endswith(''), True, at="L61")
+assert_eq('Apricot'.endswith('co'), False, at="L62")
+
+# _inconsistency_: rust endswith() accepts only one parameter
+# assert_eq('Apricot'.endswith('co', -1), False)
+# assert_eq('abcd'.endswith('c', -2, -1), True)
+# assert_eq('abcd'.endswith('c', 1, 8), False)
+# assert_eq('abcd'.endswith('d', 1, 8), True)
+
+assert_eq('Apricot'.endswith(('cot', 'toc')), True, at="L70")
+assert_eq('Apricot'.endswith(('toc', 'cot')), True, at="L71")
+assert_eq('a'.endswith(('', '')), True, at="L72")
+assert_eq('a'.endswith(('', 'a')), True, at="L73")
+assert_eq('a'.endswith(('a', 'a')), True, at="L74")
+assert_eq(''.endswith(('a', '')), True, at="L75")
+assert_eq(''.endswith(('', '')), True, at="L76")
+assert_eq(''.endswith(('a', 'a')), False, at="L77")
+assert_eq('a'.endswith(('a')), True, at="L78")
+assert_eq('a'.endswith(('a',)), True, at="L79")
+assert_eq('a'.endswith(('b',)), False, at="L80")
+assert_eq('a'.endswith(()), False, at="L81")
+assert_eq(''.endswith(()), False, at="L82")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

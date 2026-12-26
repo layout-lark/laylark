@@ -1,4 +1,4 @@
-"""Official read-only built-in type declaration stub for Laylark 0.1 (Laylark 0.1 frozen baseline).
+"""Official read-only built-in type declaration stub for Laylark 0.2.
 
 NON-RUNTIME / READ-ONLY NOTICE:
 - This `.pyi` file is documentation and static-analysis metadata ONLY, intended
@@ -6,24 +6,29 @@ NON-RUNTIME / READ-ONLY NOTICE:
   LLM/agent prompting.
 - NO Laylark interpreter reads, parses, executes, or caches this file at runtime.
   It MUST NOT affect the runtime prelude MD5, `@cell` cache keys, GDS output, or
-  conformance results, and `.lyk` sources MUST NOT `load` or `use` it.
-- The runtime prelude (`docs/spec/appendix-i-prelude.md`) stays minimal (only `BaseTech`) and
-  remains the sole executable source for `BaseTech`.
-- Ordinary standard packages such as `stdlib/geometry/pkg.lyk` (`geometry@0.1.0`) are loaded via
-  `G = use("geometry", version="0.1.0")` under search root `stdlib/`. They are
-  NOT predeclared built-ins and are intentionally NOT defined in this stub.
+  conformance results, and `.lyk` sources MUST NOT `load` it.
+- The normative runtime prelude source is `docs/spec/appendix-i-prelude.md`
+  (§I.2) ONLY; it stays minimal (only `BaseTech`) and remains the sole
+  normative executable specification for `BaseTech`.
+- Ordinary standard libraries such as `stdlib/geometry` are mounted externally
+  via `roots`/`mounts` (or `--mount geometry=...`) and loaded via
+  `load("@geometry/...", ...)`. They are NOT predeclared built-ins and are
+  intentionally NOT defined in this stub.
 
 STATUS TAGS (do NOT treat non-normative helpers as language syntax):
-- [NORMATIVE 0.1]: Specified in Laylark 0.1 frozen baseline (`docs/spec/`).
+- [NORMATIVE 0.2]: Specified in Laylark 0.2 normative baseline (`docs/spec/`).
 - [STUB-ONLY]: Python `.pyi` notation borrowed to express signatures
                        (`@overload`, `...`, `Any`, `TypeVar`, `Self`, `@final`,
                        `_Point`, `_AreaShape`, `_LayerOrList`, `_TechView`, etc.).
                        NOT valid `.lyk` syntax or `TypeExpr` names.
 
 LAYLARK VS PYTHON QUICK DIFFERENCES (for readers & LLMs):
-1. File marker: every `.lyk` file begins with `from __future__ import laylark_0_1`
-   (legacy `laylark_1_0` fails with `E1-1`). General `import` / `from ... import ...`
-   is rejected (`E1-5`); use `load()` within a package and `use()` across packages.
+1. File marker & unified closed `load`: every `.lyk` file begins with
+   `from __future__ import laylark_0_2` (legacy `laylark_0_1` and `laylark_1_0`
+   fail with `E1-1`). General `import` / `from ... import ...` is rejected (`E1-5`);
+   `load()` is the sole module import primitive (intra-root relative POSIX `.lyk`
+   paths and cross-root `"@<slot>/<rel_path>.lyk"` via external `roots`/`mounts`
+   and single-hop `load_overrides`; `package(...)` and `use(...)` are removed).
 2. Exact numbers only: NO `float` (`E2-8`). Runtime splits `int` (discrete
    integers) and `num` (exact rationals: decimals, exponents, `um`/`nm`/`mm`,
    `DBU`, `GRID`). `int` implicitly promotes one-way to `num`; `num` NEVER
@@ -67,21 +72,23 @@ LAYLARK VS PYTHON QUICK DIFFERENCES (for readers & LLMs):
    zero-width `Path` empty-region / `.bbox() is None` semantics or `pin` rejection.
    Host-private fields (`Path.pts`, `Path.width`, `Polygon.pts`, `Text.pos`,
    `Text.string`, `Structure.name`) are NEVER public language attributes.
-8. Distinct geometry acceptance & normative 0.1 assertions:
+8. Distinct geometry acceptance & normative 0.2 assertions:
    `anchor(name, target)` accepts `_Point | Shape`, whereas `pin(..., shape=...)`,
    `device(..., region=...)`, and `assert_keepout(..., region=...)` accept ONLY
    `Box | Polygon | Region`, and `obstruction(layer, shape)` accepts
    `Box | Polygon | Path | Region`. Pure-point `pin` (`shape=None`, `label_pos`
    only) attaches on the closed set of each eligible conductor island WITHOUT
-   bridging across islands. All 10 merged/renamed assertions (`assert_connected`,
-   `assert_isolated`, `assert_keepout` with `scope="own"`, etc.), `sel` (with
-   `sel.own`), and `waiver` are 0.1 normative (NO draft flag; old `assert_short`,
+   bridging across islands; `place(pin_obj, render_pin=False)` registers the
+   logical pin without invoking `tech().render_pin(pin_obj)`. All 11 normative
+   assertions (`assert_area`, `assert_connected`, `assert_isolated`,
+   `assert_keepout` with `scope="own"`, etc.), `sel` (with `sel.own`), and
+   `waiver` are 0.2 normative (NO draft flag; old `assert_short`,
    `assert_open`, `assert_same_net` are removed with no aliases).
-9. Standard packages vs built-ins:
-   `stdlib/geometry` (`G = use("geometry", version="0.1.0")` under `stdlib/`)
+9. Standard libraries vs built-ins:
+   `stdlib/geometry` (loaded via `load("@geometry/...", ...)` when mounted)
    provides `cut_boxes`, `bbox_of`, `widen`, `legal_pad`, `add`, `put`, `shapes`,
    `moved`, `oriented`, `merged`, `region_of`, `bbox`, `place_rec` as an ordinary
-   package (NOT predeclared built-ins); `grid_sites` retains its default semantics.
+   mounted library (NOT predeclared built-ins); `grid_sites` retains its default semantics.
 
 FOUR-WAY TYPE MAPPING (`TypeExpr` / constructor / `type(x)` / `str`/`repr`):
 - `None`        / literal `None`             / `"NoneType"`     / `"None"`
@@ -100,7 +107,7 @@ FOUR-WAY TYPE MAPPING (`TypeExpr` / constructor / `type(x)` / `str`/`repr`):
 - `Box`         / `box(p0, p1)`              / `"box"`          / `"box((x0, y0), (x1, y1))"`
 - `Polygon`     / `polygon(pts)`             / `"polygon"`      / `"polygon([...])"`
 - `Path`        / `path(pts, width, ...)`    / `"path"`         / `"path([...], width=...)"`
-- `Text`        / `text(pos, string)`        / `"text"`         / `"text((x, y), ...)"`
+- `Text`        / `text(pos, string, ...)`   / `"text"`         / `"text((x, y), ...)"`
 - `Region`      / `region(...)`              / `"region"`       / `"region([...])"`
 - `RecordShape` / `*_rec(...)`               / `"record_shape"` / `"<kind>_rec(...)"`
 - `Pin`         / `pin(name, ...)`           / `"pin"`          / `"pin(...)"`
@@ -156,14 +163,28 @@ _F = TypeVar("_F", bound=Callable[..., Any])
 # `int` vs `num` distinction.
 _NumArg: TypeAlias = int | num
 _Point: TypeAlias = tuple[_NumArg, _NumArg]
-# [NORMATIVE 0.1] Continuous geometric coordinates & measurements ALWAYS return
+# [NORMATIVE 0.2] Continuous geometric coordinates & measurements ALWAYS return
 # runtime `num` (even when `q == 1`, including `0`; NEVER downgraded to `int`).
 _PointNum: TypeAlias = tuple[num, num]
 _Orient: TypeAlias = Literal["R0", "R90", "R180", "R270", "MX", "MXR90", "MY", "MYR90"]
+_TextAlign: TypeAlias = Literal["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"]
 _PinDirection: TypeAlias = Literal["input", "output", "inout", "tristate", "feedthru"]
 _PinUse: TypeAlias = Literal["signal", "power", "ground", "clock", "analog"]
 _Rounding: TypeAlias = Literal["floor", "ceil", "round"]
 _Scope: TypeAlias = Literal["own", "self", "outside", "global"]
+_AssertionClass: TypeAlias = Literal[
+    "keepout",
+    "width",
+    "space",
+    "enclosure",
+    "symmetric",
+    "inside_ring",
+    "area",
+    "isolated",
+    "connected",
+    "param_match",
+    "count",
+]
 _Props: TypeAlias = Sequence[tuple[int, str | bytes]]
 _AreaShape: TypeAlias = Box | Polygon | Path | Region
 _RegionShape: TypeAlias = Box | Polygon | Region
@@ -177,12 +198,6 @@ _TechDecl: TypeAlias = type[BaseTech] | tuple[type[BaseTech], ...]
 @final
 class _AbstractSentinel:
     """[STUB-ONLY] Sentinel type of the system constant `ABSTRACT`."""
-
-
-@final
-class _Package:
-    """[STUB-ONLY] Package namespace returned by `use(...)` (type `"package"`)."""
-    def __getattr__(self, name: str) -> Any: ...
 
 
 @final
@@ -200,11 +215,11 @@ class _TechView:
 # 1. Predeclared Constants & System Constants
 # =============================================================================
 # Keywords / singleton literals (not re-declared as variables in Python syntax):
-#   None: [NORMATIVE 0.1] type(None) == "NoneType", str/repr == "None"
-#   True: [NORMATIVE 0.1] bool, type(True) == "bool", str/repr == "True"
-#   False : [NORMATIVE 0.1] bool, type(False) == "bool", str/repr == "False"
+#   None: [NORMATIVE 0.2] type(None) == "NoneType", str/repr == "None"
+#   True: [NORMATIVE 0.2] bool, type(True) == "bool", str/repr == "True"
+#   False : [NORMATIVE 0.2] bool, type(False) == "bool", str/repr == "False"
 
-# Unit constants [NORMATIVE 0.1] (all runtime type `"num"`, in um):
+# Unit constants [NORMATIVE 0.2] (all runtime type `"num"`, in um):
 um: Final[num]  # 1 um
 nm: Final[num]  # 1/1000 um
 mm: Final[num]  # 1000 um
@@ -212,7 +227,7 @@ mm: Final[num]  # 1000 um
 # System constants (`E3-12`: CANNOT be rebound or used as class attribute names):
 # Note: `BOUNDARY` (-1, 0) was ABOLISHED (replaced by `set_bbox()`).
 ABSTRACT: Final[_AbstractSentinel]
-"""[NORMATIVE 0.1] Abstract member placeholder (replaces removed `REQUIRED`).
+"""[NORMATIVE 0.2] Abstract member placeholder (replaces removed `REQUIRED`).
 Allowed ONLY in `@abstract` classes as:
   1. The entire RHS of a class attribute (`x: Layer = ABSTRACT`), or
   2. The sole statement (after an optional docstring) of a non-initializer
@@ -221,12 +236,12 @@ Unshadowed use elsewhere is `E2-12`; reading an unimplemented member is `E2-12`.
 """
 
 DBU: Final[num]
-"""[NORMATIVE 0.1] Database unit of the selected entry in um
+"""[NORMATIVE 0.2] Database unit of the selected entry in um
 (runtime type `"num"`). Reading during module loading raises `E3-11`.
 """
 
 GRID: Final[num]
-"""[NORMATIVE 0.1] Manufacturing grid of the selected
+"""[NORMATIVE 0.2] Manufacturing grid of the selected
 entry in um (runtime type `"num"`). Governs `set_bbox()` and implicit bbox outward
 rounding (§8.5.1-8.5.2, NOT `DBU`). Reading during module loading raises `E3-11`.
 """
@@ -240,7 +255,7 @@ rounding (§8.5.1-8.5.2, NOT `DBU`). Reading during module loading raises `E3-11
 # =============================================================================
 @final
 class bool:
-    """[NORMATIVE 0.1] Boolean (`type(x) == "bool"`, NOT a subclass of `int`, §2.1.6)."""
+    """[NORMATIVE 0.2] Boolean (`type(x) == "bool"`, NOT a subclass of `int`, §2.1.6)."""
 
     def __new__(cls, x: object = False, /) -> bool: ...
     def __bool__(self) -> bool: ...
@@ -255,7 +270,7 @@ class bool:
 
 @final
 class int:
-    """[NORMATIVE 0.1] Arbitrary-precision discrete integer (`type(1) == "int"`).
+    """[NORMATIVE 0.2] Arbitrary-precision discrete integer (`type(1) == "int"`).
 
     Does NOT inherit `num` and is NOT a superclass of `bool`.
     Implicitly promotes one-way to `num` in mixed arithmetic and at every `: num`
@@ -271,7 +286,7 @@ class int:
 
     @overload
     def __new__(cls, x: num, /) -> int:
-        """[NORMATIVE 0.1] Explicit narrowing from `num`:
+        """[NORMATIVE 0.2] Explicit narrowing from `num`:
         - Integer-valued `num` (denominator == 1, e.g. `int(4.0)`, `int(4 / 2)`):
           returns `int` and emits non-blocking runtime `warning:int-from-num`
           (full dynamic call-subtree sequence replayed ONLY on entry-point `@cell`
@@ -312,13 +327,13 @@ class int:
     @overload
     def __mod__(self, other: num) -> num: ...
     def __truediv__(self, other: _NumArg) -> num:
-        """[NORMATIVE 0.1] Exact division ALWAYS returns `num` (e.g. `4 / 2` is `num`)."""
+        """[NORMATIVE 0.2] Exact division ALWAYS returns `num` (e.g. `4 / 2` is `num`)."""
         ...
     def __floordiv__(self, other: _NumArg) -> int:
-        """[NORMATIVE 0.1] Floor division ALWAYS returns `int`."""
+        """[NORMATIVE 0.2] Floor division ALWAYS returns `int`."""
         ...
     def __pow__(self, exp: int) -> int | num:
-        """[NORMATIVE 0.1] Exponent MUST be `int` (`num` -> `E2-2`).
+        """[NORMATIVE 0.2] Exponent MUST be `int` (`num` -> `E2-2`).
         Returns `int` for `exp >= 0`, `num` for `exp < 0` (e.g. `2 ** -3 == num(1/8)`).
         """
         ...
@@ -328,7 +343,7 @@ class int:
     def __lshift__(self, other: int) -> int: ...
     def __rshift__(self, other: int) -> int: ...
     def __eq__(self, other: object) -> bool:
-        """[NORMATIVE 0.1] Mathematical equality across `int` and `num` (`1 == 1.0`)."""
+        """[NORMATIVE 0.2] Mathematical equality across `int` and `num` (`1 == 1.0`)."""
         ...
     def __ne__(self, other: object) -> bool: ...
     def __lt__(self, other: _NumArg) -> bool: ...
@@ -341,7 +356,7 @@ class int:
 
 @final
 class num:
-    """[NORMATIVE 0.1] Exact rational number (`type(1.0) == "num"`).
+    """[NORMATIVE 0.2] Exact rational number (`type(1.0) == "num"`).
 
     Produced by decimal/exponent literals (`1.0`, `0.18`, `1e-3`), unit/system
     constants (`um`, `nm`, `mm`, `DBU`, `GRID`), exact division `/`, `num(x)`,
@@ -350,7 +365,7 @@ class num:
     """
 
     def __new__(cls, x: int | num | str) -> num:
-        """[NORMATIVE 0.1] Convert `int`, `num`, or numeric `str`.
+        """[NORMATIVE 0.2] Convert `int`, `num`, or numeric `str`.
         - `bool` raises `E2-2`.
         - `str` accepts optional ASCII whitespace, optional `+`/`-`, decimal
           integer, fixed-point decimal, scientific notation, or exact fraction
@@ -394,7 +409,7 @@ class _StrElems:
 
 @final
 class str:
-    """[NORMATIVE 0.1] Immutable Unicode string (annotation `str`, `type(x) == "string"`).
+    """[NORMATIVE 0.2] Immutable Unicode string (annotation `str`, `type(x) == "string"`).
 
     Indexed by Unicode codepoint. Does NOT support direct `for c in s`; use
     `s.elems()`. `str(x)` requires its argument (no 0-arg `str()`).
@@ -417,7 +432,7 @@ class str:
     def __bool__(self) -> bool: ...
     def __hash__(self) -> int: ...
 
-    # Starlark string methods ([NORMATIVE 0.1] §1.4.2; list returns are untyped `list` [NORMATIVE 0.1]):
+    # Starlark string methods ([NORMATIVE 0.2] §1.4.2; list returns are untyped `list` [NORMATIVE 0.2]):
     def capitalize(self) -> str: ...
     def count(self, sub: str, start: int | None = None, end: int | None = None, /) -> int: ...
     def elems(self) -> _StrElems: ...
@@ -461,7 +476,7 @@ class _BytesElems:
 
 @final
 class bytes:
-    """[NORMATIVE 0.1] Immutable byte sequence (`type(x) == "bytes"`).
+    """[NORMATIVE 0.2] Immutable byte sequence (`type(x) == "bytes"`).
     `bytes(x)` requires its argument (no 0-arg `bytes()`).
     """
 
@@ -485,7 +500,7 @@ class bytes:
 
 @final
 class range:
-    """[NORMATIVE 0.1] Lazy integer sequence (`type(x) == "range"`).
+    """[NORMATIVE 0.2] Lazy integer sequence (`type(x) == "range"`).
     All bounds and step MUST be `int` (`num` -> `E2-2`); `step == 0` -> `E2-10`.
     """
 
@@ -504,7 +519,7 @@ class range:
 
 @final
 class list(Generic[_T]):
-    """[NORMATIVE 0.1] Mutable list (`type(x) == "list"`).
+    """[NORMATIVE 0.2] Mutable list (`type(x) == "list"`).
 
     Typed lists `list[T]`:
     - Element slot `T` FORBIDS `|` unions (`list[int | str]` -> `E2-2`).
@@ -559,7 +574,7 @@ class list(Generic[_T]):
 
 @final
 class tuple(Generic[_T]):
-    """[NORMATIVE 0.1] Immutable tuple (`type(x) == "tuple"`).
+    """[NORMATIVE 0.2] Immutable tuple (`type(x) == "tuple"`).
 
     Annotation forms: `tuple`, `tuple[()]`, fixed `tuple[T1, T2, ...]`,
     and homogeneous `tuple[T, ...]` (the ONLY legal place for `...` in `.lyk`).
@@ -592,7 +607,7 @@ class tuple(Generic[_T]):
 
 @final
 class dict(Generic[_K, _V]):
-    """[NORMATIVE 0.1] Insertion-ordered mutable dict (`type(x) == "dict"`).
+    """[NORMATIVE 0.2] Insertion-ordered mutable dict (`type(x) == "dict"`).
 
     Typed dicts `dict[K, V]`:
     - Forbid `|` unions in `K` or `V` (`E2-2`) and are invariant; convert existing
@@ -644,7 +659,7 @@ class dict(Generic[_K, _V]):
 
 @final
 class set(Generic[_T]):
-    """[NORMATIVE 0.1] Insertion-ordered mutable set (`type(x) == "set"`).
+    """[NORMATIVE 0.2] Insertion-ordered mutable set (`type(x) == "set"`).
 
     Typed sets `set[T]` forbid `|` unions in `T` (`E2-2`) and are
     invariant; construct explicitly via `set[T](...)` (NO set literal or set
@@ -696,11 +711,11 @@ class set(Generic[_T]):
 # 3. Domain Types & Built-in Hierarchy
 #    ALL PascalCase domain type names (`Layer`, `Shape`, `Box`, ..., `Selection`)
 #    are predeclared non-callable type objects (`E2-2`; `type(Box) == "type"`
-#    [NORMATIVE 0.1]; `repr(Box) == "<type Box>"`). User `class` MUST NOT subclass
+#    [NORMATIVE 0.2]; `repr(Box) == "<type Box>"`). User `class` MUST NOT subclass
 #    any of them (`E2-2`). Values are created ONLY via lowercase constructors.
 # =============================================================================
 class Shape:
-    """[NORMATIVE 0.1] Sealed abstract built-in parent of ONLY `Box`, `Polygon`,
+    """[NORMATIVE 0.2] Sealed abstract built-in parent of ONLY `Box`, `Polygon`,
     `Path`, `Text`, and `Region` (EXCLUDES `RecordShape`).
 
     Non-callable (`Shape(...)` -> `E2-2`), non-subclassable by user `class` (`E2-2`).
@@ -733,7 +748,7 @@ class Shape:
 
 @final
 class Box(Shape):
-    """[NORMATIVE 0.1] Axis-aligned rectangle (`type(x) == "box"`).
+    """[NORMATIVE 0.2] Axis-aligned rectangle (`type(x) == "box"`).
     Constructed by `box(p0, p1)`.
 
     Coordinate/size attributes (`x0`..`center`), `.area()` (including `num(0)` on
@@ -798,13 +813,13 @@ class Box(Shape):
 
 @final
 class Polygon(Shape):
-    """[NORMATIVE 0.1] Vertex-cycle polygon (`type(x) == "polygon"`).
+    """[NORMATIVE 0.2] Vertex-cycle polygon (`type(x) == "polygon"`).
     Constructed by `polygon(pts)`. Exposes read-only `.points`;
     do NOT access host-private `.pts`.
     """
 
     points: Final[tuple[_PointNum, ...]]
-    """[NORMATIVE 0.1] Read-only vertex sequence as `(num, num)`
+    """[NORMATIVE 0.2] Read-only vertex sequence as `(num, num)`
     pairs in original construction order (strips at most one closing sentinel at
     construction only; preserves remaining duplicates/collinear vertices/winding;
     rigid transforms map points 1:1 without re-stripping).
@@ -850,7 +865,7 @@ class Polygon(Shape):
 
 @final
 class Path(Shape):
-    """[NORMATIVE 0.1] Centerline path (`type(x) == "path"`).
+    """[NORMATIVE 0.2] Centerline path (`type(x) == "path"`).
     Constructed by `path(pts, width, pathtype=0, bgnext=0, endext=0)`.
 
     IMPORTANT:
@@ -863,7 +878,7 @@ class Path(Shape):
     """
 
     points: Final[tuple[_PointNum, ...]]
-    """[NORMATIVE 0.1] Read-only centerline vertex sequence as
+    """[NORMATIVE 0.2] Read-only centerline vertex sequence as
     `(num, num)` pairs in original construction order (preserves adjacent duplicates
     and closing vertex verbatim; rigid transforms map points 1:1).
     """
@@ -912,10 +927,13 @@ class Path(Shape):
 
 @final
 class Text(Shape):
-    """[NORMATIVE 0.1] Text label (`type(x) == "text"`).
-    Constructed by `text(pos, string)`. Exposes NO public data attributes (do NOT
-    access host-private `.pos` or `.string`). Has NO area (`grow`, `shrink`,
-    region methods, and `|`/`&`/`-` raise `E6-4`; rejected by `pin` & `obstruction`).
+    """[NORMATIVE 0.2] Text label (`type(x) == "text"`, §6.2.6).
+    Constructed by `text(pos, string, *, height=None, angle=None, align=None, reflect=False)`.
+    Exposes NO public data attributes (do NOT access host-private `.pos` or `.string`).
+    Normalized `angle == 0` collapses to `None` so inverse transforms (`to_local`,
+    double mirror) restore exact value equality `==` and `repr`.
+    Has NO area (`grow`, `shrink`, region methods, and `|`/`&`/`-` raise `E6-4`;
+    rejected by `pin` & `obstruction`).
     """
 
     def bbox(self) -> Box:
@@ -925,7 +943,7 @@ class Text(Shape):
 
 @final
 class Region(Shape):
-    """[NORMATIVE 0.1] Exact rational point-set region (`type(x) == "region"`).
+    """[NORMATIVE 0.2] Exact rational point-set region (`type(x) == "region"`).
     Constructed by `region(...)` or boolean operations. Truthy iff non-empty.
     Only `Region` exposes `.fill_holes()`.
     """
@@ -972,7 +990,7 @@ class Region(Shape):
 
 @final
 class RecordShape:
-    """[NORMATIVE 0.1] Record-level GDS geometry (`type(x) == "record_shape"`).
+    """[NORMATIVE 0.2] Record-level GDS geometry (`type(x) == "record_shape"`).
     Constructed by `boundary_rec`, `box_rec`, `node_rec`, `path_rec`, `text_rec`.
 
     DOES NOT INHERIT `Shape`.
@@ -996,7 +1014,7 @@ class RecordShape:
 
 @final
 class Layer:
-    """[NORMATIVE 0.1] Ordinary, negative, or special non-output layer (`type(x) == "layer"`).
+    """[NORMATIVE 0.2] Ordinary, negative, or special non-output layer (`type(x) == "layer"`).
     Constructed by `layer(L, D)` (system layer `BOUNDARY (-1, 0)` was abolished;
     layer `-1` is now an ordinary special non-output layer `L < 0`).
     Display: `"layer(L, D)"` or `"layer(L, D).neg"`.
@@ -1014,7 +1032,7 @@ class Layer:
 
 @final
 class LayerMap:
-    """[NORMATIVE 0.1] Immutable external-GDS layer map (`type(x) == "layer_map"`).
+    """[NORMATIVE 0.2] Immutable external-GDS layer map (`type(x) == "layer_map"`).
     Constructed by `layer_map(d)`. Maps `(L, D)` integer pairs to `Layer | None`.
     """
 
@@ -1034,7 +1052,7 @@ class LayerMap:
 
 @final
 class Pin:
-    """[NORMATIVE 0.1] Read-only electrical pin (`type(x) == "pin"`, §13.4.1).
+    """[NORMATIVE 0.2] Read-only electrical pin (`type(x) == "pin"`, §13.4.1).
     Constructed by `pin(name, ...)`.
     """
 
@@ -1052,7 +1070,7 @@ class Pin:
 
 @final
 class Structure:
-    """[NORMATIVE 0.1] Immutable layout structure (`type(x) == "structure"`).
+    """[NORMATIVE 0.2] Immutable layout structure (`type(x) == "structure"`).
     Produced by `@cell` calls or `gds_file(...)`. Exposes NO `.name` attribute
     (`E2-11`; `str(s)` yields the structure name). Incomparable (`<`/`>` -> `E2-2`).
     """
@@ -1075,7 +1093,7 @@ class Structure:
 
 @final
 class Placement:
-    """[NORMATIVE 0.1] Placement handle of an SREF, whole AREF, or AREF element
+    """[NORMATIVE 0.2] Placement handle of an SREF, whole AREF, or AREF element
     (`type(x) == "placement"`, §8.1.7). Returned by `place(struct, ...)` when
     `flatten=False`. Incomparable (`<`/`>` -> `E2-2`).
     """
@@ -1104,7 +1122,7 @@ class Placement:
 
 @final
 class Connectivity:
-    """[NORMATIVE 0.1] Immutable connectivity rule table (`type(x) == "connectivity"`, ch. 15).
+    """[NORMATIVE 0.2] Immutable connectivity rule table (`type(x) == "connectivity"`, ch. 15).
     Constructed by `connectivity(...)`. No public attributes/methods; unhashable.
     """
 
@@ -1114,7 +1132,7 @@ class Connectivity:
 
 @final
 class DerivedLayer:
-    """[NORMATIVE 0.1] Checker-side derived-layer
+    """[NORMATIVE 0.2] Checker-side derived-layer
     expression (`type(x) == "derived_layer"`). NOT a geometry value: calling
     geometry methods or `region(dl)` raises `E15-3`.
 
@@ -1159,7 +1177,7 @@ class DerivedLayer:
 
 @final
 class ConnectRule:
-    """[NORMATIVE 0.1] Immutable via-connection rule
+    """[NORMATIVE 0.2] Immutable via-connection rule
     (`type(x) == "connect_rule"`). Constructed by `connect(via, joins, to, ...)`.
     Forbidden as `@cell` argument (`E5-1`); no public attributes/methods; unhashable.
     """
@@ -1170,7 +1188,7 @@ class ConnectRule:
 
 @final
 class NetlistView:
-    """[NORMATIVE 0.1] Read-only netlist view (`type(x) == "netlist_view"`, ch. 14).
+    """[NORMATIVE 0.2] Read-only netlist view (`type(x) == "netlist_view"`, ch. 14).
 
     Has 5 `.kind` variants; reading an attribute belonging to another variant raises
     `E14-5`. Root (`kind == "netlist"`) and root collections are forbidden as `@cell`
@@ -1182,7 +1200,10 @@ class NetlistView:
 
     # kind == "netlist" (root view from `netlist(name)`):
     name: Final[str]
-    dialect: Final[str]
+    dialect: Final[str | None]
+    """Effective post-override `"format"` declaration (`None` if omitted in the
+    winning `netlist_map` override or source entry; §14.2.2, §14.6.1).
+    """
     globals: Final[tuple[str, ...]]  # also on kind == "subckt"
     subckts: Final[NetlistView]      # collection of subckt views
 
@@ -1194,13 +1215,13 @@ class NetlistView:
 
     # kind == "device":
     device_kind: Final[str]
-    model: Final[str]
+    model: Final[str | None]
     port_nets: Final[tuple[str, ...]]
     terminals: Final[dict[str, str] | None]  # frozen dict for 4-terminal MOS, else None
 
     # kind in ("netlist", "subckt", "device"):
     params: Final[NetlistView]
-    """[NORMATIVE 0.1] Collection mapping parameter name (`str`)
+    """[NORMATIVE 0.2] Collection mapping parameter name (`str`)
     -> exact `num` uniformly across all dialects (NEVER guess `int` vs `num` by
     parameter name like `nf`/`m`, and NEVER downgrade `q == 1` to `int`).
 
@@ -1217,7 +1238,7 @@ class NetlistView:
     count: Final[int]
 
     # kind == "iterated" (array group; supports len(), iter(), [i: int]; NOT `in` -> E2-2):
-    # [NORMATIVE 0.1]: `.indices` is ALWAYS `tuple[int, ...]`.
+    # [NORMATIVE 0.2]: `.indices` is ALWAYS `tuple[int, ...]`.
     indices: Final[tuple[int, ...]]
 
     # kind == "collection" (supports len(), iter(), `k in col`, col[k: str]):
@@ -1235,8 +1256,8 @@ class NetlistView:
 
 @final
 class Selection:
-    """[NORMATIVE 0.1] Closed typed selection tree (`type(x) == "selection"`).
-    Predeclared in Laylark 0.1 (NO draft gate). Constructed via `sel.*` (A2 read-only
+    """[NORMATIVE 0.2] Closed typed selection tree (`type(x) == "selection"`).
+    Predeclared in Laylark 0.2 (NO draft gate). Constructed via `sel.*` (read-only
     guard active ONLY while evaluating `assert_*` / `waiver` arguments).
     Forbidden as `@cell` argument (`E5-1`); unhashable; incomparable.
     """
@@ -1252,7 +1273,7 @@ class Selection:
 #    here so LSPs, documentation tools, and LLMs can inspect their signatures.
 # =============================================================================
 def abstract(cls: _C, /) -> _C:
-    """[NORMATIVE 0.1] Class decorator `@abstract` (bare ONLY; `@abstract()` or
+    """[NORMATIVE 0.2] Class decorator `@abstract` (bare ONLY; `@abstract()` or
     stacking raises `E1-6`). Marks an abstract class:
     - Allows `ABSTRACT` attributes and non-initializer `ABSTRACT` methods.
     - Cannot be bound to `@entry(tech=...)` (`E18-11`).
@@ -1263,7 +1284,7 @@ def abstract(cls: _C, /) -> _C:
 
 @overload
 def cell(fn: _F, /) -> _F:
-    """[NORMATIVE 0.1] Bare `@cell` (without parentheses): legal ONLY on methods
+    """[NORMATIVE 0.2] Bare `@cell` (without parentheses): legal ONLY on methods
     inside a `BaseTech` subclass (module top-level bare `@cell` raises `E18-7`
     at syntax check).
     - First parameter MUST be a normal parameter with NO default (`E1-6`;
@@ -1284,7 +1305,7 @@ def cell(
     tech: _TechDecl | None = None,
     check_flatten: bool = False,
 ) -> Callable[[_F], _F]:
-    """[NORMATIVE 0.1] Parameterized `@cell(...)`:
+    """[NORMATIVE 0.2] Parameterized `@cell(...)`:
     - Decorator binding: positional args, unknown keywords, and duplicate keywords
       (including duplicate `name=`/`tech=`/`check_flatten=`) raise `E3-8` first.
     - Module top-level `@cell`: `tech=` is REQUIRED (`E18-7` at module load).
@@ -1316,68 +1337,58 @@ def entry(
     libname: str | bytes | None = None,
     units: tuple[_NumArg, _NumArg] | bytes | None = None,
     gds_header: dict[str, Any] | None = None,
-    netlists: dict[str, dict[str, Any]] | None = None,
+    netlists: dict[str, str | dict[str, Any]] | None = None,
 ) -> Callable[[_F], _F]:
-    """[NORMATIVE 0.1] Top-level `@entry(...)` decorator
+    """[NORMATIVE 0.2] Top-level `@entry(...)` decorator
     (bare `@entry` raises `E18-7` at syntax check). `tech` MUST be a concrete
-    (non-`@abstract`) subclass of `BaseTech` (`E18-11`).
+    (non-`@abstract`) subclass of `BaseTech` (`E18-11`). Decorator evaluation
+    checks only the shape/types of `netlists` (`E5-4`); semantic validation
+    (`format`/`md5`/paths/`roots`, `E14-1`) runs on the post-`netlist_map`
+    effective configuration before entering the selected entry (§5.6.2, §14.6.1).
     """
     ...
 
 
-def package(
-    *,
-    name: str,
-    version: str,
-    exports: Sequence[str] | None = None,
-    extends: tuple[str, str] | None = None,
-    replaces: Sequence[str] | None = None,
-) -> None:
-    """[NORMATIVE 0.1] Static top-level package declaration (§4.1.2).
-    Must be the first statement after `from __future__ import laylark_0_1`;
-    arguments must be passed by keyword (`E4-6`); `replaces=` requires `extends=`.
-    """
-    ...
-
-
-def load(path: str, *names: str, **aliases: str) -> None:
-    """[NORMATIVE 0.1] Static intra-package module load (§4.3.2)."""
-    ...
-
-
-def use(
-    name: str,
-    *,
-    version: str,
-    names: dict[str, str] | None = None,
-) -> _Package:
-    """[NORMATIVE 0.1] Static cross-package import
-    returning a frozen package namespace (`type == "package"`, §4.3.3). Must be the
-    entire RHS of a top-level assignment `PKG = use(...)` with `PKG != "use"` (`E4-1`).
-    Lexical-block shadowing (§1.2.3/§3.1.8/§4.3.1): binding `use` inside `def`/
-    `lambda`/comprehension/`class` shadows it only in that inner block and does NOT
-    disable module top-level `PKG = use(...)`; only a module top-level binding turns
-    `use` into an ordinary module variable (read-before-assign raises `E3-2`).
+@overload
+def load(path: str, first: str, /, *names: str, **aliases: str) -> None: ...
+@overload
+def load(path: str, /, **aliases: str) -> None: ...
+def load(path: str, /, *names: str, **aliases: str) -> None:
+    """[NORMATIVE 0.2] + [STUB-ONLY] Approximation of the closed top-level
+    `LoadStmt` syntax (§4.3.1): Python stubs cannot express string-literal-only
+    arguments or non-empty `**aliases`, so this signature documents the surface
+    shape only. Sole import primitive in Laylark 0.2 (`package(...)` and
+    `use(...)` are removed).
+    - `path` MUST be a positional string literal: either an intra-root relative
+      POSIX `.lyk` path or a cross-root logical path `"@<slot>/<rel_path>.lyk"`
+      (resolved via single-hop `load_overrides` first, then `caller_root.mounts[slot]`,
+      unmounted slot -> `E4-9`).
+    - All bare symbol items MUST precede any alias items `alias="SYM"` (bare
+      symbol after alias, invalid bare symbol literal, or `*`/`**` unpacking ->
+      `E1-3`); requires at least one loaded symbol (`load("./a.lyk")` -> `E4-1`).
+    - Symmetric privacy (§4.1.3): file-level `_`-prefixed bindings and `load`
+      bindings are never exported (`E4-2`); root-level `_`-prefixed files/dirs
+      are intra-root only (`E4-2` cross-root, `E4-10` as `load_overrides.to_path`).
     """
     ...
 
 
 # =============================================================================
 # 5. Predeclared Runtime Prelude Reference (`BaseTech`)
-#    NORMATIVE RUNTIME SOURCE: `docs/spec/appendix-i-prelude.md` and
-#    `BaseTech` in Appendix I. This stub is NEVER executed.
-#    Locked 0.1 Prelude Identity (Appendix I §I.4.1):
-#    - Header lines: `# Laylark 0.1 predeclared prelude...` + `from __future__ import laylark_0_1`
+#    NORMATIVE RUNTIME SOURCE: `docs/spec/appendix-i-prelude.md` (§I.2) ONLY.
+#    This stub is NEVER executed.
+#    Locked 0.2 Prelude Identity (Appendix I §I.4.1):
+#    - Header lines: `# Laylark 0.2 predeclared prelude...` + `from __future__ import laylark_0_2`
 #    - Exact bytes: 1191 B UTF-8 LF (with single trailing `\n`)
-#    - Canonical MD5: `5ed1f90002c14c8cc21ba981302bcc17`
+#    - Canonical MD5: `7095291bba5ab78d7a3f0021c7bbeb1b`
 #    - `BaseTech.boundary_output` removed; `E18-9` checks ONLY the four standard
 #      members `layer_map`, `connectivity`, `render_pin`, and `tool_config`.
 # =============================================================================
 @abstract
 class BaseTech:
-    """[NORMATIVE 0.1]
+    """[NORMATIVE 0.2]
     Root class of every process interface and process implementation (1191 B,
-    MD5 `5ed1f90002c14c8cc21ba981302bcc17`). `boundary_output` was ABOLISHED (use `set_bbox()` for semantic bounds and explicit ordinary
+    MD5 `7095291bba5ab78d7a3f0021c7bbeb1b`). `boundary_output` was ABOLISHED (use `set_bbox()` for semantic bounds and explicit ordinary
     physical layers for physical outlines).
     """
 
@@ -1394,7 +1405,7 @@ class BaseTech:
     """Connectivity rule table, or `None`."""
 
     tool_config: dict[str, str] | None
-    """Optional mapping `tool_name -> relative_file_in_package` (§18.1.3), or `None`."""
+    """Optional mapping `tool_name -> relative_file_in_mount_root` (§18.1.3), or `None`."""
 
     def BaseTech(self) -> None:
         """Same-name initializer (single normal param with no default `E1-6`; runs
@@ -1415,7 +1426,7 @@ class BaseTech:
 # 6. Built-in Functions
 # =============================================================================
 
-# --- 6.1 Starlark Core Built-ins ([NORMATIVE 0.1] §1.4.2, Appendix A.2) ------
+# --- 6.1 Starlark Core Built-ins ([NORMATIVE 0.2] §1.4.2, Appendix A.2) ------
 # Note: type constructors `bool`, `bytes`, `dict`, `int`, `list`, `range`, `set`,
 # `str`, `tuple` are declared with their exact `__new__` signatures in Section 2
 # (so they are not shadowed here). All Starlark built-in positional params use `/`.
@@ -1461,39 +1472,39 @@ def zip(*args: Iterable[Any]) -> list[tuple[Any, ...]]: ...
 
 @overload
 def floor(x: _NumArg) -> int:
-    """[NORMATIVE 0.1] Without `grid`: returns discrete `int`."""
+    """[NORMATIVE 0.2] Without `grid`: returns discrete `int`."""
     ...
 @overload
 def floor(x: _NumArg, grid: _NumArg) -> num:
-    """[NORMATIVE 0.1] With explicit `grid` (even `grid=1`): returns `num` (`grid <= 0` -> `E2-3`)."""
+    """[NORMATIVE 0.2] With explicit `grid` (even `grid=1`): returns `num` (`grid <= 0` -> `E2-3`)."""
     ...
 
 @overload
 def ceil(x: _NumArg) -> int:
-    """[NORMATIVE 0.1] Without `grid`: returns discrete `int`."""
+    """[NORMATIVE 0.2] Without `grid`: returns discrete `int`."""
     ...
 @overload
 def ceil(x: _NumArg, grid: _NumArg) -> num:
-    """[NORMATIVE 0.1] With explicit `grid` (even `grid=1`): returns `num` (`grid <= 0` -> `E2-3`)."""
+    """[NORMATIVE 0.2] With explicit `grid` (even `grid=1`): returns `num` (`grid <= 0` -> `E2-3`)."""
     ...
 
 @overload
 def round(x: _NumArg) -> int:
-    """[NORMATIVE 0.1 — §2.2.8] Without `grid`: halfway toward `+inf`
+    """[NORMATIVE 0.2 — §2.2.8] Without `grid`: halfway toward `+inf`
     (`floor(x + 1/2)`, NOT half-to-even; e.g. `round(1/2) == 1`, `round(-1/2) == 0`,
     `round(-3/2) == -1`), returning discrete `int`.
     """
     ...
 @overload
 def round(x: _NumArg, grid: _NumArg) -> num:
-    """[NORMATIVE 0.1 — §2.2.8] With explicit `grid` (even `grid=1`): halfway toward
+    """[NORMATIVE 0.2 — §2.2.8] With explicit `grid` (even `grid=1`): halfway toward
     `+inf` (`floor(x / grid + 1/2) * grid`), returning `num` (`grid <= 0` -> `E2-3`).
     """
     ...
 
 @overload
 def trunc(x: _NumArg) -> int:
-    """[NORMATIVE 0.1 — §2.2.8] Round toward zero without `grid`: returns discrete `int`
+    """[NORMATIVE 0.2 — §2.2.8] Round toward zero without `grid`: returns discrete `int`
     (`floor(x)` for `x >= 0`, `ceil(x)` for `x < 0`; `trunc(-x) == -trunc(x)`).
     Binding errors raise `E3-8`; `bool`/`None`/non-numeric raises `E2-2`.
     Does NOT extend `_Rounding` (`Region` measurement `rounding` stays `"floor" | "ceil" | "round"`).
@@ -1501,7 +1512,7 @@ def trunc(x: _NumArg) -> int:
     ...
 @overload
 def trunc(x: _NumArg, grid: _NumArg) -> num:
-    """[NORMATIVE 0.1 — §2.2.8] Round toward zero to a multiple of `grid`
+    """[NORMATIVE 0.2 — §2.2.8] Round toward zero to a multiple of `grid`
     (`floor(x, grid)` for `x >= 0`, `ceil(x, grid)` for `x < 0`; `trunc(-x, g) == -trunc(x, g)`).
     With explicit `grid` (positional or `grid=...`, even `grid=1`): returns `num`.
     `bool`/non-numeric raises `E2-2`; `grid <= 0` raises `E2-3`.
@@ -1510,13 +1521,13 @@ def trunc(x: _NumArg, grid: _NumArg) -> num:
 
 @overload
 def sqrt_floor(x: _NumArg) -> int:
-    """[NORMATIVE 0.1]
+    """[NORMATIVE 0.2]
     Without `grid` (1-arg call): returns discrete `int` (`x < 0` -> `E2-3`).
     """
     ...
 @overload
 def sqrt_floor(x: _NumArg, grid: _NumArg) -> num:
-    """[NORMATIVE 0.1] With explicit `grid`
+    """[NORMATIVE 0.2] With explicit `grid`
     (2nd positional arg or `grid=...`, even `grid=1`): largest multiple of `grid`
     <= sqrt(x), returning `num` (`x < 0` or `grid <= 0` -> `E2-3`).
     """
@@ -1524,20 +1535,20 @@ def sqrt_floor(x: _NumArg, grid: _NumArg) -> num:
 
 @overload
 def sqrt_ceil(x: _NumArg) -> int:
-    """[NORMATIVE 0.1]
+    """[NORMATIVE 0.2]
     Without `grid` (1-arg call): returns discrete `int` (`x < 0` -> `E2-3`).
     """
     ...
 @overload
 def sqrt_ceil(x: _NumArg, grid: _NumArg) -> num:
-    """[NORMATIVE 0.1] With explicit `grid`
+    """[NORMATIVE 0.2] With explicit `grid`
     (2nd positional arg or `grid=...`, even `grid=1`): smallest multiple of `grid`
     >= sqrt(x), returning `num` (`x < 0` or `grid <= 0` -> `E2-3`).
     """
     ...
 
 def fixed_num_str(x: _NumArg, digits: int) -> str:
-    """[NORMATIVE 0.1 — §2.3.3] Exact ASCII fixed-point decimal string formatting
+    """[NORMATIVE 0.2 — §2.3.3] Exact ASCII fixed-point decimal string formatting
     (no exponent, no grouping, no locale; positional or keyword `x=`, `digits=`):
     - `x`: `int | num` (`bool` or non-numeric raises `E2-2`).
     - `digits`: strict runtime `int` (`bool` or `num` such as `2.0` raises `E2-2`)
@@ -1556,11 +1567,11 @@ def fixed_num_str(x: _NumArg, digits: int) -> str:
     ...
 
 def name_num(x: _NumArg) -> str:
-    """[NORMATIVE 0.1] GDS-safe name fragment for an exact number (§11.1.3)."""
+    """[NORMATIVE 0.2] GDS-safe name fragment for an exact number (§11.1.3)."""
     ...
 
 def name_layer(layer: Layer) -> str:
-    """[NORMATIVE 0.1] GDS-safe name fragment (`[A-Za-z0-9_]+`) for
+    """[NORMATIVE 0.2] GDS-safe name fragment (`[A-Za-z0-9_]+`) for
     a `Layer`, paired with `name_num(x)` for `@cell(name=...)` templates:
     - Ordinary positive `layer(L, D)` (`0 <= L, D <= 65535`) -> `"L{L}_{D}"`
       (e.g. `"L68_20"`)
@@ -1577,17 +1588,17 @@ def name_layer(layer: Layer) -> str:
     ...
 
 def arg_hash() -> str:
-    """[NORMATIVE 0.1] 12-char lowercase hex
-    MD5 prefix of `@cell` definition + post-binding arguments. Valid ONLY inside
-    default `@cell(name=...)` templates (§11.1.2, else `E11-8`).
+    """[NORMATIVE 0.2] 12-char lowercase hex
+    MD5 prefix of `@cell` 2-tuple module-relative definition identity
+    `cell(rel_path, name)` (or `class(rel_path, cls)`, prelude `class(cls)`) +
+    post-binding arguments (explicitly EXCLUDES mount `root_id`, display-only
+    `label`, `gds_names`, `DBU`, `GRID`, and eval mode; §5.4.2 cache keys still
+    include full `(root_id, rel_path)`, file bytes, and resolved symbol import
+    edges). Valid ONLY inside default `@cell(name=...)` templates (§11.1.2, else `E11-8`).
     - Parameter order: follows declaration order (`*args` as single tuple slot
       `rest=(...)`, `**kwargs` as single dict slot `extra={...}` preserving call-site
       left-to-right insertion order — NEVER flattened/sorted into top-level kwargs).
-    - Value encoding `h(v)` (all 18 legal-call vectors bit-exact,
-      including V09 `MIX(1, **{"b": 1.0, "aa": 1})` -> `"30ab04693de7"` [MD5
-      `30ab04693de7dd5b1aacfd1935b9b062`]; calling `MIX(1, **{"b": 1.0, "a": 1})`
-      duplicate-binds `a` and MUST raise `E3-8` at binding entry, never reaching
-      `arg_hash()`):
+    - Value encoding `h(v)` (§11.1.2):
       * Distinguishes `int` (`1`) vs `num` (`num(1)`) and recursive container type
         tags (`list[T]([...])`, `dict[K, V]({...})`, `set[T]([...])`) after defaults,
         call-site direct-container propagation, and `int -> num` promotion.
@@ -1598,7 +1609,7 @@ def arg_hash() -> str:
         (matching §11.1.2, no undefined `md5=...`); §5.4.2 cache reuse key
         independently uses full logical generation identity.
     - Error boundary: forbidden `@cell` args (root `netlist_view` `.kind == "netlist"`
-      and its `.subckts`/`.params`, functions, bound methods, `package`, `tech`,
+      and its `.subckts`/`.params`, functions, bound methods, `tech`,
       `connectivity`, `derived_layer`, `connect_rule`, `selection`, `sel`, `type`)
       fail at call entry with `E5-1`; only allowed unhashable values (`layer_map`,
       allowed non-root `netlist_view`, `string.elems`, `bytes.elems`, cyclic
@@ -1617,7 +1628,29 @@ def path(
     bgnext: _NumArg = 0,
     endext: _NumArg = 0,
 ) -> Path: ...
-def text(pos: _Point, string: str) -> Text: ...
+def text(
+    pos: _Point,
+    string: str,
+    *,
+    height: _NumArg | None = None,
+    angle: _NumArg | None = None,
+    align: _TextAlign | None = None,
+    reflect: bool = False,
+) -> Text:
+    """[NORMATIVE 0.2 §6.2.6] Construct a `Text` label (`pos` and `string` accept
+    positional or keyword; `height`, `angle`, `align`, `reflect` are keyword-only,
+    >2 positional args -> `E3-8`):
+    - `height`: positive exact rational in um (`<= 0` -> `E6-3`, non-REAL8 -> `E6-6`),
+      emitted as GDS `MAG`.
+    - `angle`: degrees normalized modulo `360` into `[0, 360)` (non-REAL8 -> `E6-6`);
+      normalized `0` is stored as `None` (no `ANGLE 0.0` record emitted).
+    - `align`: 9-grid anchor `"tl" | "tc" | "tr" | "ml" | "mc" | "mr" | "bl" | "bc" | "br"`
+      (invalid string -> `E6-3`), mapped to GDS `PRESENTATION` `0x0000..0x000a` (Font 0).
+    - `reflect`: `bool` (default `False`; `True` sets GDS `STRANS` `0x8000`).
+    - Plain default (`height=None, angle=None, align=None, reflect=False`) omits
+      `PRESENTATION`, `STRANS`, `MAG`, and `ANGLE` byte-for-byte.
+    """
+    ...
 
 # Note: Appendix A.1.1 allows keyword args on Laylark built-ins; this stub uses
 # positional-only `/` on `region()` overloads for static overload dispatch.
@@ -1687,7 +1720,7 @@ def text_rec(
 ) -> RecordShape: ...
 
 def encloses(a: _AreaShape, b: _AreaShape, d: _NumArg) -> bool:
-    """[NORMATIVE 0.1] True iff `a` encloses `b` by at least distance `d >= 0` (§6.6.2)."""
+    """[NORMATIVE 0.2] True iff `a` encloses `b` by at least distance `d >= 0` (§6.6.2)."""
     ...
 
 def grid_sites(
@@ -1696,17 +1729,17 @@ def grid_sites(
     pitch: _NumArg | tuple[_NumArg, _NumArg],
     origin: _Point = (0, 0),
 ) -> list[Box]:
-    """[NORMATIVE 0.1 §6.6.3] Return runtime-tagged
+    """[NORMATIVE 0.2 §6.6.3] Return runtime-tagged
     `list[Box]` of grid-aligned sites fitting inside `region` (retains its original
     default `origin=(0, 0)` semantics; centered cut-array utilities live in the
-    ordinary package `stdlib/geometry` (`cut_boxes`), NOT in this built-in).
+    ordinary mounted library `stdlib/geometry` (`cut_boxes`), NOT in this built-in).
     """
     ...
 
 
 # --- 6.4 Layers & External GDS (Chapters 7 & 12, Appendix A.5) ------
 def layer(L: int, D: int) -> Layer:
-    """[NORMATIVE 0.1] Construct a `Layer` (replaces removed `gds`).
+    """[NORMATIVE 0.2] Construct a `Layer` (replaces removed `gds`).
     Both `L` and `D` MUST be runtime `int` (`num` raises `E7-1`):
     - Ordinary layer: `0 <= L <= 65535`, `0 <= D <= 65535`
     - Special non-output layer: `L <= -1`, `0 <= D <= 65535` (layer `-1` is
@@ -1715,7 +1748,7 @@ def layer(L: int, D: int) -> Layer:
     ...
 
 def layer_map(d: dict[tuple[int, int], Layer | None]) -> LayerMap:
-    """[NORMATIVE 0.1] Construct a `LayerMap` from a `dict` (passing a `LayerMap` raises `E12-5`)."""
+    """[NORMATIVE 0.2] Construct a `LayerMap` from a `dict` (passing a `LayerMap` raises `E12-5`)."""
     ...
 
 def gds_file(
@@ -1729,7 +1762,7 @@ def gds_file(
     dbu: _NumArg | None = None,
     md5: str | None = None,
 ) -> Structure:
-    """[NORMATIVE 0.1] Read an external GDS structure (§12.2)."""
+    """[NORMATIVE 0.2] Read an external GDS structure (§12.2)."""
     ...
 
 
@@ -1768,7 +1801,7 @@ def place(
     flatten: Literal[False] = False,
 ) -> Placement:
     """Place a `Structure` (SREF or AREF) using orthogonal `orient` inside an active `@cell`.
-    [NORMATIVE 0.1] Outer `devmap=` overrides inner `device(..., netlist_dev=...)`.
+    [NORMATIVE 0.2] Outer `devmap=` overrides inner `device(..., netlist_dev=...)`.
     """
     ...
 
@@ -1814,23 +1847,36 @@ def place(
     ...
 
 @overload
-def place(obj: Pin) -> None:
-    """Register and render a `Pin` via `tech().render_pin(obj)` inside an active `@cell`."""
+def place(obj: Pin, *, render_pin: bool = True) -> None:
+    """Register a `Pin` inside an active `@cell` (§8.1.2, §13.4.2).
+    - `render_pin=True` (default): invokes `tech().render_pin(obj)` to emit physical
+      pin shapes/labels.
+    - `render_pin=False`: skips `tech().render_pin(obj)` for this placement only
+      (for wrapping external GDS / hard macros that already carry pin metal/labels),
+      while still registering `.pins[obj.name]`, checking `direction`/`use`
+      consistency (`E13-2`), participating in connectivity/assertions, and recording
+      `"rendered": false` in `check-evidence.json`.
+    - Non-`bool` `render_pin` (including `None`) raises `E2-2`; passing `render_pin`
+      when `obj` is not a `Pin` raises `E3-8`; passing any other keyword on a `Pin`
+      raises `E8-10`.
+    """
     ...
 
 @overload
 def place(
     obj: Structure,
     *,
-    subckt: str | NetlistView | None = None,
+    subckt: NetlistView | None = None,
     netmap: dict[str, str] | None = None,
     devmap: dict[str, str | NetlistView] | None = None,
 ) -> None:
-    """Register a top-level output root `Structure` inside an `@entry` body (returns `None`)."""
+    """Register a top-level output root `Structure` inside an `@entry` body (returns `None`).
+    `subckt` MUST be a `NetlistView` with `.kind == "subckt"` (`E14-4`, §14.6.2).
+    """
     ...
 
 def texts(layer: Layer, window: _Window | None = None) -> list[tuple[_PointNum, str | bytes]]:
-    """[NORMATIVE 0.1] Read back text labels on `layer` in the active `@cell` (§9.2)."""
+    """[NORMATIVE 0.2] Read back text labels on `layer` in the active `@cell` (§9.2)."""
     ...
 
 
@@ -1845,7 +1891,7 @@ def pin(
     use: _PinUse | None = None,
     from_pin: Pin | None = None,
 ) -> Pin:
-    """[NORMATIVE 0.1] Construct a read-only `Pin` (§13.4.1).
+    """[NORMATIVE 0.2] Construct a read-only `Pin` (§13.4.1).
     IMPORTANT:
     - `shape` accepts ONLY positive-area `Box | Polygon | Region | None`.
       Expanding `anchor(target)` to `Shape` and adding `Path.points`
@@ -1866,27 +1912,27 @@ def device(
     params: dict[str, Any] | None = None,
     netlist_dev: str | NetlistView | Sequence[str | NetlistView] | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Register a logical device annotation
+    """[NORMATIVE 0.2] Register a logical device annotation
     in an active `@cell` (§13.3.2). `region` accepts ONLY `Box | Polygon | Region | None`
     (`E13-3`). Outer `place(..., devmap=...)` overrides inner `netlist_dev=`.
     """
     ...
 
 def obstruction(layer: Layer, shape: _AreaShape) -> None:
-    """[NORMATIVE 0.1] Register a routing/placement obstruction in an active `@cell` (§13.6.1).
+    """[NORMATIVE 0.2] Register a routing/placement obstruction in an active `@cell` (§13.6.1).
     `shape` accepts ONLY non-empty area `Box | Polygon | Path | Region` (NOT `Text` or `RecordShape`, `E13-2`).
     """
     ...
 
 def anchor(name: str, target: _Point | Shape) -> None:
-    """[NORMATIVE 0.1] Register a named anchor in an active `@cell` (§13.6.2).
+    """[NORMATIVE 0.2] Register a named anchor in an active `@cell` (§13.6.2).
     Accepts a 2-tuple point `(x, y)` (list raises `E2-2`) or ANY `Shape`
     (`Box | Polygon | Path | Text | Region`; empty `Region` or `RecordShape` raises `E13-2`).
     """
     ...
 
 def set_bbox(box: Box) -> None:
-    """[NORMATIVE 0.1] Declare the semantic cell bounding box
+    """[NORMATIVE 0.2] Declare the semantic cell bounding box
     inside an active `@cell` (replaces abolished `BOUNDARY` and `BaseTech.boundary_output`).
     - Single normal required param `box` (positional or `box=`; binding error -> `E3-8`).
     - Calling outside an active `@cell` or during default/template/assertion guard -> `E3-6`.
@@ -1909,7 +1955,7 @@ def set_bbox(box: Box) -> None:
 
 # --- 6.7 Netlist, Connectivity & Tech (Chapters 14, 15, 18, A.8 - A.10) ------
 def netlist(name: str) -> NetlistView:
-    """[NORMATIVE 0.1] Open the root `NetlistView` (`kind == "netlist"`) declared by `@entry(netlists=...)`."""
+    """[NORMATIVE 0.2] Open the root `NetlistView` (`kind == "netlist"`) declared by `@entry(netlists=...)`."""
     ...
 
 def connectivity(
@@ -1920,7 +1966,7 @@ def connectivity(
     stop: dict[_LayerExpr, _LayerOrList] | None = None,
     pin_map: dict[Layer, _LayerOrList] | None = None,
 ) -> Connectivity:
-    """[NORMATIVE 0.1] Build a process connectivity
+    """[NORMATIVE 0.2] Build a process connectivity
     rule table (§15.1.1). Invalid `conductors` (including duplicate equivalent
     conductors), `derive`, `stop`, or `pin_map` raises `E15-1`.
     - `stop`: optional ordinary `dict` mapping each declared conductor (`Layer` or
@@ -1942,7 +1988,7 @@ def connectivity(
     ...
 
 def derive_layer(name: str, expr: _LayerExpr) -> DerivedLayer:
-    """[NORMATIVE 0.1] Name a derived-layer expression
+    """[NORMATIVE 0.2] Name a derived-layer expression
     for connectivity rules (§15.2.1). Returned named `DerivedLayer` instances are
     structurally hashable in general `dict`/`set` by `(name, expr_structure)` with
     O(1) DAG digest caching (unlike anonymous `DerivedLayer` expressions which raise
@@ -1958,7 +2004,7 @@ def connect(
     stop: _LayerOrList | None = None,
     within: _LayerOrList | None = None,
 ) -> ConnectRule:
-    """[NORMATIVE 0.1] Declare a via connection
+    """[NORMATIVE 0.2] Declare a via connection
     rule (§15.3.3). Invalid `via`/`joins`/`to`/`stop`/`within` (including empty
     list `[]`, negative layer, anonymous `DerivedLayer`, or undeclared named
     `DerivedLayer`) raises `E15-2`.
@@ -1980,21 +2026,26 @@ def chip_bounds() -> DerivedLayer: ...
 def waiver(
     reason: str,
     target: str | None = None,
-    cls: str | None = None,
+    cls: _AssertionClass | None = None,
     params: dict[str, Any] | None = None,
     region: _RegionShape | None = None,
     path: Placement | None = None,
     max_hits: int | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Register
+    """[NORMATIVE 0.2] Register
     an assertion waiver in an active `@cell` (§16.6).
-    - `target`: local name or §16.2.4 qualified name (in-class `@cell` `<CellName>`
-      is `DefClass.Method`). Target disambiguation, `path` scope matching, `unused`,
-      and finite quota competition ALWAYS run over the full reachable assertion-
+    - `target`: local name or one of the 6 mutually exclusive §16.2.4 qualified
+      forms (in-class `@cell` `<CellName>` is `DefClass.Method`), including
+      cross-root slot form `"@<slot>/<rel_path>:<CellName>:<assert_name>"`
+      resolved at registration time via `load_overrides` then `mounts`
+      (unmounted slot -> `E4-9`, cross-root `_` private path -> `E4-2`, invalid
+      syntax -> `E16-4`) and persisted into `check-evidence.json` for offline
+      checking. Target disambiguation, `path` scope matching, `unused`, and
+      finite quota competition ALWAYS run over the full reachable assertion-
       declaration index across the entire generation DAG / placement tree at every
       `check_level`.
-    - `cls`: accepts ONLY the 10 normative assertion classes (`"isolated"`, `"connected"`,
-      etc.); passing removed `"short"` / `"open"` / `"same_net"` raises `E16-4`.
+    - `cls`: accepts ONLY the 11 normative assertion classes (`"area"`, `"isolated"`,
+      `"connected"`, etc.); passing removed `"short"` / `"open"` / `"same_net"` raises `E16-4`.
     - `params`: for `cls="connected"`, ONLY public whitelist keys `"target"` and
       `"expect"` are accepted (§16.6.1); passing internal key `"net"` raises `E16-4`.
     - `unused` & finite `max_hits` quota competition: target-ambiguous
@@ -2005,15 +2056,15 @@ def waiver(
       skips or `unchecked` candidates, `suppressed_count` and `overflow_count` count
       strictly deterministic outcomes only, and instances with quota-contested
       violations enter `"unchecked"` with non-empty `unchecked_scope`.
-    - A2: `sel.*` read-only guard is active ONLY during `assert_*` / `waiver` arg eval.
-    - A3: `waiver(..., region=...)` matches stable known `G_known` violation contours
+    - `sel.*` read-only guard is active ONLY during `assert_*` / `waiver` arg eval.
+    - `waiver(..., region=...)` matches stable known `G_known` violation contours
       inside `region`; when all known violations are waived while `unchecked_scope`
       is non-empty, the instance's final status is `"unchecked"` (NOT `"waived"`).
     """
     ...
 
 def tech() -> _TechView:
-    """[NORMATIVE 0.1] Return the active process view (§18.4.4).
+    """[NORMATIVE 0.2] Return the active process view (§18.4.4).
     - Inside an active `@cell(tech=Decl)`: returns a restricted view that enforces
       `E18-12` on undeclared members and `E3-8` on implementation tail parameters
       even when a method/in-class `@cell` is stored in a variable, passed as a
@@ -2027,11 +2078,12 @@ def tech() -> _TechView:
     ...
 
 
-# --- 6.8 Normative 0.1 Selections & All 10 Assertions (Ch. 16, §16.5-16.6) ---
-# All 10 merged/renamed assertions, `Selection`, `sel` (including `sel.own`), and
-# `waiver` are NORMATIVE Laylark 0.1 predeclared built-ins (NO `--draft-assertions`
-# gate). Checker uses unified `check_level` (`--check-level 0 | <k> | auto | full`,
-# default `"auto"`, NO `--full`, `check_mode`, or `all` alias):
+# --- 6.8 Normative 0.2 Selections & All 11 Assertions (Ch. 16, §16.5-16.6) ---
+# All 11 normative assertions (including `assert_area`), `Selection`, `sel`
+# (including `sel.own`), and `waiver` are NORMATIVE Laylark 0.2 predeclared
+# built-ins (NO `--draft-assertions` gate). Checker uses unified `check_level`
+# (`--check-level 0 | <k> | auto | full`, default `"auto"`, NO `--full`,
+# `check_mode`, or `all` alias):
 # - `"full"` evaluates all reachable assertions (`0` skips);
 # - Non-`"full"` levels (`0`, `<k>`, `"auto"`) evaluate ONLY top-level assertions
 #   (`pi == ()`), charge `@cell(..., check_flatten=True)` edges at `0` depth cost
@@ -2043,7 +2095,7 @@ def tech() -> _TechView:
 #   unexpanded child envelopes could merge/alter violation units or waiver quotas.
 # - Offline checker validates all finite `content_envelope` bounds bottom-up over
 #   the logical generation DAG before running any `check_level` (`invalid_evidence`
-#   exit `4`; `interface_summary` is NOT delivered in `0.1`).
+#   exit `4`; `interface_summary` is NOT delivered in `0.2`).
 @final
 class _SelectionNamespace:
     """[STUB-ONLY] Type of predeclared `sel`.
@@ -2052,11 +2104,11 @@ class _SelectionNamespace:
       argument at any nesting depth (`E5-1`).
     - Exposes ONLY the 12 members below (8 constructors + 4 transforms); unknown attr
       read raises `E2-11`, attribute write raises `E2-6`. May be shadowed lexically.
-    - A2 read-only guard is active ONLY while evaluating `assert_*` / `waiver` args.
+    - read-only guard is active ONLY while evaluating `assert_*` / `waiver` args.
     """
 
     def own(_self, layer: Layer, window: _Window | None = None) -> Selection:
-        """[NORMATIVE 0.1 — §16.3.3, §16.5.1] Select shapes placed directly by the active
+        """[NORMATIVE 0.2 — §16.3.3, §16.5.1] Select shapes placed directly by the active
         `@cell` on `layer` (after local negative clipping; INCLUDES `flatten=True`
         copies; EXCLUDES unflattened child references even when `@cell(..., check_flatten=True)`;
         never contains child blackbox Δ).
@@ -2081,7 +2133,7 @@ class _SelectionNamespace:
         own_only: bool = False,
     ) -> Selection: ...
     def self_nets(_self, name: str | None = None) -> Selection:
-        """[NORMATIVE 0.1] Select nets with area declarations
+        """[NORMATIVE 0.2] Select nets with area declarations
         (`place(..., net=...)` or area-shape `pin`) in the current subtree ONLY;
         EXCLUDES pure-point `label_pos` pins (§16.3.3).
         """
@@ -2097,7 +2149,7 @@ class _SelectionNamespace:
         mode: Literal["intersects", "inside"] = "intersects",
     ) -> Selection: ...
     def region_of(_self, obj_sel: Selection, layer: Layer | None = None) -> Selection:
-        """[NORMATIVE 0.1] Extract geometry from
+        """[NORMATIVE 0.2] Extract geometry from
         an object selection; when `obj_sel` is `net`-subclass, propagates full `L_conn`
         connectivity dependencies (same as `sel.net`). Pure-point pins contribute empty region.
         """
@@ -2106,7 +2158,7 @@ class _SelectionNamespace:
 
 
 sel: Final[_SelectionNamespace]
-"""[NORMATIVE 0.1] Predeclared closed typed selection namespace (`type(sel) == "selection_namespace"`, `str(sel) == "<sel>"`)."""
+"""[NORMATIVE 0.2] Predeclared closed typed selection namespace (`type(sel) == "selection_namespace"`, `str(sel) == "<sel>"`)."""
 
 def assert_keepout(
     layer: Layer,
@@ -2115,7 +2167,7 @@ def assert_keepout(
     *,
     name: str | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Keepout assertion (§16.1).
+    """[NORMATIVE 0.2] Keepout assertion (§16.1).
     `region` accepts ONLY `Box | Polygon | Region` (`E16-2`).
     `scope` accepts `"own"` | `"self"` | `"outside"` | `"global"` (else `E16-2`).
     """
@@ -2191,13 +2243,52 @@ def assert_inside_ring(
     expect: int | None = None,
 ) -> None: ...
 
+@overload
+def assert_area(
+    target: Layer,
+    min_area: _NumArg | None = None,
+    max_area: _NumArg | None = None,
+    *,
+    window: _RegionShape | None = None,
+    name: str | None = None,
+    expect: int | None = None,
+) -> None:
+    """[NORMATIVE 0.2 — Appendix B §B.2.6] Connected-component area bounds assertion
+    (`cls="area"`, exact rational area in um^2 with holes deducted; `None` denotes
+    unbounded since Laylark has no `float`/`inf`):
+    - `min_area`: `None` or `int | num >= 0` (`< 0` -> `E16-2`).
+    - `max_area`: `None` or `int | num > 0` (`<= 0` -> `E16-2`).
+    - At least one bound is required, and when both are provided `min_area <= max_area`
+      (else `E16-2`).
+    - `Layer` shorthand evaluates complete connected components on the final merged
+      layer `F_layer` that internally intersect `sel.self(target)` (when `window=None`,
+      preventing false positives when child metal pads merge into parent wires) or
+      internally intersect `window` (when `window` is given, without clipping components).
+    """
+    ...
+@overload
+def assert_area(
+    target: Selection,
+    min_area: _NumArg | None = None,
+    max_area: _NumArg | None = None,
+    *,
+    name: str | None = None,
+    expect: int | None = None,
+) -> None:
+    """[NORMATIVE 0.2 — Appendix B §B.2.6] Explicit `geometry`-subclass `Selection`
+    form (`window` is forbidden and raises `E16-2` if passed non-`None`). Checks
+    `min_area <= c.area() <= max_area` on every connected component of `target`
+    under monotone `(R_lo, R_hi)` interval semantics.
+    """
+    ...
+
 def assert_isolated(
     nets: str | Sequence[str] | Selection | None = None,
     *,
     name: str | None = None,
     expect: int | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Electrical isolation assertion
+    """[NORMATIVE 0.2] Electrical isolation assertion
     (`cls="isolated"`, replaces removed `assert_short`; NO alias).
     - `nets`: `None` (default: ALL effective electrical nets in current subtree,
       INCLUDING pure-point `label_pos` pin attachments — wider than `sel.self_nets()`),
@@ -2213,7 +2304,7 @@ def assert_isolated(
       Uncertain selected-net attachment, actual optimistic block expansion/merge
       (`K_opt != K_known`), or unexpanded non-`"full"` `content_envelope` unable to
       prove `K_opt == K_known` yields `selected_exact = "unknown"` with NO `expect`
-      violation. `A3` traces remote unknown edges in `K_opt \\ K_known` regardless of
+      violation. The checker traces remote unknown edges in `K_opt \\ K_known` regardless of
       `expect`; guards violation unit stability under bounded `check_level`.
     """
     ...
@@ -2225,7 +2316,7 @@ def assert_connected(
     name: str | None = None,
     expect: int | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Net-name form (`cls="connected"`,
+    """[NORMATIVE 0.2] Net-name form (`cls="connected"`,
     replaces removed `assert_open`). `target` is a non-empty local net name `str`
     (invalid type -> `E16-2` at eval). Pure-point `label_pos` pins participate in
     electrical attachment; `selected_exact` and `expect` count electrical connected
@@ -2239,7 +2330,7 @@ def assert_connected(
     name: str | None = None,
     expect: int | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Pin-selection form (`cls="connected"`,
+    """[NORMATIVE 0.2] Pin-selection form (`cls="connected"`,
     replaces removed `assert_same_net`). `target` MUST be a `pin`-subclass `Selection`
     (else `E16-2` at eval):
     - Confirmed mixed effective nets (`|N_must| >= 2`, checked FIRST on `S_must`
@@ -2296,9 +2387,15 @@ def assert_param_match(
     name: str | None = None,
     expect: int | None = None,
 ) -> None:
-    """[NORMATIVE 0.1] Device parameter check; full binding
-    precedence: nearest outer `place(..., devmap=...)` > top-level netlist binding /
-    own `netlist_dev=` > leaf `device(..., inst=...)`.
+    """[NORMATIVE 0.2] Device parameter check; full
+    binding precedence: nearest outer `place(..., devmap=...)` > top-level netlist
+    binding / own `netlist_dev=` > leaf `place(..., inst=...)`. Offline checker
+    reads normative `netlist_snapshots` and `lenient_netlist_rounding` in
+    `check-evidence.json` (§17.5.1(8)); deferred netlist diagnostics triggered
+    during checking (`E14-6`, `E14-7`, or deferred adapter diagnostics such as
+    non-positive-integer `.count` multipliers) preserve their original diagnostic
+    code/ID (exit `1`, aborting only the affected check top while preserving valid
+    GDS and `eval-report.json`, §14.1.4, §14.3.5, §14.4.1, §17.3.1).
     """
     ...
 
@@ -2311,7 +2408,7 @@ def assert_count(
 
 
 # =============================================================================
-# 7. Removed Names, Ordinary Standard Packages & Verification Baseline
+# 7. Removed Names, Ordinary Standard Libraries & Verification Baseline
 #    (Comments Only — ZERO Definitions)
 # =============================================================================
 # Removed Starlark built-ins (`E2-8` when referenced unshadowed):
@@ -2328,28 +2425,12 @@ def assert_count(
 #   - `assert_short`: renamed to `assert_isolated` (`waiver(cls="short")` -> `E16-4`)
 #   - `assert_open`: merged into `assert_connected` (`waiver(cls="open")` -> `E16-4`)
 #   - `assert_same_net` : merged into `assert_connected` (`waiver(cls="same_net")` -> `E16-4`)
-# Ordinary Standard Packages (NOT predeclared built-ins; NEVER define here):
-#   - `stdlib/geometry/pkg.lyk` (`geometry@0.1.0`, search root `stdlib/`):
-#     Import via `G = use("geometry", version="0.1.0")`.
+#   - `package`: removed in Laylark 0.2 (replaced by external `roots`)
+#   - `use`: removed in Laylark 0.2 (replaced by unified `load("@<slot>/...", ...)`)
+# Ordinary Standard Libraries (NOT predeclared built-ins; NEVER define here):
+#   - `stdlib/geometry` (ordinary mounted library; mount via `roots`/`mounts` or
+#     `--mount geometry=...`, import via `load("@geometry/...", ...)`):
 #     Exports: `cut_boxes`, `bbox_of`, `widen`, `legal_pad`, `add`, `put`,
 #     `shapes`, `moved`, `oriented`, `merged`, `region_of`, `bbox`, `place_rec`
 #     (each layer list is an independent copy; ONLY `place_rec` places geometry).
 #     `grid_sites(region, size, pitch, origin=(0, 0))` retains its §6.6.3 semantics.
-# Verification Baseline (Laylark 0.1 frozen baseline):
-#   - Spec 0.1 frozen baseline: Chapters 0-21 + Appendices A-I + `laylark_builtins.pyi`
-#     synchronized to Laylark `0.1`:
-#     * File marker: `from __future__ import laylark_0_1` (`laylark_1_0` -> `E1-1`);
-#     * `prelude.lyk`: 1191 B UTF-8 LF, MD5 `5ed1f90002c14c8cc21ba981302bcc17`
-#     * Delivery schemas: `schema_version == "0.1"`, `lang_version == "0.1"`,
-#       `interface_summary` stopped, required boolean `generations[].check_flatten`;
-#     * New built-ins & decorator option: `trunc(x, grid=1)`, `fixed_num_str(x, digits)`
-#       (6 locked vectors), `@cell(..., check_flatten=False)` (duplicate kwargs `E3-8`);
-#     * Unified checker levels: `--check-level 0 | <k> | auto | full` (Option B `auto`
-#       policy/threshold/expansion summary disclosure) + bottom-up DAG
-#       `content_envelope` validation (`invalid_evidence` exit `4`), full-tree
-#       reachable assertion-declaration index (`DefClass.Method`), unified
-#       `unused` & finite-quota competition, and depth-truncation stability
-#       and cross-level `E16-2` mixed-net guarantee;
-#     * All 18/18 legal H2 `arg_hash()` MD5 vectors preserved bit-exact (including V09
-#       `MIX(1, **{"b": 1.0, "aa": 1})` -> `30ab04693de7` [MD5
-#       `30ab04693de7dd5b1aacfd1935b9b062`] and `MIX(1, **{"b": 1.0, "a": 1})` -> `E3-8`).

@@ -1,0 +1,12 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/set.star lines 207-219 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+add_set = set([1,2,3])
+add_set.add(4)
+skip_check(4 in add_set)
+add_set.add(1)
+skip_check(list(add_set), [1, 2, 3, 4]) # adding existing element is a no-op and doesn't change iteration order
+
+def add_during_iteration(s, v):
+    for _ in s:
+        s.add(v)

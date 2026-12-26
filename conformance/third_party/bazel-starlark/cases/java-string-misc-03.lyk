@@ -1,0 +1,60 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_misc.star lines 7-51 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+assert_eq(''.join([(x + '*') for x in ['a', 'b', 'c']]), "a*b*c*", at="L8")
+li = [(y + '*' + z + '|') for y in ['a', 'b', 'c'] for z in ['d', 'e']]
+assert_eq(''.join(li), "a*d|a*e|b*d|b*e|c*d|c*e|", at="L10")
+
+# lower, upper
+assert_eq('Blah Blah'.lower(), "blah blah", at="L13")
+assert_eq('ein bier'.upper(), "EIN BIER", at="L14")
+assert_eq(''.upper(), "", at="L15")
+
+# title
+assert_eq('this is a very simple test'.title(), "This Is A Very Simple Test", at="L18")
+assert_eq('Do We Keep Capital Letters?'.title(), "Do We Keep Capital Letters?", at="L19")
+assert_eq("this isn't just an ol' apostrophe test".title(),
+          "This Isn'T Just An Ol' Apostrophe Test", at="L20")
+assert_eq('Let us test crazy characters: _bla.exe//foo:bla(test$class)'.title(),
+          "Let Us Test Crazy Characters: _Bla.Exe//Foo:Bla(Test$Class)", at="L22")
+assert_eq('WE HAve tO lOWERCASE soMEthING heRE, AI?'.title(),
+          "We Have To Lowercase Something Here, Ai?", at="L24")
+assert_eq('wh4t ab0ut s0me numb3rs'.title(), "Wh4T Ab0Ut S0Me Numb3Rs", at="L26")
+
+# _inconsistency_: rust's capitalize() implementation is different from go, java
+# capitalize
+# assert_eq('hello world'.capitalize(), "Hello world")
+# assert_eq('HELLO WORLD'.capitalize(), "Hello world")
+# assert_eq('12 lower UPPER 34'.capitalize(), "12 lower upper 34")
+
+assert_eq(''.capitalize(), "", at="L34")
+
+
+# replace
+assert_eq('banana'.replace('a', 'e'), "benene", at="L38")
+assert_eq('banana'.replace('a', '$()'), "b$()n$()n$()", at="L39")
+assert_eq('banana'.replace('a', '$'), "b$n$n$", at="L40")
+assert_eq('banana'.replace('a', '\\'), "b\\n\\n\\", at="L41")
+assert_eq('b$()n$()n$()'.replace('$()', '$($())'), "b$($())n$($())n$($())", at="L42")
+assert_eq('b\\n\\n\\'.replace('\\', '$()'), "b$()n$()n$()", at="L43")
+
+assert_eq('banana'.replace('a', 'e', 2), "benena", at="L45")
+
+# index, rindex
+assert_eq('banana'.index('na'), 2, at="L48")
+assert_eq('abababa'.index('ab', 1), 2, at="L49")
+assert_eq('banana'.rindex('na'), 4, at="L50")
+assert_eq('abababa'.rindex('ab', 1), 4, at="L51")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

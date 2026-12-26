@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (2, 2)), layer=M)
+    assert_param_match("a", 1, 1, name="equal")
+    assert_param_match("b", 1, 2, name="mismatch")
+    assert_keepout(M, box((1, 1), (4, 4)), "own", name="known")
+    waiver("approved", target="known")
+    assert_connected("n", name="no_rules")
+    if False:
+        assert_count(sel.own(M), 7, name="dead")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,32 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/rust/string.star lines 1-17 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# String tests
+
+
+# From Starlark spec
+
+# The conversion's operand is the next element of args, which must be a tuple
+# with exactly one component per conversion,
+
+
+
+# ... unless the format string contains
+# only a single conversion, in which case args itself is its operand.
+assert_eq("ab[1]cd", "ab%scd" % [1], at="L13")
+
+
+# Issue #43
+''%(0)
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

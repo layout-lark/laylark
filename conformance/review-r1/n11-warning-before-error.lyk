@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: a later failure does not erase an earlier cast warning
+# expect: error E2-3
+# clauses: REVIEW-R1 3.2
+# ruling: provisional, warning retention
+# warnings: cast
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    ok = int(4.0)  # <- warning cast cell 4 - -
+    bad = int(3 / 2)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

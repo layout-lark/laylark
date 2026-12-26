@@ -1,0 +1,10 @@
+*.GLOBAL VSS
+*.SCALE MICRON
+*.MEGA
+.SUBCKT Top A B
+.PARAM trim=3
+Xbank<2:0> in<2:0> B / Unit W=trim mult=3 par=2 z=1M a=1mil
+.ENDS Top
+.SUBCKT Unit d g / wide='2*w' w=1 m=2
+M0 d g VSS VSS nch $W=wide $L=0.18 as=0.125 m=3 multi=2
+.ENDS Unit

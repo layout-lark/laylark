@@ -1,0 +1,4 @@
+from __future__ import laylark_0_2
+@abstract
+class TechX(BaseTech):
+    pass

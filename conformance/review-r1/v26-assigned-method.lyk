@@ -1,0 +1,12 @@
+from __future__ import laylark_0_2
+class A:
+    def f(self, x): pass  # <- related
+class B(A):
+    pass
+def g(self, y): pass
+B.f = g  # <- error
+
+# title: a direct override outside the class points to the assignment
+# expect: error E3-13
+# clauses: 3.7.4, 3.7.5, REVIEW-R1 4.2
+# ruling: provisional, effective assignment site for L3 overrides

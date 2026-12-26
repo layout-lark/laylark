@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: distinct names and anchors with 1 first, reachable: both
+# expect: success
+# clauses: 5.4.2, 11.3.2, 11.4.1
+# ruling: H2, round-two author decision 11
+load("./testlib.lyk", "assert_eq", "assert_true")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="obs_{arg_hash()}", tech=BaseTech)
+def OBS(x):
+    anchor("kind", (1 if type(x) == "int" else 2, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = OBS(1)
+    b = OBS(1.0)
+    assert_true(str(a) != str(b))
+    assert_eq(a.anchors["kind"], (1, 0))
+    assert_eq(b.anchors["kind"], (2, 0))
+    place(a)
+    place(b, x=2)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

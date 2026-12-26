@@ -1,0 +1,128 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 1-116 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Tests of Starlark 'function'
+# option:set
+
+# TODO(adonovan):
+# - add some introspection functions for looking at function values
+#   and test that functions have correct position, free vars, names of locals, etc.
+# - move the hard-coded tests of parameter passing from eval_test.go to here.
+
+
+
+# Test lexical scope and closures:
+def outer(x):
+   def inner(y):
+     return x + x + y # multiple occurrences of x should create only 1 freevar
+   return inner
+
+z = outer(3)
+assert_eq(z(5), 11, at="L18")
+assert_eq(z(7), 13, at="L19")
+z2 = outer(4)
+assert_eq(z2(5), 13, at="L21")
+assert_eq(z2(7), 15, at="L22")
+assert_eq(z(5), 11, at="L23")
+assert_eq(z(7), 13, at="L24")
+
+# Function name
+assert_eq(str(outer), '<function outer>', at="L27")
+assert_eq(str(z), '<function inner>', at="L28")
+assert_eq(str(str), '<built-in function str>', at="L29")
+assert_eq(str("".startswith), '<built-in method startswith of string>', at="L30")
+
+# Stateful closure
+def squares():
+    x = [0]
+    def f():
+      x[0] += 1
+      return x[0] * x[0]
+    return f
+
+sq = squares()
+assert_eq(sq(), 1, at="L41")
+assert_eq(sq(), 4, at="L42")
+assert_eq(sq(), 9, at="L43")
+assert_eq(sq(), 16, at="L44")
+
+# Freezing a closure
+sq2 = sq
+
+
+# recursion detection, simple
+def fib(x):
+  if x < 2:
+    return x
+  return fib(x-2) + fib(x-1)
+
+
+# recursion detection, advanced
+#
+# A simplistic recursion check that looks for repeated calls to the
+# same function value will not detect recursion using the Y
+# combinator, which creates a new closure at each step of the
+# recursion.  To truly prohibit recursion, the dynamic check must look
+# for repeated calls of the same syntactic function body.
+Y = lambda f: (lambda x: x(x))(lambda y: f(lambda *args: y(y)(*args)))
+fibgen = lambda fib: lambda x: (x if x<2 else fib(x-1)+fib(x-2))
+fib2 = Y(fibgen)
+
+
+# However, this stricter check outlaws many useful programs
+# that are still bounded, and creates a hazard because
+# helper functions such as map below cannot be used to
+# call functions that themselves use map:
+def map(f, seq): return [f(x) for x in seq]
+def double(x): return x+x
+assert_eq(map(double, [1, 2, 3]), [2, 4, 6], at="L75")
+assert_eq(map(double, ["a", "b", "c"]), ["aa", "bb", "cc"], at="L76")
+def mapdouble(x): return map(double, x)
+
+
+# With the -recursion option it would yield [[2, 4, 6], ["aa", "bb", "cc"]].
+
+# call of function not through its name
+# (regression test for parsing suffixes of primary expressions)
+
+
+
+def f():
+   return lambda: 1
+assert_eq(f()(), 1, at="L89")
+assert_eq(["abc"][0][0].upper(), "A", at="L90")
+
+# functions may be recursively defined,
+# so long as they don't dynamically recur.
+calls = []
+def yin(x):
+  calls.append("yin")
+  if x:
+    yang(False)
+
+def yang(x):
+  calls.append("yang")
+  if x:
+    yin(False)
+
+yin(True)
+assert_eq(calls, ["yin", "yang"], at="L106")
+
+calls.clear()
+yang(True)
+assert_eq(calls, ["yang", "yin"], at="L110")
+
+
+# builtin_function_or_method use identity equivalence.
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

@@ -1,0 +1,5 @@
+* Synthetic mapping targets
+.subckt pair a b
+m1 a b a a mock w=1u l=1u
+m2 a b a a mock w=2u l=1u
+.ends pair

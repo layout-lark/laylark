@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+S = layer(4, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M], stop={M: S})
+
+@cell(name="child", tech=BaseTech)
+def CHILD():
+    place(box((2, -1), (3, 3)), layer=S)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (6, 2)), layer=M)
+    place(pin("A", layer=M, label_pos=(1, 1)))
+    place(box((0, 0), (1, 1)), layer=M, net="A")
+    place(CHILD())
+    q = sel.region_of(sel.self_nets("A"), layer=M)
+    assert_count(q & sel.own(M, window=box((4, 0), (6, 2))), 0, name="far")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

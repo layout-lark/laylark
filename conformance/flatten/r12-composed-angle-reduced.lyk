@@ -1,0 +1,37 @@
+from __future__ import laylark_0_2
+# title: a sum of 360 or more is reduced
+# expect: success
+# clauses: 9.4.2
+# ruling: composed angle reduced to [0, 360) before the REAL8 check, lead 2026-12-08
+# gds: structures lyk_top, lyk_gg
+# gds: lyk_gg rect 20/0 0,0 2,1
+# gds: lyk_top sref lyk_gg 0,1
+# gds: lyk_top sref lyk_gg 0,2 angle=270
+# gds: lyk_top sref lyk_gg 0,3 angle=180
+# gds: lyk_top sref lyk_gg 0,4
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_gg", tech=BaseTech)
+def GG():
+    place(box((0, 0), (2, 1)), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    c = GG()
+    place(c, x=1, orient="R270")
+    place(c, x=2, orient="R180")
+    place(c, x=3, angle=450)
+    place(c, x=4, angle=-90)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(MID(), orient="R90", flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

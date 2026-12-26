@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: each declaration after the first warns and the last valid box wins
+# expect: success
+# clauses: 8.5.1, R2 item 1
+# gds: structures top
+# gds: top rect 25/0 -5,-5 8,9
+# bbox-warnings: first helper final
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def update():
+    set_bbox(box((0, 0), (2, 1)))  # <- bbox helper 0 0 2 1
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(set_bbox(box((0, 0), (1, 1))), None)  # <- bbox first 0 0 1 1
+    update()
+    assert_eq(set_bbox(box((-0.001, -0.002), (4.001, 2.002))), None)  # <- bbox final -0.001 -0.002 4.001 2.002
+    place(box((-5, -5), (8, 9)), layer=layer(25, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    s = TOP()
+    assert_eq(s.bbox(), box((-0.005, -0.005), (4.005, 2.005)))
+    place(s)

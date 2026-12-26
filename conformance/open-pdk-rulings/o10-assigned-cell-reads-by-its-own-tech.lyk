@@ -1,0 +1,32 @@
+from __future__ import laylark_0_2
+# title: a class cell can read inherited members of its defining technology
+# expect: success
+# clauses: 18.4.4, 3.7.3
+# ruling: review R1 L3, section 9.25
+# gds: structures lyk_top, lyk_ptap_3
+# gds: lyk_ptap_3 rect 20/0 0,0 3,2
+# gds: lyk_top sref lyk_ptap_3 0,0
+
+@abstract
+class lyk_Iface(BaseTech):
+    height = 2
+
+    @cell
+    def PTAP(self, l):
+        ABSTRACT
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+
+    @cell(name="lyk_ptap_{l}")
+    def PTAP(self, l):
+        place(box((0, 0), (l, tech().height)), layer=layer(20, 0))
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    place(tech().PTAP(3))
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

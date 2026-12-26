@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="bridge", tech=BaseTech)
+def BRIDGE():
+    place(B, layer=M, x=2)
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    for x in [0, 4]:
+        for name in ["A", "B"]:
+            place(B, layer=M, net=name, x=x)
+    place(BRIDGE())
+    assert_isolated("A", name="short")
+    waiver("one", target="short", max_hits=1)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

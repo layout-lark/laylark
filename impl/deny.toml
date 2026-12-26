@@ -1,0 +1,52 @@
+# cargo-deny configuration: `cargo xtask ci` runs `cargo deny check licenses bans sources`.
+# The advisories check is not run: it downloads the advisory database (pm ticket impl-w01-w02).
+
+[graph]
+all-features = true
+
+[licenses]
+# The allow list decided by the project manager (toolchain.md 13, T-10). An SPDX `OR` expression
+# passes when one of its terms is on the list, e.g. BLAKE3's `CC0-1.0 OR Apache-2.0`.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# No HTTP client and no TLS anywhere in the dependency tree (toolchain.md 1, 11). The pure crates
+# have stricter bans (async runtimes, thread pools, clocks, randomness), checked by xtask.
+deny = [
+    { name = "reqwest", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "ureq", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "curl", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "curl-sys", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "isahc", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "surf", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "attohttpc", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "minreq", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "http_req", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "ehttp", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "awc", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "hyper-tls", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "hyper-rustls", reason = "HTTP client: Laylark never goes on the network" },
+    { name = "native-tls", reason = "TLS: Laylark never goes on the network" },
+    { name = "rustls", reason = "TLS: Laylark never goes on the network" },
+    { name = "openssl", reason = "TLS: Laylark never goes on the network" },
+    { name = "openssl-sys", reason = "TLS: Laylark never goes on the network" },
+]
+
+[sources]
+# crates.io only: no git dependencies, no other registries (pm ticket impl-w01-w02, downloads).
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

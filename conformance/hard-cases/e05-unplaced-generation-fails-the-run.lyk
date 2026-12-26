@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: an error in a trial generation fails the whole evaluation
+# expect: error E2-9
+# clauses: 3.6.3, 5.4.1, 5.5.3
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="e05_bad", tech=BaseTech)
+def BAD():
+    fail("bad cell")  # <- error
+
+@cell(name="e05_good", tech=BaseTech)
+def GOOD():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    unused = BAD()
+    place(GOOD())

@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: name_layer produces explicit legal name fragments
+# expect: success
+# clauses: REVIEW-R2 4.1
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="bar_{name_layer(m)}", tech=BaseTech)
+def BAR(m):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    m = layer(68, 20)
+    alias = m
+    assert_eq(name_layer(alias), name_layer(layer(68, 20)))
+    assert_eq(name_layer(layer(65535, 65535)), "L65535_65535")
+    assert_eq(name_layer(m), "L68_20")
+    assert_eq(name_layer(layer=m.neg), "L68_20_neg")
+    assert_eq(name_layer(layer(-1, 0)), "Lm1_0")
+    assert_eq(name_layer(layer(-2, 5)), "Lm2_5")
+    assert_eq(str(BAR(m.neg)), "bar_L68_20_neg")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

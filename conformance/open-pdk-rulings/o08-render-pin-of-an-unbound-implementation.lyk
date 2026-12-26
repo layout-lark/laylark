@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: only the bound implementation's standard members are checked
+# expect: success
+# clauses: 18.4.3
+# ruling: R4-5, author 2026-12-08
+
+@abstract
+class lyk_Iface(BaseTech):
+    pass
+
+@cell(name="lyk_render", tech=BaseTech)
+def RENDER(self, p):
+    pass
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    pass
+
+class lyk_Other(lyk_Impl):
+    render_pin = RENDER
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    pass
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

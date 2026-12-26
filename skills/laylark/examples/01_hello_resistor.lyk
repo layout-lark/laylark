@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+
+
+class Demo(BaseTech):
+    dbu = 1 * nm
+    grid = 5 * nm
+    film = layer(1, 0)
+    pad = layer(2, 0)
+
+
+@cell(tech=Demo, name="res_{name_num(length)}")
+def resistor(length: num) -> Structure:
+    t = tech()
+    body = box((0, 0), (length, 1))
+    place(body, layer=t.film)
+    for name, x in [("A", 0), ("B", length - 1)]:
+        pad = box((x, 0), (x + 1, 1))
+        place(pin(name, layer=t.pad, shape=pad, label_pos=pad.center))
+    anchor("center", body.center)
+    set_bbox(body)
+    assert_width(t.film, 1, name="body_width", expect=1)
+
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(resistor(6))

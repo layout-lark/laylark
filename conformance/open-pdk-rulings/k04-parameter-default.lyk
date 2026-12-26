@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: a default value is evaluated while loading
+# expect: error E3-11
+# clauses: 3.1.9, 3.5.1
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def f(g=GRID):  # <- error
+    return g
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    fail("the entry must not be reached")

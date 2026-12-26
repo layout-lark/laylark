@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: deeper flattening composes cell by cell
+# expect: success
+# clauses: 9.4.2
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 3,9 5,10
+# gds: lyk_top rect 22/0 0,9 1,10
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+M2 = layer(22, 0)
+
+@cell(name="lyk_inner", tech=BaseTech)
+def INNER():
+    place(box((0, 0), (1, 2)), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(INNER(), x=5, orient="R90", flatten=True)
+    place(box((0, 0), (1, 1)), layer=M2)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(MID(), y=10, orient="MX", flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

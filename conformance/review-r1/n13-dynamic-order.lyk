@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# title: cached and repeated calls preserve parent-child-parent order
+# expect: success
+# clauses: 17.2.7, REVIEW-R1 9.1
+# ruling: provisional, REVIEW-R1 9.1 dynamic order
+# warnings: before child after before child after
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    width = int(2.0)  # <- warning child cell 2 leaf gen
+    place(box((0, 0), (width, 1)), layer=layer(1, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    before = int(1.0)  # <- warning before cell 1 top gen
+    place(LEAF())
+    after = int(3.0)  # <- warning after cell 3 top gen
+
+@cell(name="root", tech=BaseTech)
+def ROOT():
+    place(TOP())
+    place(TOP(), x=4)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(ROOT())

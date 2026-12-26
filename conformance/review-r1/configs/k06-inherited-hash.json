@@ -1,0 +1,17 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "workspace": {
+      "path": "..",
+      "mounts": {
+        "lib": "lib"
+      }
+    },
+    "lib": {
+      "path": "../pkgs/probe"
+    }
+  },
+  "entry_root": "workspace",
+  "entry_file": "k06-inherited-hash.lyk"
+}

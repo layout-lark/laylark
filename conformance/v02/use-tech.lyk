@@ -1,0 +1,12 @@
+from __future__ import laylark_0_2
+load("@a/tech.lyk", "Real")
+load("@b/tech.lyk", "Interface")
+@cell(tech=Interface, name="amp")
+def Amp():
+    if tech().extra != 1: fail("implementation")
+@cell(tech=BaseTech, name="top")
+def TOP():
+    pass
+@entry(tech=Real, dbu=nm, grid=nm)
+def main():
+    place(Amp())

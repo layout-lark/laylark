@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: a text() equal to the pin label is copied: the source decides, not the content
+# expect: success
+# clauses: 9.4.2
+# ruling: G3 supplement (flatten and pins), author 2026-12-08
+# gds: structures lyk_top
+# gds: lyk_top rect 22/0 0,0 2,2
+# gds: lyk_top text 22/0 1,1 "a"
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M2 = layer(22, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(pin("a", layer=M2, shape=box((0, 0), (2, 2)), label_pos=(1, 1)))
+    place(text((1, 1), "a"), layer=M2)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

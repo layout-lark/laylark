@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: containers recurse, and a shared list is not a cycle
+# expect: success
+# clauses: 11.1.2, 2.3.4
+# ruling: R2-6, author 2026-12-08
+# files: cells/kinds.lyk
+# hash text of one_7bd5f59d3b90: cell("cells/kinds.lyk", "ONE")(v=[[1], [1]])
+# hash text of one_b47b18879d98: cell("cells/kinds.lyk", "ONE")(v=[(), (1,), set([2, 1]), {2: "b", 1: "a"}])
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    x = [1]
+    assert_eq(str(ONE([x, x])), "one_7bd5f59d3b90")
+    assert_eq(str(ONE([(), (1,), set([2, 1]), {2: "b", 1: "a"}])), "one_b47b18879d98")
+    place(TOP())

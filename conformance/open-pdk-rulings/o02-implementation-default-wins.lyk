@@ -1,0 +1,39 @@
+from __future__ import laylark_0_2
+# title: the defaults of the implementation are used, not those of the interface
+# expect: success
+# clauses: 18.2.4
+# ruling: review R1 L3, section 9.25
+load("./testlib.lyk", "assert_eq")
+
+@abstract
+class lyk_Iface(BaseTech):
+    @cell
+    def PTAP(self, l=7):
+        ABSTRACT
+
+    def NTAP(self, l=7):
+        ABSTRACT
+
+@cell(name="lyk_ntap_{l}", tech=BaseTech)
+def _ntap(l):
+    place(box((0, 0), (l, 1)), layer=layer(21, 0))
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+
+    @cell(name="lyk_ptap_{l}")
+    def PTAP(self, l=2):
+        place(box((0, 0), (l, 1)), layer=layer(20, 0))
+
+    def NTAP(self, l=3):
+        return _ntap(l)
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    assert_eq(str(tech().PTAP()), "lyk_ptap_2")
+    assert_eq(str(tech().NTAP()), "lyk_ntap_3")
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

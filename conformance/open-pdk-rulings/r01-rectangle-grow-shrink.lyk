@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: grow and shrink by different dx and dy
+# expect: success
+# clauses: 6.4.5, A.4.3
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    b = box((0, 0), (4, 2))
+    g = b.grow(1, 0)
+    s = b.shrink(1, 0)
+    assert_eq(corners(g.bbox()), (-1, 0, 5, 2))
+    assert_eq(g.area(), 12)
+    assert_eq(corners(s.bbox()), (1, 0, 3, 2))
+    assert_eq(s.area(), 4)
+    v = b.grow(0, 1)
+    assert_eq(corners(v.bbox()), (0, -1, 4, 3))
+    assert_eq(v.area(), 16)
+    k = b.grow(dx=2, dy=3)
+    assert_eq(corners(k.bbox()), (-2, -3, 6, 5))
+    assert_eq(k.area(), 64)
+    place(TOP())

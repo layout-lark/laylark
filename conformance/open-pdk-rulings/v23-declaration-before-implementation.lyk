@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a bad grid is reported although the tech is an interface class
+# expect: error E5-4
+# clauses: 5.6.2, 18.4.3
+# ruling: P-50 item 1 (spec PR 47), lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Iface(BaseTech):
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(  # <- error
+    tech=Iface,
+    dbu=1 * nm,
+    grid=2.5 * nm
+)
+def lyk_entry():
+    place(TOP())

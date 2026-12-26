@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech, check_flatten=False)
+def LEAF():
+    place(B, layer=M)
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(LEAF(), cols=32, rows=1, col_step=(3, 0), row_step=(0, 3))
+    assert_keepout(M, B.moved(93, 0), "global", name="last")
+    assert_count(sel.own(M), 0, name="own")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

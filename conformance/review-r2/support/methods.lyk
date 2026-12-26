@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+@abstract
+class Interface(BaseTech):
+    def take(self, xs: list[num], scale: num = 1) -> num:
+        ABSTRACT
+
+    @cell
+    def DRAW(self, xs: list[num], scale: num = 1) -> Structure:
+        ABSTRACT
+
+class Impl(Interface):
+    dbu = 0.001
+    grid = 0.005
+
+    def take(self, xs, scale=2, extra=None):
+        if type(xs[0]) != "num" or type(scale) != "num":
+            fail("missing promotion")
+        return xs[0] * scale
+
+    @cell(name="draw")
+    def DRAW(self, xs, scale=2, extra=None):
+        anchor("point", (self.take(xs, scale), 0))

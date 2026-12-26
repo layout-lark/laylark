@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: zero and integral measurements and edge coordinates are continuous
+# expect: success
+# clauses: 6.5, REVIEW-R1 9.5
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = region(box((0, 0), (2, 2)))
+    b = a.moved(4, 0)
+    assert_eq(a.min_distance(a), 0)
+    assert_eq(a.min_distance(b), 2)
+    for value in [a.min_distance(a), a.min_distance(b), a.min_width(), (a | b).min_space()]:
+        assert_eq(type(value), "num")
+    for start, end in a.edges():
+        assert_eq([type(x) for x in start + end], ["num"] * 4)
+    for outer, holes in a.contours():
+        for point in outer:
+            assert_eq([type(x) for x in point], ["num", "num"])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

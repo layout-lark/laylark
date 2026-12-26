@@ -1,0 +1,18 @@
+[package]
+name = "laylark-geom"
+description = "The exact geometry kernel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-diag.workspace = true
+laylark-num.workspace = true
+
+[dev-dependencies]
+laylark-testkit.workspace = true
+
+[lints]
+workspace = true

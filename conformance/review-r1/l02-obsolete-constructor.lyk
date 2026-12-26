@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: gds is no longer predeclared
+# expect: error E3-1
+# clauses: 3.1.4, 7.1.4
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    m = gds(68, 20)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,5 +1,18 @@
-.DS_Store
-Thumbs.db
+# Rust & Cargo
+target/
+impl/target/
+viewer/desktop/target/
+
+# Node & Tauri generated frontend
+node_modules/
+viewer/desktop/gen/
+
+# Static site & package build output
+/dist/
+site/dist/
+
+# Python & OS scratch files
 __pycache__/
 *.py[cod]
-.venv/
+.DS_Store
+Thumbs.db

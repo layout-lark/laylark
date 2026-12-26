@@ -1,0 +1,446 @@
+file|spice|examples/open-pdk/review/ota.spi|0|
+sub|ota|inp,inn,out,vbias,vdd,vss|
+ota/m1|mos|nmos|x,inp,tail,vss|8|l=1/2,m=8,w=3
+ota/m2|mos|nmos|out,inn,tail,vss|8|l=1/2,m=8,w=3
+ota/m3|mos|pmos|x,x,vdd,vdd|4|l=1,m=4,w=3
+ota/m4|mos|pmos|out,x,vdd,vdd|4|l=1,m=4,w=3
+ota/m5|mos|nmos|tail,vbias,vss,vss|8|l=1,m=8,w=3
+file|cdl|examples/open-pdk/review/ota.spi|0|
+sub|ota|inp,inn,out,vbias,vdd,vss|
+ota/M1|mos|nmos|x,inp,tail,vss|8|l=1/2,m=8,w=3
+ota/M2|mos|nmos|out,inn,tail,vss|8|l=1/2,m=8,w=3
+ota/M3|mos|pmos|x,x,vdd,vdd|4|l=1,m=4,w=3
+ota/M4|mos|pmos|out,x,vdd,vdd|4|l=1,m=4,w=3
+ota/M5|mos|nmos|tail,vbias,vss,vss|8|l=1,m=8,w=3
+file|spice|conformance/checker/pair.spi|0|
+sub|pair|a,b|
+pair/m1|mos|mock|a,b,a,a|1|l=1,w=1
+pair/m2|mos|mock|a,b,a,a|1|l=1,w=2
+file|cdl|conformance/checker/pair.spi|0|
+sub|pair|a,b|
+pair/m1|mos|mock|a,b,a,a|1|l=1,w=1
+pair/m2|mos|mock|a,b,a,a|1|l=1,w=2
+file|spice|conformance/flatten/support/lyk_pair.spi|0|
+sub|lyk_unit|a,b|
+lyk_unit/m1|mos|lyk_mos|a,b,a,a|1|l=1,w=1
+sub|lyk_pair|a,b|
+lyk_pair/x1|subckt|lyk_unit|a,b|1|
+lyk_pair/x1/m1|mos|lyk_mos|a,b,a,a|1|l=1,w=1
+lyk_pair/m2|mos|lyk_mos|a,b,a,a|1|l=1,w=1
+file|cdl|conformance/flatten/support/lyk_pair.spi|0|
+sub|lyk_unit|a,b|
+lyk_unit/M1|mos|lyk_mos|a,b,a,a|1|l=1,w=1
+sub|lyk_pair|a,b|
+lyk_pair/X1|subckt|lyk_unit|a,b|1|
+lyk_pair/X1/M1|mos|lyk_mos|a,b,a,a|1|l=1,w=1
+lyk_pair/M2|mos|lyk_mos|a,b,a,a|1|l=1,w=1
+file|spice|conformance/review-r2/support/pair.spi|0|
+sub|pair|a,b|
+pair/m1|mos|mock|a,b,a,a|1|l=1,w=1
+pair/m2|mos|mock|a,b,a,a|1|l=1,w=2
+file|cdl|conformance/review-r2/support/pair.spi|0|
+sub|pair|a,b|
+pair/m1|mos|mock|a,b,a,a|1|l=1,w=1
+pair/m2|mos|mock|a,b,a,a|1|l=1,w=2
+file|spice|conformance/review-r1/support/values.spi|0|root_value=7
+sub|test|a,b|local_value=5
+test/m1|mos|mock|a,b,a,a|3|l=1,m=3,nf=2,w=2
+test/m2|mos|mock|a,b,a,a|1|l=1,nf=5/2,w=2
+test/mbank<2>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+test/mbank<1>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+test/mbank<0>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+file|cdl|conformance/review-r1/support/values.spi|0|root_value=7
+sub|test|a,b|local_value=5
+test/m1|mos|mock|a,b,a,a|3|l=1,m=3,nf=2,w=2
+test/m2|mos|mock|a,b,a,a|1|l=1,nf=5/2,w=2
+test/mbank<2>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+test/mbank<1>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+test/mbank<0>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+file|spectre|conformance/review-r1/support/values.scs|0|root_value=7
+sub|test|a,b|local_value=5
+test/m1|mos|mock|a,b,a,a|3|l=1,m=3,nf=2,w=2
+test/m2|mos|mock|a,b,a,a|1|l=1,nf=5/2,w=2
+test/mbank<2>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+test/mbank<1>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+test/mbank<0>|mos|mock|a,b,a,a|3|l=1,m=3,nf=4,w=2
+file|cdl|impl/crates/laylark-netlist/tests/hierarchy.cdl|0,VSS|
+sub|Top|A,B|trim=3
+Top/Xbank<2>|subckt|Unit|in<2>,B|12|wide=6,w=3,m=2,a=127/5000000,mult=3,par=2,z=1000000
+Top/Xbank<2>/M0|mos|nch|d,g,VSS,VSS|6|as=1/8,l=9/50,m=3,multi=2,w=6
+Top/Xbank<1>|subckt|Unit|in<1>,B|12|wide=6,w=3,m=2,a=127/5000000,mult=3,par=2,z=1000000
+Top/Xbank<1>/M0|mos|nch|d,g,VSS,VSS|6|as=1/8,l=9/50,m=3,multi=2,w=6
+Top/Xbank<0>|subckt|Unit|in<0>,B|12|wide=6,w=3,m=2,a=127/5000000,mult=3,par=2,z=1000000
+Top/Xbank<0>/M0|mos|nch|d,g,VSS,VSS|6|as=1/8,l=9/50,m=3,multi=2,w=6
+sub|Unit|d,g|wide=2,w=1,m=2
+Unit/M0|mos|nch|d,g,VSS,VSS|6|as=1/8,l=9/50,m=3,multi=2,w=2
+doc|spice|docs/spec/appendix-g-spice-cdl.md|0|units_demo.spi|b2c0fb755551fbbb2acdb261823c97fc|
+source|units_demo.spi||0bf8cd8ace87b3a2f1fbbf1926020e17
+sub|si|d,g,s,b|
+si/m0|mos|nmos_mock|d,g,s,b|4|as=1,l=1/2,m=4,nf=2,w=2
+sub|boxed|d,g,s,b|
+boxed/xm0|other|um_mock|d,g,s,b|1|l=1/2,nf=2,w=2
+sub|wrap|d,g,s,b|w=1/500000,l=1/2000000
+wrap/xm0|other|um_mock|d,g,s,b|1|l=1/2,w=2
+sub|top|a,b,c,e|
+top/x1|subckt|wrap|a,b,c,e|1|w=1/250000,l=1/2000000
+top/x1/xm0|other|um_mock|d,g,s,b|1|l=1/2,w=4
+doc|spice|docs/spec/appendix-g-spice-cdl.md|1|continuation.spi|fb11f83a0e9ce76e2dfb5f45bb2abd55|a=1,b=2
+source|continuation.spi||f5ee96a7bfedd5d884484258c0418bd8
+doc|spice|docs/spec/appendix-g-spice-cdl.md|2|scope.spi|e46673ef909c45361d69e55c11785492|trim=1/1000000
+source|scope.spi||ada8d533f87c26ecb8d8264e63b615ae
+mirror/XREF/w|spice:variant-divergence
+doc|spectre|docs/spec/appendix-h-spectre.md|0|sampler.scs,corners.scs|3f10abc4790d330ba51f73cccca278e2|unit_width=1/500000
+source|sampler.scs||2d082f244f4df3eaaf3f149bb2736a24
+source|corners.scs|TT|4d2b9ed2e58d0244b57df22cb2a3ff37
+sub|cap_unit|d,b|w=1/500000
+cap_unit/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=2
+sub|sampler|out<0>,out<1>,out<2>,out<3>,vss|
+sampler/Xbank<3>|subckt|cap_unit|out<0>,vss|4|w=1/500000,m=4
+sampler/Xbank<3>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=2
+sampler/Xbank<2>|subckt|cap_unit|out<1>,vss|4|w=1/500000,m=4
+sampler/Xbank<2>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=2
+sampler/Xbank<1>|subckt|cap_unit|out<2>,vss|4|w=1/500000,m=4
+sampler/Xbank<1>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=2
+sampler/Xbank<0>|subckt|cap_unit|out<3>,vss|4|w=1/500000,m=4
+sampler/Xbank<0>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=2
+doc|spectre|docs/spec/appendix-h-spectre.md|0|ff.scs,corners.scs|9b6a00bd540656a83546ccb0c9d17bf8|unit_width=3/1000000
+source|ff.scs||42d8a51024591ee3e2516aec9eca0f84
+source|corners.scs|FF|4d2b9ed2e58d0244b57df22cb2a3ff37
+sub|cap_unit|d,b|w=3/1000000
+cap_unit/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=3
+sub|sampler|out<0>,out<1>,out<2>,out<3>,vss|
+sampler/Xbank<3>|subckt|cap_unit|out<0>,vss|4|w=3/1000000,m=4
+sampler/Xbank<3>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=3
+sampler/Xbank<2>|subckt|cap_unit|out<1>,vss|4|w=3/1000000,m=4
+sampler/Xbank<2>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=3
+sampler/Xbank<1>|subckt|cap_unit|out<2>,vss|4|w=3/1000000,m=4
+sampler/Xbank<1>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=3
+sampler/Xbank<0>|subckt|cap_unit|out<3>,vss|4|w=3/1000000,m=4
+sampler/Xbank<0>/C0|cap|cmock|d,b|3|c=1/1000000000000,m=3,w=3
+doc|spectre|docs/spec/appendix-h-spectre.md|2|switch.scs,legacy.spi|a3227f7f874d6ef93d6d8b630d512f64|a=1,b=2,diagnostic=1000000,cap_tag=1/1000000000000
+source|switch.scs||45a2c14c55fda8354316580bd363b253
+source|legacy.spi||66e4780ba09ef8f3230645164b5aa44c
+doc|spice|docs/spec/appendix-g-spice-cdl.md|2|resolved.spi|5a019a1f75d48e5058e052ea2d3deb8b|trim_top=1/1000000
+source|resolved.spi||1726536992bbf1510aa948a23bc537af
+sub|mirror|in,out,src,bulk|trim=3/1000000
+mirror/xref|subckt|unit|in,in,src,bulk|1|wide=3/500000,w=3/1000000,l=1/1000000
+mirror/xref/m0|mos|nmos_mock|d,g,s,b|1|l=1,w=3
+sub|unit|d,g,s,b|wide=1/500000,w=1/1000000,l=1/1000000
+unit/m0|mos|nmos_mock|d,g,s,b|1|l=1,w=1
+doc|cdl|docs/cases/06-cdl-input.md|0|mirror.cdl|abcb908d63f41bac92b1432af094e340|trim=1/1000000
+source|mirror.cdl||f3a6558098c66b1a25b268327b4931a9
+mirror/XREF/w|cdl:variant-divergence
+doc|cdl|docs/cases/06-cdl-input.md|0|resolved.cdl|2f15080fa915814e14dee89ac980f58a|trim_top=1/1000000
+source|resolved.cdl||41ed568aa66cbbc5a0e943236dbea470
+sub|mirror|in,out,src,bulk|trim=3/1000000,caller_only=1/200000
+mirror/XREF|subckt|unit|in,in,src,bulk|1|wide=3/500000,w=3/1000000,l=1/1000000
+mirror/XREF/M0|mos|nmock|d,g,s,b|1|l=1/1000000,w=3/1000000
+mirror/XOUT|subckt|unit|out,in,src,bulk|1|wide=3/500000,w=3/1000000,l=1/1000000
+mirror/XOUT/M0|mos|nmock|d,g,s,b|1|l=1/1000000,w=3/1000000
+sub|unit|d,g,s,b|wide=1/500000,w=1/1000000,l=1/1000000
+unit/M0|mos|nmock|d,g,s,b|1|l=1/1000000,w=1/1000000
+doc|cdl|docs/cases/06-cdl-input.md|1|units.cdl|fa63acb2b57bca8ffcdc0c478133f301|
+source|units.cdl||96444535e516b33e0826b776f8c4c1d9
+sub|si|d,g,s,b|
+si/M0|mos|nmock|d,g,s,b|4|l=1/2,m=4,nf=2,unit_width=1/500000,w=2
+sub|native_um|d,g,s,b|
+native_um/XM0|other|nmock_um|d,g,s,b|4|l=1/2,m=4,nf=2,w=2
+sub|adapter|d,g,s,b|w=1/500000,l=1/2000000
+adapter/M0|mos|nmock_um|d,g,s,b|4|l=500000,m=4,nf=2,w=2000000
+doc|cdl|docs/cases/06-cdl-input.md|6|exact.cdl|081c03f5f8af36c1027117f93ddefefb|exact=3/2,irrational=E14-6,mismatch=E14-6
+source|exact.cdl||cc93264c21197901c6ae160f2011e80c
+doc|cdl|docs/cases/06-cdl-input.md|7|suffix.cdl|601841eded77794f32bff9ea163ca2b0|cap=1/1000000000000,res=1000,ratio=5/2
+source|suffix.cdl||b059a0fd9c5b269ae5e87ca440cddf84
+doc|cdl|docs/cases/06-cdl-input.md|8|notes.cdl|58bad5201d5a7e88fbbce6940155c67d|cap=1/1000000000000,res=1000
+source|notes.cdl||3116be2716a7bf4ea521b9c7bca31d6d
+doc|cdl|docs/cases/06-cdl-input.md|9|other.cdl|af1030d22d261c51780022d4d5a5fe36|cap=1/1000000000000,res=1000
+source|other.cdl||426fb5902e684a75190f361000dded50
+doc|spectre|docs/cases/07-spectre-input.md|0|sampler.scs,corners.scs|6a6b05484a06cc8a413f48c98e8e876b|unit_width=1/500000
+source|sampler.scs||f4158c6c6af872d98de9a3314a2b5e76
+source|corners.scs|TT|5c2559c801f1bc195b1f5f0f510af933
+sub|cap_unit|d,b|w=1/500000
+cap_unit/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sub|sampler|out<3>,out<2>,out<1>,out<0>,vss|
+sampler/Xbank<3>|subckt|cap_unit|out<3>,vss|2|w=1/500000,m=2,mult=2
+sampler/Xbank<3>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sampler/Xbank<2>|subckt|cap_unit|out<2>,vss|2|w=1/500000,m=2,mult=2
+sampler/Xbank<2>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sampler/Xbank<1>|subckt|cap_unit|out<1>,vss|2|w=1/500000,m=2,mult=2
+sampler/Xbank<1>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sampler/Xbank<0>|subckt|cap_unit|out<0>,vss|2|w=1/500000,m=2,mult=2
+sampler/Xbank<0>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+doc|spectre|docs/cases/07-spectre-input.md|0|ff.scs,corners.scs|c64c9134c812120904353d9b3b735bf7|unit_width=3/1000000
+source|ff.scs||335f4079d25e125bb7989a225643a5a7
+source|corners.scs|FF|5c2559c801f1bc195b1f5f0f510af933
+sub|cap_unit|d,b|w=3/1000000
+cap_unit/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sub|sampler|out<3>,out<2>,out<1>,out<0>,vss|
+sampler/Xbank<3>|subckt|cap_unit|out<3>,vss|2|w=3/1000000,m=2,mult=2
+sampler/Xbank<3>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sampler/Xbank<2>|subckt|cap_unit|out<2>,vss|2|w=3/1000000,m=2,mult=2
+sampler/Xbank<2>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sampler/Xbank<1>|subckt|cap_unit|out<1>,vss|2|w=3/1000000,m=2,mult=2
+sampler/Xbank<1>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+sampler/Xbank<0>|subckt|cap_unit|out<0>,vss|2|w=3/1000000,m=2,mult=2
+sampler/Xbank<0>/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+doc|spectre|docs/cases/07-spectre-input.md|7|switch.scs,legacy.spi,corners.scs|d531cdbf4856f2f6b85b20841923b297|a=1,b=2,diagnostic=1000000,cap_tag=1/1000000000000,unit_width=1/500000
+source|switch.scs||cc3bf05fa122c2a99cc609bc5de5169c
+source|legacy.spi||9e1c9c1cbb18980719f187065b986105
+source|corners.scs|TT|5c2559c801f1bc195b1f5f0f510af933
+sub|cap_unit|d,b|w=1/500000
+cap_unit/C0|other|cmock|d,b|3|c=1/1000000000000,m=3
+omitted|conformance/review-r1/support/values.spi|spice,cdl|2,1,0
+values||root_value=7
+values|1|local_value=5
+values|3|l=1,m=3,nf=2,w=2
+values|1|l=1,nf=5/2,w=2
+values|3|l=1,m=3,nf=4,w=2
+entry|conformance/checker/h04-devmap.lyk|pair.spi|spice|spice|pair
+entry|conformance/flatten/e21-inst.lyk|support/lyk_pair.spi|spice|spice|lyk_unit,lyk_pair
+entry|conformance/flatten/e22-devmap.lyk|support/lyk_pair.spi|spice|spice|lyk_unit,lyk_pair
+entry|conformance/review-r1/m01-source-scalars.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m02-counts.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m03-direct.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m04-direct.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m05-explicit.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m06-fractional.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m07-guard.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m08-group-index.lyk|support/values.spi|spice|spice|test
+entry|conformance/review-r1/m09-cdl.lyk|support/values.spi|cdl|cdl|test
+entry|conformance/review-r1/m10-spectre.lyk|support/values.scs|spectre|spectre|test
+entry|conformance/review-r1/m11-omitted.lyk|support/values.spi||spice,cdl|test
+entry|conformance/review-r2/l09-netlist-root.lyk|support/pair.spi|spice|spice|pair
+expr	spice	.param x='-2^2'	-4
+expr	spice	.param x='(-2)^2'	4
+expr	spice	.param x='2**3^2'	512
+expr	spice	.param x='2**-3'	1/8
+expr	spice	.param x='0^0'	1
+expr	spice	.param x='1+2*3-4/2'	5
+expr	spice	.param x='1/3+1/6'	1/2
+expr	spice	.param x='3>2'	1
+expr	spice	.param x='2>=2'	1
+expr	spice	.param x='2<3'	1
+expr	spice	.param x='3<=3'	1
+expr	spice	.param x='2==3'	0
+expr	spice	.param x='1!=2'	1
+expr	spice	.param x='!0'	1
+expr	spice	.param x='!!-1'	1
+expr	spice	.param x='0 && (1/0)'	0
+expr	spice	.param x='1 || (1/0)'	1
+expr	spice	.param x='1 && 2'	1
+expr	spice	.param x='0 || -3'	1
+expr	spice	.param x='0 || 1 && 0'	0
+expr	spice	.param x='1 ? 2 : 1/0'	2
+expr	spice	.param x='0 ? 1/0 : 3'	3
+expr	spice	.param x='0 ? 4 : 1 ? 5 : 6'	5
+expr	spice	.param x='1 ? 0 ? 4 : 5 : 6'	5
+expr	spice	.param x='1 ? 3 : x'	3
+expr	spice	.param x='0 && x'	0
+expr	spice	.param x='1 || agauss(1,2,3)'	1
+expr	spice	.param x='sqrt(9/4)'	3/2
+expr	spice	.param x='sqrt(0)'	0
+expr	spice	.param x='pwr(4,1/2)'	2
+expr	spice	.param x='pow(2,3)'	8
+expr	spice	.param x='pwr(8,2/3)'	4
+expr	spice	.param x='(8/27)^(-2/3)'	9/4
+expr	spice	.param x='exp(0)'	1
+expr	spice	.param x='log10(1000)'	3
+expr	spice	.param x='LOG10(1000)'	3
+expr	spice	.param x='log10(.001)'	-3
+expr	spice	.param x='ln(1)'	0
+expr	spice	.param x='log(1)'	0
+expr	spice	.param x='abs(-2)'	2
+expr	spice	.param x='min(3,1,2)'	1
+expr	spice	.param x='max(3,1)'	3
+expr	spice	.param x='int(-2.5)'	-2
+expr	spice	.param x='floor(-2.5)'	-3
+expr	spice	.param x='ceil(2.1)'	3
+expr	spice	.param x='sgn(-4)'	-1
+expr	spice	.param x='sin(0)'	0
+expr	spice	.param x='cos(0)'	1
+expr	spice	.param x='tan(0)'	0
+expr	spice	.param x='atan(0)'	0
+expr	spice	.param x='max(2,min(4,6),1?8:0)'	8
+expr	spice	.param x='sqrt(2)'	E14-6
+expr	spice	.param x='sqrt(2)*sqrt(2)'	E14-6
+expr	spice	.param x='exp(1)'	E14-6
+expr	spice	.param x='sqrt(-1)'	E14-6
+expr	spice	.param x='ln(0)'	E14-6
+expr	spice	.param x='pow(2,1/2)'	E14-6
+expr	spice	.param x='pwr(-8,1/3)'	E14-6
+expr	spice	.param x='1/0'	E14-6
+expr	spice	.param x='0^-1'	E14-6
+expr	spice	.param x='(-8)^(1/3)'	E14-6
+expr	spice	.param x='0^(1/2)'	E14-6
+expr	spice	.param x='agauss(0,1,3)'	E14-6
+expr	spice	.param x='gauss(1)'	E14-6
+expr	spice	.param x='unif(2)'	E14-6
+expr	spice	.param x='aunif(1)'	E14-6
+expr	spice	.param x='foo(1)'	E14-6
+expr	spice	.param x='gone'	E14-6
+expr	spice	.param x='x'	E14-6
+expr	spice	.param x='min()'	E14-6
+expr	spice	.param x='floor(1,2)'	E14-6
+expr	spice	.param x='log10(2)'	E14-6
+expr	spice	.param x='sin(1)'	E14-6
+expr	spice	.param x='cos(1)'	E14-6
+expr	spice	.param x='tan(1)'	E14-6
+expr	spice	.param x='atan(1)'	E14-6
+expr	spice	.param x='SQRT(4)'	2
+expr	spice	.param x='2^3^2 == 512 ? 8 : 0'	8
+expr	cdl	.param x='-2^2'	-4
+expr	cdl	.param x='(-2)^2'	4
+expr	cdl	.param x='2**3^2'	512
+expr	cdl	.param x='2**-3'	1/8
+expr	cdl	.param x='0^0'	1
+expr	cdl	.param x='1+2*3-4/2'	5
+expr	cdl	.param x='1/3+1/6'	1/2
+expr	cdl	.param x='3>2'	1
+expr	cdl	.param x='2>=2'	1
+expr	cdl	.param x='2<3'	1
+expr	cdl	.param x='3<=3'	1
+expr	cdl	.param x='2==3'	0
+expr	cdl	.param x='1!=2'	1
+expr	cdl	.param x='!0'	1
+expr	cdl	.param x='!!-1'	1
+expr	cdl	.param x='0 && (1/0)'	0
+expr	cdl	.param x='1 || (1/0)'	1
+expr	cdl	.param x='1 && 2'	1
+expr	cdl	.param x='0 || -3'	1
+expr	cdl	.param x='0 || 1 && 0'	0
+expr	cdl	.param x='1 ? 2 : 1/0'	2
+expr	cdl	.param x='0 ? 1/0 : 3'	3
+expr	cdl	.param x='0 ? 4 : 1 ? 5 : 6'	5
+expr	cdl	.param x='1 ? 0 ? 4 : 5 : 6'	5
+expr	cdl	.param x='1 ? 3 : x'	3
+expr	cdl	.param x='0 && x'	0
+expr	cdl	.param x='1 || agauss(1,2,3)'	1
+expr	cdl	.param x='sqrt(9/4)'	3/2
+expr	cdl	.param x='sqrt(0)'	0
+expr	cdl	.param x='pwr(4,1/2)'	2
+expr	cdl	.param x='pow(2,3)'	8
+expr	cdl	.param x='pwr(8,2/3)'	4
+expr	cdl	.param x='(8/27)^(-2/3)'	9/4
+expr	cdl	.param x='exp(0)'	1
+expr	cdl	.param x='log10(1000)'	3
+expr	cdl	.param x='LOG10(1000)'	3
+expr	cdl	.param x='log10(.001)'	-3
+expr	cdl	.param x='ln(1)'	0
+expr	cdl	.param x='log(1)'	0
+expr	cdl	.param x='abs(-2)'	2
+expr	cdl	.param x='min(3,1,2)'	1
+expr	cdl	.param x='max(3,1)'	3
+expr	cdl	.param x='int(-2.5)'	-2
+expr	cdl	.param x='floor(-2.5)'	-3
+expr	cdl	.param x='ceil(2.1)'	3
+expr	cdl	.param x='sgn(-4)'	-1
+expr	cdl	.param x='sin(0)'	0
+expr	cdl	.param x='cos(0)'	1
+expr	cdl	.param x='tan(0)'	0
+expr	cdl	.param x='atan(0)'	0
+expr	cdl	.param x='max(2,min(4,6),1?8:0)'	8
+expr	cdl	.param x='sqrt(2)'	E14-6
+expr	cdl	.param x='sqrt(2)*sqrt(2)'	E14-6
+expr	cdl	.param x='exp(1)'	E14-6
+expr	cdl	.param x='sqrt(-1)'	E14-6
+expr	cdl	.param x='ln(0)'	E14-6
+expr	cdl	.param x='pow(2,1/2)'	E14-6
+expr	cdl	.param x='pwr(-8,1/3)'	E14-6
+expr	cdl	.param x='1/0'	E14-6
+expr	cdl	.param x='0^-1'	E14-6
+expr	cdl	.param x='(-8)^(1/3)'	E14-6
+expr	cdl	.param x='0^(1/2)'	E14-6
+expr	cdl	.param x='agauss(0,1,3)'	E14-6
+expr	cdl	.param x='gauss(1)'	E14-6
+expr	cdl	.param x='unif(2)'	E14-6
+expr	cdl	.param x='aunif(1)'	E14-6
+expr	cdl	.param x='foo(1)'	E14-6
+expr	cdl	.param x='gone'	E14-6
+expr	cdl	.param x='x'	E14-6
+expr	cdl	.param x='min()'	E14-6
+expr	cdl	.param x='floor(1,2)'	E14-6
+expr	cdl	.param x='log10(2)'	E14-6
+expr	cdl	.param x='sin(1)'	E14-6
+expr	cdl	.param x='cos(1)'	E14-6
+expr	cdl	.param x='tan(1)'	E14-6
+expr	cdl	.param x='atan(1)'	E14-6
+expr	cdl	.param x='SQRT(4)'	2
+expr	cdl	.param x='2^3^2 == 512 ? 8 : 0'	8
+expr	spectre	parameters x=-2^2	-4
+expr	spectre	parameters x=(-2)^2	4
+expr	spectre	parameters x=2**3^2	512
+expr	spectre	parameters x=2**-3	1/8
+expr	spectre	parameters x=0^0	1
+expr	spectre	parameters x=1+2*3-4/2	5
+expr	spectre	parameters x=1/3+1/6	1/2
+expr	spectre	parameters x=3>2	1
+expr	spectre	parameters x=2>=2	1
+expr	spectre	parameters x=2<3	1
+expr	spectre	parameters x=3<=3	1
+expr	spectre	parameters x=2==3	0
+expr	spectre	parameters x=1!=2	1
+expr	spectre	parameters x=!0	1
+expr	spectre	parameters x=!!-1	1
+expr	spectre	parameters x=0 && (1/0)	0
+expr	spectre	parameters x=1 || (1/0)	1
+expr	spectre	parameters x=1 && 2	1
+expr	spectre	parameters x=0 || -3	1
+expr	spectre	parameters x=0 || 1 && 0	0
+expr	spectre	parameters x=1 ? 2 : 1/0	2
+expr	spectre	parameters x=0 ? 1/0 : 3	3
+expr	spectre	parameters x=0 ? 4 : 1 ? 5 : 6	5
+expr	spectre	parameters x=1 ? 0 ? 4 : 5 : 6	5
+expr	spectre	parameters x=1 ? 3 : x	3
+expr	spectre	parameters x=0 && x	0
+expr	spectre	parameters x=1 || agauss(1,2,3)	1
+expr	spectre	parameters x=sqrt(9/4)	3/2
+expr	spectre	parameters x=sqrt(0)	0
+expr	spectre	parameters x=pwr(4,1/2)	E14-6
+expr	spectre	parameters x=pow(2,3)	8
+expr	spectre	parameters x=pwr(8,2/3)	E14-6
+expr	spectre	parameters x=(8/27)^(-2/3)	9/4
+expr	spectre	parameters x=exp(0)	1
+expr	spectre	parameters x=log10(1000)	3
+expr	spectre	parameters x=LOG10(1000)	E14-6
+expr	spectre	parameters x=log10(.001)	-3
+expr	spectre	parameters x=ln(1)	E14-6
+expr	spectre	parameters x=log(1)	0
+expr	spectre	parameters x=abs(-2)	2
+expr	spectre	parameters x=min(3,1,2)	1
+expr	spectre	parameters x=max(3,1)	3
+expr	spectre	parameters x=int(-2.5)	-2
+expr	spectre	parameters x=floor(-2.5)	-3
+expr	spectre	parameters x=ceil(2.1)	3
+expr	spectre	parameters x=sgn(-4)	-1
+expr	spectre	parameters x=sin(0)	0
+expr	spectre	parameters x=cos(0)	1
+expr	spectre	parameters x=tan(0)	0
+expr	spectre	parameters x=atan(0)	0
+expr	spectre	parameters x=max(2,min(4,6),1?8:0)	8
+expr	spectre	parameters x=sqrt(2)	E14-6
+expr	spectre	parameters x=sqrt(2)*sqrt(2)	E14-6
+expr	spectre	parameters x=exp(1)	E14-6
+expr	spectre	parameters x=sqrt(-1)	E14-6
+expr	spectre	parameters x=ln(0)	E14-6
+expr	spectre	parameters x=pow(2,1/2)	E14-6
+expr	spectre	parameters x=pwr(-8,1/3)	E14-6
+expr	spectre	parameters x=1/0	E14-6
+expr	spectre	parameters x=0^-1	E14-6
+expr	spectre	parameters x=(-8)^(1/3)	E14-6
+expr	spectre	parameters x=0^(1/2)	E14-6
+expr	spectre	parameters x=agauss(0,1,3)	E14-6
+expr	spectre	parameters x=gauss(1)	E14-6
+expr	spectre	parameters x=unif(2)	E14-6
+expr	spectre	parameters x=aunif(1)	E14-6
+expr	spectre	parameters x=foo(1)	E14-6
+expr	spectre	parameters x=gone	E14-6
+expr	spectre	parameters x=x	E14-6
+expr	spectre	parameters x=min()	E14-6
+expr	spectre	parameters x=floor(1,2)	E14-6
+expr	spectre	parameters x=log10(2)	E14-6
+expr	spectre	parameters x=sin(1)	E14-6
+expr	spectre	parameters x=cos(1)	E14-6
+expr	spectre	parameters x=tan(1)	E14-6
+expr	spectre	parameters x=atan(1)	E14-6
+expr	spectre	parameters x=SQRT(4)	E14-6
+expr	spectre	parameters x=2^3^2 == 512 ? 8 : 0	8

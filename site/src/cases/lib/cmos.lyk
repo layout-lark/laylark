@@ -1,0 +1,266 @@
+from __future__ import laylark_0_2
+
+# Shared process interface hierarchy for the open-PDK cases (SKY130, GF180MCU).
+# - Every layer attribute uses the `l_` prefix and holds a named `Layer` value; no integer
+#   metal-stack index (`m1` / `metals[...]`) appears in the interface.
+# - Core CMOS lives in `OpenCmos`; optional metal counts and device capabilities live in
+#   derived `@abstract` sub-interfaces (`Cmos5M`, `Cmos6M`, `HasMim`, `HasPolyRes`, `HasHv`).
+# - Device generators are in-class `@cell` methods whose public signatures contain only
+#   cross-process parameters; concrete implementations may append trailing optional parameters.
+
+_METAL_KEYS = ("w", "s", "area")
+
+
+def _check_metal_entry(t, ly: Layer) -> None:
+    r: dict = t.metal_rules(ly)
+    for k in _METAL_KEYS:
+        if k not in r or r[k] <= 0:
+            fail("metal_rules(" + str(ly) + ") must define positive " + k)
+
+
+def _check_distinct(layers: list[Layer]) -> None:
+    for i in range(len(layers)):
+        for j in range(i + 1, len(layers)):
+            if layers[i] == layers[j]:
+                fail("layers " + str(layers[i]) + " must be distinct")
+
+
+@abstract
+class OpenCmos(BaseTech):
+    """Core CMOS interface: M1-M3 routing, core MOS, abutted MOS strips, taps, guard rings,
+    standard-cell inverter, vias, and implant fill."""
+
+    # Published convention (18.1.6): every generator draws its own minimum n-well; a parent
+    # only adds n-well to join the wells of neighbouring devices.
+    well_contract: str = "generators_draw_own_nwell"
+
+    # Front-end layers (read-only above pcells, except n-well joining).
+    l_nwell: Layer = ABSTRACT
+    l_diff: Layer = ABSTRACT
+    l_tap: Layer = ABSTRACT          # may alias l_diff (e.g. GF180MCU COMP)
+    l_poly: Layer = ABSTRACT
+    l_nimp: Layer = ABSTRACT
+    l_pimp: Layer = ABSTRACT
+
+    # Named public routing metals (guaranteed at least M1-M3 plus top role layer).
+    l_m1: Layer = ABSTRACT
+    l_m2: Layer = ABSTRACT
+    l_m3: Layer = ABSTRACT
+    l_mtop: Layer = ABSTRACT
+
+    # Device-to-device spacings and core parameter minimums (um).
+    diff_s: num = ABSTRACT
+    poly_s: num = ABSTRACT
+    imp_s: num = ABSTRACT
+    sc_site: num = ABSTRACT
+    gate_w_min: num = ABSTRACT
+    gate_l_min: num = ABSTRACT
+
+    # Back-end design rules queried by Layer.
+    def metal_rules(self, ly: Layer) -> dict:
+        """Return {'w', 's', 'area'} in um / um^2 for routing layer `ly`."""
+        ABSTRACT
+
+    def metal_space(self, ly: Layer, width: num = 0, length: num = 0) -> num:
+        """Minimum spacing for layer `ly`, optionally accounting for wide/long metal."""
+        return self.metal_rules(ly)["s"]
+
+    # Implant fill in the current cell (split N/P for clarity; each preserves full keepouts).
+    def fill_nimp(self, area: Box) -> Region:
+        """Fill n+ implant inside `area` within existing n+ implant hull, avoiding keepouts."""
+        ABSTRACT
+
+    def fill_pimp(self, area: Box) -> Region:
+        """Fill p+ implant inside `area` within existing p+ implant hull, avoiding keepouts."""
+        ABSTRACT
+
+    # PDK-owned guard-ring clearance, paired-ring gap, and containment check.
+    def ring_margin(self, route_layers: tuple = ()) -> num:
+        """Safe clearance from enclosed devices to a guard ring's clear inner area."""
+        ABSTRACT
+
+    def ring_pair_gap(self, route_layers: tuple = ()) -> num:
+        """Minimum gap between the clear inner areas of an adjacent p-ring and n-ring."""
+        ABSTRACT
+
+    def ring_fits(self, ring_handle: Placement, devices: tuple, margin: num) -> None:
+        """Verify every placed handle in `devices` stays inside `ring_handle`'s free area."""
+        ABSTRACT
+
+    # Core transistors. `w` is single-finger width in um. `gate`: "t", "b", "tb", or "none".
+    # Local frame: diffusion lower-left at (0, 0). Pins on l_m1: "g" (unless "none"), "s", "d".
+    @cell
+    def NMOS(self, w: num, l: num, nf: int = 1, gate: str = "t") -> Structure:
+        ABSTRACT
+
+    @cell
+    def PMOS(self, w: num, l: num, nf: int = 1, gate: str = "t") -> Structure:
+        ABSTRACT
+
+    # Abutted multi-finger MOS strip primitive (front-end and contacts to l_m1 only; no M2).
+    # `gate`: "t", "b", or a length-`nf` string of "t"/"b" choosing the exit side per finger.
+    # Pins on l_m1: "g0".."g{nf-1}" (one isolated pad per finger), "sd0".."sd{nf}".
+    # Anchors: "axis" = (diffusion_cx, w / 2), "f0".."f{nf-1}" = finger channel centers.
+    @cell
+    def NMOS_STRIP(self, w: num, l: num, nf: int, gate: str = "t") -> Structure:
+        ABSTRACT
+
+    @cell
+    def PMOS_STRIP(self, w: num, l: num, nf: int, gate: str = "t") -> Structure:
+        ABSTRACT
+
+    # Straight tap strips along x, lower-left at (0, 0); pin "b" on l_m1.
+    @cell
+    def PTAP(self, l: num) -> Structure:
+        ABSTRACT
+
+    @cell
+    def NTAP(self, l: num) -> Structure:
+        ABSTRACT
+
+    # Guard rings around box (0, 0)-(w, h) (inside edge of tap) or around a clear Box/Region.
+    # Pin "b" on l_m1; anchors "free" (Box|Region) and "line" (Box for rectangular, Polygon
+    # for rectilinear Region), plus "band_path" (non-zero-width Path on l_m1 centerline).
+    @cell
+    def PRING(self, w: num, h: num) -> Structure:
+        ABSTRACT
+
+    @cell
+    def NRING(self, w: num, h: num) -> Structure:
+        ABSTRACT
+
+    @cell
+    def PRING_AROUND(self, area: Box | Region) -> Structure:
+        ABSTRACT
+
+    @cell
+    def NRING_AROUND(self, area: Box | Region) -> Structure:
+        ABSTRACT
+
+    # Standard-cell inverter: sets bbox (0, 0)-(W, H) via set_bbox() and draws physical prBoundary;
+    # pins A, Y, VDD, VSS on l_m1.
+    @cell
+    def INV(self, nf: int = 1) -> Structure:
+        ABSTRACT
+
+    # Via stack from `l_lo` to `l_hi` centred at (0, 0).
+    # `lo_dir` / `hi_dir` ("h" or "v") set end-enclosure direction on bottom / top landing pads.
+    @cell
+    def VIA(self, l_lo: Layer, l_hi: Layer, lo_dir: str = "h", hi_dir: str = "h") -> Structure:
+        ABSTRACT
+
+    def OpenCmos(self):
+        for v in (self.diff_s, self.poly_s, self.imp_s, self.sc_site,
+                  self.gate_w_min, self.gate_l_min):
+            if v <= 0:
+                fail("core rules and generator minimums must be positive")
+        _check_distinct([self.l_nwell, self.l_diff, self.l_poly, self.l_nimp, self.l_pimp,
+                         self.l_m1, self.l_m2, self.l_m3])
+        for ly in (self.l_m1, self.l_m2, self.l_m3, self.l_mtop):
+            _check_metal_entry(self, ly)
+
+
+@abstract
+class Cmos5M(OpenCmos):
+    """CMOS process with at least five routing metals (M1-M5)."""
+
+    l_m4: Layer = ABSTRACT
+    l_m5: Layer = ABSTRACT
+
+    def Cmos5M(self):
+        _check_distinct([self.l_m1, self.l_m2, self.l_m3, self.l_m4, self.l_m5])
+        _check_metal_entry(self, self.l_m4)
+        _check_metal_entry(self, self.l_m5)
+
+
+@abstract
+class Cmos6M(Cmos5M):
+    """CMOS process with at least six routing metals (M1-M6)."""
+
+    l_m6: Layer = ABSTRACT
+
+    def Cmos6M(self):
+        _check_distinct([self.l_m1, self.l_m2, self.l_m3, self.l_m4, self.l_m5, self.l_m6])
+        _check_metal_entry(self, self.l_m6)
+
+
+@abstract
+class HasMim(OpenCmos):
+    """Capability sub-interface for MIM capacitors."""
+
+    l_mim_bot: Layer = ABSTRACT      # bottom-plate metal layer
+    l_mim_pin: Layer = ABSTRACT      # pin/routing metal layer one level above top plate
+    mim_w_min: num = ABSTRACT
+    mim_bot_s: num = ABSTRACT
+
+    @cell
+    def MIM(self, w: num, h: num) -> Structure:
+        ABSTRACT
+
+    def HasMim(self):
+        if self.mim_w_min <= 0 or self.mim_bot_s < 0:
+            fail("MIM minimums must be positive and spacing non-negative")
+        if self.l_mim_bot == self.l_mim_pin:
+            fail("l_mim_bot and l_mim_pin must be distinct")
+        _check_metal_entry(self, self.l_mim_bot)
+        _check_metal_entry(self, self.l_mim_pin)
+
+
+@abstract
+class HasPolyRes(OpenCmos):
+    """Capability sub-interface for unsalicided precision poly resistors."""
+
+    pres_widths: tuple = ()          # fixed allowed widths; empty means any >= pres_w_min
+    pres_w_min: num = ABSTRACT
+
+    @cell
+    def PRES(self, w: num, l: num, n: int = 1) -> Structure:
+        ABSTRACT
+
+    def HasPolyRes(self):
+        if self.pres_w_min <= 0:
+            fail("pres_w_min must be positive")
+
+
+@abstract
+class HasHv(OpenCmos):
+    """Capability sub-interface for thick-oxide / high-voltage devices."""
+
+    hv_gate_l_min: num = ABSTRACT
+
+    def hv_pair_offset(self, core_cell: Structure, hv_cell: Structure) -> num:
+        """Minimum x shift placing `hv_cell` to the right of `core_cell` under class rules."""
+        ABSTRACT
+
+    @cell
+    def NMOS_HV(self, w: num, l: num, nf: int = 1, gate: str = "t") -> Structure:
+        ABSTRACT
+
+    @cell
+    def PMOS_HV(self, w: num, l: num, nf: int = 1, gate: str = "t") -> Structure:
+        ABSTRACT
+
+    @cell
+    def PTAP_HV(self, l: num) -> Structure:
+        ABSTRACT
+
+    @cell
+    def NTAP_HV(self, l: num) -> Structure:
+        ABSTRACT
+
+    @cell
+    def INV_HV(self, nf: int = 1) -> Structure:
+        ABSTRACT
+
+    def HasHv(self):
+        if self.hv_gate_l_min <= 0:
+            fail("hv_gate_l_min must be positive")
+
+
+@abstract
+class FullCmos(HasMim, HasPolyRes, HasHv):
+    """Convenience interface combining MIM, precision poly resistor, and HV capabilities."""
+    pass
+
+
+tech_interface = OpenCmos

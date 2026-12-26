@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: a zero denominator in num text is invalid input
+# expect: error E2-10
+# clauses: REVIEW-R1 3.5
+# ruling: provisional, L2-2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    x = num("1/0")  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

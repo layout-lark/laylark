@@ -1,0 +1,6 @@
+{
+  "format": "laylark-layer-styles/1",
+  "title": "Project configuration of the pixel tests: use features.styles.json as the PDK level",
+  "use": ["features.styles.json"],
+  "layers": []
+}

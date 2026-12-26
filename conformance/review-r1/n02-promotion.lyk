@@ -1,0 +1,32 @@
+from __future__ import laylark_0_2
+# title: assignment, argument and return promotion retain the original int
+# expect: success
+# clauses: 2.2.1
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class Scale:
+    width: num = 4
+
+def kind(x: num) -> str:
+    return type(x)
+
+def convert() -> num:
+    return 3
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    source = 3
+    x: num = source
+    assert_eq(type(x), "num")
+    assert_eq(type(source), "int")
+    assert_eq(type(Scale.width), "num")
+    assert_eq(kind(3), "num")
+    assert_eq(type(convert()), "num")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

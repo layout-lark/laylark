@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: arguments after an unknown keyword are not run either
+# expect: error E5-4
+# clauses: 5.6.2
+# ruling: entry argument shape, lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(  # <- error
+    tech=lyk_Tech,
+    gds_roots=[],
+    dbu=1 // 0,
+    grid=0.005
+)
+def lyk_entry():
+    place(TOP())

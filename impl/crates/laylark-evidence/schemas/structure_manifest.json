@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "structure_manifest.json",
+  "$ref": "appendix-e.json#/$defs/structure_manifest"
+}

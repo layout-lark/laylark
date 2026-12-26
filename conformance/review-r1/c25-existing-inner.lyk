@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: an existing untagged inner list cannot acquire a label retroactively
+# expect: error E2-2
+# clauses: REVIEW-R1 3.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    inner = [1]
+    xs: list[list[int]] = [inner]  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

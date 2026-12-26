@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 3)), layer=U)
+    place(box((9, 0), (12, 3)), layer=M)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=2)
+    assert_keepout(M, box((3, 1), (4, 2)), "global", name="disjoint")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

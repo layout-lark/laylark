@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: direct literals and comprehensions acquire the formal list tag
+# expect: success
+# clauses: 2.4.6, 3.4.3, R8-4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def accept(xs: list[num]):
+    return xs
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    for xs in [accept([1, 2]), accept(xs=[i for i in range(2)])]:
+        assert_eq([type(v) for v in xs], ["num", "num"])
+        xs.append(3)
+        assert_eq(type(xs[-1]), "num")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

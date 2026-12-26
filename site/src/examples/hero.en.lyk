@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+
+M1, VIA = layer(31, 0), layer(41, 0)    # invented layers
+M2, RING = layer(32, 0), layer(60, 0)
+
+class Demo(BaseTech):                   # invented process
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="finger_h{floor(h * 1000)}nm", tech=BaseTech)
+def FINGER(h):
+    place(box((0, 0), (0.4, h)), layer=M1)
+    place(box((0.1, h - 0.3), (0.3, h - 0.1)), layer=VIA)
+
+@cell(name="comb_n{n}", tech=BaseTech)
+def COMB(n, h=3, pitch=0.9):
+    f = FINGER(h)                       # generate once
+    for i in range(n):
+        place(f, x=i * pitch)           # place n references
+    bb = region(M1).bbox()              # read back placed M1
+    x0, x1 = bb.lower_left[0], bb.upper_right[0]
+    place(box((x0, h - 0.4), (x1, h)), layer=M2)
+    keep = bb.grow(0.6)
+    # ring: region with a hole
+    place(keep.grow(0.5) - keep, layer=RING)
+
+@entry(libname="comb_demo", tech=Demo,
+       dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(COMB(n=6))                    # write output root

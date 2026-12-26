@@ -1,0 +1,510 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/string.star lines 1-495 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_ne", "assert_true", "assert_fail")
+# Tests of Starlark 'string'
+# option:set
+
+
+
+# raw string literals:
+assert_eq(r"a\bc", "a\\bc", at="L7")
+
+# truth
+assert_true("abc", at="L10")
+
+assert_true(not "", at="L12")
+
+# str + str
+assert_eq("a" + "b" + "c", "abc", at="L15")
+
+# str * int,  int * str
+assert_eq("abc" * 0, "", at="L18")
+assert_eq("abc" * -1, "", at="L19")
+assert_eq("abc" * 1, "abc", at="L20")
+assert_eq("abc" * 5, "abcabcabcabcabc", at="L21")
+assert_eq(0 * "abc", "", at="L22")
+assert_eq(-1 * "abc", "", at="L23")
+assert_eq(1 * "abc", "abc", at="L24")
+assert_eq(5 * "abc", "abcabcabcabcabc", at="L25")
+
+
+
+
+# len
+assert_eq(len("Hello, 世界!"), 10, at="L31")
+assert_eq(len("𐐷"), 1, at="L32")  # U+10437 has a 4-byte UTF-8 encoding (and a 2-code UTF-16 encoding)
+
+# chr & ord
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# string.codepoint_ords
+
+
+
+
+
+
+
+
+# string.codepoints
+
+
+
+
+
+
+
+
+# string.elem_ords
+
+
+
+
+
+
+
+
+# string.elems (1-byte substrings, which are invalid text)
+assert_eq(type("abcЙ😿".elems()), "string.elems", at="L77")
+assert_eq(str("abcЙ😿".elems()), '"abc\\u0419\\U0001f63f".elems()', at="L78")
+assert_eq(repr(list("abcЙ😿".elems())), r'["a", "b", "c", "\u0419", "\U0001f63f"]', at="L79")
+
+
+
+assert_eq(repr(list(("A" + "😿Z"[1:]).elems())), r'["A", "Z"]', at="L83")
+
+
+
+assert_eq(list("".elems()), [], at="L87")
+
+
+
+# indexing, x[i]
+assert_eq("Hello, 世界!"[0], "H", at="L92")
+assert_eq(repr("Hello, 世界!"[7]), r'"\u4e16"', at="L93")  # (invalid text)
+assert_eq("Hello, 世界!"[9], "!", at="L94")
+
+assert_eq("abc"[-3], "a", at="L96")
+assert_eq("abc"[-2], "b", at="L97")
+assert_eq("abc"[-1], "c", at="L98")
+assert_eq("abc"[0], "a", at="L99")
+assert_eq("abc"[1], "b", at="L100")
+assert_eq("abc"[2], "c", at="L101")
+
+
+# x[i] = ...
+def f():
+    "abc"[1] = "B"
+
+
+
+# slicing, x[i:j]
+assert_eq("abc"[:], "abc", at="L111")
+assert_eq("abc"[-4:], "abc", at="L112")
+assert_eq("abc"[-3:], "abc", at="L113")
+assert_eq("abc"[-2:], "bc", at="L114")
+assert_eq("abc"[-1:], "c", at="L115")
+assert_eq("abc"[0:], "abc", at="L116")
+assert_eq("abc"[1:], "bc", at="L117")
+assert_eq("abc"[2:], "c", at="L118")
+assert_eq("abc"[3:], "", at="L119")
+assert_eq("abc"[4:], "", at="L120")
+assert_eq("abc"[:-4], "", at="L121")
+assert_eq("abc"[:-3], "", at="L122")
+assert_eq("abc"[:-2], "a", at="L123")
+assert_eq("abc"[:-1], "ab", at="L124")
+assert_eq("abc"[:0], "", at="L125")
+assert_eq("abc"[:1], "a", at="L126")
+assert_eq("abc"[:2], "ab", at="L127")
+assert_eq("abc"[:3], "abc", at="L128")
+assert_eq("abc"[:4], "abc", at="L129")
+assert_eq("abc"[1:2], "b", at="L130")
+assert_eq("abc"[2:1], "", at="L131")
+assert_eq(repr("😿"[:1]), r'"\U0001f63f"', at="L132")  # (invalid text)
+
+# non-unit strides
+assert_eq("abcd"[0:4:1], "abcd", at="L135")
+assert_eq("abcd"[::2], "ac", at="L136")
+assert_eq("abcd"[1::2], "bd", at="L137")
+assert_eq("abcd"[4:0:-1], "dcb", at="L138")
+assert_eq("banana"[7::-2], "aaa", at="L139")
+assert_eq("banana"[6::-2], "aaa", at="L140")
+assert_eq("banana"[5::-2], "aaa", at="L141")
+assert_eq("banana"[4::-2], "nnb", at="L142")
+assert_eq("banana"[::-1], "ananab", at="L143")
+assert_eq("banana"[None:None:-2], "aaa", at="L144")
+
+
+
+
+# in, not in
+assert_true("oo" in "food", at="L150")
+assert_true("ox" not in "food", at="L151")
+assert_true("" in "food", at="L152")
+assert_true("" in "", at="L153")
+
+
+
+# ==, !=
+assert_eq("hello", "he" + "llo", at="L158")
+assert_ne("hello", "Hello", at="L159")
+
+# hash must follow java.lang.String.hashCode.
+wanthash = {
+    "": 0,
+    "\0" * 100: 0,
+    "hello": 99162322,
+    "world": 113318802,
+    "Hello, 世界!": 417292677,
+}
+gothash = {s: hash(s) for s in wanthash}
+assert_eq(gothash, wanthash, at="L170")
+
+# TODO(adonovan): ordered comparisons
+
+# string % tuple formatting
+assert_eq("A" % (), "A", at="L175")
+assert_eq("A %d %x Z" % (123, 456), "A 123 1c8 Z", at="L176")
+
+
+assert_eq("%s %r" % ("hi", "hi"), 'hi "hi"', at="L179")  # TODO(adonovan): use ''-quotation
+assert_eq("%%d %d" % 1, "%d 1", at="L180")
+
+
+
+
+# %c
+
+
+
+
+
+
+
+
+
+# TODO(adonovan): more tests
+
+# str.format
+assert_eq("a{}b".format(123), "a123b", at="L198")
+assert_eq("a{}b{}c{}d{}".format(1, 2, 3, 4), "a1b2c3d4", at="L199")
+assert_eq("a{{b".format(), "a{b", at="L200")
+assert_eq("a}}b".format(), "a}b", at="L201")
+assert_eq("a{{b}}c".format(), "a{b}c", at="L202")
+assert_eq("a{x}b{y}c{}".format(1, x = 2, y = 3), "a2b3c1", at="L203")
+
+
+
+
+
+assert_eq("{0000000000001}".format(0, 1), "1", at="L209")
+assert_eq("{012}".format(*range(100)), "12", at="L210")  # decimal, despite leading zeros
+
+
+
+assert_eq("a{010}b".format(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), "a10b", at="L214")  # index is decimal
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# str.split, str.rsplit
+assert_eq("a.b.c.d".split("."), ["a", "b", "c", "d"], at="L230")
+assert_eq("a.b.c.d".rsplit("."), ["a", "b", "c", "d"], at="L231")
+assert_eq("a.b.c.d".split(".", -1), ["a", "b", "c", "d"], at="L232")
+assert_eq("a.b.c.d".rsplit(".", -1), ["a", "b", "c", "d"], at="L233")
+assert_eq("a.b.c.d".split(".", 0), ["a.b.c.d"], at="L234")
+assert_eq("a.b.c.d".rsplit(".", 0), ["a.b.c.d"], at="L235")
+assert_eq("a.b.c.d".split(".", 1), ["a", "b.c.d"], at="L236")
+assert_eq("a.b.c.d".rsplit(".", 1), ["a.b.c", "d"], at="L237")
+assert_eq("a.b.c.d".split(".", 2), ["a", "b", "c.d"], at="L238")
+assert_eq("a.b.c.d".rsplit(".", 2), ["a.b", "c", "d"], at="L239")
+assert_eq("  ".split("."), ["  "], at="L240")
+assert_eq("  ".rsplit("."), ["  "], at="L241")
+
+# {,r}split on white space:
+assert_eq(" a bc\n  def \t  ghi".split(), ["a", "bc", "def", "ghi"], at="L244")
+assert_eq(" a bc\n  def \t  ghi".split(None), ["a", "bc", "def", "ghi"], at="L245")
+assert_eq(" a bc\n  def \t  ghi".split(None, 0), ["a bc\n  def \t  ghi"], at="L246")
+assert_eq(" a bc\n  def \t  ghi".rsplit(None, 0), [" a bc\n  def \t  ghi"], at="L247")
+assert_eq(" a bc\n  def \t  ghi".split(None, 1), ["a", "bc\n  def \t  ghi"], at="L248")
+assert_eq(" a bc\n  def \t  ghi".rsplit(None, 1), [" a bc\n  def", "ghi"], at="L249")
+assert_eq(" a bc\n  def \t  ghi".split(None, 2), ["a", "bc", "def \t  ghi"], at="L250")
+assert_eq(" a bc\n  def \t  ghi".rsplit(None, 2), [" a bc", "def", "ghi"], at="L251")
+assert_eq(" a bc\n  def \t  ghi".split(None, 3), ["a", "bc", "def", "ghi"], at="L252")
+assert_eq(" a bc\n  def \t  ghi".rsplit(None, 3), [" a", "bc", "def", "ghi"], at="L253")
+assert_eq(" a bc\n  def \t  ghi".split(None, 4), ["a", "bc", "def", "ghi"], at="L254")
+assert_eq(" a bc\n  def \t  ghi".rsplit(None, 4), ["a", "bc", "def", "ghi"], at="L255")
+assert_eq(" a bc\n  def \t  ghi".rsplit(None, 5), ["a", "bc", "def", "ghi"], at="L256")
+
+assert_eq(" a bc\n  def \t  ghi ".split(None, 0), ["a bc\n  def \t  ghi "], at="L258")
+assert_eq(" a bc\n  def \t  ghi ".rsplit(None, 0), [" a bc\n  def \t  ghi"], at="L259")
+assert_eq(" a bc\n  def \t  ghi ".split(None, 1), ["a", "bc\n  def \t  ghi "], at="L260")
+assert_eq(" a bc\n  def \t  ghi ".rsplit(None, 1), [" a bc\n  def", "ghi"], at="L261")
+
+# Observe the algorithmic difference when splitting on spaces versus other delimiters.
+assert_eq("--aa--bb--cc--".split("-", 0), ["--aa--bb--cc--"], at="L264")  # contrast this
+assert_eq("  aa  bb  cc  ".split(None, 0), ["aa  bb  cc  "], at="L265")  #  with this
+assert_eq("--aa--bb--cc--".rsplit("-", 0), ["--aa--bb--cc--"], at="L266")  # ditto this
+assert_eq("  aa  bb  cc  ".rsplit(None, 0), ["  aa  bb  cc"], at="L267")  #  and this
+
+#
+assert_eq("--aa--bb--cc--".split("-", 1), ["", "-aa--bb--cc--"], at="L270")
+assert_eq("--aa--bb--cc--".rsplit("-", 1), ["--aa--bb--cc-", ""], at="L271")
+assert_eq("  aa  bb  cc  ".split(None, 1), ["aa", "bb  cc  "], at="L272")
+assert_eq("  aa  bb  cc  ".rsplit(None, 1), ["  aa  bb", "cc"], at="L273")
+
+#
+assert_eq("--aa--bb--cc--".split("-", -1), ["", "", "aa", "", "bb", "", "cc", "", ""], at="L276")
+assert_eq("--aa--bb--cc--".rsplit("-", -1), ["", "", "aa", "", "bb", "", "cc", "", ""], at="L277")
+assert_eq("  aa  bb  cc  ".split(None, -1), ["aa", "bb", "cc"], at="L278")
+assert_eq("  aa  bb  cc  ".rsplit(None, -1), ["aa", "bb", "cc"], at="L279")
+assert_eq("  ".split(None), [], at="L280")
+assert_eq("  ".rsplit(None), [], at="L281")
+
+assert_eq("localhost:80".rsplit(":", 1)[-1], "80", at="L283")
+
+# str.splitlines
+assert_eq("\nabc\ndef".splitlines(), ["", "abc", "def"], at="L286")
+assert_eq("\nabc\ndef".splitlines(True), ["\n", "abc\n", "def"], at="L287")
+assert_eq("\nabc\ndef\n".splitlines(), ["", "abc", "def"], at="L288")
+assert_eq("\nabc\ndef\n".splitlines(True), ["\n", "abc\n", "def\n"], at="L289")
+assert_eq("".splitlines(), [], at="L290")  #
+assert_eq("".splitlines(True), [], at="L291")  #
+assert_eq("a".splitlines(), ["a"], at="L292")
+assert_eq("a".splitlines(True), ["a"], at="L293")
+assert_eq("\n".splitlines(), [""], at="L294")
+assert_eq("\n".splitlines(True), ["\n"], at="L295")
+assert_eq("a\n".splitlines(), ["a"], at="L296")
+assert_eq("a\n".splitlines(True), ["a\n"], at="L297")
+assert_eq("a\n\nb".splitlines(), ["a", "", "b"], at="L298")
+assert_eq("a\n\nb".splitlines(True), ["a\n", "\n", "b"], at="L299")
+assert_eq("a\nb\nc".splitlines(), ["a", "b", "c"], at="L300")
+assert_eq("a\nb\nc".splitlines(True), ["a\n", "b\n", "c"], at="L301")
+assert_eq("a\nb\nc\n".splitlines(), ["a", "b", "c"], at="L302")
+assert_eq("a\nb\nc\n".splitlines(True), ["a\n", "b\n", "c\n"], at="L303")
+
+# str.{,l,r}strip
+assert_eq(" \tfoo\n ".strip(), "foo", at="L306")
+assert_eq(" \tfoo\n ".lstrip(), "foo\n ", at="L307")
+assert_eq(" \tfoo\n ".rstrip(), " \tfoo", at="L308")
+assert_eq(" \tfoo\n ".strip(""), " \tfoo\n ", at="L309")
+assert_eq(" \tfoo\n ".lstrip(""), " \tfoo\n ", at="L310")
+assert_eq(" \tfoo\n ".rstrip(""), " \tfoo\n ", at="L311")
+assert_eq("blah.h".strip("b.h"), "la", at="L312")
+assert_eq("blah.h".lstrip("b.h"), "lah.h", at="L313")
+assert_eq("blah.h".rstrip("b.h"), "bla", at="L314")
+
+# str.count
+assert_eq("banana".count("a"), 3, at="L317")
+assert_eq("banana".count("a", 2), 2, at="L318")
+assert_eq("banana".count("a", -4, -2), 1, at="L319")
+assert_eq("banana".count("a", 1, 4), 2, at="L320")
+assert_eq("banana".count("a", 0, -100), 0, at="L321")
+
+# str.{starts,ends}with
+assert_true("foo".endswith("oo"), at="L324")
+assert_true(not "foo".endswith("x"), at="L325")
+assert_true("foo".startswith("fo"), at="L326")
+assert_true(not "foo".startswith("x"), at="L327")
+
+
+#
+assert_true("abc".startswith(("a", "A")), at="L331")
+assert_true("ABC".startswith(("a", "A")), at="L332")
+assert_true(not "ABC".startswith(("b", "B")), at="L333")
+
+
+
+#
+assert_true("abc".endswith(("c", "C")), at="L338")
+assert_true("ABC".endswith(("c", "C")), at="L339")
+assert_true(not "ABC".endswith(("b", "B")), at="L340")
+
+
+
+# start/end
+assert_true("abc".startswith("bc", 1), at="L345")
+assert_true(not "abc".startswith("b", 999), at="L346")
+assert_true("abc".endswith("ab", None, -1), at="L347")
+assert_true(not "abc".endswith("b", None, -999), at="L348")
+
+# str.replace
+assert_eq("banana".replace("a", "o", 1), "bonana", at="L351")
+assert_eq("banana".replace("a", "o"), "bonono", at="L352")
+# TODO(adonovan): more tests
+
+# str.{,r}find
+assert_eq("foofoo".find("oo"), 1, at="L356")
+assert_eq("foofoo".find("ox"), -1, at="L357")
+assert_eq("foofoo".find("oo", 2), 4, at="L358")
+assert_eq("foofoo".rfind("oo"), 4, at="L359")
+assert_eq("foofoo".rfind("ox"), -1, at="L360")
+assert_eq("foofoo".rfind("oo", 1, 4), 1, at="L361")
+assert_eq("foofoo".find(""), 0, at="L362")
+assert_eq("foofoo".rfind(""), 6, at="L363")
+
+# str.{,r}partition
+assert_eq("foo/bar/wiz".partition("/"), ("foo", "/", "bar/wiz"), at="L366")
+assert_eq("foo/bar/wiz".rpartition("/"), ("foo/bar", "/", "wiz"), at="L367")
+assert_eq("foo/bar/wiz".partition("."), ("foo/bar/wiz", "", ""), at="L368")
+assert_eq("foo/bar/wiz".rpartition("."), ("", "", "foo/bar/wiz"), at="L369")
+
+
+
+assert_eq("?".join(["foo", "a/b/c.go".rpartition("/")[0]]), "foo?a/b", at="L373")
+
+# str.is{alpha,...}
+def test_predicates():
+    predicates = ["alnum", "alpha", "digit", "lower", "space", "title", "upper"]
+    table = {
+        "Hello, World!": "title",
+        "hello, world!": "lower",
+        "base64": "alnum lower",
+        "HAL-9000": "upper",
+        "Catch-22": "title",
+        "": "",
+        "\n\t\r": "space",
+        "abc": "alnum alpha lower",
+        "ABC": "alnum alpha upper",
+        "123": "alnum digit",
+        "ǄǇ": "alnum alpha upper",
+        "ǅǈ": "alnum alpha",
+        "ǅ ǈ": "title",
+        "ǆǉ": "alnum alpha lower",
+    }
+    for str, want in table.items():
+        got = " ".join([name for name, ok in [("alnum", str.isalnum()), ("alpha", str.isalpha()), ("digit", str.isdigit()), ("lower", str.islower()), ("space", str.isspace()), ("title", str.istitle()), ("upper", str.isupper())] if ok])
+        if got != want:
+            assert_fail("%r matched [%s], want [%s]" % (str, got, want), at="L397")
+
+test_predicates()
+
+# Strings are not iterable.
+# ok
+assert_eq(len("abc"), 3, at="L403")  # len
+assert_true("a" in "abc", at="L404")  # str in str
+assert_eq("abc"[1], "b", at="L405")  # indexing
+
+# not ok
+def for_string():
+    for x in "abc":
+        pass
+
+def args(*args):
+    return args
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# str.join
+assert_eq(",".join([]), "", at="L433")
+assert_eq(",".join(["a"]), "a", at="L434")
+assert_eq(",".join(["a", "b"]), "a,b", at="L435")
+assert_eq(",".join(["a", "b", "c"]), "a,b,c", at="L436")
+assert_eq(",".join(("a", "b", "c")), "a,b,c", at="L437")
+assert_eq("".join(("a", "b", "c")), "abc", at="L438")
+
+
+
+# TODO(adonovan): tests for: {,r}index
+
+# str.capitalize
+assert_eq("hElLo, WoRlD!".capitalize(), "Hello, world!", at="L445")
+assert_eq("por qué".capitalize(), "Por qué", at="L446")
+assert_eq("¿Por qué?".capitalize(), "¿por qué?", at="L447")
+
+# str.lower
+assert_eq("hElLo, WoRlD!".lower(), "hello, world!", at="L450")
+assert_eq("por qué".lower(), "por qué", at="L451")
+assert_eq("¿Por qué?".lower(), "¿por qué?", at="L452")
+assert_eq("ǇUBOVIĆ".lower(), "ǉubović", at="L453")
+assert_true("ǆenan ǉubović".islower(), at="L454")
+
+# str.upper
+assert_eq("hElLo, WoRlD!".upper(), "HELLO, WORLD!", at="L457")
+assert_eq("por qué".upper(), "POR QUÉ", at="L458")
+assert_eq("¿Por qué?".upper(), "¿POR QUÉ?", at="L459")
+assert_eq("ǉubović".upper(), "ǇUBOVIĆ", at="L460")
+assert_true("ǄENAN ǇUBOVIĆ".isupper(), at="L461")
+
+# str.title
+assert_eq("hElLo, WoRlD!".title(), "Hello, World!", at="L464")
+assert_eq("por qué".title(), "Por Qué", at="L465")
+assert_eq("¿Por qué?".title(), "¿Por Qué?", at="L466")
+assert_eq("ǉubović".title(), "ǈubović", at="L467")
+assert_true("ǅenan ǈubović".istitle(), at="L468")
+assert_true(not "Ǆenan Ǉubović".istitle(), at="L469")
+
+# method spell check
+
+
+
+
+
+# removesuffix
+assert_eq("Apricot".removesuffix("cot"), "Apri", at="L478")
+assert_eq("Apricot".removesuffix("Cot"), "Apricot", at="L479")
+assert_eq("Apricot".removesuffix("t"), "Aprico", at="L480")
+assert_eq("a".removesuffix(""), "a", at="L481")
+assert_eq("".removesuffix(""), "", at="L482")
+assert_eq("".removesuffix("a"), "", at="L483")
+assert_eq("Apricot".removesuffix("co"), "Apricot", at="L484")
+assert_eq("Apricotcot".removesuffix("cot"), "Apricot", at="L485")
+
+# removeprefix
+assert_eq("Apricot".removeprefix("Apr"), "icot", at="L488")
+assert_eq("Apricot".removeprefix("apr"), "Apricot", at="L489")
+assert_eq("Apricot".removeprefix("A"), "pricot", at="L490")
+assert_eq("a".removeprefix(""), "a", at="L491")
+assert_eq("".removeprefix(""), "", at="L492")
+assert_eq("".removeprefix("a"), "", at="L493")
+assert_eq("Apricot".removeprefix("pr"), "Apricot", at="L494")
+assert_eq("AprApricot".removeprefix("Apr"), "Apricot", at="L495")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

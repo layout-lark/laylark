@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: a user attribute named boundary_output has no projection semantics
+# expect: success
+# clauses: R2 item 1
+# gds: structures top
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class Custom(Process):
+    boundary_output = layer(25, 0)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    set_bbox(box((0, 0), (2, 2)))
+
+@entry(tech=Custom, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

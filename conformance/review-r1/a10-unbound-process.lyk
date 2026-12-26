@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a missing process attribute fails even in the unselected process
+# expect: error E2-12
+# clauses: 3.7.5, REVIEW-R1 4.2
+# where: unspecified
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Interface(BaseTech):
+    metal = ABSTRACT
+
+class Other(Interface):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    fail("entry must not run")

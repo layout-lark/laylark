@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: the concrete view permits a private tail
+# expect: success
+# clauses: 18.2.4, 18.4.3, 18.4.4
+load("./testlib.lyk", "assert_eq")
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+@cell(name="top", tech=Alpha)
+def TOP():
+    maker = tech().DEVICE
+    a = maker(3, sd_l=1)
+    assert_eq(a.bbox().width, 4)
+    assert_eq(tech().width(3, 1), 4)
+    place(a)
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

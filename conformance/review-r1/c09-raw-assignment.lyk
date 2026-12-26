@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: even an empty raw list cannot acquire a tag by assignment
+# expect: error E2-2
+# clauses: 2.4
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    raw = []
+    xs: list[int] = raw  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

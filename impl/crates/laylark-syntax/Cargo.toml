@@ -1,0 +1,19 @@
+[package]
+name = "laylark-syntax"
+description = "The lossless front end: lexer, concrete and abstract syntax trees, name resolution"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-diag.workspace = true
+laylark-num.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+laylark-testkit.workspace = true
+
+[lints]
+workspace = true

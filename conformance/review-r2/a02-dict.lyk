@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: dict literals and comprehensions carry promoted values
+# expect: success
+# clauses: 2.4.6, 3.4.3, R8-4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def accept(d: dict[str, num]):
+    return d
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = accept({"x": 1})
+    b = accept(d={k: 2 for k in ["y"]})
+    assert_eq(type(a["x"]), "num")
+    assert_eq(type(b["y"]), "num")
+    b["z"] = 3
+    assert_eq(type(b["z"]), "num")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

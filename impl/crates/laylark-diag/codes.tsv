@@ -1,0 +1,137 @@
+# The registry of Laylark error codes: spec 20.3.2, one line per code, in chapter and
+# sequence order. Columns, separated by one tab: code, status (active or retired), the
+# defining sections of the spec, and a short English title. build.rs turns it into the
+# constants of laylark_diag::codes; tests/registry.rs checks it against the spec and the
+# prototype. A code is never renumbered or reused (spec 20.2.1): a retired code keeps its
+# line, a new code is added after the last one of its chapter.
+code	status	sections	title
+E1-1	active	1.1.2, 1.5.2	file marker missing, malformed or unsupported language version
+E1-2	active	1.1.1, 1.2.1-1.2.2, 1.2.4	lexical error
+E1-3	active	1.2.3, 1.3.3, 1.4.3, 4.3.1	syntax error
+E1-4	active	1.3.1, 5.2.2	illegal decorator position
+E1-5	active	1.1.2, 1.2.3, 1.3.7, 1.4.1	Python construct outside Laylark
+E1-6	active	1.3.6, 3.7.5	illegal class definition position or class body statement
+E2-1	active	2.2.5	division by zero
+E2-2	active	1.5.3, 2.1.6-2.1.7, 2.2.5, 2.2.9, 2.3.1, 2.3.3, 2.4.1-2.4.3, 2.4.6, 2.5.1, 2.7.1, 3.2.4-3.2.5, 3.4.2-3.4.4, 3.7.2, 3.7.5, 11.1.2 (5.2.3, 8.1.2, 8.1.4, 9.1.4, 12.1.1, 14.2.2-14.2.3, 16.2.2)	type mismatch
+E2-3	active	2.2.5, 2.2.8-2.2.9, 6.4.6	invalid numeric argument
+E2-4	retired	2.3.2, 2.3.4, 2.8	retired (decision 9.12, item 5): number not finitely formattable as a decimal
+E2-5	active	2.5.1-2.5.3, 2.5.5, 3.7.1, 7.3.3, 12.4.2, 13.4.1, 14.2.5, 15.2.3, 16.3	not comparable or not hashable
+E2-6	active	2.6.2-2.6.3, 3.1.6, 3.2.7, 3.7.4, 5.3.2	modification of a frozen value
+E2-7	active	2.4.1, 2.4.3, 8.1.4, 12.4.2, 13.4.6, 13.6.2	index out of range or key not found
+E2-8	active	1.4.2, 2.3.3, 2.7.1, 2.7.3	use of a removed builtin or format specifier
+E2-9	active	2.7.1, 2.8, 3.7.5, 18.2.2, 18.2.4-18.2.5	explicit fail
+E2-10	active	2.3.3, 2.4.1, 2.4.4-2.4.5, 2.5.1, 2.8, 3.2.5, 13.4.3	invalid value for a builtin operation
+E2-11	active	2.8, 3.7.2, 6.6.4, 18.4.4	no such attribute
+E2-12	active	2.8, 3.7.5-3.7.6	illegal use of ABSTRACT or unimplemented abstract member
+E3-1	active	1.4.2, 3.1.4	undefined name
+E3-2	active	3.1.3, 3.1.4	variable referenced before assignment
+E3-3	active	3.1.7-3.1.8, 4.3.3	duplicate top-level definition
+E3-4	active	3.2.2	illegal control-flow statement position
+E3-5	active	3.2.7, 3.3.1-3.3.3	container modified during iteration
+E3-6	active	3.4.5, 3.5.1-3.5.2, 5.1.1, 5.1.3, 5.2.3, 5.6.3, 8.5.1, 9.1.4, 9.2.1, 13.1.2, 16.1.1, 16.2.1, 16.6.1	placement or declaration in a forbidden context
+E3-7	active	3.5.1, 5.2.2, 12.1.1	@cell or gds_file called during module loading
+E3-8	active	3.4.2-3.4.3, 5.2.2-5.2.3, 5.2.6, 5.7.3, 6.5.7, 8.1.2, 9.1.4, 12.1.1, 18.2.4, 18.4.4	argument binding error
+E3-9	active	3.7.2, 18.3.1	illegal class inheritance
+E3-10	active	3.7.4, 3.7.5	illegal writer of a class attribute
+E3-11	active	3.1.9, 3.5.1, 18.4.4	tech() or a system quantity accessed during loading
+E3-12	active	3.1.9, 3.7.4	system constant rebound
+E3-13	active	3.7.5, 18.2.4	incompatible method or in-class @cell override
+E4-1	active	1.3.6, 4.3.1-4.3.3	illegal import statement position, load path or missing target
+E4-2	active	4.1.3, 4.3.3, 5.7.1, 16.2.4	missing or private import or cross-root access to private path
+E4-3	retired	4.1.1, 4.6	retired: package and version not found
+E4-4	retired	4.1.1, 4.6	retired: package content conflict or illegal package root
+E4-5	active	4.1.2, 4.3.3	module dependency cycle
+E4-6	retired	4.1.1, 4.6	retired: illegal package declaration or use arguments
+E4-7	retired	4.1.1, 4.6	retired: illegal replacement in a derived package
+E4-8	retired	4.1.1, 4.6	retired: lockfile verification failed
+E4-9	active	4.3.3, 16.2.4	unmounted local cross-root slot
+E4-10	active	4.1.1-4.1.2, 4.2.2-4.2.3, 4.5.3, 5.7.1	invalid external assembly configuration
+E5-1	active	1.5.3, 5.2.2, 5.3.3, 5.7.3, 14.2.5, 15.2.3, 16.3	forbidden value in @cell arguments
+E5-2	active	5.2.4	@cell contains return with an expression
+E5-3	active	5.2.3	structure name missing, template illegal or reserved name conflict
+E5-4	active	5.6.1-5.6.2, 5.7.1, 14.6.1	illegal @entry declaration
+E5-5	active	0.6.18, 3.5.2, 5.6.1, 5.6.3, 5.7.1, 8.1.2, 10.5.1, 14.6.2	illegal entry selection, call, entry place or empty root set
+E5-6	active	5.6.3, 14.6.2	output root submitted twice
+E6-1	active	6.2.3, 6.6.4, 9.1.4, 9.3.5, 16.4.5	self-intersecting polygon converted to a region
+E6-2	active	6.2.5, 6.5.1, 6.6.4, 9.1.4, 9.3.5	irrational, negative-width or undefined path outline converted to a region
+E6-3	active	6.2.2, 6.2.4, 6.4.3, 9.1.4	invalid geometry construction argument
+E6-4	active	6.2.6-6.2.7, 6.6.4, 9.1.4	area operation on geometry without area
+E6-5	active	6.4.5, 6.5.6-6.5.7, 6.6.3	illegal distance, measurement or grid-site argument
+E6-6	active	6.2.6-6.2.7, 6.4.3 (10.3.2, 10.4.3, 10.6.2)	illegal construction field
+E6-7	active	6.5.7	measurement not exactly representable in conservative mode
+E6-8	active	6.4.5	degenerate box grow or shrink
+E7-1	active	3.4.2, 7.1.4, 7.4.3	illegal direct layer number
+E7-2	active	7.2.2, 7.2.3	negative layer of a non-ordinary layer
+E7-3	retired	7.4.3	retired: layer table load check failed
+E8-1	active	8.2.2, 8.2.5, 8.5.4, 13.4.1-13.4.2, 13.4.5	coordinate off grid at placement
+E8-2	active	8.2.1-8.2.2, 8.2.5, 8.5.4, 10.4.1	coordinate outside the 32-bit range
+E8-3	active	8.2.3-8.2.5	vertex off grid after negative clipping
+E8-4	active	6.2.5, 8.2.5, 8.3.6	conservatively rejected or single-record shape meets a same-layer negative
+E8-5	active	6.2.5, 8.2.5, 8.3.6	irrational diagonal path clipped by a negative
+E8-6	active	8.2.5, 8.3.8, 8.4.1, 13.2.2, 13.4.2	placement with electrical declaration clipped to nothing
+E8-7	active	6.2.5, 6.2.7, 8.2.5, 8.3.5	illegal geometry placed on a negative layer
+E8-8	retired	8.4.1-8.4.2, 13.4.4	retired (decision 9.11, item 1): protected pin geometry meets a same-layer negative
+E8-9	active	6.2.5, 8.1.5, 8.5.1-8.5.3, 11.4.1	bbox queried with uncomputable elements and no explicit boundary
+E8-10	active	6.2.7, 8.1.2, 8.1.4-8.1.5, 8.2.5, 9.4.4	conflicting or illegal placement arguments or properties
+E9-1	active	8.1.5, 8.1.7, 9.1.4, 9.3.2-9.3.3, 13.4.6	readback through a pass-through reference not exactly representable
+E9-2	active	9.1.2, 9.3.2, 9.3.4-9.3.6	readback window meets an irrational, self-intersecting or undefined outline
+E9-3	active	9.1.2, 9.1.4	illegal readback window
+E9-4	active	9.1.3-9.1.4, 9.2.1	readback of a negative or illegal layer
+E9-5	active	9.4.4	object cannot be flattened
+E10-1	active	10.2.6, 10.4.1, 12.1.3, 12.3.3, 12.5.1	32-bit signed integer out of range
+E10-2	active	6.2.2, 10.3.2, 10.4.2	point count of a record out of range
+E10-3	active	8.1.5, 10.3.8, 10.5.4	MAG or ANGLE not exactly representable as REAL8
+E10-4	active	10.1.1, 10.2.2, 10.2.5, 10.4.2, 10.4.4, 10.6.1-10.6.3, 12.1.3, 12.3.3, 12.6.2	unsupported record, grammar violation or corrupt GDS stream
+E10-5	active	10.3.7, 10.6.2	AREF rows or columns out of range
+E10-6	active	10.4.3, 12.1.3 (6.2.6)	string or property record out of range or badly encoded
+E10-7	active	10.2.5-10.2.6, 12.3.3, 12.5.1	illegal UNITS or non-integer dbu conversion
+E11-1	active	4.4.2, 5.6.3, 10.6.4, 11.3.2, 11.4.1, 12.3.3, 13.6.1	same name, different content
+E11-2	active	11.3.2, 12.3.3	same-named structures of mixed origin
+E11-3	active	2.3.2, 7.5.2, 11.1.2-11.1.3, 11.2.1-11.2.2, 12.3.3	illegal structure name
+E11-4	retired	11.2.3	retired (I2-20): compatibility rename failed or illegal length limit
+E11-5	active	4.2.3, 4.5.3, 11.1.3	illegal mounted-root gds_names template
+E11-6	active	11.5.1, 16.1.2, 17.7.1	ambiguous check top selected by structure name
+E11-7	active	11.6.2, 13.3.4, 14.6.2	conflicting hcell table entry
+E11-8	active	11.1.2	arg_hash() outside a default name template
+E11-9	active	11.1.2	arg_hash() argument cannot be hashed
+E12-1	active	12.1.2, 12.2.1-12.2.2, 12.3.3	illegal external GDS path or missing file
+E12-2	retired	12.2.1	retired (I2-35): several search roots match
+E12-3	active	12.3.3	external GDS root structure missing or ambiguous
+E12-4	active	12.3.3, 12.4.1, 12.4.5-12.4.6	unmapped layer
+E12-5	active	12.4.2-12.4.3	illegal layer map or union conflict
+E12-6	active	12.3.3, 12.5.1	declared external dbu differs from the source library
+E12-7	active	12.3.3	external GDS digest mismatch
+E12-8	active	12.3.3, 12.6.2	external GDS reference cycle or missing target structure
+E12-9	active	12.3.2-12.3.3	illegal external GDS configuration
+E13-1	active	13.2.1	illegal net declaration
+E13-2	active	8.5.1, 13.4.1, 13.4.3, 13.4.5, 13.6.1-13.6.2, 18.1.7	illegal pin or interface declaration
+E13-3	active	13.3.2	illegal device declaration
+E13-4	active	13.2.3, 13.3.4	illegal placement net or device correspondence
+E13-5	active	8.1.7, 13.4.6, 13.6.2	illegal pin or anchor query
+E14-1	active	14.1.4, 14.3.2, 14.6.1, 18.5.1	netlist input path or configuration error
+E14-2	retired	14.3.5	retired (I4-21, I5-01): netlist lexical or syntax error
+E14-3	retired	14.3.5	retired (I4-03, I5-01): netlist structural semantic error
+E14-4	active	5.6.3, 5.7.1, 8.1.2, 14.1.2, 14.2.1, 14.6.1-14.6.2	illegal netlist access context or entry binding
+E14-5	active	13.3.4, 14.1.2, 14.2.2-14.2.3, 14.3.5	netlist object does not exist
+E14-6	active	13.3.4, 14.1.2, 14.2.1, 14.2.3, 14.3.5, 14.4.1-14.4.3, 17.3.1, 17.7.1, appendix B (B.4.1)	netlist value cannot be determined
+E14-7	active	14.1.4, 14.3.4-14.3.5, 14.4.1, 17.3.1, 17.7.1, appendix B (B.4.1)	dialects disagree or cannot read the netlist
+E15-1	active	15.1.2, 15.2.1, 15.5.2	illegal connectivity rule or derived layer expression
+E15-2	active	15.1.2, 15.3.3	illegal via connection declaration
+E15-3	active	15.4.3	checker-side query used during evaluation
+E16-1	active	16.2.1, 16.6.1	existing value modified while evaluating assertion arguments
+E16-2	active	16.2.2-16.2.4, 16.3.1, 16.3.3-16.3.4, 16.4.4-16.4.5, 17.3.1, appendix B (B.2.1-B.2.6, B.3.1-B.3.2, B.4.1-B.4.2)	illegal assertion argument or selection
+E16-3	active	16.2.4	duplicate assertion name
+E16-4	active	16.2.2, 16.2.4, 16.6.1-16.6.2	illegal waiver declaration
+E16-5	retired	16.6.4	retired (I3-04, I5-01): illegal version binding of an external waiver
+E18-1	retired	18.1.2	retired: illegal tech interface, implementation or private layer table
+E18-2	retired	18.3.1	retired: tech interface inheritance conflict
+E18-3	retired	18.4.4	retired: illegal bind_tech() call or tech member read during loading
+E18-4	active	18.3.2, 18.4.3, 18.5.1	bound implementation does not satisfy a cell's tech declaration
+E18-5	retired	18.2.2, 18.2.4	retired: tech implementation fails the interface compliance check
+E18-6	retired	18.4.4	retired: access to a member the tech interface does not export
+E18-7	active	1.3.1, 1.3.6, 5.2.6, 5.6.2, 18.4.1-18.4.2	tech declaration missing or illegal
+E18-8	retired	18.4.2	retired: tech() called without a bound implementation
+E18-9	active	18.1.3, 18.1.7, 18.4.3, 18.5.1	illegal value of a standard member
+E18-10	retired	18.4.4	retired: tech() in a cell without use_tech
+E18-11	active	5.7.1, 18.4.2-18.4.3, 18.5.1	class bound by the entry is abstract
+E18-12	active	18.4.4	member outside the declared classes read through tech()

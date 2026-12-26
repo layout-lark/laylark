@@ -1,0 +1,721 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "origin": "Laylark 0.1, third round",
+  "license": "same as this repository"
+ },
+ "generator": "conformance/tools/hardcases.py",
+ "cases": [
+  {
+   "id": "review-r3/c01-invalid-flag",
+   "title": "invalid flag",
+   "file": "c01-invalid-flag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "5.2",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "c01-invalid-flag.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c02-invalid-flag",
+   "title": "invalid flag",
+   "file": "c02-invalid-flag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "5.2",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "c02-invalid-flag.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c03-invalid-flag",
+   "title": "invalid flag",
+   "file": "c03-invalid-flag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "5.2",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "c03-invalid-flag.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c04-method-flag",
+   "title": "method flag",
+   "file": "c04-method-flag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "5.2",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "c04-method-flag.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c05-earlier-evaluation",
+   "title": "earlier evaluation",
+   "file": "c05-earlier-evaluation.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "c05-earlier-evaluation.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c06-missing-tech",
+   "title": "missing tech",
+   "file": "c06-missing-tech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-7",
+    "file": "c06-missing-tech.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c07-unknown-before-flag",
+   "title": "unknown before flag",
+   "file": "c07-unknown-before-flag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "c07-unknown-before-flag.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c08-duplicate-not-evaluated",
+   "title": "duplicate not evaluated",
+   "file": "c08-duplicate-not-evaluated.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "c08-duplicate-not-evaluated.lyk",
+    "line": 6,
+    "line_span": [
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c09-method-earlier-evaluation",
+   "title": "method earlier evaluation",
+   "file": "c09-method-earlier-evaluation.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "c09-method-earlier-evaluation.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c10-method-forbidden-tech",
+   "title": "method forbidden tech",
+   "file": "c10-method-forbidden-tech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-7",
+    "file": "c10-method-forbidden-tech.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c11-method-unknown-before-tech",
+   "title": "method unknown before tech",
+   "file": "c11-method-unknown-before-tech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "c11-method-unknown-before-tech.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r3/c12-method-duplicate-tech",
+   "title": "method duplicate tech",
+   "file": "c12-method-duplicate-tech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-binding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6",
+    "5.2.7",
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "c12-method-duplicate-tech.lyk",
+    "line": 7,
+    "line_span": [
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n01-truncate-towards-zero",
+   "title": "truncate towards zero",
+   "file": "n01-truncate-towards-zero.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 7
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r3/n02-fixed-vectors",
+   "title": "fixed vectors",
+   "file": "n02-fixed-vectors.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 9
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "review-r3/n03-bool",
+   "title": "bool",
+   "file": "n03-bool.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n03-bool.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n04-bool-grid",
+   "title": "bool grid",
+   "file": "n04-bool-grid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n04-bool-grid.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n05-zero",
+   "title": "zero",
+   "file": "n05-zero.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-3",
+    "file": "n05-zero.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n06-negative",
+   "title": "negative",
+   "file": "n06-negative.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-3",
+    "file": "n06-negative.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n07-fractional-digits",
+   "title": "fractional digits",
+   "file": "n07-fractional-digits.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n07-fractional-digits.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n08-boolean-digits",
+   "title": "boolean digits",
+   "file": "n08-boolean-digits.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n08-boolean-digits.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n09-negative-digits",
+   "title": "negative digits",
+   "file": "n09-negative-digits.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-3",
+    "file": "n09-negative-digits.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n10-large-digits",
+   "title": "large digits",
+   "file": "n10-large-digits.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-3",
+    "file": "n10-large-digits.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/n11-boolean-value",
+   "title": "boolean value",
+   "file": "n11-boolean-value.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "numbers",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "2.1",
+    "Appendix A"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "n11-boolean-value.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   }
+  },
+  {
+   "id": "review-r3/v01-legacy-marker",
+   "title": "legacy marker",
+   "file": "v01-legacy-marker.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "version",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R3",
+    "1.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E1-1",
+    "file": "v01-legacy-marker.lyk",
+    "line": 1,
+    "line_span": [
+     1,
+     1
+    ]
+   }
+  }
+ ]
+}

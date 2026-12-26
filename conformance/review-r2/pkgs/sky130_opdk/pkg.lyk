@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+
+# Synthetic identity fixture for the standard hash vector.
+class Sky130(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+    @cell(name="v_{arg_hash()}")
+    def NMOS(self, w: num, l: num, nf: int):
+        pass

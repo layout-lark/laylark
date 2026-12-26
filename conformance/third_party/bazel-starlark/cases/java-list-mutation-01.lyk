@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/list_mutation.star lines 1-19 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# insert
+
+foo = ['a', 'b']
+
+foo.insert(0, 'c')
+assert_eq(foo, ['c', 'a', 'b'], at="L6")
+
+foo.insert(1, 'd')
+assert_eq(foo, ['c', 'd', 'a', 'b'], at="L9")
+
+foo.insert(4, 'e')
+assert_eq(foo, ['c', 'd', 'a', 'b', 'e'], at="L12")
+
+foo.insert(-10, 'f')
+assert_eq(foo, ['f', 'c', 'd', 'a', 'b', 'e'], at="L15")
+
+foo.insert(10, 'g')
+assert_eq(foo, ['f', 'c', 'd', 'a', 'b', 'e', 'g'], at="L18")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

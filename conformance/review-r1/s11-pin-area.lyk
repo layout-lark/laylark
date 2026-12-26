@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+# title: anchor eligibility does not supply pin area: path([(0, 0), (1, 0)], width=0)
+# expect: error E13-2
+# clauses: 13.4.1, 13.6.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    p = pin("a", layer=layer(1, 0), shape=path([(0, 0), (1, 0)], width=0))  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

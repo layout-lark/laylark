@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+
+# Four-layer MIM rule projection only, sky130 at 11abb969.
+M = layer(70, 20)
+U = layer(71, 20)
+V = layer(70, 44)
+S = layer(89, 44)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M, S, U], connect=[connect(V, M, U, stop=S), connect(V, S, U, within=S)])
+
+@cell(name="child", tech=BaseTech)
+def CHILD():
+    place(B, layer=S)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(B, layer=M, net="A")
+    place(B, layer=U, net="B")
+    place(B, layer=V)
+    place(CHILD())
+    assert_count(sel.region_of(sel.self_nets("A"), layer=U), 1, name="upper")
+    assert_count(sel.region_of(sel.self_nets("B"), layer=S), 0, name="plate")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

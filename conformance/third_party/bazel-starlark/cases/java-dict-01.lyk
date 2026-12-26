@@ -1,0 +1,54 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/dict.star lines 1-40 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# creation
+
+foo = {'a': 1, 'b': [1, 2]}
+bar = dict(a=1, b=[1, 2])
+baz = dict({'a': 1, 'b': [1, 2]})
+
+assert_eq(foo, bar, at="L7")
+assert_eq(foo, baz, at="L8")
+
+# get/setdefault
+
+assert_eq(foo.get('a'), 1, at="L12")
+assert_eq(bar.get('b'), [1, 2], at="L13")
+assert_eq(baz.get('c'), None, at="L14")
+assert_eq(baz.setdefault('c', 15), 15, at="L15")
+assert_eq(baz.setdefault('c'), 15, at="L16")
+assert_eq(baz.setdefault('c', 20), 15, at="L17")
+assert_eq(baz.setdefault('d'), None, at="L18")
+
+# items
+
+assert_eq(foo.items(), [('a', 1), ('b', [1, 2])], at="L22")
+
+# keys
+
+assert_eq(bar.keys(), ['a', 'b'], at="L26")
+
+# values
+
+assert_eq(baz.values(), [1, [1, 2], 15, None], at="L30")
+
+# pop/popitem
+
+assert_eq(baz.pop('d'), None, at="L34")
+assert_eq(foo.pop('a'), 1, at="L35")
+assert_eq(bar.popitem(), ('a', 1), at="L36")
+assert_eq(foo, bar, at="L37")
+assert_eq(foo.pop('a', 0), 0, at="L38")
+assert_eq(foo.popitem(), ('b', [1, 2]), at="L39")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

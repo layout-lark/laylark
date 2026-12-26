@@ -1,0 +1,82 @@
+{
+  "default": "en",
+  "languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "short": "EN",
+      "html_lang": "en",
+      "matches": [
+        "en"
+      ],
+      "nav_breakpoint": 920,
+      "fonts": {
+        "body": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "display": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+        "mono": "ui-monospace, \"Cascadia Code\", \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace"
+      },
+      "messages": {
+        "intro": "Home",
+        "language": "Language",
+        "gallery": "Cases",
+        "tools": "Tools",
+        "agents": "Agents",
+        "pages": "Pages",
+        "contents": "Contents",
+        "on_this_page": "On this page",
+        "language_menu": "Choose language",
+        "timeline_next": "Next",
+        "timeline_all": "Full timeline",
+        "lines": "lines {a}–{b}",
+        "output_head": "CLI output",
+        "error_head": "CLI diagnostic",
+        "layout_label": "CLI layout: {name}",
+        "layout_entry": "entry <code>{entry}</code> · ",
+        "layout_caption": "CLI output · {entry}root {roots} · dbu {dbu} μm",
+        "list_sep": ", ",
+        "demo_label": "Example layout",
+        "demo_caption": "CLI output: {structures} structures, root <code>{root}</code>. Layers and sizes are invented.",
+        "demo_hint": "Hover or click a line or shape to cross-highlight.",
+        "pdk_switch": "Target process",
+        "pdk_open": "Open in viewer →",
+        "pdk_checks": "full · {passed}/{total} ✓",
+        "pdk_demo_label": "INV_STAGE layout on {pdk}",
+        "pdk_demo_cap": "{pdk} ({node}, {grid} nm grid) · {w} × {h} μm · {structures} structures · {elements} elements · {passed}/{total} full assertions",
+        "case_meta": "<code>{main}</code> · structures: {structures} · elements: {elements}",
+        "case_open": "Open in viewer",
+        "spec_no": "No.",
+        "spec_title": "Title",
+        "spec_kind": "Status",
+        "spec_deleted": "(deleted)",
+        "draft_badge": "Draft",
+        "draft_badge_title": "Local draft, not published",
+        "footer_draft": "Local unpublished draft. Laylark 0.2 · Rust CLI, Desktop and Wasm viewer. Code and site under MIT. Language specification under CC-BY-4.0.",
+        "footer_publish": "Laylark 0.2 · Rust CLI, Desktop and Wasm viewer. Code and site under MIT. Language specification under CC-BY-4.0.",
+        "not_translated": "This page is not yet available in {language}; it is shown in English.",
+        "partly_translated": "Parts of this page are not yet available in {language}; they are shown in English.",
+        "help_translate": "Help translate it",
+        "ai_translated": "Translated from English by AI; it may contain errors.",
+        "report_issue": "Report an issue"
+      }
+    },
+    {
+      "code": "zh",
+      "name": "简体中文",
+      "short": "中文",
+      "html_lang": "zh-CN",
+      "matches": [
+        "zh"
+      ],
+      "status": "published",
+      "names": {
+        "en": "Simplified Chinese"
+      },
+      "nav_breakpoint": 820,
+      "fonts": {
+        "body": "system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif",
+        "display": "system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif",
+        "mono": "ui-monospace, \"Cascadia Code\", \"SFMono-Regular\", Consolas, \"Liberation Mono\", \"Microsoft YaHei\", monospace"
+      }
+    }
+  ]
+}

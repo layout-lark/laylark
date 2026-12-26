@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: saving a method does not allow relabeling an existing value
+# expect: error E2-2
+# clauses: 3.7.5, 18.4.4, R8-4
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+# files: support/methods.lyk
+load("./support/methods.lyk", "Interface", "Impl")
+
+@cell(name="top", tech=Interface)
+def TOP():
+    f = tech().take
+    raw = [3]
+    f(raw)  # <- error
+
+@entry(tech=Impl, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

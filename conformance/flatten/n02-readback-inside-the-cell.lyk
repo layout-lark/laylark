@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: the copies are the cell's own shapes at once; a referenced child is not cut
+# expect: success
+# clauses: 9.4.1, 9.1.4, 9.2.1
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 4)), layer=M1)
+    place(text((2, 2), "t"), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, flatten=True)
+    assert_eq(region(M1), region(box((0, 0), (4, 4))))
+    assert_eq(texts(M1), [((2, 2), "t")])
+    place(box((0, 0), (1, 4)), layer=M1.neg)
+    assert_eq(region(M1), region(box((1, 0), (4, 4))))
+    place(v, x=10)
+    place(box((10, 0), (11, 4)), layer=M1.neg)
+    window = box((10, 0), (14, 4))
+    assert_eq(region(M1, window=window), region(window))
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

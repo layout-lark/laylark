@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: grid=Iface.grid reads an ABSTRACT member, not E18-11
+# expect: error E2-12
+# clauses: 5.6.2, 3.7.6
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Iface(BaseTech):
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(
+    tech=Iface,
+    dbu=1 * nm,
+    grid=Iface.grid  # <- error
+)
+def lyk_entry():
+    place(TOP())

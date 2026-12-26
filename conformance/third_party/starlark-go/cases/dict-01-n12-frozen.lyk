@@ -1,0 +1,12 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/dict.star lines 101-112 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+x12 = {"a": 1}
+skip_check(x12.setdefault("a"), 1)
+skip_check(x12["a"], 1)
+skip_check(x12.setdefault("b"), None)
+skip_check(x12["b"], None)
+skip_check(x12.setdefault("c", 2), 2)
+skip_check(x12["c"], 2)
+skip_check(x12.setdefault("c", 3), 2)
+skip_check(x12["c"], 2)

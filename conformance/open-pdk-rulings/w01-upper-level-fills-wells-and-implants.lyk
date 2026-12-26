@@ -1,0 +1,56 @@
+from __future__ import laylark_0_2
+# title: wells and implants between two devices are drawn above them, by reference
+# expect: success
+# clauses: 18.1.2, 18.1.6, 18.2.4
+# ruling: R4-6, author 2026-12-08
+# gds: structures lyk_top, lyk_pmos_4
+# gds: lyk_pmos_4 rect 1/0 0,0 4,2
+# gds: lyk_pmos_4 rect 30/0 -1,-1 5,3
+# gds: lyk_pmos_4 rect 31/0 -0.5,-0.5 4.5,2.5
+# gds: lyk_top sref lyk_pmos_4 0,0
+# gds: lyk_top sref lyk_pmos_4 8,0
+# gds: lyk_top rect 30/0 -1,-1 13,3
+# gds: lyk_top rect 31/0 -0.5,-0.5 12.5,2.5
+load("./testlib.lyk", "assert_eq")
+
+@abstract
+class lyk_Iface(BaseTech):
+    nwell = ABSTRACT
+    pimp = ABSTRACT
+    well_gap = ABSTRACT
+
+    @cell
+    def PMOS(self, w):
+        ABSTRACT
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    nwell = layer(30, 0)
+    pimp = layer(31, 0)
+    well_gap = 2
+
+    @cell(name="lyk_pmos_{w}")
+    def PMOS(self, w):
+        place(box((0, 0), (w, 2)), layer=layer(1, 0))
+        place(box((-1, -1), (w + 1, 3)), layer=self.nwell)
+        place(box((-0.5, -0.5), (w + 0.5, 2.5)), layer=self.pimp)
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    t = tech()
+    p = t.PMOS(w=4)
+    x2 = p.bbox().width + t.well_gap
+    assert_eq(x2, 8)
+    nw = p.region(t.nwell)
+    pi = p.region(t.pimp)
+    place(p, x=0, y=0)
+    place(p, x=x2, y=0)
+    place((nw | nw.moved(x2, 0)).bbox(), layer=t.nwell)
+    place((pi | pi.moved(x2, 0)).bbox(), layer=t.pimp)
+    assert_eq(region(t.nwell), region(box((-1, -1), (13, 3))))
+    assert_eq(region(t.pimp), region(box((-0.5, -0.5), (12.5, 2.5))))
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

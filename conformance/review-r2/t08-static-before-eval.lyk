@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: unbound return root precedes runtime default failure
+# expect: error E3-1
+# clauses: REVIEW-R2 5.3 at 9af49f9, 1.4.2, 3.1.10, 3.4.4, 4.3.1
+
+def f(x=1 / 0) -> Missing:  # <- error
+    pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

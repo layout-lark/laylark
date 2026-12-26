@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: layer interpolation requires explicit name_layer
+# expect: error E11-3
+# where: unspecified
+# clauses: 11.2.1, 11.3.2
+# ruling: R2 coordinator correction of section 4.1
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="bar_{m}", tech=BaseTech)
+def BAR(m):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    BAR(layer(68, 20))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

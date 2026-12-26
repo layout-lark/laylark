@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    ring = region(box((0, 0), (8, 8))) - box((1, 1), (7, 7))
+    device("D", "mock", region=box((2, 2), (4, 4)))
+    devs = sel.self_devices(cls="mock")
+    assert_inside_ring(devs, sel.region(ring), name="closed")
+    assert_inside_ring(devs, sel.region(ring.moved(10, 0)), name="outside")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

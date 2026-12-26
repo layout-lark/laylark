@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: warnings identify loading, entry, trial generation and the output root
+# expect: success
+# clauses: 17.2.7, REVIEW-R1 9.1
+# ruling: provisional, REVIEW-R1 9.1
+# warnings: module entry trial body
+# gds: structures top
+# gds: top rect 1/0 0,0 5,1
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+x = int(1.0)  # <- warning module module_load 1 - -
+
+@cell(name="trial", tech=BaseTech)
+def TRIAL():
+    n = int(-2.0)  # <- warning trial cell -2 trial trial
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    x = int(5.0)  # <- warning body cell 5 top gen
+    place(box((0, 0), (x, 1)), layer=layer(1, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    n = int(3.0)  # <- warning entry entry 3 - -
+    TRIAL()
+    place(TOP())

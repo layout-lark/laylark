@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: a contextual list and a constructed list hash the same after binding
+# expect: success
+# clauses: 5.4.2, 11.1.2, H2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="c_{arg_hash()}", tech=BaseTech)
+def C(xs: list[num]):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(C([1])), str(C(list[num]([1.0]))))
+    assert_eq(str(C([1])), str(C([x for x in [1]])))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

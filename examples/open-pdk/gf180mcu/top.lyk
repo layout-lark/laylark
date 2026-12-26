@@ -1,0 +1,89 @@
+from __future__ import laylark_0_1
+
+# Standalone geometry entries binding the capability-split open-PDK modules to GF180MCU.
+# Schematic-driven `OTA2` with netlist-bound assertions lives in `review/ota2_top.lyk`.
+
+core = use("opdk_core", version="0.1.0")
+ota_pkg = use("opdk_ota", version="0.1.0")
+res_pkg = use("opdk_res", version="0.1.0")
+hv_pkg = use("opdk_hv", version="0.1.0")
+show_pkg = use("opdk_showcase", version="0.1.0")
+pdk = use("gf180_opdk", version="0.1.0")
+T = pdk.tech_impl
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def main():
+    place(show_pkg.SHOWCASE())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def pcells():
+    place(show_pkg.PCELLS())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def inv():
+    place(tech().INV(1))
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def ota():
+    place(ota_pkg.OTA())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def ringpoly():
+    place(core.RINGPOLY())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def matchp():
+    place(core.MATCHP())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def strip_min():
+    place(core.STRIP_MIN())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def hv():
+    place(hv_pkg.HVSET())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def mixv():
+    place(hv_pkg.MIXV())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def mixbad():
+    place(hv_pkg.MIXBAD())
+
+
+# The reference nmos/pmos PCells of gf180mcu_fd_pr use the minimum S/D lengths directly.
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refcmp():
+    place(core.REFSET())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refhv():
+    place(hv_pkg.REFHV())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refring():
+    place(core.REFRING())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refmim():
+    place(ota_pkg.REFMIM())
+
+
+# ppolyf_u_resistor of gf180mcu_fd_pr runs along x; the shared resistor runs along y.
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refres():
+    place(res_pkg.REFRES(1, 4, orient="R90"))

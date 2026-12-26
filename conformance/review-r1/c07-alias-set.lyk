@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: an unannotated alias retains the tag: set
+# expect: error E2-2
+# clauses: 2.4
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = set[int]()
+    alias = xs
+    alias.add(1.0)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

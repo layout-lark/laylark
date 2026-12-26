@@ -1,0 +1,18 @@
+[package]
+name = "laylark-raster"
+description = "Bit-plane rasterization, pixel for pixel with the JavaScript reference"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+laylark-record.workspace = true
+laylark-view.workspace = true
+
+[dev-dependencies]
+laylark-testkit.workspace = true
+
+[lints]
+workspace = true

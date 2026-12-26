@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M], stop={M: [U]})
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (6, 2)), layer=M, net="A")
+    place(box((2, -1), (3, 3)), layer=U)
+    assert_connected("A", expect=2, name="split")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

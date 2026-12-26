@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: typed lists survive module freeze and nested cell snapshots
+# expect: success
+# clauses: 5.3.1, REVIEW-R1 3.3
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+FROZEN: list[int] = [1]
+
+def consume(items: list[int]) -> int:
+    return len(items)
+
+@cell(name="inspect", tech=BaseTech)
+def INSPECT(outer):
+    anchor("size", (consume(outer[0]), 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(consume(FROZEN), 1)
+    local: list[int] = [3]
+    a = INSPECT([local])
+    local.append(4)
+    assert_eq(a.anchors["size"], (1, 0))
+    assert_eq(INSPECT([local]).anchors["size"], (2, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

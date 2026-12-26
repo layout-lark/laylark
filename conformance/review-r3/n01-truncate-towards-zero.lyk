@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: truncate towards zero
+# clauses: R3, 2.1, Appendix A
+# expect: success
+load("./testlib.lyk", "assert_eq")
+
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(trunc(-7/3), -2)
+    assert_eq(trunc(7/3), 2)
+    assert_eq(type(trunc(2.5)), "int")
+    assert_eq(type(trunc(-2.5, grid=1)), "num")
+    assert_eq(trunc(-7/3, 0.2), -2.2)
+    assert_eq(trunc(x=7/3, grid=0.2), 2.2)
+    assert_eq(trunc(-0.9, grid=1), 0)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

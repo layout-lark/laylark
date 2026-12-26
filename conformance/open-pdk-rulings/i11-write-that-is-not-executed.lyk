@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: E3-10 is raised by the write, not by its presence
+# expect: success
+# clauses: 3.7.4
+# ruling: R5-4, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+class lyk_Q:
+    enabled = False
+
+    def lyk_Q(self):
+        if self.enabled:
+            self.enabled = False
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

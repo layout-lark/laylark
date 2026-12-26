@@ -1,0 +1,37 @@
+from __future__ import laylark_0_2
+# title: the loop of an initialiser finds a bad value
+# expect: error E2-9
+# clauses: 3.7.5
+# ruling: R5-4, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+def lyk_gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+
+class lyk_Rules:
+    widths = [4, 10, 12]
+    unit = 4
+
+    def lyk_Rules(self):
+        total = 0
+        seen = []
+        for w in self.widths:
+            if lyk_gcd(w, self.unit) != self.unit:
+                fail("width is not a multiple of the unit", w)  # <- error
+            total += w
+            seen.append(w)
+        if total != 24 or len(seen) != 3:
+            fail("unexpected total", total)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("the entry must not be reached")

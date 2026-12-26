@@ -1,36 +1,120 @@
-# Deploy the pre-built Laylark static site (site/) to GitHub Pages.
+# Builds the Laylark 0.2 static site and WebAssembly viewer, checking it on pull requests and
+# deploying to GitHub Pages on pushes to main, manual runs, or after Core / Viewer tag releases.
 # Requires Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
-name: Deploy GitHub Pages
+name: Pages
 
 on:
   push:
     branches: [main]
+    paths:
+      - "site/**"
+      - "docs/spec/**"
+      - "brand/**"
+      - "examples/open-pdk/**"
+      - "viewer/ui/**"
+      - "viewer/styles/**"
+      - "packages/**"
+      - "impl/**"
+      - "release-notes/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/spec/**"
+      - "brand/**"
+      - "examples/open-pdk/**"
+      - "viewer/ui/**"
+      - "viewer/styles/**"
+      - "packages/**"
+      - "impl/**"
+      - "release-notes/**"
+      - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["Publish core", "Viewer release"]
+    types: [completed]
   workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: 4
 
 jobs:
+  build:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Install Rust with the WebAssembly target
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+          echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            impl/target/
+          key: pages-${{ steps.rust.outputs.version }}-${{ hashFiles('impl/Cargo.lock') }}
+          restore-keys: pages-${{ steps.rust.outputs.version }}-
+      - name: Build CLI and path-remapped Wasm module
+        run: |
+          cargo build --manifest-path impl/Cargo.toml --locked --release -p laylark-cli
+          cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+          sep=$'\x1f'
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=/user${sep}--remap-path-prefix=${cargo_home}=/cargo${sep}--remap-path-prefix=${GITHUB_WORKSPACE}=/src${sep}--remap-path-prefix=${GITHUB_WORKSPACE}/impl/target=/target" \
+            cargo build --manifest-path impl/Cargo.toml --locked --profile wasm --target wasm32-unknown-unknown -p laylark-wasm
+      - name: Run site tests and build publish-mode site
+        env:
+          LAYLARK_BIN: ${{ github.workspace }}/impl/target/release/laylark
+          LAYLARK_WASM: ${{ github.workspace }}/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm
+        run: |
+          python3 -B site/build.py --check
+          python3 -B -m unittest discover -s site -p "test_*.py" -v
+          python3 -B site/build.py --publish --base-url https://layout-lark.github.io/laylark/ --out site/dist
+          touch site/dist/.nojekyll
+      - if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
+
   deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

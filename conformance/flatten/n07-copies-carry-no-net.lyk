@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: a copy cut to nothing is not E8-6
+# expect: success
+# clauses: 9.4.3, 9.4.5, 8.3.8
+# gds: structures lyk_top
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (2, 2)), layer=M1, net="a")
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), flatten=True)
+    place(box((0, 0), (2, 2)), layer=M1.neg)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

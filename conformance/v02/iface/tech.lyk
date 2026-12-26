@@ -1,0 +1,8 @@
+from __future__ import laylark_0_2
+@abstract
+class Interface(BaseTech):
+    pass
+class Real(Interface):
+    dbu = nm
+    grid = nm
+    extra = 1

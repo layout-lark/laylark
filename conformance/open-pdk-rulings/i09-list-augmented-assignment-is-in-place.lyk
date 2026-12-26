@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: += on a list attribute extends the frozen list in place
+# expect: error E2-6
+# clauses: 3.2.6, 3.2.7, 3.7.4
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+class lyk_Q:
+    items = [1]
+
+    def lyk_Q(self):
+        self.items += [2]  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("the entry must not be reached")

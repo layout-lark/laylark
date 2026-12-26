@@ -1,0 +1,6 @@
+# Display code uses double precision for style and image coordinates.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order depends on the hash; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order depends on the hash; use BTreeSet" },
+    { path = "std::hash::RandomState", reason = "random hashing is not reproducible" },
+]

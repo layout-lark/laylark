@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: the grid of the entry decides, and values that are not placed need no grid
+# expect: success
+# clauses: 8.2.1, 8.2.2, 6.1.1
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    fine = box((0.0001, 0), (0.0002, 1))
+    assert_eq(fine.width, 0.0001)
+    place(box((0, 0), (0.003, 0.007)), layer=M1)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: an L shaped region grown and shrunk by a rectangle
+# expect: success
+# clauses: 6.4.5, A.4.3
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    l = box((0, 0), (4, 1)) | box((0, 0), (1, 4))
+    g = l.grow(1, 2)
+    assert_eq(corners(g.bbox()), (-1, -2, 5, 6))
+    assert_eq(g.area(), 39)
+    s = l.shrink(0.25, 0.5)
+    assert_eq(corners(s.bbox()), (0.25, 0.5, 0.75, 3.5))
+    assert_eq(s.area(), 1.5)
+    place(TOP())

@@ -1,0 +1,76 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/int.star lines 1-62 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_true")
+# Tests of Skylark 'int'
+
+# basic arithmetic
+assert_eq(0 - 1, -1, at="L4")
+assert_eq(1 + 1, 2, at="L5")
+assert_eq(5 + 7, 12, at="L6")
+assert_eq(5 * 7, 35, at="L7")
+assert_eq(5 - 7, -2, at="L8")
+
+# truth
+assert_true(123, at="L11")
+assert_true(-1, at="L12")
+assert_true(not 0, at="L13")
+
+# comparisons
+assert_true(5 > 2, at="L16")
+assert_true(2 + 1 == 3, at="L17")
+assert_true(2 + 1 >= 3, at="L18")
+assert_true(not (2 + 1 > 3), at="L19")
+assert_true(2 + 2 <= 5, at="L20")
+assert_true(not (2 + 1 < 3), at="L21")
+
+# division
+assert_eq(100 // 7, 14, at="L24")
+assert_eq(100 // -7, -15, at="L25")
+assert_eq(-100 // 7, -15, at="L26") # NB: different from Go / Java
+assert_eq(-100 // -7, 14, at="L27") # NB: different from Go / Java
+assert_eq(98 // 7, 14, at="L28")
+assert_eq(98 // -7, -14, at="L29")
+assert_eq(-98 // 7, -14, at="L30")
+assert_eq(-98 // -7, 14, at="L31")
+
+# remainder
+assert_eq(100 % 7, 2, at="L34")
+assert_eq(100 % -7, -5, at="L35") # NB: different from Go / Java
+assert_eq(-100 % 7, 5, at="L36") # NB: different from Go / Java
+assert_eq(-100 % -7, -2, at="L37")
+assert_eq(98 % 7, 0, at="L38")
+assert_eq(98 % -7, 0, at="L39")
+assert_eq(-98 % 7, 0, at="L40")
+assert_eq(-98 % -7, 0, at="L41")
+
+# precedence
+assert_eq(5 - 7 * 2 + 3, -6, at="L44")
+assert_eq(4 * 5 // 2 + 5 // 2 * 4, 18, at="L45")
+
+# compound assignment
+def compound():
+  x = 1
+  x += 1
+  assert_eq(x, 2, at="L51")
+  x -= 3
+  assert_eq(x, -1, at="L53")
+  x *= 10
+  assert_eq(x, -10, at="L55")
+  x //= -2
+  assert_eq(x, 5, at="L57")
+  x %= 3
+  assert_eq(x, 2, at="L59")
+
+compound()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

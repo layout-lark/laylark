@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: a missing tech is reported before missing dbu and grid
+# expect: error E18-7
+# clauses: 5.6.2, 18.4.2
+# ruling: P-50 item 1 (spec PR 47), lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(  # <- error
+    libname="x"
+)
+def lyk_entry():
+    place(TOP())

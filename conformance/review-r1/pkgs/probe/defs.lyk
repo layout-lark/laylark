@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+
+@cell(name="plain_{arg_hash()}", tech=BaseTech)
+def GEN(x):
+    pass
+
+def through(f, x):
+    return (str(GEN(x)), str(f(x)))
+
+@abstract
+class Interface(BaseTech):
+    @cell(name="obs_{arg_hash()}")
+    def GEN(self, x):
+        anchor("at", (self.offset, x))
+
+    def plain(self, x):
+        return GEN(x)
+
+class Alpha(Interface):
+    dbu = 0.001
+    grid = 0.005
+    offset = 3
+
+class Beta(Interface):
+    dbu = 0.001
+    grid = 0.005
+    offset = 7

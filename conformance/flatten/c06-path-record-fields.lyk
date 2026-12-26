@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: a path record keeps its fields but not its properties
+# expect: success
+# clauses: 9.4.2, 9.4.3, 6.4.3
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf path 20/0 width=2 pathtype=4 bgnext=1 endext=3 elflags=1 plex=7 prop=5:p 0,0 10,0
+# gds: lyk_top path 20/0 width=2 pathtype=4 bgnext=1 endext=3 elflags=1 plex=7 20,10 10,10
+# gds: lyk_top sref lyk_leaf 0,40
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(path_rec([(0, 0), (10, 0)], width=2, pathtype=4, bgnext=1, endext=3,
+                   elflags=1, plex=7, props=[(5, "p")]), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, x=20, y=10, orient="R180", flatten=True)
+    place(v, x=0, y=40)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

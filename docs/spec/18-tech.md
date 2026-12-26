@@ -1,104 +1,103 @@
-# 第 18 章　工艺接口与工艺实现
+# Chapter 18 Process Interfaces and Process Implementations
 
-本章规定 Laylark 的工艺解耦机制：工艺接口与工艺实现都是类（第 1 章 1.3.6、第 3 章 3.7），都继承预声明前导库的抽象工艺基类 `BaseTech`（附录 I）；接口包与实现包的导出名；语言按约定名读取的标准成员；写在类同名初始化方法中的规则检查与层契约；布线轨道、类内 `@cell` 生成器方法、覆盖签名尾部可选扩展与 pin 渲染的约定；每个模块顶层 cell 以 `@cell(tech=...)` 声明所需接口（工艺类内的 `@cell` 方法隐式归属接收实现类），每个入口以 `@entry(tech=...)` 指定唯一具体实现，加载结束后核对兼容性（含实现类的顶层 cell 与全部类内 `@cell` 方法在调用时核对），求值阶段以 `tech()` 读取所声明接口可见的成员与方法签名；语言只规定单次运行；以及本章规定的基本错误。类的通用语义（禁止实例化、方法解析顺序、属性写权限、`@abstract` 与 `ABSTRACT` 对抽象类及具体类的区分、方法与类内 `@cell` 覆盖签名兼容性检查、加载收尾四步检查与递归冻结）见第 3 章 3.7，本章只写工艺类特有的约定。层的编号与 `Layer` 类型见第 7 章，层映射见第 12 章 12.4，pin 对象见第 13 章，连通规则构造见第 15 章。
+This chapter specifies Laylark's process-decoupling mechanism: process interfaces and process implementations are both classes (Chapter 1, Section 1.3.6; Chapter 3, Section 3.7) that inherit from the abstract base process class `BaseTech` in the predeclared prelude (Appendix I); module organization and exports of process interface classes and process implementation classes; standard members read by the language under conventional names; rule checks and layer contracts written in same-name class initializer methods; conventions for routing tracks, in-class `@cell` generator methods, trailing optional extensions in override signatures, and pin rendering; how each module top-level cell declares its required interface via `@cell(tech=...)` (while in-class `@cell` methods implicitly belong to their receiving implementation class), how each entry specifies a unique concrete implementation via `@entry(tech=...)`, how compatibility is verified after module loading finishes (with top-level cells referencing concrete implementation classes and all in-class `@cell` methods verified at call time), and how `tech()` reads the members and method signatures visible through the declared interface during evaluation; the rule that the language specifies only a single run; and the basic errors defined in this chapter. General class semantics (prohibition of instantiation, method resolution order, attribute write permissions, distinguishing abstract classes from concrete classes via `@abstract` and `ABSTRACT`, override signature compatibility checks for methods and in-class `@cell` methods, four-step class load finalization checks, and recursive freezing) are specified in Chapter 3, Section 3.7; this chapter covers only conventions specific to process classes. Layer numbering and the `Layer` type are specified in Chapter 7, layer maps in Chapter 12, Section 12.4, pin objects in Chapter 13, and connectivity rule construction in Chapter 15.
 
-## 18.1 定位、类模型与标准成员
+## 18.1 Positioning, Class Model, and Standard Members
 
-18.1.1 **工艺解耦定位：机制进标准，接口作普通包**：Laylark 通过分离**工艺接口（process interface）**与**工艺实现（process implementation）**实现工艺解耦。工艺接口是一组公开约定（属性名、方法签名、规则检查与层契约），设计源码只依赖接口；工艺实现为接口提供具体层值、规则数值、连通规则与生成器方法，本次运行使用哪个实现由所选入口的 `@entry(tech=...)` 指定（18.4.2）。工艺接口并非“所有工艺共有的前端层集合”（不同工艺的前端层往往无法逐一对应），通常参照 tech LEF 抽象后端布线层栈、关键规则与前端生成器的调用约定。接口包与实现包都是第 4 章意义下的普通包，不享有特权语法。接口与实现的分离只为隔离 PDK、便于移植，不是保密手段（第 0 章 0.1.4）。
+18.1.1 **Process-decoupling positioning: mechanism in the standard, interfaces as ordinary modules**: Laylark achieves process decoupling by separating **process interfaces** from **process implementations**. A process interface is a set of public contracts (attribute names, method signatures, rule checks, and layer contracts), and design source code depends only on interfaces; a process implementation supplies concrete layer values, rule values, connectivity rules, and generator methods for an interface, and which implementation is used in a given run is specified by `@entry(tech=...)` on the selected entry (18.4.2). A process interface is not "the set of front-end layers common to all processes" (front-end layers across processes rarely correspond one-to-one); instead, much like a tech LEF, it typically abstracts the back-end routing layer stack, key design rules, and calling conventions for front-end generators. Both process interface modules and process implementation modules are ordinary `.lyk` mount-root modules in the sense of Chapter 4 and enjoy no privileged syntax. Separating interfaces from implementations exists solely to isolate PDKs and facilitate portability; it is not a confidentiality mechanism (Chapter 0, Section 0.1.4).
 
-**规范正文只规定机制**：Laylark 0.1 规范正文只规定工艺接口与工艺实现的书写形式、继承、依赖声明、绑定、兼容性检查与求值阶段读取，**不把任何具体工艺接口写进语言标准**。标准工艺接口作为普通 Laylark 包独立发布与版本化，项目按指定的精确版本使用，例如 `use("std_cmos", version="revA")`；工具发行版可以预装接口包，预装属于发行选择。18.2.6 只给资料性示例。
+**The specification body prescribes only the mechanism**: The Laylark 0.2 specification body specifies only how process interfaces and process implementations are written, inherited, declared as dependencies, bound, checked for compatibility, and read during evaluation; **it does not bake any specific process interface into the language standard**. Standard process interfaces are published and maintained independently as ordinary Laylark directory mount roots; a project mounts them in the `roots` table of its external assembly configuration and imports them via `load("@cmos/iface.lyk", "StdCmos")`. A tool distribution may bundle preconfigured interface mount roots, which is a distribution choice. Section 18.2.6 gives informative examples only.
 
-18.1.2 **工艺基类、接口类与实现类**：
+18.1.2 **Base process class, interface classes, and implementation classes**:
 
-- **工艺基类 `BaseTech`**：语言在预声明前导库中定义 `@abstract class BaseTech:`（附录 I），给出全部标准成员（18.1.3）。全部工艺接口类与工艺实现类都必须直接或间接继承 `BaseTech`；`tech=` 中出现不继承它的类，或在不继承它的类体内使用 `@cell`，均报 `E18-7`（18.4.1、18.4.2；第 5 章 5.2.7）。
-- **工艺接口**及其子接口是标有 `@abstract`、继承 `BaseTech` 的抽象类（第 3 章 3.7.1、3.7.6，不能实例化）：用类属性（可带可选运行时类型标注，第 2 章 2.1.7）列出接口约定的名字，实现必须给值的写作 `ABSTRACT`（例如 `l_m1: Layer = ABSTRACT`、`m1_w: num = ABSTRACT`），有缺省值的直接给出缺省值；用普通方法或类内 `@cell` 方法约定辅助函数与器件生成器的调用签名，辅助方法可以给出默认实现，抽象辅助方法与器件生成器在方法体中直接写 `ABSTRACT`（可选首条文档字符串，18.2.4；不再书写只调用 `fail(...)` 的占位函数体）；用与类同名的初始化方法检查规则值与层契约（18.2.2、18.2.5）。子接口以普通类继承扩展父接口并同样标 `@abstract`（18.3.1）。
-- **工艺实现**是**未标 `@abstract`**、继承其所实现接口类的具体类：为接口中全部 `ABSTRACT` 属性给出满足类型标注的具体值，实现全部 `ABSTRACT` 方法与抽象类内 `@cell` 方法（类的加载收尾统一核对无残留 `ABSTRACT`、属性类型与覆盖签名兼容，第 3 章 3.7.5，`E2-12`、`E2-2`、`E3-13`），可以覆盖接口的默认方法，也可以新增接口未约定的私有属性与方法（推荐将全部公私层属性统一冠以 `l_` 前缀并在实现类开头集中明文列出，便于阅读与工具提取；`l_` 前缀属接口与项目命名约定，不是语言强制语法）。只有未标 `@abstract` 的具体实现类能被入口绑定（18.4.2，`E18-11`）。一个实现可以同时继承多个彼此无关的接口（18.3.2）。
-- **方法、类内 `@cell` 方法与 `self`**：普通方法与工艺类内的 `@cell` 方法均按第 3 章 3.7.3 以读取它的具体类对象（经 `tech()` 读取时为本次绑定的实现类）为隐式接收者首参 `self`。继承或本类定义的方法与类内 `@cell` 方法体内经 `self.name` 可直接读取调用它的具体实现类的全部公私属性与方法，实现覆盖的同名成员优先。工艺实现直接在类体内用 `@cell def NMOS(self, ...)`（或 `@cell(name="...") def ...`，省略 `tech=`）覆盖接口的抽象 `@cell` 方法（第 5 章 5.2.7、18.2.4），淘汰以模块顶层 `@cell` 赋给同名类属性覆盖接口生成器（`PTAP = PTAP`）的写法——模块顶层 `@cell` 无隐式接收者槽位，用以覆盖祖先方法或类内 `@cell` 方法在加载收尾报 `E3-13`（第 3 章 3.7.3、3.7.5）。
-- 接口与实现在程序中都是类对象（`type()` 为 `"class"`，第 2 章 2.1.3），值语义按第 3 章 3.7.1：不能调用，不支持比较，不可哈希；可以作为实参传入 `@cell`（第 2 章 2.6.3、第 5 章 5.2.2）；以类对象 `I` 作类型标注（如 `def helper(t: OpenCmos):`）时，同时接受方法解析顺序含 `I` 的类对象与所声明接口视野满足 `I` 的 `tech()` 工艺视图（第 2 章 2.1.7、18.4.4）。
+- **Base process class `BaseTech`**: The language defines `@abstract class BaseTech:` in the predeclared prelude (Appendix I), supplying all standard members (18.1.3). Every process interface class and process implementation class must inherit directly or indirectly from `BaseTech`; specifying a class that does not inherit from `BaseTech` in `tech=`, or using `@cell` inside the body of a class that does not inherit from `BaseTech`, reports `E18-7` (18.4.1, 18.4.2; Chapter 5, Section 5.2.7).
+- **Process interfaces** and their sub-interfaces are abstract classes marked `@abstract` that inherit from `BaseTech` (Chapter 3, Sections 3.7.1 and 3.7.6; they cannot be instantiated): they use class attributes (optionally carrying runtime type annotations, Chapter 2, Section 2.1.7) to list the names contracted by the interface, writing `ABSTRACT` for attributes that implementations must supply (e.g., `l_m1: Layer = ABSTRACT`, `m1_w: num = ABSTRACT`) and writing default values directly for attributes that have defaults; they use ordinary methods or in-class `@cell` methods to contract calling signatures for helper functions and device generators, where helper methods may provide default implementations while abstract helper methods and device generators write `ABSTRACT` directly as their method body (optionally preceded by a leading docstring, 18.2.4; placeholder bodies that merely call `fail(...)` are no longer written); and they use a same-name initializer method matching the class name to check rule values and layer contracts (18.2.2, 18.2.5). Sub-interfaces extend parent interfaces via ordinary class inheritance and must likewise be marked `@abstract` (18.3.1).
+- **Process implementations** are concrete classes **not marked `@abstract`** that inherit from the interface classes they implement: they supply concrete values satisfying the type annotations for all `ABSTRACT` attributes in the interface and implement all `ABSTRACT` methods and abstract in-class `@cell` methods (class load finalization uniformly verifies that no unimplemented `ABSTRACT` members remain, that attribute types match, and that override signatures are compatible; Chapter 3, Section 3.7.5; `E2-12`, `E2-2`, `E3-13`); they may override default methods from the interface and may add private attributes and methods not contracted by the interface (it is recommended that all public and private layer attributes be uniformly prefixed with `l_` and listed explicitly together at the top of the implementation class for readability and tool extraction; the `l_` prefix is an interface and project naming convention, not mandatory language syntax). Only concrete implementation classes not marked `@abstract` may be bound by an entry (18.4.2, `E18-11`). A single implementation may simultaneously inherit from multiple mutually unrelated interfaces (18.3.2).
+- **Methods, in-class `@cell` methods, and `self`**: Both ordinary methods and in-class `@cell` methods on process classes take the concrete class object through which they are accessed (when accessed through `tech()`, the implementation class bound for the current run) as their implicit leading receiver parameter `self` per Chapter 3, Section 3.7.3. Inside the body of an inherited or locally defined method or in-class `@cell` method, `self.name` directly reads all public and private attributes and methods of the concrete implementation class on which it was invoked, with same-name members overridden by the implementation taking precedence. A process implementation overrides an abstract `@cell` method of an interface directly inside its class body via `@cell def NMOS(self, ...)` (or `@cell(name="...") def ...`, omitting `tech=`; Chapter 5, Section 5.2.7; 18.2.4), superseding the legacy pattern of assigning a module top-level `@cell` to a same-name class attribute (`PTAP = PTAP`) — a module top-level `@cell` has no implicit receiver slot, and using one to override an ancestor method or in-class `@cell` method reports `E3-13` during class load finalization (Chapter 3, Sections 3.7.3 and 3.7.5).
+- Both interfaces and implementations are class objects in a program (`type()` is `"class"`, Chapter 2, Section 2.1.3), with value semantics governed by Chapter 3, Section 3.7.1: they cannot be called, do not support comparison, and are unhashable; they may be passed as arguments to `@cell` (Chapter 2, Section 2.6.3; Chapter 5, Section 5.2.2); when a class object `I` is used as a type annotation (e.g., `def helper(t: OpenCmos):`), it accepts both class objects whose method resolution order contains `I` and `tech()` process views whose declared interface visibility satisfies `I` (Chapter 2, Section 2.1.7; 18.4.4).
 
-接口中常见的内容有：后端布线层栈与通孔层、按角色命名的层（如顶层金属 `l_mtop`）、导出的前端层与非输出特殊层、规则值（精确有理数 `num`，单位 μm）、上层常用的 DRC 常数（例如 tap 到旁边阱边缘的距离，阱与注入层的包边与间距）、器件、tap、通孔与 guard ring 等生成器方法（在接口中写为体为 `ABSTRACT` 的类内 `@cell` 方法或抽象方法，画法在各工艺实现，18.2.4）、辅助方法（包括上层用的辅助方法，例如注入层填缝，见下文）、连通规则表与 pin 渲染方法。除 18.1.3 的标准成员外，这些名字、类型与含义均由各接口约定，语言不作规定。
+Common contents of an interface include: the back-end routing layer stack and via layers, layers named by role (such as top metal `l_mtop`), exported front-end layers and non-output special layers, design-rule values (exact rationals `num`, in μm), DRC constants commonly needed by upper-level layout code (such as the spacing from a tap to an adjacent well edge, or well and implant enclosures and spacings), generator methods for devices, taps, vias, and guard rings (written in the interface as in-class `@cell` methods or abstract methods with `ABSTRACT` bodies, whose layout drawing resides in each process implementation, 18.2.4), helper methods (including upper-level helpers such as implant gap filling, see below), connectivity rule tables, and pin-rendering methods. Apart from the standard members in 18.1.3, all such names, types, and meanings are contracted by individual interfaces and are not prescribed by the language.
 
-DRC 常数只是规则值：上层引用它们定位置、补画阱与注入层，换工艺时随实现取值；用户也可以写死。各 PDK 自己写的是器件的生成逻辑（18.2.4），不是这些常数，二者不冲突。接口按上层的需要导出常数，不以“上层不用器件内部规则”为限。常数宜按上层的用途命名（例如环向内伸出多远），不按工艺规则命名，换工艺时上层的算式不变。
+DRC constants are simply rule values: upper-level code references them to compute positions and patch wells and implant layers so that values track the bound implementation when switching processes; users may also hard-code values. What each PDK authors for itself is the device generation logic (18.2.4), not these constants, so the two do not conflict. Interfaces export constants according to upper-level layout needs and are not restricted to "upper-level code never uses intra-device rules". Constants should be named after their upper-level purpose (e.g., how far a ring extends inward) rather than after foundry rule codes, so that upper-level formulas remain unchanged across processes.
 
-接口也可以提供上层用的辅助方法，例如注入层填缝：在给定区域内回读注入层和相关层，用区域运算求出能填注入层的地方，再放到注入层上。方法在调用它的活动 cell 中运行（第 3 章 3.5.3），回读与放置都作用于这个 cell；上层调用一下兜底，不必知道器件内部的规则。辅助方法与生成器一样是 PDK 写的逻辑，正确性由 PDK 负责，语言不检查。
+An interface may also provide helper methods for upper-level layout, such as implant gap filling: reading back implant and related layers within a given region, computing fillable gaps via region Boolean operations, and placing the fill back onto the implant layer. Such a method runs inside the active cell that calls it (Chapter 3, Section 3.5.3), so both readback and placement act on that cell; upper-level code simply invokes the helper without needing to know intra-device rules. Like generators, helper methods are PDK-authored logic whose correctness is the PDK's responsibility and is not checked by the language.
 
-18.1.3 **语言按约定名读取的标准成员**：下表各名是语言约定的标准成员，由 `BaseTech` 定义并给出缺省值（附录 I I.3），语言、工具或设计代码按名从所绑定的实现类读取（经其方法解析顺序，第 3 章 3.7.2）。除下表外，工艺类的全部属性与方法的名字、类型和含义均由工艺接口约定（18.1.2）。
+18.1.3 **Standard members read by the language under conventional names**: The names in the table below are language-contracted standard members defined with default values on `BaseTech` (Appendix I, Section I.3), read by the language, tools, or design code by name from the bound implementation class (via its method resolution order, Chapter 3, Section 3.7.2). Apart from the table below, the names, types, and meanings of all attributes and methods of process classes are contracted by process interfaces (18.1.2).
 
-| 成员 | `BaseTech` 中的值 | 实现给出的值 | 用途 |
+| Member | Value in `BaseTech` | Value Supplied by Implementation | Purpose |
 | --- | --- | --- | --- |
-| `layer_map` | 空映射 | `layer_map` 值（第 12 章 12.4） | 工艺提供的源 GDS 层映射，可读取、遍历、打印、按内容比较并传给 cell，可直接写 `gds_file(..., layers=tech().layer_map)` 或参与映射并集 |
-| `connectivity` | `None` | 连通规则表（第 15 章 15.1.2）或 `None` | 断言检查与版图查看器经 `tech().connectivity` 读取；为 `None` 时依赖连通图的检查按第 15 章 15.1.1 处理 |
-| `render_pin` | 缺省画法（附录 I I.3） | 普通方法 `def render_pin(self, p)`：`self` 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 `*args`），且没有必填的仅关键字形参（18.1.7）；类体中把普通函数值赋给 `render_pin`（例如 `render_pin = _draw`）同样算普通方法；把它定义为类内 `@cell` 方法或赋给模块顶层 `@cell` 时不是普通方法（第 3 章 3.7.3），报 `E18-9`（注：`BaseTech` 不对标准成员附加属性类型标注，`render_pin` 的灵活签名豁免第 3 章 3.7.5 第 3 步常规覆盖检查，统一在 18.4.3 第 3 步对本次绑定实现核对并报 `E18-9`） | `place(p)` 放置 pin 对象时调用的渲染方法（18.1.7、第 13 章） |
-| `tool_config` | `None` | 字典或 `None`：键是非空 `string`（工具名，由各工具自己约定），值是非空 `string`，为指向包内常规文件的相对 POSIX 路径（见表后） | 把包内的工具配置文件指给工具，例如版图查看器的显示样式；语言不读这些文件（见表后） |
+| `layer_map` | Empty map | A `layer_map` value (Chapter 12, Section 12.4) | Source GDS layer map provided by the process; can be read, iterated, printed, compared by content, and passed to cells, and can be used directly as `gds_file(..., layers=tech().layer_map)` or in map unions |
+| `connectivity` | `None` | A connectivity rule table (Chapter 15, Section 15.1.2) or `None` | Read by assertion checking and layout viewers via `tech().connectivity`; when `None`, checks depending on the connectivity graph are handled per Chapter 15, Section 15.1.1 |
+| `render_pin` | Default drawing method (Appendix I, Section I.3) | An ordinary method `def render_pin(self, p)`: after `self`, it must have either exactly one required ordinary parameter, or no required parameters while accepting one positional argument (via an optional ordinary parameter or `*args`), and must have no required keyword-only parameters (18.1.7); assigning an ordinary function value to `render_pin` inside a class body (e.g., `render_pin = _draw`) likewise counts as an ordinary method; defining it as an in-class `@cell` method or assigning a module top-level `@cell` to it is not an ordinary method (Chapter 3, Section 3.7.3) and reports `E18-9` (Note: `BaseTech` does not attach attribute type annotations to standard members, and the flexible signature of `render_pin` is exempt from regular override signature checking in Step 3 of Chapter 3, Section 3.7.5, being verified uniformly for the bound implementation in Step 3 of 18.4.3 and reporting `E18-9`) | Rendering method invoked when `place(p)` (`render_pin=True` by default) places a pin object (`place(p, render_pin=False)` locally skips invoking this method; 18.1.7; Chapter 13, Section 13.4.2) |
+| `tool_config` | `None` | A dict or `None`: keys are non-empty `string` values (tool names contracted by individual tools), and values are non-empty `string` values giving relative POSIX paths to regular files within the current mount root (see below the table) | Points tools to tool configuration files inside the mount root containing the implementation class, such as display styles for a layout viewer; the language does not read these files (see below the table) |
 
-各项不覆盖即取 `BaseTech` 的缺省值。所绑定实现的标准成员值不符合上表，在兼容性检查时点（18.4.3）报 `E18-9`。
+Any member not overridden takes its default value from `BaseTech`. If any standard member of the bound implementation violates the table above, `E18-9` is reported at the compatibility check point (18.4.3).
 
-**`tool_config` 把包内的工具配置文件指给工具**：
+**`tool_config` points tools to tool configuration files within a mount root**:
 
-- **路径解析**：每个路径按写下该赋值的类所在 `.lyk` 文件的目录解析，与 `load`、`gds_file` 的相对路径相同（第 4 章 4.3.2、第 12 章 12.2.1）。派生实现按方法解析顺序继承这个值，路径仍按写下它的那个类所在的文件解析。路径须是以 `/` 分隔的相对 POSIX 路径（禁止绝对路径与盘符前缀），任何路径段都不得是 `.git`；规范化（含 `..` 段与符号链接解析）后必须留在该类所在包的包根之内（类定义在根设计工作区时为工作区根，第 4 章 4.1.1），并且指向存在的常规文件。
-- **检查**：取值既不是 `None` 也不是字典，键不是非空 `string`，值不是非空 `string` 或不是上述形式的相对路径，规范化后越出包根或触及 `.git`，目标不存在或不是常规文件，都在兼容性检查时点（18.4.3 第 3 项）报 `E18-9`。只检查本次绑定的实现；其他已加载的实现类写了也不检查，工具也不读。
-- **语言不读这些文件，也不规定格式**：文件内容不影响程序、输出 GDS、结构名、诊断与报告。程序可以经 `tech().tool_config` 读这个字典本身，但读不到文件内容。这些文件也不进 `@cell` 的缓存键（第 5 章 5.4.2 第 1 项），改了它们不必重新求值。
-- **用途（资料性）**：工具从本次绑定的实现读 `tool_config`，按自己约定的工具名取文件，文件格式由该工具定义；例如版图查看器按 `"viewer"` 键找显示样式文件。工具自己的设置可以覆盖它。规范不列工具名，也不规定任何工具的文件格式。
+- **Path resolution**: Each path is resolved relative to the directory of the `.lyk` file containing the class that wrote that assignment, identically to relative paths in `load` and `gds_file` (Chapter 4, Section 4.3.2; Chapter 12, Section 12.2.1). A derived implementation inheriting this value via method resolution order still resolves paths relative to the file containing the class that wrote the assignment. Every path must be a `/`-separated relative POSIX path (absolute paths and drive-letter prefixes are forbidden), and no path segment may be `.git`; after normalization (including `..` segments and symlink resolution), the target must remain inside the mount root containing that class (`roots[root_id].path`, or the implicit workspace root in single-file execution; Chapter 4, Section 4.1.1) and must point to an existing regular file.
+- **Validation**: If the value is neither `None` nor a dict, if any key is not a non-empty `string`, if any value is not a non-empty `string` or not a relative path of the required form, if normalization escapes the mount root or touches `.git`, or if the target does not exist or is not a regular file, `E18-9` is reported at the compatibility check point (18.4.3, item 3). Only the implementation bound for the current run is checked; other loaded implementation classes are neither checked nor read by tools even if they define `tool_config`.
+- **The language neither reads these files nor prescribes their format**: File contents have no effect on program execution, output GDS, structure names, diagnostics, or reports. A program may read the dict itself via `tech().tool_config`, but cannot read the referenced file contents. These files are also excluded from `@cell` cache keys (Chapter 5, Section 5.4.2, item 1), so modifying them does not require re-evaluation.
+- **Purpose (informative)**: Tools read `tool_config` from the bound implementation and look up files under tool names of their own choosing, with file formats defined by each tool — for example, a layout viewer looks up its display style file under the `"viewer"` key. A tool's own user settings may override it. This specification neither enumerates tool names nor prescribes file formats for any tool.
 
-示例：实现包的包根下有 `display/sky130.viewer.json`，实现类写在包根下的 `tech.lyk` 中：
+Example: Under the mount root of an implementation class there is `display/sky130.viewer.json`, and the implementation class is written in `tech.lyk` at the root:
 
 ```python
-class Sky130(CMOS.tech_interface):
-    # 其他成员从略
-    tool_config = {"viewer": "display/sky130.viewer.json"}   # 相对 tech.lyk 所在目录
+class Sky130(StdCmos):
+    # other members omitted
+    tool_config = {"viewer": "display/sky130.viewer.json"}   # relative to the directory of tech.lyk
 ```
 
-**`dbu` 与 `grid` 不是标准成员**：`BaseTech` 仍声明 `dbu = ABSTRACT`（输出数据库单位）与 `grid = ABSTRACT`（制造网格），均为正有理数（单位 μm）：每个非 `@abstract` 的具体工艺实现都必须给值（否则在加载收尾第 1 步报 `E2-12`，第 3 章 3.7.5），标了 `@abstract` 的类不能被入口绑定（18.4.2，`E18-11`）。设计代码经 `tech().dbu`、`tech().grid` 读取，工艺自己的初始化方法经 `self.dbu`、`self.grid` 读取。语言不读这两个成员，也不核对它们与入口的 `dbu`、`grid` 是否相等：本次输出的 `DBU` 与离网判定用的 `GRID` 由入口声明（第 3 章 3.1.9、第 5 章 5.6.2）。入口照常写 `@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)` 时两者自然一致；`DBU` 是输出格式的选择，也可以与工艺的名义值不同，例如要并进一个 dbu 为 0.5 nm 的顶层。工艺值本身是否合法由 `BaseTech` 的初始化方法检查（附录 I I.2）：`dbu`、`grid` 须为正精确数（接受 `int` 或 `num`），`grid` 须为 `dbu` 的正整数倍（经 `floor(self.grid / self.dbu) != self.grid / self.dbu` 依托 `1 == 1.0` 跨类型数学值判等校验，不产生 `int(num)` 警告），否则在加载收尾时由 `fail(...)` 报 `E2-9`（第 3 章 3.7.5）。
+**`dbu` and `grid` are not standard members**: `BaseTech` still declares `dbu = ABSTRACT` (output database unit) and `grid = ABSTRACT` (manufacturing grid), both positive rationals (in μm): every concrete process implementation not marked `@abstract` must supply values for them (otherwise `E2-12` is reported in Step 1 of class load finalization, Chapter 3, Section 3.7.5), and classes marked `@abstract` cannot be bound by an entry (18.4.2, `E18-11`). Design code reads them via `tech().dbu` and `tech().grid`, and a process's own initializer method reads them via `self.dbu` and `self.grid`. The language does not read these two members and does not check whether they equal the entry's `dbu` and `grid`: `DBU` for the current output and `GRID` for off-grid checking are declared by the entry (Chapter 3, Section 3.1.9; Chapter 5, Section 5.6.2). When an entry writes `@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)` as usual, the two naturally coincide; `DBU` is an output-format choice and may also differ from the process's nominal value, e.g., when merging into a top level whose dbu is 0.5 nm. Validity of the process values themselves is checked by `BaseTech`'s initializer method (Appendix I, Section I.2): `dbu` and `grid` must be positive exact numbers (accepting `int` or `num`), and `grid` must be a positive integer multiple of `dbu` (verified via `floor(self.grid / self.dbu) != self.grid / self.dbu`, relying on `1 == 1.0` cross-type mathematical equality without triggering an `int(num)` warning); otherwise `fail(...)` reports `E2-9` during class load finalization (Chapter 3, Section 3.7.5).
 
-注：`layer_map`、`connectivity` 与同名内置函数重名。宜在模块顶层先构造映射与连通规则表，再在类体中赋给属性（例如 `connectivity = _CONN`），见 18.2.6 示例与附录 I 的前导库源码。
+Note: `layer_map` and `connectivity` share names with the built-in functions of the same names. It is recommended to construct the layer map and connectivity rule table at module top level first and then assign them to attributes inside the class body (e.g., `connectivity = _CONN`); see the example in 18.2.6 and the prelude source in Appendix I.
 
-18.1.4 **间距类规则宜只给无条件的保守下界（资料性建议）**：本条是给接口作者的资料性建议，不属于 0.1 一致性要求。内置断言中的间距早筛 `assert_space`（第 16 章 16.7、规范性附录 B B.2.2）按“宁愿漏报，不要误报”设计，因此供早筛读取的间距类规则（例如金属间距 `m1_s`、阱间距 `nwell_s`）宜只给该层在全部合法工况下都成立的无条件保守下界：存在同电位/异电位两档阱间距时给较小的同电位最小间距，存在窄金属/宽金属分段间距时给窄金属的最小间距；异电位加大间距、宽金属分段间距与高压隔离等条件化规则的违例交给官方 DRC 签核。例如在虚构的两档阱间距规则中，同电位最小间距为 0.60 μm、异电位最小间距为 1.50 μm 时，`nwell_s` 宜给 0.60，避免用 1.50 误报间距为 0.85 μm 的合法同电位阱。接口若另给更严的推荐值（如 `nwell_s_diff`），宜在接口文档中注明它不是早筛下界，并在初始化方法中检查 `self.nwell_s_diff >= self.nwell_s`（18.2.2）。
+18.1.4 **Spacing rules should export only unconditional conservative lower bounds (informative advice)**: This clause provides informative advice to interface authors and is not a 0.2 conformance requirement. Because the built-in spacing pre-screen assertion `assert_space` (Chapter 16, Section 16.7; normative Appendix B, Section B.2.2) is designed around "prefer false negatives over false positives", spacing rules intended for pre-screening (such as metal spacing `m1_s` or well spacing `nwell_s`) should supply only the unconditional conservative lower bound that holds across all legal operating conditions on that layer: when two-tier same-potential / different-potential well spacings exist, export the smaller same-potential minimum spacing; when width-dependent narrow-metal / wide-metal spacing tables exist, export the narrow-metal minimum spacing; leave conditional rules such as increased different-potential spacing, wide-metal spacing tables, and high-voltage isolation to official sign-off DRC. For instance, in a fictional two-tier well spacing rule with a 0.60 μm same-potential minimum and a 1.50 μm different-potential minimum, `nwell_s` should be 0.60 so as not to falsely flag legal same-potential wells spaced 0.85 μm apart against 1.50. If an interface additionally exports a stricter recommended value (such as `nwell_s_diff`), it should document that the value is not a pre-screen lower bound and verify `self.nwell_s_diff >= self.nwell_s` in its initializer method (18.2.2).
 
-18.1.5 **引脚的逻辑层与渲染层**：设计代码用 pin 对象声明引脚（第 13 章）。`pin(..., layer=tech().l_m1, ...)` 中的 `layer` 是引脚所属的逻辑层；`place(p)` 时由所绑定实现的 `render_pin` 方法（18.1.7）决定图形实际放到绘图层还是专用的引脚标记层、标签写到哪一层以及怎样渲染。各工艺“引脚标记层独立编号”与“引脚标记与绘图层同号”的差异因此隔离在实现之内。工艺接口是否把引脚标记层或标签层作为属性公开，由接口决定；可移植的设计代码宜只通过 pin 对象表达引脚，不直接在这些层上作图。GDS 文字标签不参与连通提取（第 15 章 15.5.2）。
+18.1.5 **Logical layer versus rendering layers of pins**: Design code declares pins using pin objects (Chapter 13). In `pin(..., layer=tech().l_m1, ...)`, `layer` is the logical layer to which the pin belongs; when `place(p)` executes, the bound implementation's `render_pin` method (18.1.7) decides whether shapes are placed onto the drawing layer or a dedicated pin-marker layer, which layer receives text labels, and how rendering is performed. Differences across processes between "pin markers use a separate datatype/layer number" and "pin markers share the drawing layer number" are thereby encapsulated inside the implementation. Whether a process interface exposes pin-marker or label layers as public attributes is up to the interface; portable design code should express pins exclusively through pin objects rather than drawing directly on those layers. GDS text labels do not participate in connectivity extraction (Chapter 15, Section 15.5.2).
 
-18.1.6 **阱的约定与体端 pin**：
+18.1.6 **Well conventions and bulk/body pins**:
 
-- **体端是普通 pin**：含体端（bulk/body）的器件生成器构造并放置名为 `b` 的普通 pin（第 13 章），上层经 `inst.pins["b"][0]` 读取。pin 的几何标明本实例体端所在的位置。该 pin 怎样关联到阱或衬底由 PDK 决定，语言不要求专用的体端层。
-- **跨实例是否导通由连通表决定**：两个实例的体端是否导通，由所绑定实现的连通规则表（`tech().connectivity`，第 15 章）与最终版图几何决定。例如单阱 CMOS 工艺可以在连通表中以 `chip_bounds() - NWELL` 派生衬底（第 15 章 15.4），位于同一衬底连通块上的体端即可相互追踪。
-- **生成器画自己的最小阱，器件之间的阱与注入层由上层补画**：含阱的器件生成器应画出本器件所需的最小阱，与工艺包自带的 PCell 相同；上层不画器件内部的阱。几个器件之间的阱与注入层由上层补画，例如几个 PMOS 放进同一个 n 阱，或者多行阵列行与行之间的注入层要连成一块：上层先读各子 cell 的阱或注入层区域（第 9 章 9.1），再补上把它们连成一块或填缝的图形。补画用到的距离可以引用接口导出的规则常数（18.1.2），也可以写死。补注入层时，宜调用工艺接口提供的填缝这类辅助方法（18.1.2）；接口不提供时上层按常数画，器件内部的规则（例如多晶上的接触到注入层的间距）由用户自己负责。语言查不出生成器是否画了阱，也不提供自动补阱；画得对不对由工艺包自己的测试、上层用户与官方 DRC 负责（18.5.2）。
+- **The bulk terminal is an ordinary pin**: Device generators having a bulk/body terminal construct and place an ordinary pin named `b` (Chapter 13), which upper-level code reads via `inst.pins["b"][0]`. The pin's geometry marks where the instance's bulk terminal is located. How that pin associates with a well or substrate is determined by the PDK; the language does not require a dedicated bulk layer.
+- **Cross-instance conduction is determined by the connectivity table**: Whether the bulk terminals of two instances conduct to one another is determined by the bound implementation's connectivity rule table (`tech().connectivity`, Chapter 15) together with the final layout geometry. For example, a single-well CMOS process may derive the substrate in its connectivity table via `chip_bounds() - NWELL` (Chapter 15, Section 15.4), allowing bulk terminals on the same connected substrate component to trace to one another.
+- **Generators draw their own minimum well; inter-device wells and implants are patched by upper-level cells**: A device generator that uses a well must draw the minimum well required by that device itself, just like a foundry PCell; upper-level code does not draw intra-device wells. Wells and implant layers bridging multiple devices are patched by upper-level cells — for instance, placing several PMOS devices into a shared n-well or merging implant layers across rows of a multi-row array: the upper-level cell first reads back the well or implant regions of each subcell (Chapter 9, Section 9.1) and then places bridging or gap-filling shapes. Distances used for patching may reference rule constants exported by the interface (18.1.2) or be hard-coded. When patching implant layers, upper-level code should invoke gap-filling helper methods provided by the process interface (18.1.2); if the interface provides none, upper-level code draws using rule constants and the user assumes responsibility for intra-device rules (such as poly-contact-to-implant spacing). The language cannot detect whether a generator drew a well and does not provide automatic well filling; layout correctness is verified by the PDK's own test suite, upper-level users, and official sign-off DRC (18.5.2).
 
-示例：两个 PMOS 共阱。上层先生成子 cell，在放置之前读它的阱、注入层与外框，算好两个位置与补画的图形，再放置（`t = tech()`；`t.l_nwell`、`t.l_pimp` 是接口导出的层，名字虚构；`gap` 为间距，可以引用接口导出的常数，也可以写死）：
+Example: Two PMOS devices sharing a well. The upper-level cell generates the subcell first, reads its well, implant, and bounding box before placement, computes the two positions and patching shapes, and then places everything (`t = tech()`; `t.l_nwell` and `t.l_pimp` are layers exported by the interface with fictional names; `gap` is the spacing, which may reference a constant exported by the interface or be hard-coded):
 
 ```python
-p = t.PMOS(w=4.0)                                    # 先生成；生成器已画自己的最小 n 阱
-x2 = p.bbox().width + gap                            # 放置前读外框，算第二个的位置
-nw = p.region(t.l_nwell)                             # 放置前读阱（子 cell 局部坐标）
-fill = (nw | nw.moved(x2, 0)).bbox()                 # 两阱连成一块所需的补阱图形
+p = t.PMOS(w=4.0)                                    # generate first; generator already drew its own minimum n-well
+x2 = p.bbox().width + gap                            # read bbox before placement to compute the second position
+nw = p.region(t.l_nwell)                             # read well before placement (in subcell local coordinates)
+fill = (nw | nw.moved(x2, 0)).bbox()                 # well-patching shape needed to merge the two wells into one
 place(p, x=0, y=0)
 place(p, x=x2, y=0)
-place(fill, layer=t.l_nwell)                         # 补上两阱之间的空隙
-pi = p.region(t.l_pimp)                              # 注入层同样放置前读
-place((pi | pi.moved(x2, 0)).bbox(), layer=t.l_pimp) # 补上两块注入层之间的缝
+place(fill, layer=t.l_nwell)                         # fill the gap between the two wells
+pi = p.region(t.l_pimp)                              # read implant layer before placement as well
+place((pi | pi.moved(x2, 0)).bbox(), layer=t.l_pimp) # fill the gap between the two implant regions
 ```
 
-18.1.7 **pin 渲染方法 `render_pin`**：pin 一律由所绑定实现的 `render_pin` 方法（18.1.3）渲染；实现没有覆盖时，使用 `BaseTech` 的缺省画法（附录 I I.3）。它是形如 `def render_pin(self, p):` 的方法：`self` 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 `*args`），且没有必填的仅关键字形参，否则在兼容性检查时报 `E18-9`。例如 `def render_pin(self, p, q=1)` 与 `def render_pin(self, *args)` 合法，`def render_pin(self)`、`def render_pin(self, p, q)` 与 `def render_pin(self, *, p)` 报 `E18-9`。在活动 `@cell` 内执行 `place(p)` 时按下列约定调用：
+18.1.7 **Pin rendering method `render_pin`**: Pins are always rendered by the bound implementation's `render_pin` method (18.1.3); when not overridden by the implementation, `BaseTech`'s default drawing method is used (Appendix I, Section I.3). It is a method of the form `def render_pin(self, p):`: after `self`, it must have either exactly one required ordinary parameter, or no required parameters while accepting one positional argument (via an optional ordinary parameter or `*args`), and must have no required keyword-only parameters; otherwise `E18-9` is reported during compatibility checking. For example, `def render_pin(self, p, q=1)` and `def render_pin(self, *args)` are valid, whereas `def render_pin(self)`, `def render_pin(self, p, q)`, and `def render_pin(self, *, p)` report `E18-9`. When `place(p)` (`render_pin=True` by default) executes inside an active `@cell`, it is invoked according to the following rules (when `place(p, render_pin=False)` is explicitly passed, only the logical port is registered and this `render_pin` call is skipped; Chapter 13, Section 13.4.2):
 
-1. **调用方式与上下文**：解释器先为当前 cell 登记 `p` 表示的逻辑端口（第 13 章），再以所绑定实现类为 `self`、以被放置的 pin 对象为 `p` 调用该方法。方法在执行 `place(p)` 的活动 cell 中运行（与普通函数相同，第 3 章 3.5.3），其中的 `place(...)` 把图形与文字放进这个 cell。`p` 的只读属性 `name`、`layer`、`shape`、`label_pos`、`direction`、`use` 即全部引脚信息；实现的规则与层值经 `self` 读取，不受当前 cell 的 `tech` 声明限制（18.4.4），也不需要调用 `tech()`。
-2. **按 pin 对象的内容渲染**：`p` 只有 `shape` 时只放引脚图形、不放标签；只有 `label_pos` 时只在该位置放标签、不放图形；两者都有时两者都放。图形与标签放到哪一层、是否在 GDS 元素上附加属性，由实现决定。
-3. **只负责物理输出**：渲染方法不能修改或撤销已登记的逻辑端口。在 `render_pin` 执行期间于当前 cell 放置 pin 对象（含经它调用的普通函数）报 `E13-2`；它调用的 `@cell` 是另一次生成，其中照常可以放置 pin。渲染方法也不应登记器件、断言与豁免。它放置的图形与文字照常遵守第 8 章的网格判定与负片裁剪（标签按第 8 章在自身层上以注册点裁剪）。
+1. **Invocation and context**: The interpreter first registers the logical port represented by `p` on the current cell (Chapter 13), and then invokes `render_pin` with the bound implementation class as `self` and the placed pin object as `p`. The method executes inside the active cell performing `place(p)` (just like an ordinary function, Chapter 3, Section 3.5.3), so `place(...)` calls within it place shapes and text into that cell. The read-only attributes `name`, `layer`, `shape`, `label_pos`, `direction`, and `use` on `p` carry all pin information; the implementation's rule and layer values are read through `self`, unconstrained by the current cell's `tech` declaration (18.4.4) and without needing to call `tech()`.
+2. **Rendering according to pin object contents**: When `p` has only `shape`, only pin geometry is placed and no label; when `p` has only `label_pos`, only a label at that position is placed and no geometry; when `p` has both, both are placed. Which layer(s) receive the geometry and label, and whether GDS element properties are attached, are decided by the implementation.
+3. **Responsible only for physical output**: The rendering method must not modify or revoke already-registered logical ports. Placing a pin object into the current cell during the execution of `render_pin` (including through ordinary helper functions it calls) reports `E13-2`; another `@cell` invoked by `render_pin` is a separate generation in which pins may be placed as usual. The rendering method must also not register devices, assertions, or waivers. Shapes and text placed by it remain subject to Chapter 8 grid checks and negative-layer clipping as usual (labels are clipped at their registration point on their own layer per Chapter 8).
 
-## 18.2 接口与实现的书写、规则检查与层契约
+## 18.2 Authoring Interfaces and Implementations, Rule Checks, and Layer Contracts
 
-18.2.1 **接口包与实现包的导出名**：
+18.2.1 **Module organization and exports of process interface and implementation classes**:
 
-- **接口包**以名字 `tech_interface` 导出接口类，包内类名由作者决定，例如 `tech_interface = StdCmos`；显式声明 `exports` 时须列出 `"tech_interface"`（第 4 章）。使用方写 `CMOS = use("std_cmos", version="revA")` 后，以 `CMOS.tech_interface` 引用该接口，其中 `CMOS` 是当前文件给包起的名字。子接口包导入父接口包，直接以父包的 `tech_interface` 成员作基类，例如 `class StdCmosRoute(CMOS.tech_interface):`，再以 `tech_interface = StdCmosRoute` 导出自己。
-- **实现包**以名字 `tech_impl` 导出实现类，包内类名由作者决定，例如 `tech_impl = Mock180`；显式声明 `exports` 时须列出 `"tech_impl"`。
-- **包的种类不另作声明**：`package(...)` 不增加字段，也不声明工艺依赖。PDK 实现包与普通包一样用 `use(...)` 导入，例如 `pdk = use("mock180", version="revA")`；导入只取得包的导出值（含 `pdk.tech_impl`），不绑定实现。本次运行绑定哪个实现只由所选入口的 `tech=` 决定（18.4.2）。
-- 接口包与实现包可以同时导出其他名字（例如生成器所用的 `@cell`、辅助函数或常量），按第 4 章的导出规则处理。
+- **Export real class names directly; no mandatory uniform alias**: In Laylark 0.2, process interface classes (e.g., `StdCmos`, `StdCmosRoute`) and process implementation classes (e.g., `Mock180`, `Sky130`) are ordinary classes defined at the top level of `.lyk` modules and exported directly under their real class names per the module export rules of Chapter 4, Section 4.1.3; writing uniform aliases such as `tech_interface` or `tech_impl` is **no longer** required. Consumers import interface classes via `load("@cmos/iface.lyk", "StdCmos")`, and sub-interface modules import parent interfaces and inherit from them directly (e.g., `class StdCmosRoute(StdCmos):`); entry modules import implementation classes via `load("@foundry/mock180.lyk", "Mock180")` (or redirect them in place to another mount root and real class name such as `Sky130` via `load_overrides` in the external assembly configuration).
+- **Importing does not trigger binding**: Loading a process implementation module merely obtains the frozen class object and does not trigger process binding for the run; which implementation is bound for the current run is determined solely by `@entry(tech=...)` on the selected entry (or by the single-cell test configuration, 18.4.2). A process module may simultaneously export other public symbols (such as top-level helper `@cell` generators, functions, or constants), governed by Chapter 4, Section 4.1.3.
+- **`class` placement convention (informative)**: The language does not force process classes into dedicated files, but placing process interfaces and process implementations in dedicated `.lyk` modules is recommended (outer packaging/validation tools such as TOA may further forbid embedding process classes inside design files) so that process implementations can be switched seamlessly at `load` boundaries via `load_overrides` (Chapter 4, Sections 4.1.3 and 4.2.2).
 
-18.2.2 **规则检查写在同名初始化方法中**：接口对规则值的要求写在接口类与类同名的初始化方法里（第 3 章 3.7.5），用普通 Laylark 表达式、`if` 与 `fail(...)` 检查具体值（`fail` 报 `E2-9`）。语言不为规则关系另设表达式语法，也不做约束求解。
+18.2.2 **Rule checks are written in same-name initializer methods**: An interface's requirements on rule values are written inside the interface class's same-name initializer method (Chapter 3, Section 3.7.5), checking concrete values using ordinary Laylark expressions, `if`, and `fail(...)` (`fail` reports `E2-9`). The language introduces no special expression syntax for rule relations and performs no constraint solving.
 
-- **执行时点与 `self`**：初始化方法在加载收尾第 4 步按接收类执行（第 3 章 3.7.5），排在无残留 `ABSTRACT` 核对（第 1 步，`E2-12`）、属性类型核对与提升（第 2 步，`E2-2`）以及覆盖签名兼容性核对（第 3 步，`E3-13`）全部通过之后。每个已加载的非 `@abstract` 具体类都是接收类，不论它是否被所选入口绑定；对每个继承该接口的具体实现类，接口的初始化方法以该实现类为 `self` 执行一次，检查的是这个具体实现的值。派生实现沿用全部祖先的初始化检查，并可以在自己的初始化方法中追加检查。
-- **`@abstract` 接口类不单独初始化**：标了 `@abstract` 的抽象接口类不作为接收类（第 3 章 3.7.5），接口的初始化方法只在初始化各具体实现类时执行。执行时 `self` 的全部成员都已非 `ABSTRACT` 且满足属性类型标注（例如 `: Layer`、`: num`），接口作者不必再在初始化方法中手写 `type(x) != ...` 或占位值判断，只需聚焦数值范围、关系与层契约。
-- **派生值写在类体里或写成方法**：初始化方法只做检查，不能写任何类属性，包括 `self` 的属性（第 3 章 3.7.4 第 2 项，`E3-10`）。派生值只用本类常量就能算的，直接写在类体里，例如实现类体中写 `m1_half: num = m1_w / 2`；接口要为每个实现统一算的派生值写成方法，例如 `def m1_track(self) -> num: return self.m1_pitch`，调用方写 `tech().m1_track()`，求值阶段调用时 `self` 已是所绑定的实现类。这样的方法是接口的成员，声明该接口的 cell 可以经 `tech()` 调用（18.4.4），实现也可以按兼容签名覆盖它。派生实现要扩展祖先的容器属性，在自己的类体里写 `layers = Base.layers + [M5]`（第 3 章 3.7.4）。
-- **成功与失败**：全部接收类初始化成功后递归冻结全部具体类与抽象类的属性（第 3 章 3.7.5 第 4 项），兼容性检查（18.4.3）通过后进入所选 `@entry`。任一检查调用 `fail(...)`，整次求值以 `E2-9` 失败，诊断按模块加载阶段报告（第 3 章 3.6.3 第 1 项）。项目为多个 PDK 各写一个入口时，未被所选入口绑定的实现类同样执行加载收尾四步检查，其失败也使本次运行失败（18.5.1）。
+- **Execution timing and `self`**: Initializer methods execute per receiving class in Step 4 of class load finalization (Chapter 3, Section 3.7.5), after checking for unimplemented `ABSTRACT` members (Step 1, `E2-12`), attribute type verification and promotion (Step 2, `E2-2`), and override signature compatibility verification (Step 3, `E3-13`) have all passed. Every loaded concrete class not marked `@abstract` is a receiving class, regardless of whether it is bound by the selected entry; for each concrete implementation class inheriting from an interface, the interface's initializer method runs once with that implementation class as `self`, checking that concrete implementation's values. Derived implementations inherit all ancestor initializer checks and may append checks in their own initializer method.
+- **`@abstract` interface classes are not initialized standalone**: Abstract interface classes marked `@abstract` are not receiving classes (Chapter 3, Section 3.7.5); an interface's initializer method runs only when initializing concrete implementation classes. At execution time, every member on `self` is already non-`ABSTRACT` and satisfies its attribute type annotations (e.g., `: Layer`, `: num`), so interface authors need not write manual `type(x) != ...` or placeholder checks inside initializer methods and can focus solely on numerical ranges, relationships, and layer contracts.
+- **Write derived values in the class body or as methods**: Initializer methods perform checks only and must not write any class attributes, including attributes on `self` (Chapter 3, Section 3.7.4, item 2; `E3-10`). Derived values computable solely from constants of the same class are written directly in the class body, e.g., `m1_half: num = m1_w / 2` in an implementation class body; derived values that an interface computes uniformly across all implementations are written as methods, e.g., `def m1_track(self) -> num: return self.m1_pitch`, which callers invoke as `tech().m1_track()`, with `self` bound to the active implementation class during evaluation. Such a method is a member of the interface, callable via `tech()` by cells declaring that interface (18.4.4), and implementations may override it with a compatible signature. To extend an ancestor's container attribute, a derived implementation writes `layers = Base.layers + [M5]` in its own class body (Chapter 3, Section 3.7.4).
+- **Success and failure**: Once all receiving classes pass initialization, attributes of all concrete and abstract classes are recursively frozen (Chapter 3, Section 3.7.5, item 4), and after compatibility checking (18.4.3) passes, execution enters the selected `@entry`. If any check calls `fail(...)`, the entire evaluation fails with `E2-9`, reported in the module loading phase context (Chapter 3, Section 3.6.3, item 1). When a project defines multiple entries for different PDKs, implementation classes not bound by the selected entry still undergo all four steps of class load finalization, and any failure in them fails the current run as well (18.5.1).
 
-示例（虚构规则值，单位 μm）：接口以类型标注约束规则属性类型，在同名初始化方法中要求 M1 节距不小于线宽与间距之和，并以方法为每个实现统一给出一个派生值；实现在类体里算自己的派生值：
+Example (fictional rule values, in μm): An interface constrains rule attribute types via type annotations, requires M1 pitch to be at least width plus spacing in its same-name initializer method, and provides a uniform derived value across implementations via a method; the implementation computes its own derived value in its class body:
 
 ```python
 @abstract
@@ -107,82 +106,81 @@ class StdCmos(BaseTech):
     m1_s: num = ABSTRACT
     m1_pitch: num = ABSTRACT
 
-    def StdCmos(self):                   # 初始化方法：只做数值关系检查，属性类型已在第 2 步校验
+    def StdCmos(self):                   # initializer method: checks numerical relations only; attribute types were verified in Step 2
         if self.m1_pitch < self.m1_w + self.m1_s:
             fail("m1_pitch must be >= m1_w + m1_s")
 
-    def m1_track(self) -> num:           # 派生值：接口为每个实现统一算，写成方法
+    def m1_track(self) -> num:           # derived value computed uniformly by the interface for every implementation: write as a method
         return self.m1_pitch
 
 class Mock180(StdCmos):
     dbu = 1 * nm
     grid = 5 * nm
-    m1_w = 1                             # int 自动提升为 num 存入属性表
+    m1_w = 1                             # int is automatically promoted to num when stored in the attribute table
     m1_s = 1
-    m1_pitch = 1.75                      # 加载收尾时 StdCmos(self=Mock180) 调用 fail，报 E2-9；改为 2.0 即通过
-    m1_half = m1_w / 2                   # 派生值：只用本类常量，写在类体里
+    m1_pitch = 1.75                      # during load finalization, StdCmos(self=Mock180) calls fail -> E2-9; changing to 2.0 passes
+    m1_half = m1_w / 2                   # derived value using only constants of this class: write in the class body
 ```
 
-`StdCmos` 标了 `@abstract`，不单独初始化；`Mock180` 未标 `@abstract` 且全部成员均已实现，是具体实现类，加载收尾时核对无残留 `ABSTRACT`、属性类型与方法签名兼容后，以它为 `self` 执行 `StdCmos` 与 `BaseTech` 的初始化方法。声明 `StdCmos` 的 cell 写 `tech().m1_track()` 得到所绑定实现的值。若在 `StdCmos` 的初始化方法里写 `self.m1_track = self.m1_pitch`，加载收尾时报 `E3-10`。
+`StdCmos` is marked `@abstract` and is not initialized standalone; `Mock180` is not marked `@abstract` and implements all members, making it a concrete implementation class — during load finalization, after verifying no unimplemented `ABSTRACT` members remain, attribute types match, and method signatures are compatible, the initializer methods of `StdCmos` and `BaseTech` execute with `Mock180` as `self`. A cell declaring `StdCmos` calls `tech().m1_track()` to obtain the bound implementation's value. Writing `self.m1_track = self.m1_pitch` inside `StdCmos`'s initializer method reports `E3-10` during load finalization.
 
-18.2.3 **布线轨道由布线子接口提供**：基础 CMOS 接口不要求 `routing_grid`。需要按轨道布线的 cell 在装饰器中声明布线子接口，例如 `@cell(tech=ROUTE.tech_interface)`；布线子接口标 `@abstract` 并把 `routing_grid` 写成 `routing_grid: dict = ABSTRACT`，实现该子接口的 PDK 必须给值，取值是否合法由子接口在初始化方法中检查（18.2.2）。轨道表是一个属性，其值是由纯值（数、字符串、元组、字典）组成的字典或元组；具体的键、字段与单位由布线子接口约定，语言不规定其布局。
+18.2.3 **Routing tracks are provided by routing sub-interfaces**: Base CMOS interfaces do not require `routing_grid`. Cells that perform track-based routing declare a routing sub-interface in their decorator, e.g., `@cell(tech=StdCmosRoute)`; the routing sub-interface is marked `@abstract` and declares `routing_grid: dict = ABSTRACT`, requiring every PDK implementing that sub-interface to supply a value whose validity is checked in the sub-interface's initializer method (18.2.2). A track table is an attribute whose value is a dict or tuple composed of pure values (numbers, strings, tuples, dicts); its specific keys, fields, and units are contracted by the routing sub-interface, and the language prescribes no fixed layout.
 
-示例：某布线子接口约定 `routing_grid` 是“层名 → (推荐方向, 第一条中心线坐标, 轨距)”的字典，单位 μm。某实现给出 `routing_grid = {"m1": ("H", 0.5, 2)}`，表示 M1 推荐横向、第一条中心线在 y = 0.5、轨距 2，后续中心线依次在 y = 2.5、4.5……；布线 cell 读取 `tech().routing_grid["m1"]` 计算轨道位置。子接口可以在初始化方法中检查轨距为正、中心线落在制造网格上，例如 `if floor(offset, self.grid) != offset: fail(...)`（18.2.6）。
+Example: A routing sub-interface contracts `routing_grid` as a dict mapping `layer_name -> (preferred_direction, first_track_center_coord, track_pitch)` in μm. An implementation supplies `routing_grid = {"m1": ("H", 0.5, 2)}`, indicating that M1 prefers horizontal routing with the first centerline at `y = 0.5` and pitch `2`, placing subsequent centerlines at `y = 2.5, 4.5, ...`; routing cells read `tech().routing_grid["m1"]` to compute track coordinates. The sub-interface may check in its initializer method that track pitches are positive and centerlines lie on the manufacturing grid, e.g., `if floor(offset, self.grid) != offset: fail(...)` (18.2.6).
 
-制造网格以 `BaseTech` 声明的成员 `grid` 给出（18.1.3）；离网判定所用的 `GRID` 由入口声明，入口照常写 `grid=Mock180.grid` 时两者相等。
+The manufacturing grid is given by the `grid` member declared on `BaseTech` (18.1.3); `GRID` used for off-grid checking is declared by the entry, and when the entry writes `grid=Mock180.grid` as usual, the two are equal.
 
-18.2.4 **生成器的调用约定、类内 `@cell` 方法、覆盖签名检查与外框**：
+18.2.4 **Generator calling conventions, in-class `@cell` methods, override signature checks, and bounding boxes**:
 
-- **接口以抽象类内 `@cell` 方法（或抽象方法）声明调用签名**：`@abstract` 工艺接口直接在类体内用体为 `ABSTRACT` 的类内 `@cell` 方法（或抽象普通方法）约定器件与结构生成器的调用方式、形参类型与返回类型 `-> Structure`，例如：
+- **Interfaces declare calling signatures with abstract in-class `@cell` methods (or abstract methods)**: An `@abstract` process interface contracts calling conventions, parameter types, and return type `-> Structure` for device and structure generators directly inside its class body using in-class `@cell` methods (or abstract ordinary methods) whose body is `ABSTRACT`, for example:
   ```python
   @cell
   def PMOS(self, w: num, l: num = 1.0) -> Structure:
-      """PMOS 器件生成器。"""
+      """PMOS device generator."""
       ABSTRACT
   ```
-  不再书写只调用 `fail(...)` 或 `_missing(...)` 的占位函数体。未标 `@abstract` 的具体实现类若漏实现任一抽象生成器，在加载收尾第 1 步立即报 `E2-12`（第 3 章 3.7.5）。语言不提供独立的引脚规格或参数数值范围声明语法。生成器的形参也可以是 `Box`、`Region`、`Shape` 这类几何值（第 5 章 5.2.2），例如环生成器按调用者给出的内框或中心线画环，环的实际位置由生成器自己算。
-- **实现在类体内直接定义 `@cell` 方法生成结构**：工艺实现类继承 `BaseTech`，可直接在类体中用 `@cell` 或 `@cell(name="...", check_flatten=...)`（省略且禁止写 `tech=`，`check_flatten` 默认 `False` 并以实际执行的实现方法自身设定为准，祖先抽象 `@cell` 的 `check_flatten` 不约束子类覆盖也不参加 `E3-13`，第 5 章 5.2.7）定义类内 `@cell` 方法覆盖接口的抽象 `@cell` 方法，所得即为普通 `@cell` 的生成结果 `Structure`，命名、缓存与放置按第 5、8、11 章：
-  - 类内 `@cell` 方法以实际接收类为隐式首参 `self`，方法体与默认名字模板中可直接经 `self.xxx` 读取该实现类的全部公私层属性、规则常数、辅助方法与同类的其他类内 `@cell` 方法，不必拆出顶层私有 `@cell` 再写转发方法；
-  - 类内 `@cell` 方法不在进入入口前按 18.4.3 第 2 步核对，而在**每次被调用时**核对接收类 `self` 必须就是本次运行唯一选定绑定的那个实现类本身（`self is bound_impl`，否则报 `E18-4`），从而允许多入口源码同时加载多套 PDK 实现包而不误报；
-  - 若接口将某生成器约定为普通抽象方法 `def GEN(self, ...) -> Structure: ABSTRACT`，实现亦须以普通方法覆盖（内部可调用本包写 `tech=Mock180` 或 `tech=BaseTech` 的模块顶层辅助 `@cell` 并返回其 `Structure`）；可调用种类必须与祖先一致，用普通方法覆盖类内 `@cell` 方法、用类内 `@cell` 方法覆盖普通方法，或以无隐式接收者槽位的模块顶层 `@cell` 赋给类属性覆盖祖先方法（`PTAP = PTAP` / `Sky130.PTAP = PTAP` 挂载写法），均在加载收尾第 3 步报 `E3-13`（第 3 章 3.7.3、3.7.5）。
-- **加载收尾检查覆盖签名兼容（允许尾部可选扩展），调用期由 `tech()` 视图形参守门，尺寸范围由 PDK 检查**：
-  - **覆盖签名核对与尾部可选扩展（`E3-13`）**：加载收尾第 3 步（第 3 章 3.7.5）逐一比较子类有效方法/类内 `@cell` 方法与方法解析顺序中全部同名祖先方法：除隐式接收者首参外，接口已声明的前缀用户形参在实现中必须保持**同名、同序，且必选/可选性（有无缺省值）严格不变**，形参类型与返回类型标注满足逆变/协变兼容，但**允许实现类在形参表末尾追加任意个带默认值的工艺专有可选普通形参或可选仅限关键字形参**（例如接口只声明 `(self, w: num, l: num, nf: int = 1, gate: str = "t")`，某实现可在末尾合法追加 `sd_l: num | None = None`），违反任一项在加载收尾报 `E3-13`（定位优先级按第 3 章 3.7.5 取最终生效绑定语句起点）；
-  - **`tech()` 视图形参守门（`E3-8`）**：在有活动 `@cell` 时经 `tech()` 视图读取方法或类内 `@cell` 方法，返回的受限绑定可调用对象永久携带该 `@cell(tech=...)` **所声明接口可见的方法签名**（18.4.4 第 2 项）：不论直接调用、存入变量、转交辅助函数还是经 `*args`/`**kwargs` 解包调用，凡传入所声明接口签名之外的实现类尾部私有可选参数或多余位置实参，当场报 `E3-8`；只有声明具体实现类（如 `@cell(tech=Mock180)`）或在无活动 `@cell` 的 `@entry` 体中调用时，才允许传入该实现的尾部私有可选参数；
-  - **缺省值与尺寸检查**：调用通过视图守门后，按实际执行的绑定实现版本绑定实参、填入其可选形参默认值并校验形参类型标注（`E2-2`）；具体几何尺寸是否处于该 PDK 支持的物理范围内，由 PDK 在生成器内用 `if` 与 `fail(...)` 检查（`E2-9`）。
-- **公开的引脚由 `cell.pins` 查询**：调用 `cell = tech().PMOS(w=4)` 后，经 `cell.pins` 查询实际公开的引脚（第 13 章）。PDK 若承诺生成器提供 `g`、`s`、`d`，由该工艺包自己的测试验证，例如检查这三个名字都在 `cell.pins` 中（18.5.2）。
-- **外框按普通 cell 的规则（`set_bbox` 与物理标记层分离）**：生成器需要指定显式拼接或宏边界（例如显式外框小于外延的阱/注入层）时调用 `set_bbox(box)`（第 8 章 8.5.1，只设置逻辑结构外框 `s.bbox()`，不写出任何 GDS 图形，允许物理图形伸出该外框，重复调用发出 `warning:bbox-redefined` 并以最后一次有效声明为准）；未调用 `set_bbox` 时按普通 cell 规则由几何内容与子结构外框并集计算 `s.bbox()`（第 8 章 8.5.2）。原内置外框层 `BOUNDARY` 与 `boundary_output` 已移除；PDK 中名为 `PRBOUNDARY` 等物理层与普通层无异——若工艺或下游流程需要在该物理层写出矩形标记，由生成器或上层显式执行 `place(..., layer=...)`，在物理层作图不会自动改变 `s.bbox()`。需要固定拼接边界的工艺包自行测试外框。
-- **器件 pcell 不跨工艺（资料性说明）**：
-  - 器件级的 cell（晶体管、器件内的接触与叠孔、衬底与阱接触、保护环、电阻、电容等）由各工艺包自己写，按本工艺的全部规则画；
-  - 同一工艺的变体（例如两种电压的晶体管）各是一份独立的生成代码，NMOS 与 PMOS 也是两个 pcell；一个工艺包里几个 pcell 共用填接触孔阵列这类小工具，不算复用生成逻辑；
-  - 跨工艺复用在 pcell 以上：共用的生成代码经 `tech()` 的生成器方法取得子 cell，先读它的引脚、锚点、图形与外框，算出位置与连线，再按引用放置；不摊平（第 9 章 9.4.8），也不自己画器件内部的图形。跨器件的阱与注入层连接（把几个子 cell 的阱或注入层连成一块、补上缝）不算器件内部的图形，由上层补画（18.1.6）。18.2.6 的 `DIFF_PAIR` 就是这样写的。
+  Placeholder function bodies that merely call `fail(...)` or `_missing(...)` are no longer written. If a concrete implementation class not marked `@abstract` omits any abstract generator, `E2-12` is reported immediately in Step 1 of class load finalization (Chapter 3, Section 3.7.5). The language provides no separate declaration syntax for pin specifications or parameter numerical ranges. Generator parameters may also be geometry values such as `Box`, `Region`, or `Shape` (Chapter 5, Section 5.2.2) — for instance, a guard-ring generator draws a ring from an inner box or centerline passed by the caller and computes the actual ring coordinates itself.
+- **Implementations define `@cell` methods directly inside the class body to generate structures**: Because a process implementation class inherits from `BaseTech`, it may define in-class `@cell` methods directly inside its class body using `@cell` or `@cell(name="...", check_flatten=...)` (omitting `tech=`, which is forbidden there; `check_flatten` defaults to `False` and is governed by the executing implementation method's own setting, while `check_flatten` on an ancestor abstract `@cell` neither constrains subclass overrides nor participates in `E3-13`; Chapter 5, Section 5.2.7) to override abstract `@cell` methods of the interface. The result is an ordinary `@cell` output `Structure`, with naming, caching, and placement governed by Chapters 5, 8, and 11:
+  - An in-class `@cell` method receives the actual receiving class as its implicit first parameter `self`, allowing both its method body and its default name template to read all public and private layer attributes, rule constants, helper methods, and sibling in-class `@cell` methods of that implementation class directly via `self.xxx`, without splitting out a top-level private `@cell` plus a forwarding wrapper method;
+  - In-class `@cell` methods are not checked before entering the entry under Step 2 of 18.4.3; instead, **on every call**, the interpreter verifies that the receiving class `self` is the exact unique implementation class selected and bound for the current run (`self is bound_impl`, otherwise reporting `E18-4`), allowing multi-entry source code to load multiple PDK implementation modules simultaneously without false errors;
+  - If an interface contracts a generator as an ordinary abstract method `def GEN(self, ...) -> Structure: ABSTRACT`, the implementation must likewise override it with an ordinary method (which internally may call a module top-level helper `@cell` declared with `tech=Mock180` or `tech=BaseTech` in the same module and return its `Structure`); the callable kind must match the ancestor, so overriding an in-class `@cell` method with an ordinary method, overriding an ordinary method with an in-class `@cell` method, or assigning a module top-level `@cell` (which lacks an implicit receiver slot) to a class attribute to override an ancestor method (`PTAP = PTAP` / `Sky130.PTAP = PTAP`) all report `E3-13` in Step 3 of class load finalization (Chapter 3, Sections 3.7.3 and 3.7.5).
+- **Load finalization verifies override signature compatibility (allowing trailing optional extensions), `tech()` views gate call-site parameters, and PDKs check dimension ranges**:
+  - **Override signature verification and trailing optional extensions (`E3-13`)**: Step 3 of class load finalization (Chapter 3, Section 3.7.5) compares each effective method / in-class `@cell` method of a subclass against every same-name ancestor method in its method resolution order: excluding the implicit leading receiver parameter, all prefix user parameters declared by the interface must preserve **identical names, identical order, and strictly identical required/optional status (presence or absence of a default value)** in the implementation, with contravariant/covariant compatibility on parameter and return type annotations, while **allowing the implementation class to append any number of process-specific optional ordinary parameters or optional keyword-only parameters with default values at the end of the parameter list** (for example, if the interface declares `(self, w: num, l: num, nf: int = 1, gate: str = "t")`, an implementation may legally append `sd_l: num | None = None` at the end); any violation reports `E3-13` during load finalization (located at the start of the final effective binding statement per Chapter 3, Section 3.7.5, with the diagnostic stating the mismatch reason, offending parameter name, and expected vs. actual signature summary);
+  - **Parameter gating by `tech()` views (`E3-8`)**: When a method or in-class `@cell` method is read through a `tech()` view while an active `@cell` is on the call stack, the returned restricted bound callable permanently carries **the method signature visible on the interface declared by `@cell(tech=...)`** (18.4.4, item 2): whether called directly, stored in a variable, passed to a helper function, or invoked via `*args`/`**kwargs` unpacking, passing any trailing private optional parameter of the implementation class outside the declared interface signature — or any excess positional argument — immediately reports `E3-8`; passing trailing private optional parameters of an implementation is permitted only when the calling cell declares that concrete implementation class (e.g., `@cell(tech=Mock180)`) or when calling from an `@entry` body with no active `@cell`;
+  - **Default values and dimension checks**: Once a call passes view gating, arguments are bound against the executing bound implementation's version, its optional parameter defaults are filled in, and parameter type annotations are checked (`E2-2`); whether concrete geometric dimensions fall within the physical ranges supported by that PDK is checked by the PDK inside the generator using `if` and `fail(...)` (`E2-9`).
+- **Exposed pins are queried via `cell.pins`**: After calling `cell = tech().PMOS(w=4)`, the actually exposed pins are queried via `cell.pins` (Chapter 13). If a PDK promises that a generator exposes `g`, `s`, and `d`, the PDK's own test suite verifies this — e.g., by checking that all three names appear in `cell.pins` (18.5.2).
+- **Bounding boxes follow ordinary cell rules (decoupling `set_bbox` from physical marker layers)**: When a generator needs to specify an explicit abutment or macro boundary (e.g., an explicit bounding box smaller than overhanging wells or implants), it calls `set_bbox(box)` (Chapter 8, Section 8.5.1, which sets only the logical structure bounding box `s.bbox()`, emits no GDS geometry, permits physical geometry to extend outside that box, and emits `warning:bbox-redefined` on repeated calls with the last valid declaration taking effect); when `set_bbox` is not called, `s.bbox()` is computed by ordinary cell rules from the union of geometric content and child placement bounding boxes (Chapter 8, Section 8.5.2). The legacy built-in boundary layer `BOUNDARY` and `boundary_output` have been removed; physical layers named `PRBOUNDARY` or similar in a PDK are no different from ordinary layers — if a process or downstream flow requires rectangular markers on that physical layer, the generator or upper-level cell explicitly executes `place(..., layer=...)`, and drawing on a physical layer does not automatically alter `s.bbox()`. Process libraries requiring fixed abutment boundaries test bounding boxes in their own test suites.
+- **Device PCells do not cross processes (informative note)**:
+  - Device-level cells (transistors, intra-device contacts and via stacks, substrate and well taps, guard rings, resistors, capacitors, etc.) are authored individually by each process implementation according to all rules of that process;
+  - Variants within the same process (such as two voltage ratings of transistors) each have independent generation code, and NMOS and PMOS are likewise separate PCells; sharing small utilities such as contact-array fillers among several PCells within the same process implementation mount root does not count as sharing cross-process device generation logic;
+  - Cross-process reuse occurs above the PCell level: portable layout generators obtain subcells via generator methods on `tech()`, read their pins, anchors, geometry, and bounding boxes first to compute coordinates and wiring, and then place them by reference — neither flattening them (Chapter 9, Section 9.4.8) nor drawing intra-device geometry themselves. Cross-device well and implant merging (joining wells or implants of several subcells into one piece and filling gaps) is not intra-device geometry and is patched by upper-level cells (18.1.6). `DIFF_PAIR` in 18.2.6 illustrates this style.
 
-  这是写法约定，语言不检查。
+  This is an authoring convention; the language does not check it.
 
-18.2.5 **层契约由接口检查**：哪些层必须分开、哪些层允许同号，是工艺接口的约定，在类的同名初始化方法中比较层值检查（18.2.2）。同一次求值中，语言按底层 `(L, D)` 比较层值（第 7 章 7.3.3）。例如接口要求 M3 与 M4 分开时写 `if self.l_m3 == self.l_m4: fail("l_m3 and l_m4 must differ")`。PDK 可以让 `l_mtop` 直接引用其顶层金属，例如在实现类体中写 `l_mtop = l_m5`。派生工艺沿用祖先的初始化检查。
+18.2.5 **Layer contracts are checked by interfaces**: Which layers must remain distinct and which layers may share numbers is a contract of the process interface, checked by comparing layer values inside the class's same-name initializer method (18.2.2). Within a single evaluation, the language compares layer values by their underlying `(L, D)` numbers (Chapter 7, Section 7.3.3). For example, an interface requiring M3 and M4 to be distinct writes `if self.l_m3 == self.l_m4: fail("l_m3 and l_m4 must differ")`. A PDK may let `l_mtop` alias its top metal layer directly, e.g., writing `l_mtop = l_m5` inside the implementation class body. Derived processes inherit ancestor initializer checks.
 
-接口没有约定的层对，可移植代码不应假设它们同号或异号：两个层值在一个工艺中同号、在另一工艺中异号时，同一份代码的分支、回读或负片裁剪结果可能不同（第 7 章 7.3.3 注）。非输出特殊层的编号空间见第 7 章 7.1.2 与 7.1.4；特殊层之间（例如阻挡层与其他检查层）是否必须互异，同样由接口检查。
+For layer pairs whose relationship is not contracted by the interface, portable code must not assume that they share or differ in number: if two layer values share the same number in one process and have different numbers in another, conditional branches, readback, or negative-layer clipping on the same source code may produce different results (Chapter 7, Section 7.3.3 Note). The numbering space of non-output special layers is specified in Chapter 7, Sections 7.1.2 and 7.1.4; whether special layers (such as blockage layers versus other check layers) must be mutually distinct is likewise checked by the interface.
 
-18.2.6 **资料性示例：标准接口、布线子接口与虚构实现**：以下示例不属于语言标准（18.1.1），全部包名、版本、层号与数值均系虚构。层名的物理含义不由语言标准规定：本地互连、首层布线金属与顶层金属等公开名字及其映射，在开发相应 PDK 库时确定（示例按项目习惯以 `l_` 前缀命名层属性，不作为语言强制语法）。
+18.2.6 **Informative example: standard interface, routing sub-interface, and fictional implementation**: The following example is not part of the language standard (18.1.1); all mount-root slots, layer numbers, and numerical values are fictional. The physical meaning of layer names is not prescribed by the language standard: public names such as local interconnect, first routing metal, and top metal, together with their mappings, are determined when developing the corresponding PDK libraries (following project convention, the example prefixes layer attributes with `l_`, which is not mandatory language syntax).
 
 ```python
-# 文件：std_cmos/iface.lyk（标准接口包）
-from __future__ import laylark_0_1
-package(name="std_cmos", version="revA")
+# File: std_cmos/iface.lyk (standard interface module, mounted at slot @cmos via external roots)
+from __future__ import laylark_0_2
 
 @abstract
-class StdCmos(BaseTech):                 # dbu、grid 继承自 BaseTech，仍为 ABSTRACT
+class StdCmos(BaseTech):                 # dbu and grid are inherited from BaseTech and remain ABSTRACT
     l_nwell: Layer = ABSTRACT
     l_m1: Layer = ABSTRACT
     l_v12: Layer = ABSTRACT
     l_m2: Layer = ABSTRACT
-    l_mtop: Layer = ABSTRACT             # 顶层金属角色层，由 PDK 指向自己的某层金属
+    l_mtop: Layer = ABSTRACT             # top-metal role layer, pointed by each PDK to one of its metal layers
     m1_w: num = ABSTRACT
     m1_s: num = ABSTRACT
     m1_pitch: num = ABSTRACT
 
     @cell
     def PMOS(self, w: num, l: num = 1.0) -> Structure:
-        """PMOS 器件生成器。"""
+        """PMOS device generator."""
         ABSTRACT
 
     def StdCmos(self):
@@ -190,36 +188,30 @@ class StdCmos(BaseTech):                 # dbu、grid 继承自 BaseTech，仍�
             fail("m1_pitch must be >= m1_w + m1_s")
         if self.l_m1 == self.l_m2:
             fail("l_m1 and l_m2 must be different layers")
-
-tech_interface = StdCmos
 ```
 
 ```python
-# 文件：std_cmos_route/iface.lyk（布线子接口包）
-from __future__ import laylark_0_1
-package(name="std_cmos_route", version="revA")
+# File: std_cmos_route/iface.lyk (routing sub-interface module, mounted at slot @route via external roots)
+from __future__ import laylark_0_2
 
-CMOS = use("std_cmos", version="revA")
+load("@cmos/iface.lyk", "StdCmos")
 
 @abstract
-class StdCmosRoute(CMOS.tech_interface):
-    routing_grid: dict = ABSTRACT        # 约定：{层名: (方向, 第一条中心线坐标, 轨距)}，单位 μm
+class StdCmosRoute(StdCmos):
+    routing_grid: dict = ABSTRACT        # contract: {layer_name: (direction, first_centerline_coord, pitch)}, in um
 
     def StdCmosRoute(self):
         for name, track in self.routing_grid.items():
             direction, offset, pitch = track
             if pitch <= 0 or floor(offset, self.grid) != offset:
                 fail("bad routing track for " + name)
-
-tech_interface = StdCmosRoute
 ```
 
 ```python
-# 文件：mock180/impl.lyk（虚构 PDK 实现包）
-from __future__ import laylark_0_1
-package(name="mock180", version="revA")
+# File: mock180/impl.lyk (fictional PDK implementation module; exports real class name Mock180 directly, no tech_impl alias needed)
+from __future__ import laylark_0_2
 
-ROUTE = use("std_cmos_route", version="revA")
+load("@route/iface.lyk", "StdCmosRoute")
 
 def _conn(nw: Layer, m1: Layer, v12: Layer, m2: Layer) -> Connectivity:
     psub = derive_layer("psub", chip_bounds() - nw)
@@ -229,20 +221,20 @@ def _conn(nw: Layer, m1: Layer, v12: Layer, m2: Layer) -> Connectivity:
         connect=[connect(via=v12, joins=[m1], to=m2)],
     )
 
-class Mock180(ROUTE.tech_interface):
+class Mock180(StdCmosRoute):
     dbu = 1 * nm
     grid = 5 * nm
 
-    # 开头集中明文列出全部公私层属性（上层 cell 仍受 tech() 接口视野 E18-12 保护看不到私有层）
+    # Explicitly list all public and private layer attributes up front (upper-level cells still cannot see private layers due to tech() interface gating E18-12)
     l_nwell: Layer = layer(10, 0)
-    l_diff: Layer = layer(11, 0)         # 接口未公开的私有前端层
-    l_poly: Layer = layer(12, 0)         # 接口未公开的私有前端层
+    l_diff: Layer = layer(11, 0)         # private front-end layer not exposed by the interface
+    l_poly: Layer = layer(12, 0)         # private front-end layer not exposed by the interface
     l_m1: Layer = layer(20, 0)
-    l_m1_pin: Layer = layer(20, 2)       # 接口未公开的引脚标记层
-    l_m1_lbl: Layer = layer(20, 5)       # 接口未公开的标签层
+    l_m1_pin: Layer = layer(20, 2)       # pin-marker layer not exposed by the interface
+    l_m1_lbl: Layer = layer(20, 5)       # label layer not exposed by the interface
     l_v12: Layer = layer(21, 0)
     l_m2: Layer = layer(22, 0)
-    l_mtop: Layer = l_m2                 # 两层金属的虚构工艺：顶层金属即 M2
+    l_mtop: Layer = l_m2                 # fictional two-metal process: top metal is M2
 
     m1_w = 1.0
     m1_s = 1.0
@@ -257,194 +249,197 @@ class Mock180(ROUTE.tech_interface):
 
     @cell(name="mock_pmos_w{floor(w * 1000)}_l{floor(l * 1000)}")
     def PMOS(self, w: num, l: num = 1.0, sd_ext: num = 0.0) -> Structure:
-        # 保持 StdCmos.PMOS 的 (w, l=1.0) 前缀签名，并在末尾合法追加本工艺私有可选参数 sd_ext
+        # Preserves StdCmos.PMOS prefix signature (w, l=1.0) and legally appends process-private optional parameter sd_ext
         if w < 3 or w > 8:
-            fail("mock180 PMOS supports 3 <= w <= 8")      # tech().PMOS(w=9) 在此报 E2-9
-        place(box((0, 0), (w + 2, l + 4 + sd_ext)), layer=self.l_nwell)  # 生成器画自己的最小阱（18.1.6）
+            fail("mock180 PMOS supports 3 <= w <= 8")      # tech().PMOS(w=9) reports E2-9 here
+        place(box((0, 0), (w + 2, l + 4 + sd_ext)), layer=self.l_nwell)  # generator draws its own minimum well (18.1.6)
         place(box((1, 1), (w + 1, l + 3 + sd_ext)), layer=self.l_diff)
         place(box((0.5, 2), (w + 1.5, l + 2)), layer=self.l_poly)
         place(pin("g", layer=self.l_m1, shape=box((0, 2), (0.5, l + 2))))
         place(pin("s", layer=self.l_m1, shape=box((1, 1), (w + 1, 1.5)), label_pos=(1.25, 1.25)))
         place(pin("d", layer=self.l_m1, shape=box((1, l + 2.5), (w + 1, l + 3 + sd_ext))))
-        place(pin("b", layer=self.l_nwell, label_pos=(0.25, 0.25)))      # 体端是普通 pin（18.1.6）
+        place(pin("b", layer=self.l_nwell, label_pos=(0.25, 0.25)))      # bulk terminal is an ordinary pin (18.1.6)
 
-    def render_pin(self, p: Pin):                           # 覆盖 BaseTech 的缺省画法
+    def render_pin(self, p: Pin):                           # overrides BaseTech's default drawing method
         on_m1 = p.layer == self.l_m1
         if p.shape is not None:
-            place(p.shape, layer=p.layer)                   # 接入图形画在绘图层
+            place(p.shape, layer=p.layer)                   # access shape drawn on drawing layer
             if on_m1:
-                place(p.shape, layer=self.l_m1_pin)         # 另画引脚标记层
+                place(p.shape, layer=self.l_m1_pin)         # additionally drawn on pin-marker layer
         if p.label_pos is not None:
             place(text(p.label_pos, p.name), layer=self.l_m1_lbl if on_m1 else p.layer)
-
-tech_impl = Mock180
 ```
 
 ```python
-# 文件：analog_lib/dp.lyk（可复用库包，只依赖基础接口）
-from __future__ import laylark_0_1
-package(name="analog_lib", version="revA")
+# File: analog_lib/dp.lyk (reusable library module depending only on the base interface)
+from __future__ import laylark_0_2
 
-CMOS = use("std_cmos", version="revA")
+load("@cmos/iface.lyk", "StdCmos")
 
-@cell(name="diff_pair_w{floor(w * 1000)}", tech=CMOS.tech_interface)
+@cell(name="diff_pair_w{floor(w * 1000)}", tech=StdCmos)
 def DIFF_PAIR(w: num) -> Structure:
-    t = tech()                           # 可读 StdCmos 及其祖先的成员与可见方法签名
+    t = tech()                           # can read members and visible method signatures of StdCmos and its ancestors
     left = place(t.PMOS(w=w), x=0, y=0)
     place(t.PMOS(w=w), x=left.bbox().x1 + t.m1_pitch, y=0)
 ```
 
 ```python
-# 文件：top.lyk（顶层设计与入口）
-from __future__ import laylark_0_1
+# File: top.lyk (top-level design and entry)
+from __future__ import laylark_0_2
 
-ROUTE = use("std_cmos_route", version="revA")
-alib = use("analog_lib", version="revA")
-pdk = use("mock180", version="revA")
+load("@route/iface.lyk", "StdCmosRoute")
+load("@alib/dp.lyk", "DIFF_PAIR")
+load("@foundry/impl.lyk", "Mock180")
 
-@cell(name="ota_core", tech=ROUTE.tech_interface)
+@cell(name="ota_core", tech=StdCmosRoute)
 def OTA_CORE() -> Structure:
     t = tech()
-    dp = place(alib.DIFF_PAIR(w=4.0), x=0, y=0)
+    dp = place(DIFF_PAIR(w=4.0), x=0, y=0)
     direction, y0, pitch = t.routing_grid["m1"]
     half = t.m1_w / 2
-    place(box((0, y0 - half), (dp.bbox().x1, y0 + half)), layer=t.l_m1) # 沿第一条 M1 轨道走线
+    place(box((0, y0 - half), (dp.bbox().x1, y0 + half)), layer=t.l_m1) # route along the first M1 track
 
-@entry(libname="ota_chip", tech=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)
+@entry(libname="ota_chip", tech=Mock180, dbu=Mock180.dbu, grid=Mock180.grid)
 def main():
     place(OTA_CORE())
 ```
 
-加载结束后，类的加载收尾依次核对：`BaseTech`、`StdCmos`、`StdCmosRoute` 标了 `@abstract`，不单独作为接收类初始化；`Mock180` 未标 `@abstract`，是具体实现类——第 1 步确认沿 MRO 已无未覆盖的 `ABSTRACT` 属性或方法，第 2 步确认 `l_*`、规则数值与 `routing_grid` 均满足祖先属性类型标注，第 3 步确认类内 `@cell` 方法 `Mock180.PMOS` 保留了 `StdCmos.PMOS` 的前缀形参 `(w: num, l: num = 1.0)` 并仅在末尾追加带默认值的可选形参 `sd_ext: num = 0.0`（兼容通过），第 4 步以 `Mock180` 为 `self` 依次执行 `StdCmosRoute`、`StdCmos`、`BaseTech` 的同名初始化方法并冻结全部类。随后兼容性检查确认入口的 `tech=` 非 `@abstract` 类，确认 `Mock180` 满足模块顶层 cell `DIFF_PAIR` 声明的 `StdCmos` 与 `OTA_CORE` 声明的 `StdCmosRoute`，再核对 `Mock180` 的标准成员后进入 `main`。求值阶段，`DIFF_PAIR` 经 `tech()` 只能读 `StdCmos` 及其祖先的成员（读 `t.routing_grid` 或私有层 `t.l_diff` 报 `E18-12`），且 `t.PMOS` 受 `StdCmos.PMOS` 可见签名守门（若在 `DIFF_PAIR` 中传 `t.PMOS(w=w, sd_ext=0.2)` 当场报 `E3-8`，即使把 `fn = t.PMOS` 转交辅助函数或用 `**kwargs` 调用也一样拦截）；`OTA_CORE` 声明的是布线子接口，可以读 `routing_grid`。若入口绑定的实现只继承 `StdCmos`，`OTA_CORE` 的要求不满足，在进入 `main` 之前报 `E18-4`。本次输出的 `DBU`、`GRID` 取入口写的 `dbu=`、`grid=`，这里即 `Mock180` 自己的值。
+After module loading finishes, class load finalization checks in order: `BaseTech`, `StdCmos`, and `StdCmosRoute` are marked `@abstract` and are not initialized standalone as receiving classes; `Mock180` is not marked `@abstract` and is a concrete implementation class — Step 1 confirms that no unimplemented `ABSTRACT` attributes or methods remain along its MRO, Step 2 confirms that `l_*`, rule values, and `routing_grid` satisfy ancestor attribute type annotations, Step 3 confirms that the in-class `@cell` method `Mock180.PMOS` preserves `StdCmos.PMOS`'s prefix parameters `(w: num, l: num = 1.0)` and appends only an optional parameter with a default value `sd_ext: num = 0.0` at the end (compatible), and Step 4 executes the same-name initializer methods of `StdCmosRoute`, `StdCmos`, and `BaseTech` in order with `Mock180` as `self` and freezes all classes. Compatibility checking then confirms that the entry's `tech=` is not an `@abstract` class, confirms that `Mock180` satisfies `StdCmos` declared by module top-level cell `DIFF_PAIR` and `StdCmosRoute` declared by `OTA_CORE`, verifies `Mock180`'s standard members, and enters `main`. During evaluation, `DIFF_PAIR` can read only members of `StdCmos` and its ancestors via `tech()` (reading `t.routing_grid` or private layer `t.l_diff` reports `E18-12`), and `t.PMOS` is gated by `StdCmos.PMOS`'s visible signature (calling `t.PMOS(w=w, sd_ext=0.2)` inside `DIFF_PAIR` immediately reports `E3-8`, and passing `fn = t.PMOS` to a helper function or invoking via `**kwargs` is intercepted identically); `OTA_CORE` declares the routing sub-interface and can therefore read `routing_grid`. If the implementation bound by the entry inherited only from `StdCmos`, `OTA_CORE`'s requirement would go unsatisfied and `E18-4` would be reported before entering `main`. `DBU` and `GRID` for the output are taken from `dbu=` and `grid=` on the entry, which here equal `Mock180`'s own values.
 
-## 18.3 接口继承与满足关系
+## 18.3 Interface Inheritance and Satisfaction
 
-18.3.1 **接口继承**：子接口是继承父接口类并标 `@abstract` 的抽象类（18.2.1），可以继承多个父接口；方法解析顺序按 C3 线性化确定（第 3 章 3.7.2，基类重复或无法线性化报 `E3-9`）。在类的加载收尾阶段（第 3 章 3.7.5 第 2、3 步），子接口（含多继承组合接口）同样接受全祖先契约核对：属性与方法不得跨种类覆盖，具体属性值与子接口属性类型标注须满足全部同名祖先的属性类型标注（`E2-2`），同名方法或类内 `@cell` 方法必须同时与方法解析顺序中全部同名祖先满足可调用种类一致、前缀用户形参（名、序、必选/可选性）保持、仅尾部可选扩展及类型标注逆变/协变兼容（`E3-13`）。其余语义层面的行为契约（如间距下界含义、承诺公开的引脚名）在初始化方法检查（`E2-9`）或调用与自测时验证。
+18.3.1 **Interface inheritance**: A sub-interface is an abstract class marked `@abstract` that inherits from one or more parent interface classes (18.2.1); its method resolution order is determined by C3 linearization (Chapter 3, Section 3.7.2; duplicate base classes or non-linearizable hierarchies report `E3-9`). During class load finalization (Chapter 3, Section 3.7.5, Steps 2 and 3), sub-interfaces (including multi-inheritance composite interfaces) likewise undergo full-ancestor contract verification: attributes and methods must not override across kinds, concrete attribute values and sub-interface attribute type annotations must satisfy the attribute type annotations of all same-name ancestors (`E2-2`), and same-name methods or in-class `@cell` methods must simultaneously satisfy callable-kind agreement, preservation of prefix user parameters (name, order, and required/optional status), trailing-optional-only extension, and contravariant/covariant type-annotation compatibility against all same-name ancestors in the method resolution order (`E3-13`). Remaining behavioral contracts at the semantic level (such as spacing lower-bound semantics or promised exposed pin names) are verified in initializer checks (`E2-9`) or during invocation and PDK self-tests.
 
-18.3.2 **实现满足接口的判定**：称类 `C` **满足** 类 `I`，当且仅当 `I` 出现在 `C` 的方法解析顺序中（按名义继承判定）。只具有同名属性与方法而不继承 `I` 的类不满足 `I`。一个实现可以同时满足多个彼此无关的接口，例如 `class Mock180(DeviceTech, RoutingTech):` 同时满足依赖 `DeviceTech` 的器件库与依赖 `RoutingTech` 的布线库，接口之间无需有继承关系。每个类都满足它自己及其全部祖先，全部工艺类都满足 `BaseTech`。cell 以元组声明多个类时，所绑定实现须满足其中每一个（18.4.1）。
+18.3.2 **Determining whether an implementation satisfies an interface**: Class `C` is said to **satisfy** class `I` if and only if `I` appears in `C`'s method resolution order (nominal inheritance). A class that merely possesses same-name attributes and methods without inheriting from `I` does not satisfy `I`. A single implementation may simultaneously satisfy multiple mutually unrelated interfaces — for example, `class Mock180(DeviceTech, RoutingTech):` simultaneously satisfies both a device library depending on `DeviceTech` and a routing library depending on `RoutingTech`, without requiring any inheritance relationship between the interfaces. Every class satisfies itself and all of its ancestors, and every process class satisfies `BaseTech`. When a cell declares a tuple of classes, the bound implementation must satisfy every class in the tuple (18.4.1).
 
-## 18.4 依赖声明、实现选定与求值阶段读取
+## 18.4 Dependency Declaration, Implementation Selection, and Evaluation-Phase Access
 
-18.4.1 **cell 声明所需接口：模块顶层 `@cell(tech=...)` 与工艺类内 `@cell` 方法**：
+18.4.1 **Cells declare required interfaces: module top-level `@cell(tech=...)` and in-class `@cell` methods**:
 
-- **模块顶层 `@cell(tech=...)`**：模块顶层定义的每个 `@cell` 都必须用关键字参数 `tech` 声明它所需的工艺类，例如 `@cell(tech=CMOS.tech_interface)`（模块顶层裸写无括号 `@cell` 在语法阶段报 `E18-7`，第 1 章 1.3.1；写 `@cell(...)` 省略 `tech` 或取值非法在模块加载执行装饰器时报 `E18-7`，未知关键字先报 `E3-8`，第 5 章 5.2.6）。`tech` 的取值为继承 `BaseTech` 的类（`@abstract` 接口类或具体实现类），或由这样的类组成的非空元组：通常写 `@abstract` 接口类；只服务某个 PDK 的顶层辅助 cell 可以直接写该具体实现类，表示这个 cell 属于这个 PDK（18.4.3）；不需要任何工艺数据的 cell 写 `tech=BaseTech`，与任何实现都兼容。装饰器参数在执行该 `@cell` 定义语句时求值（模块加载阶段，第 3 章 3.4.4），因此顶层 cell 的要求无需执行 cell 体即可取得。
-- **工艺类内的 `@cell` 方法（省略 `tech=`）**：在继承 `BaseTech` 的类体中定义的类内 `@cell` 方法（`@cell` 或 `@cell(name="...", check_flatten=...)`，第 5 章 5.2.7、18.2.4）隐式归属接收实现类 `self`，**不得**写 `tech=`（显式传入 `tech=` 或在不继承 `BaseTech` 的类体内使用 `@cell` 报 `E18-7`）。
-- **元组**：顶层 `@cell(tech=(DeviceTech, RoutingTech))` 表示所绑定实现须同时满足元组中的每一个类（18.3.2），cell 中 `tech()` 可读的成员为这些类成员的并集（18.4.4）。cell 同时用到两个无继承关系的接口时直接写元组，不必另定义一个组合接口类；组合接口类是新类，实现须继承它本身才算满足。
-- **收集与核对（区分顶层纯接口 cell 与类内/具体实现 cell）**：加载器登记每个模块顶层 `@cell` 时收集其 `tech` 声明。声明全是 `@abstract` 接口类（含 `BaseTech`）的**模块顶层 cell** 在加载结束后统一核对，不论该 cell 本次是否会被调用；声明中含具体实现类的模块顶层 cell，以及**全部工艺类内的 `@cell` 方法**，均不在进入入口前核对，而在每次被调用时核对（18.4.3；因此专用于特定能力子接口如 `6M`/高压的顶层模块 cell 宜按能力分模块或分包存放，以免未实现该子接口的另一工艺在同一多入口文件中导入该顶层 cell 时触发入口前 `E18-4`）。
-- **只有 cell 与入口声明工艺**：`package(...)` 不声明工艺依赖，也没有独立的声明函数。
-- **声明决定可读范围与可见签名**：cell 中经 `tech()` 只能读所声明类的成员，且经 `tech()` 取得的方法与类内 `@cell` 方法只能按所声明类可见的签名传参（18.4.4）。声明本身不阻止经视图调用的方法内部通过 `self` 访问实现私有成员（18.4.4 第 2 项），也不阻止将类对象作为实参显式传入。所绑定实现是全部 cell 的隐式输入与缓存依赖（18.4.2）。
+- **Module top-level `@cell(tech=...)`**: Every `@cell` defined at module top level must declare its required process class(es) via the keyword argument `tech`, e.g., `@cell(tech=StdCmos)` (a bare parenthesisfree `@cell` at module top level reports `E18-7` during syntax parsing, Chapter 1, Section 1.3.1; writing `@cell(...)` while omitting `tech` or supplying an invalid value reports `E18-7` when executing the decorator during module loading, while unknown keywords report `E3-8` first, Chapter 5, Section 5.2.6). The value of `tech` must be a class inheriting from `BaseTech` (either an `@abstract` interface class or a concrete implementation class), or a non-empty tuple of such classes: portable cells normally write an `@abstract` interface class; a top-level helper cell dedicated to a single PDK may write that concrete implementation class directly to indicate that the cell belongs to that PDK (18.4.3); a cell needing no process data writes `tech=BaseTech`, which is compatible with every implementation. Decorator arguments are evaluated when executing the `@cell` definition statement (module loading phase, Chapter 3, Section 3.4.4), so a top-level cell's requirement is known without executing the cell body.
+- **In-class `@cell` methods on process classes (`tech=` omitted)**: An in-class `@cell` method defined inside the body of a class inheriting from `BaseTech` (`@cell` or `@cell(name="...", check_flatten=...)`; Chapter 5, Section 5.2.7; 18.2.4) implicitly belongs to its receiving implementation class `self` and **must not** specify `tech=` (explicitly passing `tech=`, or using `@cell` inside a class body that does not inherit from `BaseTech`, reports `E18-7`).
+- **Tuples**: A top-level `@cell(tech=(DeviceTech, RoutingTech))` requires the bound implementation to satisfy every class in the tuple simultaneously (18.3.2), and the members readable via `tech()` inside that cell are the union of the members of those classes (18.4.4). A cell using two unrelated interfaces simultaneously simply writes a tuple rather than defining a new composite interface class; a composite interface class is a distinct new class that an implementation would have to inherit from explicitly in order to satisfy.
+- **Collection and verification (distinguishing pure-interface top-level cells from in-class / concrete-implementation cells)**: The loader collects the `tech` declaration of each module top-level `@cell` upon registration. **Module top-level cells** whose declared classes are all `@abstract` interface classes (including `BaseTech`) are verified uniformly after module loading finishes, regardless of whether the cell is called during the run; module top-level cells whose declaration contains at least one concrete implementation class, together with **all in-class `@cell` methods on process classes**, are not verified before entering the entry, and are instead verified each time they are called (18.4.3; consequently, module top-level cells dedicated to capability sub-interfaces such as `6M` or high-voltage options should be organized into separate modules or mount roots by capability so that importing them in a multi-entry file does not trigger pre-entry `E18-4` for another process that does not implement that sub-interface).
+- **Only cells and entries declare process dependencies**: The language has no standalone process-dependency function or module-level process declaration statement.
+- **Declarations govern readable scope and visible signatures**: Inside a cell, `tech()` can read only members of the declared class(es), and methods or in-class `@cell` methods obtained through `tech()` accept arguments only according to the signature visible on the declared class(es) (18.4.4). The declaration itself neither prevents a method invoked through the view from accessing private implementation members via `self` internally (18.4.4, item 2) nor prevents explicitly passing a class object as an argument. The bound implementation is an implicit input and cache dependency of every cell (18.4.2).
 
-18.4.2 **所选入口指定唯一实现：`@entry(tech=...)`**：每个入口都必须用关键字参数 `tech` 指定本入口运行时使用的工艺实现，通常写作所导入实现包的导出名：
+18.4.2 **The selected entry specifies the unique implementation: `@entry(tech=...)`**: Every entry must specify the process implementation used when running that entry via the keyword argument `tech`, referencing the loaded implementation class directly (switching implementation modules and class names without editing source code when needed via `load_overrides`, Chapter 4, Section 4.2.2):
 
 ```python
-pdk = use("mock180", version="revA")
+load("@foundry/impl.lyk", "Mock180")
 
-@entry(tech=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)
+@entry(tech=Mock180, dbu=Mock180.dbu, grid=Mock180.grid)
 def main():
     place(OTA())
 ```
 
-- **取值**：继承 `BaseTech` 的类，否则报 `E18-7`；并且必须是**未标 `@abstract` 的具体实现类**（第 3 章 3.7.6；未标 `@abstract` 但漏实现 `ABSTRACT` 成员的具体类已在加载收尾第 1 步报 `E2-12`）。这一点在加载收尾完成后的兼容性检查第 1 步核对（18.4.3），若绑定的是 `@abstract` 抽象类则报 `E18-11`。
-- **只绑定所选入口指定的实现**：每次运行只绑定所选入口（第 5 章 5.6.1）的 `tech` 指定的实现；同一源码中其他入口的 `tech` 不触发绑定，也不参加 18.4.3 第 2、3 项的核对，但同样须是非 `@abstract` 的具体实现类（18.4.3 第 1 项）。语言没有独立的绑定函数，求值配置也不能另行指定或替换所选入口的实现。单 cell 测试入口没有 `@entry`，其实现取自该次测试运行的求值配置，同样必须是继承 `BaseTech` 且未标 `@abstract` 的具体实现类（第 5 章 5.7.1）。
-- **一次运行恰好一个实现**：每次运行都绑定且只绑定一个工艺实现，全部包与设计共享这一个实现（第 4 章 4.4.3）。
-- **隐式输入与缓存依赖**：所绑定的实现是本次运行的输入（第 0 章 0.4.1），也是每个 `@cell` 的隐式输入与缓存依赖，不论该 cell 声明了哪些类、是否实际调用了 `tech()`（第 5 章 5.4.2 第 4 项）。只声明 `tech=BaseTech` 的 cell 放置的子 cell 与 pin 的渲染（18.1.7）仍可能取决于所绑定的实现，因此同样以实现为缓存依赖。
-- **缓存验收用例**：同一设计源码中某 cell 读取 `tech().m1_s`，先后绑定虚构实现 `mock_a`（`m1_s = 0.20`）与 `mock_b`（`m1_s = 0.30`）：两次的冷热求值各自几何等价，不互串缓存；`mock_a` 主包字节不变而只更换它所导入的辅助包时，缓存必须失效。
+- **Value**: Must be a class inheriting from `BaseTech`, otherwise `E18-7` is reported; and it must be a **concrete implementation class not marked `@abstract`** (Chapter 3, Section 3.7.6; a concrete class not marked `@abstract` that omits `ABSTRACT` members has already failed with `E2-12` in Step 1 of class load finalization). This is verified in Step 1 of compatibility checking after load finalization completes (18.4.3); binding an `@abstract` class reports `E18-11`.
+- **Only the implementation specified by the selected entry is bound**: Each run binds only the implementation specified by `tech` on the selected entry (Chapter 5, Section 5.6.1); `tech` on unselected entries in the same source neither triggers binding nor participates in Steps 2 and 3 of 18.4.3, although each must still be a non-`@abstract` concrete implementation class (Step 1 of 18.4.3). The language has no standalone binding function, and the evaluation configuration cannot bypass the source code to specify a different implementation directly (to switch processes without modifying source code, redirect the implementation class import via `load_overrides` per Chapter 4, Section 4.2.2). A single-cell test run has no `@entry`; its implementation comes from the evaluation configuration for that test run and must likewise be a concrete implementation class inheriting from `BaseTech` and not marked `@abstract` (Chapter 5, Section 5.7.1).
+- **Exactly one implementation per run**: Every run binds one and only one process implementation, shared across all mount-root modules and the design (Chapter 4, Section 4.4.3).
+- **Implicit input and cache dependency**: The bound implementation is an input to the current run (Chapter 0, Section 0.4.1) and an implicit input and cache dependency of every `@cell`, regardless of which classes the cell declares or whether it actually calls `tech()` (Chapter 5, Section 5.4.2, item 4). Even in a cell declaring only `tech=BaseTech`, placed subcells and pin rendering (18.1.7) may still depend on the bound implementation, so the bound implementation remains part of its cache key.
+- **Cache acceptance case**: Within the same design source, a cell reading `tech().m1_s` is evaluated successively against fictional implementations `MockA` (`m1_s = 0.20`) and `MockB` (`m1_s = 0.30`): cold and warm evaluations for each run are geometrically equivalent without cross-contaminating caches; if `MockA`'s main module bytes remain unchanged while a helper module loaded by `MockA` via `load(...)` changes, the cache must be invalidated.
 
-注：未被所选入口绑定的实现包只要被导入，仍随所在模块加载，其中的实现类照常在加载收尾时初始化（第 3 章 3.7.5 第 2 项；18.5.1）。
+Note: Whenever an implementation module not bound by the selected entry is loaded via `load(...)`, its implementation classes are still initialized during class load finalization as usual (Chapter 3, Section 3.7.5, item 4; 18.5.1).
 
-18.4.3 **入口实现与兼容性检查**：全部模块加载完毕、类的加载收尾（第 3 章 3.7.5，含无残留 `ABSTRACT`、属性类型、覆盖签名检查与各具体实现类的初始化检查及递归冻结）完成之后，进入所选入口（或单 cell 测试的目标 cell）之前，解释器按下列次序检查：
+18.4.3 **Entry implementation and compatibility checks**: After all modules have been loaded and class load finalization (Chapter 3, Section 3.7.5, including no residual `ABSTRACT` members, attribute types, override signature checks, concrete implementation initializer checks, and recursive freezing) has completed, and before entering the selected entry (or target cell in single-cell testing), the interpreter performs the following checks in order:
 
-1. 每个已加载 `@entry` 的 `tech`（不论该入口是否被选中），以及单 cell 测试配置给出的实现，都必须是未标 `@abstract` 的具体实现类，否则报 `E18-11`。是否为具体实现类只看该类是否标了 `@abstract`，与本次绑定哪个实现无关。
-2. 按**模块顶层 cell** 的登记次序，逐项核对 `tech` 声明全是 `@abstract` 接口类（第 3 章 3.7.6，含 `BaseTech`）的已加载模块顶层 cell：所绑定实现必须满足声明中的每一个类（18.3.2），否则报 `E18-4`。
-3. 检查所绑定实现的标准成员（18.1.3），值不符合约定报 `E18-9`；`tool_config` 的路径在此时解析，并核对路径留在包根之内、文件存在（18.1.3）。
+1. `tech` on every loaded `@entry` (whether selected or not), as well as the implementation specified in single-cell test configuration, must be a concrete implementation class not marked `@abstract`; otherwise `E18-11` is reported. Whether a class is a concrete implementation class depends solely on whether it carries `@abstract`, independent of which implementation is bound for the current run.
+2. In registration order of **module top-level cells**, each loaded module top-level cell whose `tech` declaration consists exclusively of `@abstract` interface classes (Chapter 3, Section 3.7.6, including `BaseTech`) is verified: the bound implementation must satisfy every class in the declaration (18.3.2); otherwise `E18-4` is reported.
+3. The standard members of the bound implementation (18.1.3) are verified, reporting `E18-9` if any value violates the contract; `tool_config` paths are resolved at this point and verified to remain within the mount root of the class that wrote the assignment and to point to existing regular files (18.1.3).
 
-第 2 项不看模块顶层 cell 本次是否会被调用，只要已加载，其声明即参加核对。例如器件库依赖 `DeviceTech`、布线库依赖 `RoutingTech`，所选入口绑定的实现只继承 `DeviceTech` 时，即使入口没有调用任何布线 cell，也在进入入口之前报 `E18-4`。
+Step 2 does not depend on whether a module top-level cell will be called during the current run: once loaded, its declaration participates in the check. For example, if a device library depends on `DeviceTech`, a routing library depends on `RoutingTech`, and the implementation bound by the selected entry inherits only from `DeviceTech`, `E18-4` is reported before entering the entry even if the entry never calls any routing cell.
 
-**含具体实现类的模块顶层 cell 与全部工艺类内的 `@cell` 方法在调用时核对**：
+**Module top-level cells referencing concrete implementation classes and all in-class `@cell` methods are verified at call time**:
 
-- 模块顶层 `@cell(tech=...)` 的 `tech` 声明中只要有一个具体实现类（未标 `@abstract`），该 cell 就不参加第 2 项，而在每次被调用时核对，时点在实参绑定（`E3-8`）、形参类型标注检查（`E2-2`）与禁止值检查（`E5-1`，第 5 章 5.2.2 第 3 项）之后、名字模板求值（第 5 章 5.2.3）之前：所绑定实现必须满足声明中的每一个类，否则报 `E18-4`，诊断按 cell 生成调用栈报告（第 3 章 3.6.3 第 3 项）；
-- 工艺类内的 `@cell` 方法（18.2.4、第 5 章 5.2.7）同样不参加第 2 项，而在每次被调用的同一时点核对其绑定接收者 `self` **必须就是本次运行唯一选定绑定的那个实现类本身**（`self is bound_impl`，否则报 `E18-4`）。因此：① 一次运行同时加载 `mock180` 与 `mock65` 多套 PDK 包时，未被选定 PDK 类体内的 `@cell` 方法（以及写 `tech=Mock180` 的顶层辅助 cell）只要不被调用就不报错；② 当入口绑定派生实现类 `InputReview(Mock180)` 时，经 `tech().PMOS(...)` 或 `InputReview.PMOS(...)` 调用合法且 `self` 与内部 `tech()` 合一，而直接绕过派生类写 `Mock180.PMOS(...)` 因 `Mock180 is not InputReview` 报 `E18-4`。
+- Whenever a module top-level `@cell(tech=...)` includes at least one concrete implementation class (not marked `@abstract`) in its `tech` declaration, that cell skips Step 2 above and is instead checked on every call — after argument binding (`E3-8`), parameter type annotation checks (`E2-2`), and forbidden-argument checks (`E5-1`; Chapter 5, Section 5.2.2, item 3), and before name-template evaluation (Chapter 5, Section 5.2.3): the bound implementation must satisfy every class in the declaration, otherwise `E18-4` is reported with the cell generation call stack (Chapter 3, Section 3.6.3, item 3);
+- In-class `@cell` methods on process classes (18.2.4; Chapter 5, Section 5.2.7) likewise skip Step 2 and are checked at the same point on every call to verify that their bound receiver `self` **is the exact unique implementation class bound for the current run** (`self is bound_impl`, otherwise reporting `E18-4`). Consequently: (1) when a single run loads multiple PDK implementation modules such as `mock180` and `mock65`, in-class `@cell` methods inside unselected PDK classes (as well as top-level helper cells declaring `tech=Mock180`) raise no error so long as they are not called; (2) when an entry binds a derived implementation class `InputReview(Mock180)`, calling via `tech().PMOS(...)` or `InputReview.PMOS(...)` is valid and unifies `self` with internal `tech()`, whereas bypassing the derived class via `Mock180.PMOS(...)` reports `E18-4` because `Mock180 is not InputReview`.
 
-核对失败的诊断都应指出未被满足的 cell 及其定义位置、它声明的类（或绑定接收类）以及所绑定的实现类。
+Every diagnostic for a failed compatibility check must identify the unsatisfied cell and its definition location, the class(es) it declared (or bound receiver class), and the bound implementation class.
 
-18.4.4 **求值阶段读取：`tech()` 与工艺视图**：预声明内置函数 `tech()` 不接受实参（传入实参报 `E3-8`），返回本次运行所绑定实现的**工艺视图**（`type()` 为 `"tech"`）。求值阶段任何位置都可以调用 `tech()`。
+18.4.4 **Evaluation-phase access: `tech()` and process views**: The predeclared built-in function `tech()` takes no arguments (passing any argument reports `E3-8`) and returns a **process view** (`type()` is `"tech"`) of the implementation bound for the current run. `tech()` may be called anywhere during the evaluation phase.
 
-视图相当于 Java 里把实现对象放进接口类型的变量：它把所绑定的实现类强制转换回调用位置所声明的接口类。接口里有的成员，取实现类上的值（实现的值覆盖接口的占位值或缺省值）；接口里没有的成员，一律看不到。具体规定如下：
+A process view behaves like assigning an implementation object to an interface-typed variable in Java: it casts the bound implementation class back to the interface class(es) declared at the call site. Members present in the interface take their values from the implementation class (where implementation values override interface placeholders or defaults); members absent from the interface are invisible. Specifically:
 
-1. **可读名字是所声明类的成员**：可读范围在调用 `tech()` 时确定，此后不变。
-   - 有活动 `@cell` 时：执行 `tech()` 那一刻最内层活动 cell 所声明的工艺类（模块顶层 `@cell` 为其 `tech=` 声明中的各类；工艺类内 `@cell` 方法为**定义该方法的类**，第 5 章 5.2.7）的成员名。一个类的成员名指沿该类方法解析顺序可以读到的全部属性名与方法名（含类内 `@cell` 方法名），包括其祖先与 `BaseTech` 的成员；声明是元组时取各类成员名的并集。经普通辅助函数与普通类方法间接执行的 `tech()` 同样按最内层活动 cell 判定；求值 `@cell(name=...)` 默认模板时，被调 cell 已是活动 cell，按它自己的声明（或定义它的类）判定（第 5 章 5.2.3）。
-   - 没有活动 `@cell` 时（所选入口的执行中，含入口体调用的普通函数与方法）：入口声明的是所绑定的具体实现类，可读实现类的全部成员。
+1. **Readable names are the members of the declared class(es)**: The readable scope is fixed at the moment `tech()` is called and never changes thereafter.
+   - When an active `@cell` is on the call stack: the member names of the process class(es) declared by the innermost active cell at the moment `tech()` executes (for a module top-level `@cell`, the classes in its `tech=` declaration; for an in-class `@cell` method on a process class, **the class that defined that method**, Chapter 5, Section 5.2.7). The member names of a class are all attribute names and method names (including in-class `@cell` method names) reachable along that class's method resolution order, including members of its ancestors and `BaseTech`; when the declaration is a tuple, the union of member names across all classes in the tuple is taken. Calling `tech()` indirectly through ordinary helper functions or ordinary class methods is likewise governed by the innermost active cell; when evaluating a `@cell(name=...)` default name template, the called cell is already the active cell, so its own declaration (or defining class) governs (Chapter 5, Section 5.2.3).
+   - When no active `@cell` is on the call stack (during execution of the selected entry, including ordinary functions and methods called from the entry body): the entry declares the bound concrete implementation class, so all members of the implementation class are readable.
 
-   读取范围之外的名字报 `E18-12`，诊断写明该 cell、它声明的类与所读名字；即使所绑定实现类有这个成员也报错。名字在范围内而实现类缺少时报 `E2-11`（第 2 章；实现类继承所声明的类，通常不会发生）。成员名包括与类同名的初始化方法；求值阶段经视图调用它时类已冻结，方法中的写入报 `E2-6`（第 3 章 3.7.5）。
-2. **方法与类内 `@cell` 方法执行实现类的版本，`self` 不受限，调用方受所声明接口可见签名守门**：经视图读到的属性值就是实现类上的值；读到的普通方法或类内 `@cell` 方法执行的是所绑定实现类的版本（实现覆盖的优先），调用时 `self` 是完整的所绑定实现类（第 3 章 3.7.3），不是视图，也不受调用方 cell 的声明限制——这与 Java 的动态分派一致，方法与类内 `@cell` 方法体内经 `self` 可以读实现类的全部公私成员，`render_pin`、生成器与辅助方法同样如此。与此同时，**经视图取出的绑定方法或类内 `@cell` 句柄永久携带调用 `tech()` 时所声明类可见的签名 `gate_sig`**（声明为元组且多个接口声明同名方法时，取元组中最具体子接口的签名，无继承关系时取各接口公共可见形参并集）：不论直接调用 `tech().PMOS(...)`、赋给局部变量、作为回调传给普通辅助函数还是经 `*args`/`**kwargs` 解包调用，一律先对 `gate_sig` 校验允许传入的实参（类内 `@cell` 先剥离保留关键字 `name`），凡传入所声明接口未公开的实现类尾部私有可选参数或多余位置实参，当场报 **`E3-8`**；通过守门后再交由底层绑定实现版本填入其余可选默认值执行（18.2.4）。只有在声明该具体实现类的 cell 或无活动 `@cell` 的 `@entry` 体中取得的 `tech()` 视图，其 `gate_sig` 才包含该实现类的尾部私有参数。
-3. **视图不是新类，但可匹配接口类型标注**：视图只是这个 cell 看实现类的窗口，不是可以使用的新类。它不能比较，不能哈希（`E2-5`）；不能被继承（类在加载阶段定义，届时调用 `tech()` 报 `E3-11`，基类表达式的值也必须是类对象）；不能作为 `@cell` 实参（`E5-1`），因此每个 cell 读工艺都受它自己的声明约束；经视图写入报 `E2-6`。视图可以存入局部变量、传给普通函数，且当某类型标注写作工艺类 `I`（如 `def helper(t: StdCmos):`）时，若该视图在创建时记录的可读声明类集合中至少有一个类的方法解析顺序包含 `I`，则该视图匹配 `: I`（否则报 `E2-2`；直接把类对象本身传给 `t: StdCmos` 时按类的 MRO 核对兼容，不把类对象自动包装为受限视图，第 2 章 2.1.7）。视图在布尔上下文中为真；`str()` 与 `repr()` 写作 `<tech NAME>`，`NAME` 为所绑定实现类的类名（第 2 章 2.3.4）。类对象本身（例如 `pdk.tech_impl`）仍可按第 2 章 2.6.3 作为 `@cell` 实参，只有视图不能传。
+   Reading any name outside the readable scope reports `E18-12`, identifying the cell, its declared class(es), and the accessed name — even if the bound implementation class possesses that member. If a name lies within scope but is missing on the implementation class, `E2-11` is reported (Chapter 2; since the implementation class inherits from the declared class(es), this cannot normally occur). Member names include same-name class initializer methods; during evaluation classes are already frozen, so any attribute write inside such a method invoked through a view reports `E2-6` (Chapter 3, Section 3.7.5).
+2. **Methods and in-class `@cell` methods execute the implementation class's version, `self` is unrestricted, and callers are gated by the visible signature of the declared interface**: Attribute values read through a view are the values on the implementation class; ordinary methods or in-class `@cell` methods read through a view execute the bound implementation class's version (with implementation overrides taking precedence), receiving the full bound implementation class as `self` (Chapter 3, Section 3.7.3) rather than a restricted view and unconstrained by the calling cell's `tech` declaration — matching dynamic dispatch in Java, so inside a method or in-class `@cell` method body `self` can read all public and private members of the implementation class, including inside `render_pin`, generators, and helper methods. At the same time, **a bound method or in-class `@cell` handle obtained through a view permanently carries the visible signature `gate_sig` of the declared class(es) at the `tech()` call site** (when the declaration is a tuple and multiple interfaces declare a same-name method, `gate_sig` uses the most specific sub-interface in the tuple, or the union of common visible parameters when the interfaces have no inheritance relationship): whether invoked directly as `tech().PMOS(...)`, assigned to a local variable, passed as a callback to an ordinary helper function, or called via `*args`/`**kwargs` unpacking, arguments are always validated against `gate_sig` first (for in-class `@cell` calls, after stripping the reserved call-site keyword `name`), and passing any trailing private optional parameter of the implementation class not exposed by the declared interface — or any excess positional argument — immediately reports **`E3-8`**; once view gating succeeds, the underlying bound implementation version fills in any remaining optional defaults and executes (18.2.4). Only a `tech()` view obtained inside a cell declaring that concrete implementation class or inside an `@entry` body with no active `@cell` includes the implementation class's trailing private parameters in its `gate_sig`.
+3. **A view is not a new class, but matches interface type annotations**: A view is merely that cell's window onto the implementation class, not a new class in its own right. It cannot be compared and is unhashable (`E2-5`); it cannot be inherited from (classes are defined during module loading, when calling `tech()` reports `E3-11`, and base-class expressions must evaluate to class objects); it cannot be passed as an argument to `@cell` (`E5-1`), ensuring that every cell accesses process data under its own declaration; writing attributes through a view reports `E2-6`. A view may be stored in local variables and passed to ordinary functions, and when a type annotation specifies a process class `I` (such as `def helper(t: StdCmos):`), the view matches `: I` if at least one class in the declared readable class set recorded when the view was created contains `I` in its method resolution order (otherwise reporting `E2-2`; passing a class object directly to `t: StdCmos` checks compatibility via the class's MRO without wrapping the class object in a restricted view, Chapter 2, Section 2.1.7). A view is truthy in Boolean contexts; `str()` and `repr()` format it as `<tech NAME>`, where `NAME` is the class name of the bound implementation class (Chapter 2, Section 2.3.4). Class objects themselves (such as `Mock180`) may still be passed as `@cell` arguments per Chapter 2, Section 2.6.3; only views cannot be passed.
 
-其余规定：
+Additional rules:
 
-- **只能在求值阶段执行**：加载阶段直接或间接执行到 `tech()` 一律报 `E3-11`，诊断明确提示“加载阶段不能访问 tech()”。这包括模块顶层语句及其调用的函数、`def`/`@cell`/`@entry` 定义时求值的默认参数与装饰器参数、类体语句，以及加载收尾执行的类初始化方法（第 3 章 3.5.1、3.7.5）。定义含 `tech()` 的函数本身合法；模块顶层调用该函数且调用实际执行到 `tech()` 时，在该处报错。类初始化方法经 `self` 读取自身属性，不需要 `tech()`。
-- 需要工艺值作默认参数时，可写 `def C(w: num | None = None):`，在 cell 体内用 `if w is None: w = tech().m1_w`。
+- **Callable only during the evaluation phase**: Executing `tech()` directly or indirectly during the module loading phase always reports `E3-11`, with a diagnostic explicitly stating that `tech()` cannot be accessed during module loading. This covers module top-level statements and functions called by them, default parameter values and decorator arguments evaluated when defining `def`/`@cell`/`@entry`, class body statements, and class initializer methods executed during class load finalization (Chapter 3, Sections 3.5.1 and 3.7.5). Defining a function whose body mentions `tech()` is valid; calling that function at module top level reports the error if execution actually reaches `tech()`. Class initializer methods read their own attributes through `self` and do not need `tech()`.
+- When a process rule value is needed as a default parameter, write `def C(w: num | None = None):` and inside the cell body write `if w is None: w = tech().m1_w`.
 
 ```python
-CMOS = use("std_cmos", version="revA")
-pdk = use("mock180", version="revA")
+from __future__ import laylark_0_2
 
-def m1_rule(t: CMOS.tech_interface) -> num:
-    return t.m1_w + t.m1_s                # 接受满足 StdCmos 的 tech() 视图或类对象
+load("@cmos/iface.lyk", "StdCmos")
+load("@foundry/impl.lyk", "Mock180")
 
-# W = tech().m1_w                         # 加载阶段执行到 tech()：E3-11
+def m1_rule(t: StdCmos) -> num:
+    return t.m1_w + t.m1_s                # accepts either a tech() view or a class object satisfying StdCmos
 
-@cell(name="bar_k{k}", tech=CMOS.tech_interface)
+# W = tech().m1_w                         # reaching tech() during module loading: E3-11
+
+@cell(name="bar_k{k}", tech=StdCmos)
 def BAR(k: int, w: num | None = None) -> Structure:
     t = tech()
     if w is None:
-        w = t.m1_w                        # m1_w 是 StdCmos 的成员
+        w = t.m1_w                        # m1_w is a member of StdCmos
     place(box((0, 0), (k * m1_rule(t), w)), layer=t.l_m1)
-    # t.routing_grid                      # E18-12：StdCmos 及其祖先没有该成员，即使 Mock180 有
-    # t.PMOS(w=4.0, sd_ext=0.2)           # E3-8：sd_ext 是 Mock180 尾部私有形参，不在 StdCmos.PMOS 签名内
+    # t.routing_grid                      # E18-12: StdCmos and its ancestors lack this member, even though Mock180 has it
+    # t.PMOS(w=4.0, sd_ext=0.2)           # E3-8: sd_ext is a trailing private parameter of Mock180 outside StdCmos.PMOS's signature
 
 @cell(name="plain_k{k}", tech=BaseTech)
 def PLAIN(k: int) -> Structure:
-    place(box((0, 0), (k * tech().m1_w, 1)), layer=layer(20, 0))  # 调用 PLAIN(2) 时报 E18-12：m1_w 不是 BaseTech 成员
+    place(box((0, 0), (k * tech().m1_w, 1)), layer=layer(20, 0))  # calling PLAIN(2) reports E18-12: m1_w is not a member of BaseTech
 
-@entry(tech=pdk.tech_impl, dbu=pdk.tech_impl.dbu, grid=pdk.tech_impl.grid)
+@entry(tech=Mock180, dbu=Mock180.dbu, grid=Mock180.grid)
 def main():
-    lmap = tech().layer_map               # 没有活动 cell：可读实现类的全部成员与完整签名
+    lmap = tech().layer_map               # no active cell: all members and full signatures of the implementation class are accessible
     tracks = tech().routing_grid
     place(BAR(3))
 ```
 
-## 18.5 检查的时点与分工
+## 18.5 Timing and Division of Checks
 
-18.5.1 **进入入口之前的检查次序**：一次运行在进入所选入口之前依次完成：
+18.5.1 **Unified check order before entering the entry (seven-step pre-entry pipeline)**: Before entering the selected entry (or target `@cell` in single-cell testing), a run completes the following seven pre-entry steps strictly in order (maintaining a single source of truth with Chapter 14, Section 14.6.1 and Chapter 20, Section 20.2.3):
 
-1. 加载预声明前导库（附录 I），再按导入依赖加载全部模块，并逐个冻结模块顶层（第 3 章 3.5.1）；
-2. 类的加载收尾（第 3 章 3.7.5）：对全部已加载的非 `@abstract` 具体类核对无残留 `ABSTRACT` 成员（`E2-12`），对全部已加载的类核对 MRO 属性类型（`E2-2`）与方法/类内 `@cell` 覆盖签名兼容（`E3-13`），再以每个已加载的具体类为接收类执行同名初始化方法（接口的规则检查与层契约在此执行，任一 `fail(...)` 报 `E2-9`），全部成功后递归冻结全部具体类与抽象类的属性（18.2.2、18.2.5）；
-3. 入口实现与兼容性检查（18.4.3，`E18-11`、`E18-4`、`E18-9`）；
-4. 进入所选入口求值（第 3 章 3.5.1 第 2 项）。
+1. **Up-front full validation of external assembly configuration (`E4-10`, `E11-5`; `single_cell` declaration shape `E5-4`)**: Before loading any user `.lyk` module, validate in full `roots`, `mounts`, `gds_names`, `load_overrides`, physical containment and symlink-escape prevention for entry/`single_cell` paths, and the shapes of `dbu`/`grid`/`libname`/`units`/`gds_header`/`netlists` under `single_cell` (Chapter 4, Section 4.2.3; Chapter 5, Section 5.7.1);
+2. **Prelude loading and depth-first loading and freezing of user modules**: Unconditionally load the 0.2 predeclared prelude (Appendix I), then load all reachable `.lyk` modules depth-first along import dependencies, freezing each module's top-level environment upon completion (in single-cell mode, loading the `single_cell.file` dependency graph first and the `single_cell.tech.file` dependency graph second; Chapter 3, Section 3.5.1; Chapter 4, Section 4.3.3; Chapter 5, Section 5.7.1);
+3. **Class load finalization (Chapter 3, Section 3.7.5)**: Verify that every loaded concrete class not marked `@abstract` has no residual `ABSTRACT` members (`E2-12`), verify MRO attribute types (`E2-2`) and method / in-class `@cell` override signature compatibility (`E3-13`) across all loaded classes, execute same-name initializer methods with each loaded concrete class as the receiving class (where interface rule checks and layer contracts run, reporting `E2-9` on any `fail(...)`), and recursively freeze the attributes of all concrete and abstract classes once all checks pass (18.2.2, 18.2.5);
+4. **Entry selection or single-cell target and bound-class resolution**: In normal mode, select the unique `@entry` per Chapter 5, Section 5.6.1 (`E5-5`); in single-cell mode, look up the target `@cell` (`E4-2`/`E5-5`) and process implementation class (`E4-2`/`E18-7`) per Chapter 5, Section 5.7.1;
+5. **Entry implementation and process compatibility checks (18.4.3)**: Verify in order that the classes bound by all loaded `@entry` definitions and by the single-cell configuration are not marked `@abstract` (`E18-11`), that all loaded module top-level `@cell` definitions declaring purely `@abstract` interfaces are satisfied (`E18-4`), and that the bound implementation's standard members and `tool_config` paths are valid (`E18-9`);
+6. **Up-front full validation of external netlist override table `netlist_map` (`E14-1`)**: Even if the selected `@entry` or `single_cell` declares no `netlists`, validate every entry in `netlist_map` whenever `netlist_map` is provided in the configuration (Chapter 14, Section 14.6.1);
+7. **Structural pre-reading of effective netlists and self-contained snapshot capture (`E14-1` / adapter diagnostics)**: Using the final effective configuration after whole-entry replacement by `netlist_map`, open and structurally pre-read all logical netlists declared by the selected entry and capture `netlist_snapshots` required for offline checking (Chapter 14, Section 14.6.1; Chapter 17, Section 17.5.1);
+8. **Enter the selected entry or single-cell evaluation** (Chapter 3, Section 3.5.1, item 2).
 
-注：按第 3 章 3.7.5，已加载模块中定义的每个类都参加加载收尾。若源码为不同入口导入了多个 PDK 实现包，未被所选入口绑定的实现类同样执行完整性、类型、覆盖签名与同名初始化检查，其失败也会使本次运行失败；导入了的每个 PDK 都必须自洽。
+Note: Per Chapter 3, Section 3.7.5, every class defined in any loaded module participates in Step 3 class load finalization. If source code loads multiple PDK implementation modules for different entries, implementation classes not bound by the selected entry still undergo completeness, type, override signature, and same-name initializer checks, and any failure in them fails the run; every loaded PDK must be self-consistent.
 
-18.5.2 **运行期检查与工艺包自测的分工**：求值阶段，语言对工艺类只做普通的求值检查：调用方法时按签名绑定实参（`E3-8`），执行 PDK 写在方法中的 `if` 与 `fail(...)`（`E2-9`），以及各章规定的其他基本错误。下列事项不由语言检查，属于工艺包发布前自身测试的职责（附录 F）：生成器是否公开所承诺的引脚（例如检查 `"g" in cell.pins`），是否画出所需的外框，在所支持的参数范围内是否都能成功生成，体端 pin 是否经连通规则连到目标阱或衬底（例如在同一阱中放两个体网不同的 PMOS 时，相应的连通断言应报违例），以及官方 DRC/LVS 签核。
+18.5.2 **Division between runtime checks and process-implementation self-testing**: During the evaluation phase, the language performs only ordinary evaluation checks on process classes: binding arguments against signatures on method calls (`E3-8`), executing `if` and `fail(...)` written by the PDK inside methods (`E2-9`), and checking basic errors specified across other chapters. The following items are not checked by the language and belong to a process library's own pre-release test suite (Appendix F): whether generators expose all promised pins (e.g., checking `"g" in cell.pins`), whether they produce required bounding boxes, whether generation succeeds across the full supported parameter range, whether bulk pins `b` connect to target wells or substrate through the connectivity rules (e.g., placing two PMOS devices with different body nets into the same well must cause the corresponding connectivity assertion to report a violation), and official sign-off DRC/LVS.
 
-这类测试放在接口包还是实现包，由 PDK 自己约定（资料性说明）。例如同一工艺家族的几个 PDK 共用一套接口时，按接口写的测试可以随接口包，对每个实现各跑一遍。语言不规定测试入口的写法，也不提供生成器规格或引脚规格声明（18.2.4）。
+Whether such tests reside in the interface mount root or the implementation mount root is decided by the PDK (informative note). For example, when several PDKs in a process family share a common interface, interface-level tests may be maintained alongside the interface module and run once against each implementation. The language neither prescribes how test entries are written nor provides generator-specification or pin-specification declarations (18.2.4).
 
-## 18.6 单次运行
+## 18.6 Single Run
 
-18.6.1 **语言只规定单次运行**：语言只规定单次运行的行为。例如两个 PDK 都通过接口检查，其中一个在执行 `tech().PMOS(w=9)` 时调用 `fail(...)`，则绑定该 PDK 的那次生成失败。是否汇总多次运行、出具跨工艺的迁移报告由工具决定；哪些结果满足验收条件由项目自行制定。语言不规定迁移报告，也不划分可迁移的等级。原 18.6.2“发布等级”与附录 D 已删除（第 0 章 0.1.4）。
+18.6.1 **The language specifies only a single run**: The language specifies only the behavior of a single run. For instance, if two PDKs both pass interface checks and one calls `fail(...)` when executing `tech().PMOS(w=9)`, then the run bound to that PDK fails. Whether multiple runs are aggregated into a cross-process migration report is up to tools; which results satisfy project acceptance criteria is decided by individual projects. The language neither specifies migration reports nor defines portability tiers. Former Section 18.6.2 ("Release Tiers") and Appendix D have been deleted (Chapter 0, Section 0.1.4).
 
-## 18.7 本章基本错误
+## 18.7 Basic Errors in This Chapter
 
-本章规定下列基本错误（第 20 章统一编号；诊断须给出源码位置及所涉接口类、实现类与其所在包的名称和版本）。工艺类的其他错误按所属章节报告：类的定义、装饰器与继承报 `E1-6`、`E3-9`、`E3-10`、`E2-2`，非法使用 `ABSTRACT`、非 `@abstract` 类残留未实现成员或读取未覆盖的 `ABSTRACT` 属性与方法报 `E2-12`，属性类型不符报 `E2-2`，方法或类内 `@cell` 覆盖签名/种类不兼容报 `E3-13`，初始化检查与生成器中的 `fail(...)` 报 `E2-9`，方法调用的实参绑定（含 `tech()` 视图签名守门拦截实现尾部私有参数）报 `E3-8`，加载阶段执行到 `tech()` 报 `E3-11`，工艺视图作为 `@cell` 实参报 `E5-1`。
+This chapter specifies the following basic errors (numbered uniformly in Chapter 20; diagnostics must report the source location together with the involved interface class, implementation class, their mount-root `root_id` (with optional display `label`), and relative module path). Other errors involving process classes are reported under their respective chapters: class definitions, decorators, and inheritance report `E1-6`, `E3-9`, `E3-10`, and `E2-2`; invalid uses of `ABSTRACT`, residual unimplemented members on non-`@abstract` classes, or reading unoverridden `ABSTRACT` attributes and methods report `E2-12`; attribute type mismatches report `E2-2`; incompatible method or in-class `@cell` override signatures or callable kinds report `E3-13`; `fail(...)` in initializer checks and generators reports `E2-9`; argument binding on method calls (including `tech()` view signature gating that intercepts trailing private implementation parameters) reports `E3-8`; reaching `tech()` during module loading reports `E3-11`; and passing a process view as an argument to `@cell` reports `E5-1`.
 
-- **E18-1** ［已作废］原“非法的工艺接口、实现或私有层表声明”。`tech_interface(...)`、`tech_impl(...)`、`tech_layers(...)` 等构造器已取消，接口与实现改为类（18.1.2）。
-- **E18-2** ［已作废］原“工艺接口继承冲突或不兼容”。规则关系与参数范围声明已取消，接口继承按类的方法解析顺序与 `E2-2`/`E3-13` 处理（18.3.1）。
-- **E18-3** ［已作废］原“非法的 `bind_tech(...)` 调用或模块加载期读取 `tech` 成员”。`bind_tech` 已取消；加载阶段执行到 `tech()` 报 `E3-11`（18.4.4）。
-- **E18-4（所绑定实现不满足 cell 声明的类或类内 `@cell` 接收者不匹配）**：`tech` 声明全是 `@abstract` 接口类的已加载模块顶层 cell，在进入入口前的兼容性检查中，声明中有类不在所绑定实现的方法解析顺序中；或 `tech` 声明含具体实现类的模块顶层 cell 被调用时，声明中有类不在所绑定实现的方法解析顺序中；或调用工艺类内的 `@cell` 方法时，其绑定接收者 `self` 不是本次运行所绑定的唯一实现类本身（`self is not bound_impl`，18.4.3）。
-- **E18-5** ［已作废］原“工艺实现不满足接口合规检查”。规则检查改由接口初始化方法中的 `fail(...)` 报 `E2-9`（18.2.2），生成器实参按方法签名检查报 `E3-8`（18.2.4）。
-- **E18-6** ［已作废］原“访问工艺接口未导出的成员”。原接口投影已取消；cell 经 `tech()` 读取所声明类之外的成员改报 `E18-12`（18.4.4）。
-- **E18-7（工艺声明缺失或非法）**：模块顶层 `@cell` 或 `@entry` 裸写无括号（语法阶段报）或没有写 `tech=`；`@cell(tech=...)` 的值既不是继承 `BaseTech` 的类，也不是由这样的类组成的非空元组；`@entry(tech=...)` 的值或单 cell 测试配置给出的实现不是继承 `BaseTech` 的类；在不继承 `BaseTech` 的类体内使用 `@cell` 装饰方法，或类内 `@cell` 方法显式传入了 `tech=`（18.4.1、18.4.2；第 1 章 1.3.1、1.3.6；第 5 章 5.2.6、5.2.7）。
-- **E18-8** ［已作废］原“未绑定实现时调用 `tech()`”。每个入口都必须以 `tech=` 绑定实现（18.4.2），不再有未绑定实现的运行。
-- **E18-9（标准成员取值非法）**：所绑定实现的标准成员不符合 18.1.3 的约定，例如 `layer_map` 不是 `layer_map` 值、`connectivity` 既不是连通规则表也不是 `None`、`render_pin` 不是普通方法（例如定义为类内 `@cell` 方法或赋了模块顶层 `@cell`，第 3 章 3.7.3）或其签名不合 18.1.7（`self` 之后恰有一个必填的普通形参，或者没有必填形参但能接受一个位置实参（可选普通形参或 `*args`），且没有必填的仅关键字形参）、`tool_config` 既不是 `None` 也不是键为非空 `string`、值为非空相对路径的字典，或其路径越出写下它的类所在包的包根、触及 `.git`、所指文件不存在或不是常规文件（18.1.3、18.1.7、18.4.3）。`dbu`、`grid` 不是标准成员，其取值由 `BaseTech` 的初始化方法检查（附录 I I.2）。
-- **E18-10** ［已作废］原“未声明 `use_tech` 的 cell 中执行 `tech()`”。`tech()` 在求值阶段总是可以调用，cell 中越界读取报 `E18-12`（18.4.4）。
-- **E18-11（入口绑定的类是抽象类）**：某个已加载 `@entry` 的 `tech`（不论是否被选中；或单 cell 测试配置给出的实现）是标有 `@abstract` 的抽象类（未标 `@abstract` 而漏实现 `ABSTRACT` 成员的具体类已在加载收尾报 `E2-12`）（18.4.2、18.4.3）。
-- **E18-12（经 `tech()` 读取所声明类之外的成员）**：有活动 `@cell` 时取得的工艺视图被读取了不属于该 cell 所声明工艺类成员并集的名字；诊断写明该 cell、它声明的类与所读名字（18.4.4）。
+- **E18-1** [Deprecated] Formerly "invalid process interface, implementation, or private layer-table declaration". Constructors `tech_interface(...)`, `tech_impl(...)`, and `tech_layers(...)` have been removed; interfaces and implementations are now classes (18.1.2).
+- **E18-2** [Deprecated] Formerly "process interface inheritance conflict or incompatibility". Rule-relation and parameter-range declarations have been removed; interface inheritance is governed by class method resolution order and `E2-2`/`E3-13` (18.3.1).
+- **E18-3** [Deprecated] Formerly "invalid `bind_tech(...)` call or reading `tech` members during module loading". `bind_tech` has been removed; reaching `tech()` during module loading reports `E3-11` (18.4.4).
+- **E18-4 (Bound implementation does not satisfy class(es) declared by cell, or in-class `@cell` receiver mismatch)**: During pre-entry compatibility checking of a loaded module top-level cell whose `tech` declaration consists exclusively of `@abstract` interface classes, a declared class is absent from the bound implementation's method resolution order; or when calling a module top-level cell whose `tech` declaration includes a concrete implementation class, a declared class is absent from the bound implementation's method resolution order; or when calling an in-class `@cell` method on a process class, its bound receiver `self` is not the exact unique implementation class bound for the current run (`self is not bound_impl`, 18.4.3).
+- **E18-5** [Deprecated] Formerly "process implementation fails interface compliance check". Rule checks are now reported as `E2-9` via `fail(...)` inside interface initializer methods (18.2.2), and generator arguments are checked against method signatures as `E3-8` (18.2.4).
+- **E18-6** [Deprecated] Formerly "accessing member not exported by process interface". Interface projection has been removed; reading a member outside the declared class(es) via `tech()` inside a cell now reports `E18-12` (18.4.4).
+- **E18-7 (Missing or invalid process declaration)**: A module top-level `@cell` or `@entry` is written bare without parentheses (reported at parse time) or omits `tech=`; the value of `@cell(tech=...)` is neither a class inheriting from `BaseTech` nor a non-empty tuple of such classes; the value of `@entry(tech=...)` or the implementation supplied by single-cell test configuration is not a class inheriting from `BaseTech`; `@cell` is applied to a method inside a class body that does not inherit from `BaseTech`; or an in-class `@cell` method explicitly passes `tech=` (18.4.1, 18.4.2; Chapter 1, Sections 1.3.1 and 1.3.6; Chapter 5, Sections 5.2.6 and 5.2.7).
+- **E18-8** [Deprecated] Formerly "calling `tech()` without a bound implementation". Every entry must bind an implementation via `tech=` (18.4.2), so unbound runs no longer exist.
+- **E18-9 (Invalid standard member value)**: A standard member on the bound implementation violates the contract of 18.1.3 — for example, `layer_map` is not a `layer_map` value; `connectivity` is neither a connectivity rule table nor `None`; `render_pin` is not an ordinary method (e.g., defined as an in-class `@cell` method or assigned a module top-level `@cell`, Chapter 3, Section 3.7.3) or its signature violates 18.1.7 (after `self`, having either exactly one required ordinary parameter, or no required parameters while accepting one positional argument via an optional ordinary parameter or `*args`, and no required keyword-only parameters); or `tool_config` is neither `None` nor a dict mapping non-empty `string` keys to non-empty relative POSIX path values, or one of its paths escapes the mount root of the class that wrote the assignment, touches `.git`, does not exist, or is not a regular file (18.1.3, 18.1.7, 18.4.3). `dbu` and `grid` are not standard members; their values are checked by `BaseTech`'s initializer method (Appendix I, Section I.2).
+- **E18-10** [Deprecated] Formerly "executing `tech()` inside a cell without `use_tech`". `tech()` is always callable during evaluation; out-of-scope member reads inside a cell report `E18-12` (18.4.4).
+- **E18-11 (Class bound by entry is abstract)**: `tech` on a loaded `@entry` (whether selected or not; or the implementation supplied by single-cell test configuration) is an abstract class marked `@abstract` (a concrete class not marked `@abstract` that omits `ABSTRACT` members has already reported `E2-12` during class load finalization) (18.4.2, 18.4.3).
+- **E18-12 (Reading member outside declared class(es) via `tech()`)**: A process view obtained while an active `@cell` was on the call stack is used to read a name outside the union of members of the process class(es) declared by that cell; the diagnostic identifies the cell, its declared class(es), and the accessed name (18.4.4).

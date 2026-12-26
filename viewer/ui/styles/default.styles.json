@@ -1,0 +1,14 @@
+{
+  "format": "laylark-layer-styles/1",
+  "title": "Laylark viewer default styles",
+  "colors": {
+    "auto0": "#3b82f6", "auto1": "#ef4444", "auto2": "#22c55e", "auto3": "#f59e0b",
+    "auto4": "#a855f7", "auto5": "#14b8a6", "auto6": "#ec4899", "auto7": "#84cc16",
+    "auto8": "#f97316", "auto9": "#06b6d4", "auto10": "#8b5cf6", "auto11": "#eab308",
+    "auto12": "#0ea5e9", "auto13": "#d946ef", "auto14": "#10b981", "auto15": "#f43f5e"
+  },
+  "styles": {
+    "auto": {"opacity": 0.35}
+  },
+  "layers": []
+}

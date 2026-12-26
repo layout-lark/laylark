@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+
+M1, VIA = layer(31, 0), layer(41, 0)
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="corner", tech=BaseTech)
+def CORNER():
+    corner = polygon([(0, 0), (2, 0), (2, 0.5),
+                      (0.5, 0.5), (0.5, 2), (0, 2)])
+    place(corner, layer=M1)
+    place(box((1.2, 1), (1.7, 1.5)), layer=VIA)
+
+@cell(name="corners", tech=BaseTech)
+def CORNERS():
+    c = CORNER()
+    # one AREF record: 3 columns, 2 rows
+    place(c, cols=3, rows=2, col_step=(3, 0), row_step=(0, 3))
+    place(c, x=11, y=0, orient="R90")
+    place(c, x=11, y=3, orient="MY")
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(CORNERS())

@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/int_function.star lines 70-81 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+assert_eq(int('11', 2), 3, at="L71")
+assert_eq(int('-11', 2), -3, at="L72")
+assert_eq(int('11', 9), 10, at="L73")
+assert_eq(int('AF', 16), 175, at="L74")
+assert_eq(int('11', 36), 37, at="L75")
+assert_eq(int('az', 36), 395, at="L76")
+assert_eq(int('11', 10), 11, at="L77")
+assert_eq(int('11', 0), 11, at="L78")
+assert_eq(int('016', 8), 14, at="L79")
+assert_eq(int('016', 16), 22, at="L80")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

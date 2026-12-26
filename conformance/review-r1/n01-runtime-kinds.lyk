@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: equal mathematical values keep distinct runtime types
+# expect: success
+# clauses: 2.2.1, 2.2.2
+# ruling: provisional, L2 numeric equality
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(type(4), "int")
+    for x in [4.0, 4e0, 8 / 2, 2 + 2.0, 2.0 * 2]:
+        assert_eq(type(x), "num")
+        assert_eq(x, 4)
+    for unit in [nm, um, mm]:
+        assert_eq(type(unit), "num")
+    assert_eq(type(7.5 // 2), "int")
+    for f in [floor, ceil, round]:
+        assert_eq(type(f(4.0)), "int")
+        assert_eq(type(f(4, grid=1)), "num")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

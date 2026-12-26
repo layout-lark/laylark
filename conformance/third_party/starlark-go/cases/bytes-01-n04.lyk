@@ -1,0 +1,49 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/bytes.star lines 6-89 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+hello = bytes("hello, 世界")
+goodbye = bytes("goodbye")
+
+skip_check(b"hello, 世界", hello)
+skip_check(b"goodbye", goodbye)
+
+skip_check(type(hello), "bytes")
+
+skip_check(len(hello), 13)
+skip_check(len(goodbye), 7)
+
+skip_check(hello)
+skip_check(goodbye)
+
+skip_check(str(hello), "hello, 世界")
+skip_check(str(hello[:-1]), "hello, 世��")  # incomplete UTF-8 encoding => U+FFFD
+skip_check(str(goodbye), "goodbye")
+
+skip_check(repr(hello), r'b"hello, \xe4\xb8\x96\xe7\x95\x8c"')
+skip_check(repr(hello[:-1]), r'b"hello, \xe4\xb8\x96\xe7\x95"')  # (incomplete UTF-8 encoding )
+skip_check(repr(goodbye), 'b"goodbye"')
+
+skip_check(hello, hello)
+skip_check(hello, goodbye)
+skip_check(b"goodbye", goodbye)
+
+dict = {hello: 1, goodbye: 2}
+dict[b"goodbye"] = 3
+skip_check(len(dict), 2)
+skip_check(dict[goodbye], 3)
+
+skip_check(goodbye[0], 103)
+skip_check(goodbye[-1], 101)
+(lambda: goodbye[100])()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

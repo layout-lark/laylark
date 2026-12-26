@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M, U], connect=[connect(V, [M], U)])
+
+@cell(name="via", tech=BaseTech)
+def VIA():
+    pad = box((0, 0), (2, 2))
+    place(pad, layer=M)
+    place(pad, layer=U)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(VIA())
+    place(box((-2, 0), (1, 2)), layer=M, net="A")
+    place(box((1, 0), (4, 2)), layer=U, net="A")
+    assert_connected("A", name="link")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: direct nested literals acquire their declared labels in defaults
+# expect: success
+# clauses: REVIEW-R1 3.3
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def value(xs: list[int]):
+    return xs[0]
+
+def read(xs: list[list[int]] = [[1]]):
+    return value(xs[0])
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(read(), 1)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,31 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "../cache",
+      "mounts": {
+        "a": "left",
+        "b": "right"
+      }
+    },
+    "left": {
+      "path": "../cache/left"
+    },
+    "right": {
+      "path": "../cache/right"
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "load_overrides": [
+    {
+      "caller_root": "app",
+      "from_path": "./alias.lyk",
+      "from_symbol": "X",
+      "to_root": "left",
+      "to_path": "v.lyk",
+      "to_symbol": "A"
+    }
+  ]
+}

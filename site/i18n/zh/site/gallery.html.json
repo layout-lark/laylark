@@ -1,0 +1,20 @@
+{
+  "Cases · Laylark": "案例 · Laylark",
+  "Open-PDK cases (SKY130, GF180MCU, dual-process OTA2 with SPICE netlist and 25 assertions) and minimal scenario cases, with an embedded WebGL2 / Canvas 2D viewer.": "开源工艺案例（SKY130、GF180MCU、带 SPICE 网表与 25 条断言的双工艺 OTA2）与最小场景案例，配内嵌 WebGL2 / Canvas 2D 查看器。",
+  "Cases": "案例",
+  "Choose a thumbnail to inspect its source and geometry. The Rust CLI draws the previews. The viewer rebuilds each workspace locally in WebAssembly.": "选择案例，查看源码与图形。预览图由 Rust 命令行工具生成，查看器在浏览器内用 WebAssembly 重新构建工作区。",
+  "Contents": "目录",
+  "Open-PDK cases": "开源工艺案例",
+  "Multi-root arrays": "多根工作区阵列",
+  "Viewer": "查看器",
+  "01 · Open-PDK cases": "01 · 开源工艺案例",
+  "Compare SKY130 and GF180MCU layer by layer. Both OTA2 designs use the same SPICE netlist and the same <code>OTA2</code> cell.": "逐层对比 SKY130 与 GF180MCU。两份 OTA2 版图使用同一份 SPICE 网表和同一个 <code>OTA2</code> 单元。",
+  "02 · Multi-root arrays": "02 · 多根工作区阵列",
+  "In <code>eval-config.json</code>, the application mounts the library as <code>cells</code>. Follow <code>load(\"@cells/array.lyk\", \"ARRAY\")</code> to the shared generator.": "应用在 <code>eval-config.json</code> 中将库挂载为 <code>cells</code>。沿着 <code>load(\"@cells/array.lyk\", \"ARRAY\")</code> 查看共享生成器。",
+  "03 · Viewer": "03 · 查看器",
+  "Interactive viewer": "交互查看器",
+  "The 0.2 Viewer displays LLDB v1 geometry using WebGL2 or Canvas 2D. Pick a shape to inspect its hierarchy and source.": "0.2 查看器通过 WebGL2 或 Canvas 2D 显示 LLDB v1 图形。点选图形即可查看层次和源码。",
+  "Select <strong>Run check</strong> at <code>full</code> depth for the offline E.4.2 report. Assertions check design intent (§17.6.1); final signoff requires official DRC and LVS tools.": "选择 <code>full</code> 深度并点击 <strong>Run check</strong>，即可离线生成 E.4.2 报告。断言检查设计意图（§17.6.1），最终签核需要官方 DRC 和 LVS 工具。",
+  "The browser Wasm viewer requires zero installation and suits small-to-medium workspaces; for large chip-level GDS streams, 4K HiDPI multi-engine rendering, and local disk index caching, use the native <a href=\"tools.html#viewer\">Desktop Viewer</a>.": "浏览器 Wasm 查看器零安装即可预览中小型工作区；如需流畅浏览大规模芯片级 GDS、体验 4K HiDPI 多引擎渲染与本地磁盘索引缓存，请使用原生<a href=\"tools.html#viewer\">桌面端查看器</a>。",
+  "Open viewer in new window →": "在新窗口打开查看器 →"
+}

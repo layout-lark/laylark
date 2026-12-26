@@ -1,0 +1,28 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "../cache"
+    },
+    "left": {
+      "path": "../cache/left"
+    },
+    "right": {
+      "path": "../cache/right"
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "waive.lyk",
+  "check_level": "full",
+  "load_overrides": [
+    {
+      "caller_root": "app",
+      "from_path": "@audit/rules.lyk",
+      "from_symbol": "Audit",
+      "to_root": "left",
+      "to_path": "other.lyk",
+      "to_symbol": "Redirected"
+    }
+  ]
+}

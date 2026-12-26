@@ -1,0 +1,45 @@
+from __future__ import laylark_0_2
+# title: Shape anchors retain geometry locally and transform with placement
+# expect: success
+# clauses: 6.4.3, 13.6.2
+# gds: structures top, source
+# gds: top sref source 10,20
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def shapes():
+    b = box((0, 0), (2, 2))
+    return {
+        "b": b,
+        "p": polygon([(0, 0), (2, 0), (0, 2)]),
+        "line": path([(0, 0), (2, 0), (2, 2)], width=1),
+        "label": text((1, 1), "tag"),
+        "r": region(b),
+    }
+
+def expose(name, shape):
+    anchor(name, shape)
+
+@cell(name="source", tech=BaseTech)
+def SOURCE():
+    anchor("pt", (1, 2))
+    for name, shape in shapes().items():
+        expose(name, shape)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    source = SOURCE()
+    inst = place(source, x=10, y=20)
+    assert_eq(source.anchors["pt"], (1, 2))
+    assert_eq(inst.anchors["pt"], (11, 22))
+    for name, shape in shapes().items():
+        assert_eq(source.anchors[name], shape)
+        assert_eq(inst.anchors[name], shape.moved(10, 20))
+        assert_eq(type(inst.anchors[name]), type(shape))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,14 @@
+{
+  "Progress · Laylark": "进度 · Laylark",
+  "Laylark 0.2 milestones through December 2026 and candidates for future work.": "截至 2026 年 12 月的 Laylark 0.2 里程碑及后续方向。",
+  "Progress": "进度",
+  "Follow the language from its first design decisions to a Rust toolchain and a viewer that runs in the browser. Dates mark completed work by month.": "从语言设计到 Rust 工具链和浏览器查看器，按月回顾已完成的工作。",
+  "01 · Timeline": "01 · 时间线",
+  "Timeline": "时间线",
+  "Dates are recorded to the month.": "日期记到月。",
+  "02 · Process": "02 · 方式",
+  "Working method": "推进方式",
+  "<b>Decide before editing.</b> Open questions are ruled on and logged before specification chapters change.": "<b>先定后改。</b>待定项先定结论并留档，再改规范。",
+  "<b>Pre-committed experiments.</b> Hypothesis, refutation criteria, and budget are committed before running; negative results stand.": "<b>实验立卡。</b>假设、否证条件与预算运行前提交且不事后改动，否定结论照留。",
+  "<b>Conformance.</b> Small executable cases capture expected behavior and diagnostics for individual rules.": "<b>一致性测试。</b>通过可执行的小案例记录每条规则的预期行为与诊断。"
+}

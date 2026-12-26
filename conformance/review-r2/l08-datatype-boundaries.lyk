@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: negative fragments preserve the entire original datatype
+# expect: success
+# clauses: 7.2.1, REVIEW-R2 4.1 (datatype correction)
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    names = {name_layer(layer(-1, 0)): True}
+    for d in [0, 32767, 32768, 65535]:
+        m = layer(1, d)
+        assert_eq(name_layer(m), "L1_" + str(d))
+        assert_eq(name_layer(m.neg), "L1_" + str(d) + "_neg")
+        names[name_layer(m)] = True
+        names[name_layer(m.neg)] = True
+    assert_eq(len(names), 9)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

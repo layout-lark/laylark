@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+
+load("@cells/via.lyk", "via")
+
+
+class Demo(BaseTech):
+    dbu = 1 * nm
+    grid = 5 * nm
+    lower = layer(1, 0)
+    cut = layer(2, 0)
+    upper = layer(3, 0)
+
+
+@cell(tech=Demo, name="bank")
+def bank() -> Structure:
+    t = tech()
+    unit = via(t.lower, t.cut, t.upper)
+    place(unit, cols=3, rows=2, col_step=(3, 0), row_step=(0, 3))
+    assert_count(sel.self(t.cut), 6, name="six_cuts")
+
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(bank())

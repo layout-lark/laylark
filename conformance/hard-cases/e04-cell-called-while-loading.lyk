@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a plain function called at load time may not generate a cell
+# expect: error E3-7
+# clauses: 3.5.1, 5.2.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="e04", tech=BaseTech)
+def C():
+    pass
+
+def build():
+    return C()  # <- error
+
+s = build()
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

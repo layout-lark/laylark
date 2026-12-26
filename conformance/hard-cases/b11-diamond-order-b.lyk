@@ -1,0 +1,36 @@
+from __future__ import laylark_0_2
+# title: the right base comes before the shared base
+# expect: error E2-9
+# clauses: 3.7.2, 3.7.5
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+class C:
+    tag = "C"
+
+    def C(self):
+        if self.tag == "D":
+            fail("initialiser of C")
+
+class A(C):
+    tag = "A"
+
+class B(C):
+    tag = "B"
+
+    def B(self):
+        if self.tag == "D":
+            fail("initialiser of B")  # <- error
+
+class D(A, B):
+    tag = "D"
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("the entry must not be reached")

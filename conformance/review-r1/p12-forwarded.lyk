@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: a helper cannot widen a saved view method
+# expect: error E3-8
+# clauses: 18.2.4, 18.4.3, 18.4.4
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+def forward(f):
+    return f(3, sd_l=1)  # <- error
+
+@cell(name="top", tech=Common)
+def TOP():
+    forward(tech().DEVICE)
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

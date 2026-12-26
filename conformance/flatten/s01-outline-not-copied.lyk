@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: flattening discards the child bbox and recomputes bounds from the copies
+# expect: success
+# clauses: 9.4.2, 9.4.1, 8.5.1, 8.5.2
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    set_bbox(box((-10, -10), (20, 20)))
+    place(box((0, 0), (4, 2)), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(LEAF(), x=5, flatten=True)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    assert_eq(LEAF().bbox(), box((-10, -10), (20, 20)))
+    s = MID()
+    assert_eq(s.bbox(), box((5, 0), (9, 2)))
+    place(s)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: props=None does not add a second set of properties
+# expect: success
+# clauses: A.1.1, 8.1.2
+# ruling: an argument that defaults to None may be passed None, lead 2026-12-08
+# gds: structures lyk_top
+# gds: lyk_top path 20/0 width=2 prop=5:p 0,0 4,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(path_rec([(0, 0), (4, 0)], width=2, props=[(5, "p")]), layer=M1,
+          props=None, net=None)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,15 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    a = sel.region(box((0, 0), (2, 2)))
+    assert_symmetric(a, ("x", 1), name="centre")
+    assert_symmetric(a, ("x", 3), name="offset")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

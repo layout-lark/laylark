@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: repeating the same bounds still counts as a declaration
+# expect: success
+# clauses: R2 item 1
+# gds: structures top
+# bbox-warnings: first repeat repeat
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    b = box((0, 0), (2, 2))
+    set_bbox(b)  # <- bbox first 0 0 2 2
+    for i in range(2):
+        set_bbox(b)  # <- bbox repeat 0 0 2 2
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

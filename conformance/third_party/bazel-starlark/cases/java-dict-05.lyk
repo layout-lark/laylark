@@ -1,0 +1,38 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/dict.star lines 65-87 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+
+d = {"b": 0}
+d.update({"a": 1}, b = 2)
+d.update({"c": 0}, c = 3, d = 4)
+d.update([("e", 5)])
+
+# _inconsistency_: rust dict.update doesn't accept tuples
+# d.update((["f", 0],), f = 6)
+# expected = {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6}
+
+expected = {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}
+assert_eq(d, expected, at="L76")
+
+
+# creation with repeated keys
+
+d1 = dict([('a', 1)], a=2)
+d2 = dict({'a': 1}, a=2)
+d3 = dict([('a', 1), ('a', 2)])
+
+assert_eq(d1['a'], 2, at="L85")
+assert_eq(d1, d2, at="L86")
+assert_eq(d1, d3, at="L87")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

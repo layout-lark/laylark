@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+load("../testlib.lyk", "assert_eq")
+
+def check_values(params, expected):
+    assert_eq(len(params), len(expected))
+    for key, value in expected.items():
+        assert_eq(params[key], value)
+        assert_eq(params.get(key), value)
+        assert_eq(type(params[key]), "num")
+        assert_eq(type(params.get(key)), "num")
+    assert_eq([type(v) for v in params.values()], ["num"] * len(expected))
+    for key, value in params.items():
+        assert_eq(value, expected[key])
+        assert_eq(type(value), "num")
+
+def check_netlist(nl):
+    s = nl.subckts["test"]
+    m = s.devices["m1"]
+    bank = s.devices["mbank"]
+    check_values(nl.params, {"root_value": 7})
+    check_values(s.params, {"local_value": 5})
+    check_values(m.params, {"w": 2, "l": 1, "nf": 2, "m": 3})
+    check_values(s.devices["m2"].params, {"w": 2, "l": 1, "nf": 2.5})
+    assert_eq(bank.indices, (2, 1, 0))
+    assert_eq((s.count, m.count, bank[0].count), (1, 3, 3))
+    for value in [s.count, m.count, bank[0].count, len(bank), len(s.devices)] + list(bank.indices):
+        assert_eq(type(value), "int")

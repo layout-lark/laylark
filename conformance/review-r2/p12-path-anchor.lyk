@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: P3 anchor retains duplicate points and the closing point
+# expect: success
+# clauses: 6.2.4, 6.2.5, 6.4.3, 6.4.4, 13.6.2, Appendix A
+# ruling: point order at 3710592, geometry chapter takes precedence over R2 baseline line 220
+# files: support/point_order.lyk
+load("./support/point_order.lyk", "check_points")
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    anchor("trace", path([(1, 2), (1, 2), (5, 2), (5, 2), (5, 4), (1, 2), (1, 2)], width=0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    ref = place(LEAF(), x=10, y=20, orient="MY")
+    p = ref.anchors["trace"]
+    assert_eq(p.bbox(), None)
+    assert_eq(region(p), region())
+    check_points(p, ((9, 22), (9, 22), (5, 22), (5, 22), (5, 24), (9, 22), (9, 22)))
+    check_points(p.to_local(10, 20, "MY"), ((1, 2), (1, 2), (5, 2), (5, 2), (5, 4), (1, 2), (1, 2)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

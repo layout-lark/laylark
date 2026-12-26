@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: a late invalid dictionary value fails through an alias
+# expect: error E2-2
+# clauses: REVIEW-R1 3.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    table: dict[str, int] = {}
+    alias = table
+    alias.update({"good": 1, "bad": 2.0})  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: old vector 9 binds a twice before H2
+# expect: error E3-8
+# clauses: 3.4.3, REVIEW-R2 4.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+# files: cells/kinds.lyk
+load("./cells/kinds.lyk", "MIX")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    MIX(1, **{"b": 1.0, "a": 1})  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

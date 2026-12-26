@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: a renaming rule applies after the hash
+# expect: success
+# clauses: 11.1.2, 11.1.3
+# ruling: Laylark 0.2 mounted roots and lexical bindings
+# config: configs/h16-renaming-is-not-hashed.json
+# files: pkgs/lyk_hash/cells/match.lyk
+# hash text of L_match_f3f1ae471e9a: cell("cells/match.lyk", "MATCH")(kind="nmos", w=3, l=num(0.5), nf=2, rows=["ABBA", "BAAB"], dummy=1, gates="split")
+load("./testlib.lyk", "assert_eq")
+
+load("@lib/cells/match.lyk", lib_MATCH="MATCH")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(lib_MATCH("nmos", 3, 0.5, 2, ["ABBA", "BAAB"])), "L_match_f3f1ae471e9a")
+    place(TOP())

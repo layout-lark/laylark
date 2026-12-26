@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: signature incompatibility precedes initialisation: required-to-optional
+# expect: error E3-13
+# clauses: REVIEW-R1 4.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@abstract
+class Interface:
+    def read(self, x):  # <- related
+        ABSTRACT
+
+class Concrete(Interface):
+    def read(self, x=1):  # <- error
+        pass
+
+    def Concrete(self):
+        fail("initialisation must not run")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

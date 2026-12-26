@@ -1,0 +1,35 @@
+from __future__ import laylark_0_2
+# title: check exact equality before a floor result is used as a count
+# expect: success
+# clauses: 14.2.2, 14.2.3, REVIEW-R1 9.5
+# ruling: provisional, N-A, netlist scalar kinds at d98fa2b
+# warnings: 0
+load("./testlib.lyk", "assert_eq", "assert_true")
+
+# files: support/values.spi
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def fingers(nf: int) -> int:
+    return nf
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005, netlists={"sch": {"path": "support/values.spi", "format": "spice"}})
+def main():
+    nl = netlist("sch")
+    s = nl.subckts["test"]
+    whole = s.devices["m1"].params["nf"]
+    fractional = s.devices["m2"].params["nf"]
+    assert_eq(fractional, 2.5)
+    assert_eq(type(fractional), "num")
+    assert_eq(floor(fractional), 2)
+    assert_true(floor(fractional) != fractional)
+    n = floor(whole)
+    if n != whole:
+        fail("expected an integral finger count")
+    assert_eq(fingers(n), 2)
+    place(TOP())

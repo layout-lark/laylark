@@ -1,0 +1,104 @@
+{
+ "milestones": [
+  {
+   "id": "language",
+   "title": {
+    "en": "Language design"
+   },
+   "description": {
+    "en": "A closed dialect with Python syntax makes placement explicit and keeps coordinates exact."
+   },
+   "date": "2026-11"
+  },
+  {
+   "id": "modules",
+   "title": {
+    "en": "Laylark 0.2 specification"
+   },
+   "description": {
+    "en": "One load operation resolves modules within a root and across explicitly mounted libraries."
+   },
+   "date": "2026-12"
+  },
+  {
+   "id": "rust",
+   "title": {
+    "en": "Rust toolchain"
+   },
+   "description": {
+    "en": "The CLI builds GDSII, records evidence and checks design intent offline."
+   },
+   "date": "2026-12"
+  },
+  {
+   "id": "browser",
+   "title": {
+    "en": "Wasm runtime and 0.2 Viewer"
+   },
+   "description": {
+    "en": "The viewer links LLDB v1 geometry to source and displays E.4.2 findings on the layout."
+   },
+   "date": "2026-12"
+  },
+  {
+   "id": "suite",
+   "title": {
+    "en": "Conformance suite 2026.12-r1"
+   },
+   "description": {
+    "en": "Versioned cases document expected results for implementations of the 0.2 specification."
+   },
+   "date": "2026-12"
+  },
+  {
+   "id": "render",
+   "title": {
+    "en": "Headless laylark render"
+   },
+   "description": {
+    "en": "Direct PNG and SVG export from .lyk and .gds with process stipples, fitted legends and JSON plot metadata."
+   },
+   "date": "2026-12"
+  },
+  {
+   "id": "scale",
+   "title": {
+    "en": "Streaming evaluation, Virtual Flatten and OpenPDK deliver"
+   },
+   "description": {
+    "en": "Bounded-memory streaming GDS output, virtual flattening, disk-spilled recordings, SHA-256 public/private delivery manifests, assert_area (11 assertions) and physical text options."
+   },
+   "date": "2026-12"
+  },
+  {
+   "id": "viewer-v2",
+   "title": {
+    "en": "Desktop Viewer V2, Display Filter and agent bridge"
+   },
+   "description": {
+    "en": "Tauri 2 native desktop app streams large GDS layouts on 4K HiDPI single-canvas RGBA with a 7-item Display Filter, 1 μm Stick vector text, layer search, snapping ruler, OS file associations and opt-in Connect to Agent (--agent-exec)."
+   },
+   "date": "2026-12"
+  }
+ ],
+ "next": [
+  {
+   "id": "examples",
+   "title": {
+    "en": "More worked examples"
+   },
+   "description": {
+    "en": "Explore additional process bindings and reusable analog layout patterns."
+   }
+  },
+  {
+   "id": "ecosystem",
+   "title": {
+    "en": "Analog block libraries and verification recipes"
+   },
+   "description": {
+    "en": "Expand portable open-PDK generators, schematic-driven testbenches and editor integrations."
+   }
+  }
+ ]
+}

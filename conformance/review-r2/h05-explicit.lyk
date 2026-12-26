@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: explicit equal names still collide when their content differs
+# expect: error E11-1
+# where: unspecified
+# clauses: 11.3.2, H2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="o_{arg_hash()}", tech=BaseTech)
+def OBS(x):
+    width = 1 if type(x) == "int" else 2
+    place(box((0, 0), (width, 1)), layer=layer(1, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(OBS(1, name="forced"))
+    place(OBS(1.0, name="forced"), x=4)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: defining code that reads DBU or GRID is legal if it does not run while loading
+# expect: success
+# clauses: 3.1.9, 3.5.1, 6.5.1
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def step():
+    return GRID
+
+unit = lambda: DBU
+square = box((0, 0), (1, 1)).bbox()
+
+if False:
+    never = DBU
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(step(), 0.005)
+    assert_eq(unit(), 0.001)
+    place(TOP())

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: another DBU and GRID give the same name
+# expect: success
+# clauses: 11.1.2
+# ruling: H2, REVIEW-R2 4.2
+# files: cells/match.lyk
+# hash text of match_f3f1ae471e9a: cell("cells/match.lyk", "MATCH")(kind="nmos", w=3, l=num(0.5), nf=2, rows=["ABBA", "BAAB"], dummy=1, gates="split")
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/match.lyk", "MATCH")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.002
+    grid = 0.01
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.002, grid=0.01)
+def lyk_entry():
+    assert_eq(str(MATCH("nmos", 3, 0.5, 2, ["ABBA", "BAAB"])), "match_f3f1ae471e9a")
+    place(TOP())

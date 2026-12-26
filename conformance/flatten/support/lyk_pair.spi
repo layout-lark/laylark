@@ -1,0 +1,9 @@
+* lyk_pair.spi (self-written fixture of the flatten cases)
+.subckt lyk_unit a b
+M1 a b a a lyk_mos w=1u l=1u
+.ends lyk_unit
+
+.subckt lyk_pair a b
+X1 a b lyk_unit
+M2 a b a a lyk_mos w=1u l=1u
+.ends lyk_pair

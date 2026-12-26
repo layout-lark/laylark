@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    obstruction(U, box((1, 1), (2, 2)))
+    place(pin("A", layer=M, label_pos=(0, 0)))
+    device("m", "mos", params={"w": 1})
+    assert_count(sel.self_pins(own_only=True), 1, name="own")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    s = LEAF()
+    place(s)
+    place(s, x=10)
+    assert_count(sel.self_pins(), 2, name="pins")
+    assert_count(sel.self_devices(), 2, name="devices")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

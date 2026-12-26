@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: a step of 5/3 whose column end is the integer 5
+# expect: error E8-1
+# clauses: 8.1.4, 8.2.2, 8.2.5
+
+class lyk_Tech(BaseTech):
+    dbu = 1
+    grid = 1
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=0, y=0, cols=3, rows=1, col_step=(5 / 3, 0), row_step=(0, 2))  # <- error
+
+@entry(tech=lyk_Tech, dbu=1, grid=1)
+def lyk_entry():
+    place(TOP())

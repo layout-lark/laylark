@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: nested type objects cannot cross a cell snapshot
+# expect: error E5-1
+# clauses: 5.2.2, P-51.7
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="test", tech=BaseTech)
+def TEST(values):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    TEST([[Layer]])  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

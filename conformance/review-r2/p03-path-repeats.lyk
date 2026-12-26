@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: positive-width path keeps leading, interior and trailing duplicates
+# expect: success
+# clauses: 6.2.4, Appendix A
+# ruling: point order at 3710592, geometry chapter takes precedence over R2 baseline line 220
+# files: support/point_order.lyk
+load("./support/point_order.lyk", "check_points")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pts = [(1, 2), (1, 2), (3, 2), (3, 2), (5, 2), (5, 2)]
+    p = path(pts, width=2)
+    pts.pop()
+    check_points(p, ((1, 2), (1, 2), (3, 2), (3, 2), (5, 2), (5, 2)))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

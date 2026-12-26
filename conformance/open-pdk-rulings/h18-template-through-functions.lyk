@@ -1,0 +1,35 @@
+from __future__ import laylark_0_2
+# title: arg_hash reads the call whose template is being evaluated
+# expect: success
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+# hash text inside: cell("h18-template-through-functions.lyk", "INNER")(x=2)
+# hash text of o_c83e4583d4f4: cell("h18-template-through-functions.lyk", "OUTER")(x=1)
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="i_{arg_hash()}")
+def INNER(x):
+    pass
+
+def outer_tag(x):
+    before = arg_hash()
+    assert_eq(str(INNER(x + 1)), "i_1d95f74f0f75")
+    assert_eq(arg_hash(), before)
+    return "o_" + before
+
+@cell(tech=BaseTech, name="{outer_tag(x)}")
+def OUTER(x):
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(OUTER(1)), "o_c83e4583d4f4")
+    place(TOP())

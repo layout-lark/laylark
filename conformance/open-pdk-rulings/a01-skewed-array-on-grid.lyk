@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: a skewed array with origin and steps on GRID
+# expect: success
+# clauses: 8.1.4, 8.2.2, 8.1.7
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (0.005, 0.005)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    arr = place(LEAF(), x=0.005, y=0, cols=3, rows=2, col_step=(0.015, 0.005), row_step=(-0.005, 0.02))
+    assert_eq(arr.pos, (0.005, 0))
+    assert_eq(arr[2, 1].pos, (0.03, 0.03))
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

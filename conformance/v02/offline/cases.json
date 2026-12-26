@@ -1,0 +1,308 @@
+{
+  "suite_version": "2026.12-r1",
+  "cohort": "new",
+  "migration": "added",
+  "contract": {
+    "evidence": "0.2",
+    "report": "0.2",
+    "0": 0,
+    "auto": "auto",
+    "full": "full"
+  },
+  "cases": [
+    {
+      "id": "v02/offline-distinct",
+      "group": "netlist",
+      "clauses": [
+        "14.1.4",
+        "14.3.5",
+        "17.3.1",
+        "17.5.1",
+        "B.4.1"
+      ],
+      "language": "laylark_0_2",
+      "role": "full",
+      "scale": {
+        "roots": 2,
+        "devices": 2
+      },
+      "file": "distinct.lyk",
+      "config": "distinct.json",
+      "line": 8,
+      "root": "app",
+      "both": {
+        "instances": [
+          {
+            "name": "match",
+            "cls": "param_match",
+            "status": "satisfied",
+            "confirmed": 0,
+            "unwaived": 0,
+            "path": []
+          }
+        ],
+        "unexecuted": 1,
+        "skipped": 0,
+        "waivers": [],
+        "other": {
+          "instances": [
+            {
+              "name": "match",
+              "cls": "param_match",
+              "status": "satisfied",
+              "confirmed": 0,
+              "unwaived": 0,
+              "path": []
+            }
+          ],
+          "unexecuted": 0,
+          "skipped": 0,
+          "waivers": []
+        }
+      },
+      "fields": {
+        "/evidence/unexecuted_assertions/0/gen_id": "gen:0",
+        "/evidence/unexecuted_assertions/0/loc/root": "app",
+        "/evidence/lenient_netlist_rounding": null,
+        "/evidence/netlist_snapshots/0/files/0/root_index": 0,
+        "/evidence/netlist_snapshots/0/files/0/rel_path": "left.sp",
+        "/evidence/netlist_snapshots/0/files/0/md5": "39048a013ac010359e9514c2d1cde904",
+        "/evidence/netlist_snapshots/0/files/1/root_index": 0,
+        "/evidence/netlist_snapshots/0/files/1/rel_path": "main.sp",
+        "/evidence/netlist_snapshots/0/files/1/md5": "bec2b97206eacb739ad134e9ac37721e",
+        "/evidence/netlist_snapshots/0/files/2/root_index": 0,
+        "/evidence/netlist_snapshots/0/files/2/rel_path": "params.sp",
+        "/evidence/netlist_snapshots/0/files/2/md5": "c29648c2ad04bc0935f8be38b566945a",
+        "/evidence/netlist_snapshots/0/files/3/root_index": 1,
+        "/evidence/netlist_snapshots/0/files/3/rel_path": "params.sp",
+        "/evidence/netlist_snapshots/0/files/3/md5": "5cb3983d174233d5832355574fc1a1fe",
+        "/evidence/netlist_snapshots/0/files/4/root_index": 1,
+        "/evidence/netlist_snapshots/0/files/4/rel_path": "right.sp",
+        "/evidence/netlist_snapshots/0/files/4/md5": "39048a013ac010359e9514c2d1cde904"
+      },
+      "reject_missing_inputs": true
+    },
+    {
+      "id": "v02/offline-unresolved",
+      "group": "netlist",
+      "clauses": [
+        "14.1.4",
+        "14.3.5",
+        "17.3.1",
+        "17.5.1",
+        "B.4.1"
+      ],
+      "language": "laylark_0_2",
+      "role": "full",
+      "scale": {
+        "roots": 2,
+        "devices": 2
+      },
+      "file": "unresolved.lyk",
+      "config": "unresolved.json",
+      "line": 8,
+      "root": "app",
+      "both": {
+        "incomplete": "E14-6",
+        "scheduled": 1,
+        "skipped": 0,
+        "unexecuted": 1,
+        "exit": 1,
+        "instance": "pair/m1",
+        "param": "w",
+        "netlist_file": "unresolved.sp",
+        "netlist_line": 3,
+        "other": {
+          "instances": [
+            {
+              "name": "match",
+              "cls": "param_match",
+              "status": "satisfied",
+              "confirmed": 0,
+              "unwaived": 0,
+              "path": []
+            }
+          ],
+          "unexecuted": 0,
+          "skipped": 0,
+          "waivers": []
+        }
+      },
+      "fields": {
+        "/evidence/unexecuted_assertions/0/gen_id": "gen:0",
+        "/evidence/unexecuted_assertions/0/loc/root": "app",
+        "/evidence/lenient_netlist_rounding": null
+      },
+      "reject_missing_inputs": false
+    },
+    {
+      "id": "v02/offline-dialect",
+      "group": "netlist",
+      "clauses": [
+        "14.1.4",
+        "14.3.5",
+        "17.3.1",
+        "17.5.1",
+        "B.4.1"
+      ],
+      "language": "laylark_0_2",
+      "role": "full",
+      "scale": {
+        "roots": 2,
+        "devices": 2
+      },
+      "file": "dialect.lyk",
+      "config": "dialect.json",
+      "line": 8,
+      "root": "app",
+      "both": {
+        "incomplete": "E14-7",
+        "scheduled": 1,
+        "skipped": 0,
+        "unexecuted": 1,
+        "exit": 1,
+        "instance": "pair/m1",
+        "param": "w",
+        "netlist_file": "dialect.sp",
+        "netlist_line": 3,
+        "other": {
+          "instances": [
+            {
+              "name": "match",
+              "cls": "param_match",
+              "status": "satisfied",
+              "confirmed": 0,
+              "unwaived": 0,
+              "path": []
+            }
+          ],
+          "unexecuted": 0,
+          "skipped": 0,
+          "waivers": []
+        }
+      },
+      "fields": {
+        "/evidence/unexecuted_assertions/0/gen_id": "gen:0",
+        "/evidence/unexecuted_assertions/0/loc/root": "app",
+        "/evidence/lenient_netlist_rounding": null
+      },
+      "reject_missing_inputs": false
+    },
+    {
+      "id": "v02/offline-count",
+      "group": "netlist",
+      "clauses": [
+        "14.1.4",
+        "14.3.5",
+        "17.3.1",
+        "17.5.1",
+        "B.4.1"
+      ],
+      "language": "laylark_0_2",
+      "role": "full",
+      "scale": {
+        "roots": 2,
+        "devices": 2
+      },
+      "file": "count.lyk",
+      "config": "count.json",
+      "line": 8,
+      "root": "app",
+      "both": {
+        "incomplete": "spice:bad-multiplier",
+        "scheduled": 1,
+        "skipped": 0,
+        "unexecuted": 1,
+        "exit": 1,
+        "instance": "pair/m1",
+        "param": "count",
+        "netlist_file": "count.sp",
+        "netlist_line": 3,
+        "other": {
+          "instances": [
+            {
+              "name": "match",
+              "cls": "param_match",
+              "status": "satisfied",
+              "confirmed": 0,
+              "unwaived": 0,
+              "path": []
+            }
+          ],
+          "unexecuted": 0,
+          "skipped": 0,
+          "waivers": []
+        }
+      },
+      "fields": {
+        "/evidence/unexecuted_assertions/0/gen_id": "gen:0",
+        "/evidence/unexecuted_assertions/0/loc/root": "app",
+        "/evidence/lenient_netlist_rounding": null
+      },
+      "reject_missing_inputs": false
+    },
+    {
+      "id": "v02/offline-rounded",
+      "group": "netlist",
+      "clauses": [
+        "14.1.4",
+        "14.3.5",
+        "17.3.1",
+        "17.5.1",
+        "B.4.1"
+      ],
+      "language": "laylark_0_2",
+      "role": "full",
+      "scale": {
+        "roots": 2,
+        "devices": 2
+      },
+      "file": "rounded.lyk",
+      "config": "rounded.json",
+      "line": 8,
+      "root": "app",
+      "both": {
+        "instances": [
+          {
+            "name": "match",
+            "cls": "param_match",
+            "status": "satisfied",
+            "confirmed": 0,
+            "unwaived": 0,
+            "path": []
+          }
+        ],
+        "unexecuted": 1,
+        "skipped": 0,
+        "waivers": [],
+        "other": {
+          "instances": [
+            {
+              "name": "match",
+              "cls": "param_match",
+              "status": "satisfied",
+              "confirmed": 0,
+              "unwaived": 0,
+              "path": []
+            }
+          ],
+          "unexecuted": 0,
+          "skipped": 0,
+          "waivers": []
+        }
+      },
+      "fields": {
+        "/evidence/unexecuted_assertions/0/gen_id": "gen:0",
+        "/evidence/unexecuted_assertions/0/loc/root": "app",
+        "/evidence/lenient_netlist_rounding": {
+          "sqrt_floor_to": {
+            "num": "1",
+            "den": "10",
+            "text": "0.1"
+          }
+        }
+      },
+      "reject_missing_inputs": false
+    }
+  ]
+}

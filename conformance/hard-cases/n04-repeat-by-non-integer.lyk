@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# title: sequence repetition by a non-integer rational
+# expect: error E2-2
+# clauses: 2.4.1, REVIEW-R1 3.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+xs = [0] * (3 / 2)  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

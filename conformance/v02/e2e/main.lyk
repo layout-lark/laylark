@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+load("@pdk/tech.lyk", "TechX")
+load("@a/amp.lyk", A="Amp")
+load("@b/amp.lyk", B="Amp")
+class Process(TechX):
+    dbu = nm
+    grid = nm
+@cell(tech=Process, name="top")
+def TOP():
+    place(A())
+    place(B(), x=4)
+    place(A(name="explicit"), x=8)
+@entry(tech=Process, dbu=nm, grid=nm, netlists={"sch": {"path": "/discarded", "format": "old", "section": "old", "md5": "wrong", "roots": ["absent"]}})
+def main():
+    if netlist("sch").dialect != "spice":
+        fail("override dialect")
+    place(TOP())

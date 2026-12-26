@@ -1,0 +1,15 @@
+from __future__ import laylark_0_2
+load("./alias.lyk", "X")
+load("./sibling.lyk", "fallback")
+
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(tech=BaseTech, name="chosen_{X}_{fallback}")
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=nm, grid=nm)
+def main():
+    place(TOP())

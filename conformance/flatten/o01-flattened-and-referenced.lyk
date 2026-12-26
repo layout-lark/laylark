@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: a structure used both ways is written once, unchanged
+# expect: success
+# clauses: 9.4.2, 9.4.6, 5.5.1
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf rect 20/0 0,0 4,4
+# gds: lyk_top rect 20/0 1,0 4,4
+# gds: lyk_top rect 20/0 10,0 14,4
+# gds: lyk_top sref lyk_leaf 20,0
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 4)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    s = LEAF()
+    place(s, flatten=True)
+    place(s, x=10, flatten=True)
+    place(box((0, 0), (1, 4)), layer=M1.neg)
+    assert_eq(s.region(M1), region(box((0, 0), (4, 4))))
+    place(s, x=20)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# title: the same child placed by reference still has its pin label
+# expect: success
+# clauses: 9.4.2
+# ruling: G3 supplement (flatten and pins), author 2026-12-08
+# gds: structures lyk_top, lyk_leaf
+# gds: lyk_leaf rect 22/0 0,0 4,4
+# gds: lyk_leaf text 22/0 2,2 "top"
+# gds: lyk_top rect 22/0 0,0 4,4
+# gds: lyk_top sref lyk_leaf 10,0
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M2 = layer(22, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(pin("top", layer=M2, shape=box((0, 0), (4, 4)), label_pos=(2, 2)))
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, flatten=True)
+    place(v, x=10)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

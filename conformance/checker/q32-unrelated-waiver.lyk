@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    b = box((0, 0), (1, 1))
+    place(b, layer=M)
+    assert_keepout(M, b, "own", name="blocked")
+
+@cell(name="empty", tech=BaseTech)
+def EMPTY():
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    s = LEAF()
+    a = place(s)
+    other = place(EMPTY(), x=4)
+    waiver("left", cls="keepout", path=a)
+    waiver("wrong path", cls="keepout", path=other)
+    waiver("wrong class", cls="width", path=a)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

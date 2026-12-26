@@ -1,0 +1,8 @@
+* Synthetic value producers for review R1
+.param root_value=7
+.subckt test a b
+.param local_value=5
+m1 a b a a mock w=2u l=1u nf=2 m=3
+m2 a b a a mock w=2u l=1u nf=2.5
+mbank<2:0> a b a a mock w=2u l=1u nf=4 m=3
+.ends test

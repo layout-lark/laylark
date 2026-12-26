@@ -1,0 +1,14 @@
+from __future__ import laylark_0_2
+# title: the module finishes loading before the entry runs, whatever the textual order
+# expect: error E2-1
+# clauses: 3.5.1
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("the entry must not be reached")
+
+x = 1 // 0  # <- error

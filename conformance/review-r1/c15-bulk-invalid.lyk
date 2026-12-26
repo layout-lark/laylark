@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: a helper cannot hide a late invalid element of a bulk alias write
+# expect: error E2-2
+# clauses: REVIEW-R1 3.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def write(alias):
+    alias.extend([1, 2, "wrong"])  # <- error
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = list[int]()
+    write(xs)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

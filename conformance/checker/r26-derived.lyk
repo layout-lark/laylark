@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+D = derive_layer("D", layer_not(M, U))
+A = derive_layer("D", layer_not(layer(1, 0), U))
+B = derive_layer("D", layer_not(M, V))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    x = {connect(V, M, U): M}  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

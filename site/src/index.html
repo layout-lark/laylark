@@ -1,0 +1,613 @@
+<!--
+title: <en>Laylark: a language for how layout is made</en>
+description: <en>Write deterministic analog layout in Laylark 0.2. Build GDSII and headless PNG/SVG plots with the Rust CLI, and inspect designs in the Desktop or Wasm viewer.</en>
+-->
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><span>LAYLARK</span><span class="chip"><en>Laylark 0.2</en></span><span class="chip"><en>Rust CLI</en></span><span class="chip chip-ok"><en>Desktop &amp; Wasm viewer</en></span></p>
+        <div id="hero-brand" class="hero-brand">
+          <h1 id="hero-title"><button id="hero-logo" type="button" class="hero-logo hero-logo-btn" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel" aria-label="<en>Inspect the logo's Laylark source</en>" title="<en>Inspect the logo's Laylark source</en>">{{mark:hero}}</button><span class="wordmark">Lay<span>lark</span></span></h1>
+          <div class="logo-egg-bar">
+            <button type="button" class="logo-egg-hint" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel"><code>site/src/laylark-logo.lyk</code> · <en>View logo source</en></button>
+          </div>
+          <div id="hero-logo-panel" class="hero-logo-panel panel" role="region" aria-labelledby="hero-logo-panel-title" hidden>
+            <div class="hero-logo-head">
+              <div>
+                <p id="hero-logo-panel-title" class="hero-logo-title"><en>This logo is Laylark 0.2 code</en></p>
+                <p class="hero-logo-sub"><en>One <code>.lyk</code> source generates four verified entries on a 22.5 × 22.5 μm square canvas—this site evaluates it live at build time.</en></p>
+              </div>
+              <button id="hero-logo-close" type="button" class="icon-btn" aria-label="<en>Close</en>" title="<en>Close</en>"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg></button>
+            </div>
+            <ul class="logo-entries">
+              <li><code>official_logo</code><span><en>Hero mark (≥ 36 px): M1 + M2 + readback-centered VIA + CMP feather &amp; tail slots (5/5 checks)</en></span></li>
+              <li><code>official_small</code><span><en>Topbar &amp; favicon (≤ 32 px): omits wing slots to stay crisp at 24 px and 16 px (5/5 checks)</en></span></li>
+              <li><code>tapeout_dual</code><span><en>Dual-layer silicon tape-out: replaces VIA with an M2.neg cutout exposing copper M1 (2/2 checks)</en></span></li>
+              <li><code>mono_single</code><span><en>Monochrome &amp; single top-metal: pure M1 with L.neg wing moat and 2.2 μm cutout (2/2 checks)</en></span></li>
+            </ul>
+            <div class="hero-logo-src">
+              {{src:site/src/laylark-logo.lyk}}
+            </div>
+          </div>
+        </div>
+        <p class="thesis"><en>A deterministic layout language for analog and mixed-signal ICs</en></p>
+        <p class="lead"><en>Describe a cell with Python syntax and exact numbers. Place it by reference, then check its design intent. One <a href="gallery.html#opdk-ota2-sky"><code>OTA2</code></a> source satisfies 25 assertions at full depth on both SKY130 and GF180MCU.</en></p>
+        <div class="cta">
+          <a class="btn btn-primary" href="#example"><en>See code</en> <svg class="ico"><use href="#i-down"/></svg></a>
+          <a class="btn" href="gallery.html"><en>Cases</en> <svg class="ico"><use href="#i-arrow"/></svg></a>
+          <a class="btn" href="language.html"><en>Language</en> <svg class="ico"><use href="#i-arrow"/></svg></a>
+        </div>
+      </div>
+      <dl class="titleblock" aria-label="<en>Project facts</en>">
+        <div class="tb-main"><dt><en>Project</en></dt><dd>Laylark</dd></div>
+        <div><dt><en>Source</en></dt><dd><en><code>.lyk</code>, sandboxed Python syntax</en></dd></div>
+        <div><dt><en>Numbers</en></dt><dd><en>Exact <code>int</code> / rational <code>num</code> (μm)</en></dd></div>
+        <div><dt><en>Output</en></dt><dd><en>GDSII, PNG/SVG, trace &amp; report</en></dd></div>
+        <div><dt><en>Status</en></dt><dd><en>0.2 · Rust CLI, Desktop &amp; Wasm</en></dd></div>
+        <div><dt><en>License</en></dt><dd><en>Code &amp; site MIT · spec CC-BY-4.0</en></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>{{translation-notice}}
+
+<div class="layout">
+<nav id="toc" aria-label="<en>Contents</en>">
+  <p class="toc-title"><en>Contents</en></p>
+  <ul>
+    <li><a href="#example"><en>Example</en></a></li>
+    <li><a href="#advantages"><en>Advantages</en></a></li>
+    <li><a href="#compare"><en>Comparison</en></a></li>
+    <li><a href="#what"><en>Scope</en></a></li>
+    <li><a href="#status"><en>Status</en></a></li>
+    <li><a href="#more"><en>Next</en></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+
+<section id="example" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>01 · Example</en></p>
+      <h2><en>One CMOS stage, two open PDKs</en></h2>
+      <p class="lead"><en><code>INV_STAGE</code> builds a four-finger CMOS inverter against <code>OpenCmos</code>—zero hardcoded layer numbers or process dimensions. Switch between SKY130 and GF180MCU to compare real device geometry, contacts, vias, and layer palettes, or open the active workspace in the Wasm viewer.</en></p>
+    </header>
+  {{pdk-demo}}
+  <h3><en>Key mechanics</en></h3>
+  <ul class="prose">
+    <li><en><b>Contract-based cross-PDK.</b> <code>t: OpenCmos = tech()</code> supplies <code>NMOS</code>, <code>PMOS</code>, <code>PTAP</code>, <code>NTAP</code>, <code>VIA</code>, and <code>metal_rules</code>; swapping <code>@entry(tech=Sky130, ...)</code> for <code>@entry(tech=Gf180, ...)</code> retargets the entire cell.</en></li>
+    <li><en><b>Generate, query, place.</b> Device generators return immutable <code>Structure</code> values; <code>hn.bbox()</code> and <code>hn.pins["d"]</code> align wires explicitly with no black-box solver.</en></li>
+    <li><en><b>Readback joins wells.</b> <code>place(region(t.l_nwell).bbox(), layer=t.l_nwell)</code> reads back the PMOS and NTAP n-wells placed so far and merges them into one continuous well.</en></li>
+    <li><en><b>Strict grid, exact rationals.</b> <code>floor(..., GRID)</code> and <code>ceil(..., GRID)</code> keep every wire and via on the 5 nm grid—off-<code>GRID</code> placements fail at <code>place()</code> (<code>E8-1</code>).</en></li>
+    <li><en><b>8/8 full-depth assertions.</b> Physical connectivity, isolation, spacing, width, and minimum metal area (<code>assert_area</code>) are verified from final GDS shapes on both processes.</en></li>
+  </ul>
+  </div>
+</section>
+
+<section id="advantages" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>02 · Advantages</en></p>
+      <h2><en>Six guarantees, shown side by side</en></h2>
+      <p class="lead"><en>Switch tabs to compare conventional layout scripts with Laylark—no solver, zero boilerplate for pure shapes.</en></p>
+    </header>
+
+    <div class="tabs" role="tablist" id="adv-tabs" aria-label="<en ctx=tabs>Advantages</en>">
+      <button type="button" role="tab" id="t-num" aria-controls="adv-num" aria-selected="true"><i>01</i><en>Exact math &amp; grid</en></button>
+      <button type="button" role="tab" id="t-neg" aria-controls="adv-neg" aria-selected="false"><i>02</i><en>Immutable <code>L.neg</code></en></button>
+      <button type="button" role="tab" id="t-sandbox" aria-controls="adv-sandbox" aria-selected="false"><i>03</i><en>Sandboxed runtime</en></button>
+      <button type="button" role="tab" id="t-pdk" aria-controls="adv-pdk" aria-selected="false"><i>04</i><en>Cross-PDK</en></button>
+      <button type="button" role="tab" id="t-checks" aria-controls="adv-checks" aria-selected="false"><i>05</i><en>4-state &amp; waivers</en></button>
+      <button type="button" role="tab" id="t-trace" aria-controls="adv-trace" aria-selected="false"><i>06</i><en>Trace &amp; GDS</en></button>
+    </div>
+
+    <!-- 01 Exact numbers & grid -->
+    <div role="tabpanel" id="adv-num" aria-labelledby="t-num">
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Float drift and eager snapping when splitting 25 nm into three on a 5 nm grid</en>">
+              <text class="d-lbl" x="20" y="16"><en>Split 25 nm into 3 · GRID = 5 nm</en></text>
+              <g class="d-grid">
+                <line x1="20" y1="26" x2="20" y2="152"/><line x1="60" y1="26" x2="60" y2="152"/>
+                <line x1="100" y1="26" x2="100" y2="152"/><line x1="140" y1="26" x2="140" y2="152"/>
+                <line x1="180" y1="26" x2="180" y2="152"/><line x1="260" y1="26" x2="260" y2="152"/>
+              </g>
+              <line class="d-target" x1="220" y1="26" x2="220" y2="154"/>
+              <text class="d-sub" x="20" y="37"><en>Float: 8.333… nm (off grid)</en></text>
+              <rect class="d-box" x="20" y="43" width="66.7" height="22" rx="2"/>
+              <rect class="d-box" x="86.7" y="43" width="66.7" height="22" rx="2"/>
+              <rect class="d-box" x="153.3" y="43" width="66.7" height="22" rx="2"/>
+              <text class="d-sub dm" x="53" y="58" text-anchor="middle">8.33…</text>
+              <text class="d-sub dm" x="120" y="58" text-anchor="middle">8.33…</text>
+              <text class="d-sub dm" x="187" y="58" text-anchor="middle">8.33…</text>
+              <line x1="86.7" y1="40" x2="86.7" y2="69" stroke="var(--err)" stroke-width="1.5"/>
+              <line x1="153.3" y1="40" x2="153.3" y2="69" stroke="var(--err)" stroke-width="1.5"/>
+              <text class="d-tag d-err" x="230" y="58"><en>1-DBU sliver</en></text>
+
+              <text class="d-sub" x="20" y="92"><en>Eager snap to 5 nm: 10 + 10 + 10</en></text>
+              <rect class="d-box" x="20" y="98" width="80" height="24" rx="2"/>
+              <rect class="d-box" x="100" y="98" width="80" height="24" rx="2"/>
+              <rect class="d-box" x="180" y="98" width="40" height="24"/>
+              <rect class="d-cut" x="220" y="98" width="40" height="24" rx="2"/>
+              <text class="d-sub dm" x="60" y="114" text-anchor="middle">10</text>
+              <text class="d-sub dm" x="140" y="114" text-anchor="middle">10</text>
+              <text class="d-sub dm d-halo" x="220" y="114" text-anchor="middle">10</text>
+              <text class="d-tag d-err" x="268" y="114"><en>+5 nm drift</en></text>
+
+              <text class="d-sub dm" x="20" y="166" text-anchor="middle">0</text>
+              <text class="d-sub dm" x="60" y="166" text-anchor="middle">5</text>
+              <text class="d-sub dm" x="100" y="166" text-anchor="middle">10</text>
+              <text class="d-sub dm" x="140" y="166" text-anchor="middle">15</text>
+              <text class="d-sub dm" x="180" y="166" text-anchor="middle">20</text>
+              <text class="d-tag d-ok" x="220" y="166" text-anchor="middle">25</text>
+              <text class="d-tag d-err" x="260" y="166" text-anchor="middle">30 nm</text>
+              <text class="d-sub" x="20" y="184"><en>Silent rounding shifts total width from 25 nm to 30 nm</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Float division drifts across tools; eager snapping silently stretches three 25/3 nm steps into 30 nm.</en></p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 124" role="img" aria-label="<en>Exact rational 25/3 nm math and explicit GRID rounding in Laylark</en>">
+              <g class="d-grid">
+                <line x1="20" y1="20" x2="20" y2="106"/><line x1="60" y1="20" x2="60" y2="106"/>
+                <line x1="100" y1="20" x2="100" y2="106"/><line x1="140" y1="20" x2="140" y2="106"/>
+                <line x1="180" y1="20" x2="180" y2="106"/>
+              </g>
+              <line class="d-target" x1="220" y1="20" x2="220" y2="108"/>
+              <text class="d-sub" x="20" y="14"><en>In math: exact num (3 × 25/3 == 25 nm)</en></text>
+              <rect class="d-m2" x="20" y="21" width="66.7" height="22" rx="2"/>
+              <rect class="d-m2" x="86.7" y="21" width="66.7" height="22" rx="2"/>
+              <rect class="d-m2" x="153.3" y="21" width="66.7" height="22" rx="2"/>
+              <text class="d-tag" x="53" y="36" text-anchor="middle">25/3</text>
+              <text class="d-tag" x="120" y="36" text-anchor="middle">25/3</text>
+              <text class="d-tag" x="187" y="36" text-anchor="middle">25/3</text>
+              <text class="d-tag d-ok" x="230" y="36"><en>Exact 25 nm</en></text>
+
+              <text class="d-sub" x="20" y="64"><en>Explicit round(..., GRID): 10 + 5 + 10</en></text>
+              <rect class="d-m1" x="20" y="71" width="80" height="22" rx="2"/>
+              <rect class="d-m1" x="100" y="71" width="40" height="22" rx="2"/>
+              <rect class="d-m1" x="140" y="71" width="80" height="22" rx="2"/>
+              <text class="d-tag" x="60" y="86" text-anchor="middle">10</text>
+              <text class="d-tag" x="120" y="86" text-anchor="middle">5</text>
+              <text class="d-tag" x="180" y="86" text-anchor="middle">10</text>
+              <text class="d-tag d-ok" x="230" y="86"><en>On GRID ✓</en></text>
+
+              <text class="d-sub dm" x="20" y="119" text-anchor="middle">0</text>
+              <text class="d-sub dm" x="60" y="119" text-anchor="middle">5</text>
+              <text class="d-sub dm" x="100" y="119" text-anchor="middle">10</text>
+              <text class="d-sub dm" x="140" y="119" text-anchor="middle">15</text>
+              <text class="d-sub dm" x="180" y="119" text-anchor="middle">20</text>
+              <text class="d-tag d-ok" x="220" y="119" text-anchor="middle">25 nm</text>
+            </svg>
+            <div class="vs-code err"><span class="em-dim">place(box((0, 0), (25 * nm / 3, 1)), layer=M1)</span>
+<span class="em-err">E8-1</span>: xmax = 25/3 nm <en>is not a multiple of</en> GRID 5 nm</div>
+          </div>
+          <p class="vs-text"><en>Arithmetic stays exact on <code>int</code> and rational <code>num</code>; off-<code>GRID</code> placements fail with <code>E8-1</code> until rounded explicitly.</en></p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>No float drift and no silent snapping—every conforming tool writes XOR-identical GDS.</en></p>
+    </div>
+
+    <!-- 02 Immutable shapes & L.neg -->
+    <div role="tabpanel" id="adv-neg" aria-labelledby="t-neg" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Order-dependent erase and subcell damage in mutable layout tools</en>">
+              <rect class="d-box" x="6" y="8" width="168" height="174" rx="8"/>
+              <text class="d-lbl" x="90" y="27" text-anchor="middle"><en>Order changes result</en></text>
+              <rect class="d-m1" x="24" y="38" width="132" height="26" rx="2"/>
+              <text class="d-sub dm" x="90" y="77" text-anchor="middle">erase(); paint()</text>
+              <text class="d-err" x="90" y="102" text-anchor="middle" font-size="17" font-weight="700">≠</text>
+              <rect class="d-m1" x="24" y="112" width="54" height="26" rx="2"/>
+              <rect class="d-m1" x="102" y="112" width="54" height="26" rx="2"/>
+              <rect class="d-cut" x="78" y="112" width="24" height="26"/>
+              <text class="d-sub dm" x="90" y="152" text-anchor="middle">paint(); erase()</text>
+              <text class="d-tag d-err" x="90" y="171" text-anchor="middle"><en>Fragile to reorder</en></text>
+
+              <rect class="d-box" x="186" y="8" width="168" height="174" rx="8"/>
+              <text class="d-lbl" x="270" y="27" text-anchor="middle"><en>Cuts through subcell</en></text>
+              <rect class="d-box-dash" x="208" y="48" width="124" height="90" rx="6"/>
+              <text class="d-sub dm" x="216" y="63">SUB</text>
+              <rect class="d-m2" x="220" y="82" width="100" height="24" rx="2"/>
+              <rect class="d-cut" x="256" y="40" width="28" height="106" rx="2"/>
+              <text class="d-err" x="270" y="99" text-anchor="middle" font-size="14" font-weight="700">✕</text>
+              <text class="d-tag d-err" x="270" y="171" text-anchor="middle"><en>Subcell metal damaged</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Mutable-canvas erase depends on statement order, and global subtraction can carve shapes inside child cells.</en></p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
+          <div class="vs-fig">
+            <div class="vs-mini-lay">{{fig:negative}}</div>
+            <div class="vs-code">place(slot,  layer=M1.neg)  <span class="em-dim"># <en>written before metal</en></span>
+place(plate, layer=M1)      <span class="em-ok"># <en>order-free · own cell only</en></span></div>
+          </div>
+          <p class="vs-text"><en>Placed shapes never mutate; <code>M1.neg</code> subtracts only this cell's own M1 regardless of order (live output of <code>negative.lyk</code>), sparing subcells.</en></p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Local reasoning holds: a subcell's geometry stays intact wherever it is placed.</en></p>
+    </div>
+
+    <!-- 03 Closed sandbox & zero solver -->
+    <div role="tabpanel" id="adv-sandbox" aria-labelledby="t-sandbox" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Open host script exposed to global PDK state, OS I/O, and black-box solvers</en>">
+              <rect class="d-box-err" x="10" y="14" width="106" height="34" rx="6"/>
+              <text class="d-tag d-err" x="63" y="35" text-anchor="middle">PDK.activate()</text>
+              <rect class="d-box-err" x="127" y="14" width="106" height="34" rx="6"/>
+              <text class="d-tag d-err" x="180" y="35" text-anchor="middle"><en>OS / Net / Clock</en></text>
+              <rect class="d-box-err" x="244" y="14" width="106" height="34" rx="6"/>
+              <text class="d-tag d-err" x="297" y="35" text-anchor="middle"><en>Black-box solver</en></text>
+
+              <path class="d-arr d-arr-err" d="M63 48v18l55 16M180 48v34M297 48v18l-80 16"/>
+              <rect class="d-box-dash" x="68" y="84" width="164" height="48" rx="8"/>
+              <text class="d-lbl" x="150" y="105" text-anchor="middle"><en>Open host script</en></text>
+              <text class="d-sub dm" x="150" y="122" text-anchor="middle">Python / SKILL</text>
+
+              <path class="d-arr" d="M232 108h24m-5-4 5 4-5 4"/>
+              <rect class="d-box-warn" x="260" y="84" width="90" height="48" rx="8"/>
+              <text class="d-lbl d-warn" x="305" y="105" text-anchor="middle">GDS ?</text>
+              <text class="d-sub" x="305" y="122" text-anchor="middle"><en>May drift</en></text>
+
+              <text class="d-sub" x="180" y="166" text-anchor="middle"><en>Global state, I/O, or solver versions can alter output</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Open host runtimes permit global mutable state, host I/O, and opaque solvers—the same script can emit different layouts.</en></p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Sandboxed Laylark runtime freezing globals and running generate, query, and place</en>">
+              <rect class="d-frame" x="8" y="24" width="344" height="132" rx="10"/>
+              <rect class="d-box-lay" x="64" y="11" width="232" height="22" rx="11"/>
+              <text class="d-tag d-lay" x="180" y="26" text-anchor="middle"><en>Sandboxed .lyk runtime · no I/O · no solver</en></text>
+
+              <rect class="d-box" x="20" y="44" width="96" height="38" rx="6"/>
+              <text class="d-tag" x="68" y="60" text-anchor="middle">.lyk</text>
+              <text class="d-sub" x="68" y="75" text-anchor="middle"><en>Declared inputs</en></text>
+
+              <path class="d-arr d-arr-lay" d="M116 63h18m-5-4 5 4-5 4"/>
+              <rect class="d-box-lay" x="136" y="44" width="98" height="38" rx="6"/>
+              <text class="d-lbl d-lay" x="185" y="67" text-anchor="middle"><en>Freeze globals</en></text>
+
+              <path class="d-arr d-arr-lay" d="M185 82v18m-4-5 4 5 4-5"/>
+              <rect class="d-box" x="20" y="104" width="84" height="36" rx="6"/>
+              <text class="d-tag" x="62" y="126" text-anchor="middle">s = CELL()</text>
+              <path class="d-arr" d="M104 122h16m-5-4 5 4-5 4"/>
+              <rect class="d-box" x="122" y="104" width="76" height="36" rx="6"/>
+              <text class="d-tag" x="160" y="126" text-anchor="middle">s.bbox()</text>
+              <path class="d-arr d-arr-lay" d="M198 122h16m-5-4 5 4-5 4"/>
+              <rect class="d-box-lay" x="216" y="104" width="122" height="36" rx="6"/>
+              <text class="d-tag d-lay" x="277" y="126" text-anchor="middle">place(s, x, y)</text>
+
+              <path class="d-arr d-arr-ok" d="M294 104V85m-4 5 4-5 4 5"/>
+              <rect class="d-box-ok" x="250" y="44" width="88" height="38" rx="6"/>
+              <text class="d-lbl d-ok" x="294" y="61" text-anchor="middle">GDS ✓</text>
+              <text class="d-sub" x="294" y="76" text-anchor="middle"><en>Deterministic</en></text>
+
+              <text class="d-sub" x="180" y="177" text-anchor="middle"><en>Explicit generate–query–place · reproducible for CI and agents</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Globals freeze after load, host calls do not exist, and placement is explicit generate–query–place—safe for review and AI agents.</en></p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Same source and declared inputs always yield the exact same geometry—nothing hidden.</en></p>
+    </div>
+
+    <!-- 04 Contract-based cross-PDK -->
+    <div role="tabpanel" id="adv-pdk" aria-labelledby="t-pdk" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
+          <div class="vs-fig">
+            <div class="vs-code"><span class="em-dim"># <en>hardcoded to one process</en></span>
+M1 = (68, 20)
+draw_pdk_a_nmos(w=2.0, l=0.15)
+place(box((0, 0), (2, 0.4)), layer=M1)</div>
+            <svg class="diag" viewBox="0 0 360 72" role="img" aria-label="<en>Hardcoded layers and devices break when migrating to a second PDK</en>">
+              <rect class="d-box" x="12" y="14" width="102" height="44" rx="7"/>
+              <text class="d-lbl" x="63" y="34" text-anchor="middle">PDK A</text>
+              <text class="d-tag d-ok" x="63" y="49" text-anchor="middle">OK ✓</text>
+              <path class="d-arr d-arr-err" d="M114 36h60m-5-4 5 4-5 4"/>
+              <text class="d-err" x="144" y="28" text-anchor="middle" font-size="14" font-weight="700">✕</text>
+              <rect class="d-box-err" x="178" y="14" width="170" height="44" rx="7"/>
+              <text class="d-lbl d-err" x="263" y="33" text-anchor="middle">PDK B</text>
+              <text class="d-sub" x="263" y="49" text-anchor="middle"><en>Rewrite layers &amp; devices</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Layer numbers and device code hardcoded inside upper modules force a rewrite on every process migration.</en></p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
+          <div class="vs-fig">
+            <div class="vs-code">@cell(tech=HasMim)
+def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span></div>
+            <div class="vs-pdk-pair">
+              <a class="vs-pdk-card" href="gallery.html#opdk-ota2-sky">{{scene:opdk-ota2:sky_ota2}}<span class="vs-pdk-cap"><span>SKY130</span><span class="ok">full · 25/25 ✓</span></span></a>
+              <a class="vs-pdk-card" href="gallery.html#opdk-ota2-gf">{{scene:opdk-ota2:gf_ota2}}<span class="vs-pdk-cap"><span>GF180MCU</span><span class="ok">full · 25/25 ✓</span></span></a>
+            </div>
+          </div>
+          <p class="vs-text"><en>Devices stay in each PDK behind checked <code>@abstract</code> interfaces; swapping <code>@entry(tech=...)</code> builds both real <a href="gallery.html#opdk-ota2-sky">SKY130</a> and <a href="gallery.html#opdk-ota2-gf">GF180MCU</a> layouts.</en></p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>One upper-level source targets multiple PDKs—verified on real SKY130 and GF180MCU OTA2 layouts.</en></p>
+    </div>
+
+    <!-- 05 4-state checks & downward waivers -->
+    <div role="tabpanel" id="adv-checks" aria-labelledby="t-checks" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Binary checks misreporting non-orthogonal shapes and GUI waivers leaking upward</en>">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <line class="d-round" x1="28" y1="64" x2="86" y2="28"/>
+              <path d="M22 70h16v-10h16v-10h16v-10h16v-10h10" fill="none" stroke="var(--err)" stroke-width="1.4" stroke-dasharray="3 2"/>
+              <path class="d-arr" d="M104 47h24m-5-4 5 4-5 4"/>
+              <rect class="d-box-err" x="134" y="17" width="206" height="25" rx="5"/>
+              <text class="d-sub d-err" x="237" y="33" text-anchor="middle"><en>Stair-step false alarms</en></text>
+              <rect class="d-box-warn" x="134" y="49" width="206" height="25" rx="5"/>
+              <text class="d-sub d-warn" x="237" y="65" text-anchor="middle"><en>or silent false pass</en></text>
+
+              <rect class="d-box" x="8" y="96" width="344" height="88" rx="8"/>
+              <text class="d-tag d-err" x="178" y="111" text-anchor="middle"><en>Leaks up → hides TOP short!</en></text>
+              <rect class="d-box-err" x="20" y="137" width="76" height="36" rx="6"/>
+              <text class="d-lbl d-err" x="58" y="159" text-anchor="middle">TOP</text>
+              <rect class="d-box" x="138" y="137" width="76" height="36" rx="6"/>
+              <text class="d-lbl" x="176" y="159" text-anchor="middle">SUB</text>
+              <rect class="d-box-warn" x="256" y="134" width="84" height="42" rx="6"/>
+              <text class="d-lbl" x="298" y="151" text-anchor="middle">LEAF</text>
+              <text class="d-sub" x="298" y="167" text-anchor="middle"><en>GUI waiver</en></text>
+              <path class="d-arr" d="M96 155h40M214 155h40"/>
+              <path class="d-arr d-arr-err" d="M298 134 C298 117 58 117 58 135m-4-5 4 5 4-5"/>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Binary checks either spam noise or false-pass on non-orthogonal geometry, and external GUI waivers can silence top-level bugs.</en></p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Four assertion states with unchecked for opaque geometry and downward-only source waivers</en>">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <rect class="d-box-ok" x="16" y="17" width="78" height="24" rx="12"/>
+              <text class="d-tag d-ok" x="55" y="33" text-anchor="middle">satisfied</text>
+              <rect class="d-box-err" x="100" y="17" width="78" height="24" rx="12"/>
+              <text class="d-tag d-err" x="139" y="33" text-anchor="middle">violation</text>
+              <rect class="d-box-warn" x="184" y="17" width="84" height="24" rx="12"/>
+              <text class="d-tag d-warn" x="226" y="33" text-anchor="middle">unchecked</text>
+              <rect class="d-box-lay" x="274" y="17" width="70" height="24" rx="12"/>
+              <text class="d-tag d-lay" x="309" y="33" text-anchor="middle">waived</text>
+
+              <line class="d-round" x1="26" y1="73" x2="62" y2="55"/>
+              <path class="d-arr d-arr-lay" d="M72 64h22m-5-4 5 4-5 4"/>
+              <text class="d-sub d-warn" x="100" y="68"><en>Opaque shape → unchecked (never pass)</en></text>
+
+              <rect class="d-box" x="8" y="98" width="344" height="84" rx="8"/>
+              <rect class="d-box" x="20" y="132" width="66" height="36" rx="6"/>
+              <text class="d-lbl" x="53" y="154" text-anchor="middle">TOP</text>
+              <rect class="d-box-lay" x="122" y="126" width="114" height="44" rx="6"/>
+              <text class="d-lbl d-lay" x="179" y="144" text-anchor="middle">SUB</text>
+              <text class="d-tag d-lay" x="179" y="160" text-anchor="middle">waiver(reason=…)</text>
+              <rect class="d-box-ok" x="272" y="132" width="68" height="36" rx="6"/>
+              <text class="d-lbl d-ok" x="306" y="154" text-anchor="middle">LEAF</text>
+
+              <path class="d-arr d-arr-err" d="M122 150H88"/>
+              <text class="d-err" x="104" y="155" text-anchor="middle" font-size="14" font-weight="700">✕</text>
+              <text class="d-tag d-err" x="78" y="117" text-anchor="middle"><en>No upward</en></text>
+
+              <path class="d-arr d-arr-ok" d="M236 150h34m-5-4 5 4-5 4"/>
+              <text class="d-tag d-ok" x="284" y="117" text-anchor="middle"><en>Downward only ✓</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Eleven assertions report <code>satisfied</code>, <code>violation</code>, <code>unchecked</code>, or <code>waived</code>; source waivers carry a reason and apply strictly downward.</en></p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Never false-pass on unknowns, and never let a sub-block silence a top-level bug.</en></p>
+    </div>
+
+    <!-- 06 Full trace & strict external GDS -->
+    <div role="tabpanel" id="adv-trace" aria-labelledby="t-trace" hidden>
+      <div class="vs">
+        <div class="vs-side">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Flat GDS losing source provenance and unmapped external layers leaking in</en>">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <rect class="d-m1" x="20" y="20" width="34" height="22" rx="2"/>
+              <rect class="d-m2" x="44" y="34" width="44" height="24" rx="2"/>
+              <rect class="d-m1" x="24" y="54" width="52" height="18" rx="2"/>
+              <circle cx="64" cy="46" r="6" fill="none" stroke="var(--err)" stroke-width="1.6"/>
+              <path d="M64 37v18M55 46h18" stroke="var(--err)" stroke-width="1.2"/>
+              <path class="d-arr d-arr-err" d="M96 46h46m-5-4 5 4-5 4"/>
+              <text class="d-tag d-err" x="118" y="38" text-anchor="middle">?</text>
+              <rect class="d-box-err" x="148" y="22" width="192" height="48" rx="7"/>
+              <text class="d-lbl d-err" x="244" y="43" text-anchor="middle"><en>Flat GDS at (x, y)</en></text>
+              <text class="d-sub" x="244" y="59" text-anchor="middle"><en>Source line &amp; loop lost</en></text>
+
+              <rect class="d-box" x="8" y="98" width="344" height="84" rx="8"/>
+              <rect class="d-box" x="20" y="114" width="96" height="52" rx="6"/>
+              <text class="d-tag" x="68" y="133" text-anchor="middle">macro.gds</text>
+              <text class="d-sub dm" x="68" y="149" text-anchor="middle">(68,20) (99,0)</text>
+              <path class="d-arr d-arr-err" d="M116 140h54m-5-4 5 4-5 4"/>
+              <rect class="d-box-err" x="174" y="114" width="166" height="52" rx="6"/>
+              <text class="d-lbl d-err" x="257" y="135" text-anchor="middle"><en>Unmapped layer leaks</en></text>
+              <text class="d-sub dm" x="257" y="152" text-anchor="middle">(99, 0) → GDS</text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>In-place edits erase polygon provenance, and external GDS macros silently carry stray layers into the chip.</en></p>
+        </div>
+        <div class="vs-side lay">
+          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
+          <div class="vs-fig">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Hierarchical place() provenance trace and explicit gds_file layer gate with MD5</en>">
+              <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
+              <rect class="d-m1" x="20" y="22" width="44" height="48" rx="3" stroke="var(--hot)" stroke-width="2"/>
+              <path class="d-arr d-arr-lay" d="M64 46h22m-5-4 5 4-5 4"/>
+              <text class="d-tag d-lay" x="92" y="33">TOP / ARR[1,2] / CELL</text>
+              <rect class="d-box-lay" x="92" y="42" width="248" height="32" rx="6"/>
+              <text class="d-tag" x="102" y="62">cell.lyk:14  place(..., layer=M1)</text>
+
+              <rect class="d-box" x="8" y="98" width="344" height="84" rx="8"/>
+              <rect class="d-box" x="18" y="112" width="90" height="56" rx="6"/>
+              <text class="d-tag" x="63" y="134" text-anchor="middle">macro.gds</text>
+              <text class="d-tag d-ok" x="63" y="153" text-anchor="middle">md5 ✓</text>
+              <path class="d-arr d-arr-lay" d="M108 140h22m-5-4 5 4-5 4"/>
+              <rect class="d-box-lay" x="134" y="106" width="208" height="68" rx="7"/>
+              <text class="d-tag d-ok" x="146" y="125">(68, 20) → M1 ✓</text>
+              <text class="d-sub dm" x="146" y="144">(99, 0) → None (<en>drop</en>)</text>
+              <text class="d-tag d-err" x="146" y="163"><en>unmapped → E12-4</en></text>
+            </svg>
+          </div>
+          <p class="vs-text"><en>Output polygons trace via hierarchy and array indices to <code>place()</code>; <code>gds_file()</code> gates every layer explicitly and checks optional <code>md5=</code>.</en></p>
+        </div>
+      </div>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Click any shape to locate its exact source line, and keep external macros strictly fenced.</en></p>
+    </div>
+
+  </div>
+</section>
+
+<section id="compare" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>03 · Comparison</en></p>
+      <h2><en>Where Laylark sits</en></h2>
+      <p class="lead"><en>Trade-offs by paradigm—neither an open host script nor a solver.</en></p>
+    </header>
+  <div class="table-wrap">
+    <table class="compare">
+      <thead>
+        <tr>
+          <th scope="col"><en>Dimension</en></th>
+          <th scope="col" class="col-lay">Laylark<span class="col-sub">.lyk</span></th>
+          <th scope="col"><en>EDA scripts</en><span class="col-sub">SKILL / Tcl</span></th>
+          <th scope="col"><en>Host libs</en><span class="col-sub">Python / Rust</span></th>
+          <th scope="col"><en>Solver DSLs</en><span class="col-sub"><en>Constraint</en></span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row"><en>Sandbox</en></th>
+          <td class="col-lay"><en>Closed; frozen after load</en></td>
+          <td><en>Open; coupled to tool DB</en></td>
+          <td><en>Full OS, I/O, mutable globals</en></td>
+          <td><en>Custom DSL; mixes host</en></td>
+        </tr>
+        <tr>
+          <th scope="row"><en>Numbers &amp; grid</en></th>
+          <td class="col-lay"><en>Exact <code>int</code>/<code>num</code>; strict <code>GRID</code></en></td>
+          <td><en>Floats + manual round</en></td>
+          <td><en>Float or eager DBU snap</en></td>
+          <td><en>Rationals or solver coords</en></td>
+        </tr>
+        <tr>
+          <th scope="row"><en>Subtraction</en></th>
+          <td class="col-lay"><en>Immutable; order-free <code>L.neg</code></en></td>
+          <td><en>Mutable DB erase / chop</en></td>
+          <td><en>Memory Booleans / global cut</en></td>
+          <td><en>Constructive / post Booleans</en></td>
+        </tr>
+        <tr>
+          <th scope="row"><en>Assembly</en></th>
+          <td class="col-lay"><en>Zero solver; generate–query–place</en></td>
+          <td><en>Interactive handles / callbacks</en></td>
+          <td><en>Imperative APIs / tile tracks</en></td>
+          <td><en>Built-in placement solver</en></td>
+        </tr>
+        <tr>
+          <th scope="row"><en>Checks &amp; waivers</en></th>
+          <td class="col-lay"><en>4-state built-ins; downward waivers</en></td>
+          <td><en>External DRC/LVS &amp; GUI</en></td>
+          <td><en>External DRC/LVS scripts</en></td>
+          <td><en>Batch DRC or schematic checks</en></td>
+        </tr>
+        <tr>
+          <th scope="row"><en>Provenance</en></th>
+          <td class="col-lay"><en>Full hierarchical <code>place()</code> trace</en></td>
+          <td><en>Lost on in-place edits</en></td>
+          <td><en>Manual tags; flat-friendly</en></td>
+          <td><en>Hidden behind solver</en></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  </div>
+</section>
+
+<section id="what" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>04 · Scope</en></p>
+      <h2><en>What Laylark is and is not</en></h2>
+    </header>
+  <div class="split">
+    <div class="card is">
+      <h3><en>Laylark is</en></h3>
+      <ul>
+        <li><en>A faithful form for existing GDSII: files with mainstream default records can be written as placements or via <code>gds_file()</code>, keeping every record unchanged.</en></li>
+        <li><en>Deterministic, sandboxed layout generator.</en></li>
+        <li><en>Plain-text carrier for layers, rules, connectivity, and PCells.</en></li>
+        <li><en>Optional pre-signoff checker for netlists and assertions.</en></li>
+      </ul>
+    </div>
+    <div class="card isnt">
+      <h3><en>Laylark is not</en></h3>
+      <ul>
+        <li><en>Circuit truth: the netlist defines the circuit.</en></li>
+        <li><en>Sign-off: assertions do not replace DRC or LVS.</en></li>
+        <li><en>A P&amp;R solver: external tools emit source or GDS.</en></li>
+        <li><en>General-purpose Python: no host calls, network, or undeclared files.</en></li>
+        <li><en>An NDA tool: layers and rules appear in plain text; compliance is yours.</en></li>
+      </ul>
+    </div>
+  </div>
+  <p class="prose"><en>Sister language to <a href="https://rich-netlist.github.io/rnl/">RNL</a>: RNL draws schematics in netlist comments; Laylark generates layout.</en></p>
+  </div>
+</section>
+
+<section id="status" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>05 · Status</en></p>
+      <h2><en>Current status</en></h2>
+    </header>
+    <div class="status-grid">
+      <ol class="tl">
+{{timeline:short}}
+      </ol>
+      <div class="note status-note">
+        <p><en><strong>Laylark 0.2</strong> pairs the Rust CLI (including headless <code>laylark render</code> PNG/SVG export) with the native Tauri 2 Desktop Viewer for large GDS streams and the zero-install Wasm browser viewer.</en></p>
+        <p><en><strong>Conformance suite</strong> · 2026.12-r1</en></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="more" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>06 · Next</en></p>
+      <h2><en>Explore further</en></h2>
+    </header>
+    <ol class="tour-map">
+      <li><a href="language.html"><span class="n">→</span><b><en ctx=tour-map>Language</en></b><span><en>Semantics by topic and 0.2 spec chapters.</en></span></a></li>
+      <li><a href="gallery.html"><span class="n">→</span><b><en ctx=tour-map>Cases</en></b><span><en>SKY130, GF180MCU, OTA2, and scenario cases in WebGL2.</en></span></a></li>
+      <li><a href="tools.html"><span class="n">→</span><b><en ctx=tour-map>Tools</en></b><span><en>Rust CLI, headless PNG/SVG render, and Desktop / Wasm Viewer.</en></span></a></li>
+      <li><a href="agents.html"><span class="n">→</span><b><en ctx=tour-map>Agents</en></b><span><en><code>.lyk</code> rules, visual render loop, diagnostics, and <code>llms.txt</code>.</en></span></a></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+</div>

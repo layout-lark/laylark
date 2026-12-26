@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+D = derive_layer("D", layer_not(M, U))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[D], derive=[D], pin_map={V: D})
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(box((0, 0), (6, 2)), layer=M)
+    for x in [1, 5]:
+        place(pin("A", layer=V, label_pos=(x, 1)))
+    assert_connected("A", expect=1, name="derived")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: an interface tech is checked after loading, so a later load error wins
+# expect: error E2-1
+# clauses: 5.6.2, 18.4.3
+# ruling: P-50 item 1 (spec PR 47), lead session ruling 2026-12-07
+
+@abstract
+class Iface(BaseTech):
+    pass
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(
+    tech=Iface,
+    dbu=1 * nm,
+    grid=5 * nm
+)
+def lyk_entry():
+    place(TOP())
+
+x = 1 // 0  # <- error

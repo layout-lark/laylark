@@ -1,5 +1,5 @@
-# 附录 D　（已删除）
+# Appendix D (Deleted)
 
-本附录原为“发布等级与发布检查（资料性）”，2026-12-06 起删除，编号 D 保留，不再使用。
+This appendix was formerly titled "Release Levels and Release Checks (Informative)" and was deleted as of 2026-12-06. The designation Appendix D is reserved and must not be reused.
 
-删除的理由：作者已定语言不规定迁移报告，也不划分可迁移的等级（第 18 章 18.6.1）；Laylark 不做任何保密设计，接口与实现的分离只为隔离 PDK、便于移植，源码与交付物是否符合保密协议由用户负责（第 0 章 0.1.4）。原附录按“能否脱离保密工艺公开”划分精确、可移植、抽象三个等级，并建议发布前的字面量扫描与人工保密复核，这些都不属于语言规范。原第 0 章 0.6.28 与第 18 章 18.6.2 一并删除。原附录中与保密无关的写法建议（经 `tech()` 读取层与规则，位置由锚点与规则表达式给出）已见于第 7 章 7.1.5 与第 18 章，不另行保留。
+Rationale for deletion: Laylark does not specify migration reports or classify portability tiers (Chapter 18, 18.6.1), nor does Laylark provide confidentiality or obfuscation mechanisms. Separating process interfaces from process implementations serves solely to isolate PDK specifics and facilitate portability; ensuring that source code and deliverables comply with non-disclosure obligations is the user's responsibility (Chapter 0, 0.1.4). The former appendix categorized designs into exact, portable, and abstract tiers according to whether they could be published independently of proprietary process data, and recommended pre-release literal scans and manual NDA reviews, none of which belong in a language specification. Former clauses 0.6.28 and 18.6.2 were deleted accordingly. Portability-oriented authoring advice unrelated to confidentiality (reading layers and design rules via `tech()` and expressing coordinates through anchors and rule expressions) is covered in Chapter 7, 7.1.5 and Chapter 18.

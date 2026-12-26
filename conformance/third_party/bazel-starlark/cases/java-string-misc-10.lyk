@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/string_misc.star lines 121-128 (see ORIGIN.md)
+
+# _inconsistency_: rust startswith() accepts a list (not just a tuple) as the prefix argument
+# https://github.com/facebookexperimental/starlark-rust/issues/23
+# 'a'.startswith(['a']) # # # (Type of parameter.*doesn't match|got list|expected string)
+# ---
+
+
+
+'1'.startswith((1,))
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

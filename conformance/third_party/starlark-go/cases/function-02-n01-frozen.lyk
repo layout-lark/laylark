@@ -1,0 +1,10 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 121-131 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+def f(x=[0]):
+  return x
+
+skip_check(f(), [0])
+
+f().append(1)
+skip_check(f(), [0, 1])

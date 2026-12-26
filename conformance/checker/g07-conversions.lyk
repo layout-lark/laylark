@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    part = box((0, 0), (2, 2))
+    device("D", "mock", region=part)
+    place(pin("A", layer=M, shape=part))
+    pick = sel.region(part)
+    devices = sel.devices_in(pick)
+    pins = sel.pins_in(pick)
+    both = sel.region_of(devices) & sel.region_of(pins)
+    assert_count(sel.fill_holes(both), 1, name="overlap")
+    assert_count((pick | pick) - pick, 0, name="difference")
+    assert_count(sel.final(M, window=part), 1, name="final")
+    assert_count(sel.self(M), 1, name="local")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

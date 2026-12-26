@@ -1,0 +1,18 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "app",
+      "mounts": {
+        "cells": "library"
+      }
+    },
+    "library": {
+      "path": "lib"
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "sky_ota2"
+}

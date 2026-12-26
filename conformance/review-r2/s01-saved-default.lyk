@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: saved methods inherit annotations and use implementation defaults
+# expect: success
+# clauses: 3.7.5, 18.4.4, R8-4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+# files: support/methods.lyk
+load("./support/methods.lyk", "Interface", "Impl")
+
+@cell(name="top", tech=Interface)
+def TOP():
+    f = tech().take
+    draw = tech().DRAW
+    assert_eq(f([3]), 6)
+    assert_eq(draw([3]).anchors["point"], (6, 0))
+
+@entry(tech=Impl, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

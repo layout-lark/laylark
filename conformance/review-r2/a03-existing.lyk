@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: typed arguments reject existing
+# expect: error E2-2
+# clauses: 2.4.6, 3.4.3, R8-4
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def accept(xs: list[num]):
+    return xs
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    raw = [1]
+    accept(raw)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

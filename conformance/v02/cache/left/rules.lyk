@@ -1,0 +1,4 @@
+from __future__ import laylark_0_2
+@cell(tech=BaseTech, name="target")
+def Audit():
+    assert_count(sel.own(layer(1, 0)), 1, name="missing")

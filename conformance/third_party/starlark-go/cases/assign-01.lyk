@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/assign.star lines 1-15 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Tests of Starlark assignment.
+
+# This is a "chunked" file: each "---" effectively starts a new file.
+
+# tuple assignment
+
+
+() = () # empty ok
+
+a, b, c = 1, 2, 3
+assert_eq(a, 1, at="L11")
+assert_eq(b, 2, at="L12")
+assert_eq(c, 3, at="L13")
+
+(d, e, f,) = (1, 2, 3) # trailing comma ok
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

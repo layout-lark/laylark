@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+M1 = layer(31, 0)
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="slotted_plate", tech=BaseTech)
+def PLATE(w, h, n, slot_w):
+    pitch = w / (n + 1)
+    for i in range(n):
+        x = floor((i + 1) * pitch - slot_w / 2, GRID)
+        # slots placed before metal
+        place(box((x, 1), (x + slot_w, h - 1)), layer=M1.neg)
+    place(box((0, 0), (w, h)), layer=M1)       # wide metal
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(PLATE(w=10, h=6, n=4, slot_w=0.5))

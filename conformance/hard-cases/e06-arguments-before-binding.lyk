@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: an error while evaluating an argument precedes the binding error
+# expect: error E2-2
+# clauses: 3.4.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+def f(a):
+    return a
+
+x = f(bogus=1 + "x")  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

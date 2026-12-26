@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: Shape excludes layer values
+# expect: error E2-2
+# clauses: REVIEW-R1 5
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def accept(shape: Shape):
+    pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    accept(layer(2, 0))  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: root naming follows callbacks and methods
+# expect: success
+# clauses: 4.3.1, 5.4.2, 11.1.2
+load("./testlib.lyk", "assert_eq")
+
+# config: configs/k08-two-imports.json
+# files: pkgs/probe/defs.lyk
+# hash text: cell("defs.lyk", "GEN")(x=1)
+load("@left/defs.lyk", left_Interface="Interface", left_Alpha="Alpha", left_through="through", left_GEN="GEN")
+load("@right/defs.lyk", right_Interface="Interface", right_Alpha="Alpha", right_through="through", right_GEN="GEN")
+
+@cell(name="top", tech=left_Interface)
+def TOP():
+    assert_eq(left_through(right_GEN, 1), ("L_plain_4668afb892ca", "R_plain_4668afb892ca"))
+    assert_eq(right_through(left_GEN, 1), ("R_plain_4668afb892ca", "L_plain_4668afb892ca"))
+    assert_eq(str(left_Alpha.plain(1)), "L_plain_4668afb892ca")
+    assert_eq(str(right_Alpha.plain(1)), "R_plain_4668afb892ca")
+    assert_eq(str(right_GEN(1, name="chosen")), "chosen")
+
+@entry(tech=left_Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+
+# ruling: Laylark 0.2 mounted roots and lexical bindings

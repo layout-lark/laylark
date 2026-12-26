@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/function.star lines 210-217 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Regression test for a bug in CALL_VAR_KW.
+
+
+
+def f(a, b, x, y):
+  return a+b+x+y
+
+assert_eq(f(*("a", "b"), **dict(y="y", x="x")) + ".", 'abxy.', at="L217")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

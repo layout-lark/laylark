@@ -1,162 +1,162 @@
-# 第 0 章　范围、用语与一致性
+# Chapter 0 Scope, Terms, and Conformance
 
-本章规定 Laylark 0.1 规范的适用范围、规范性用语、外部规范性引用、求值输入与确定性模型、一致性类别以及本规范各章共用的核心术语。
+This chapter specifies the scope, normative terminology, external normative references, evaluation inputs and determinism model, conformance classes, and core terms shared across all chapters of the Laylark 0.2 specification.
 
-## 0.1 范围与定位
+## 0.1 Scope and Positioning
 
-0.1.1 Laylark 是一门描述模拟与混合信号版图怎样产生的受限程序设计语言，采用 Starlark 的改造方言（Python 语法），以精确图形为核心，输出无压缩的 GDSII 二进制流与断言报告。
+0.1.1 Laylark is a restricted programming language for describing how analog and mixed-signal IC layouts are generated. It adopts a modified dialect of Starlark (Python syntax) centered on exact geometry and outputs uncompressed GDSII binary streams and assertion reports.
 
-0.1.2 图形是 Laylark 描述中唯一必需的内容；工艺接口与工艺实现、器件、网络、引脚、断言、豁免以及与网表或 RNL 的关联均为可选声明，仅在声明后参与检查。
+0.1.2 Geometry is the only mandatory content in a Laylark description. Process interfaces and process implementations, devices, nets, pins, assertions, waivers, and associations with netlists or RNL are all optional declarations that participate in checking only when declared.
 
-0.1.3 Laylark 是 GDS 的超集：第 10 章支持表（10.6 节）范围内的合法 GDSII 文件均可通过逐元素放置或外部 GDS 引用无损表达；同时 Laylark 支持用生成器调用、相对摆放与确定的程序计算描述图形如何产生，并可承载版图侧工艺数据（是否受保密协议约束由用户负责，见 0.1.4）。
+0.1.3 Laylark is a superset of GDS: every valid GDSII file within the support table of Chapter 10 (Section 10.6) can be expressed losslessly through element-by-element placement or external GDS references. At the same time, Laylark supports describing how shapes are produced through generator calls, relative placement, and deterministic programmatic computation, and can carry layout-side process data (compliance with non-disclosure agreements is the user's responsibility; see 0.1.4).
 
-0.1.4 Laylark 明确**不是**以下事物：
+0.1.4 Laylark is explicitly **not** any of the following:
 
-- 电路定义：电路语义以网表为准（第 14 章）；
-- 官方签核工具的替代：本语言的断言检查属于设计意图级早筛，不替代官方 DRC 与 LVS 签核（第 16、17 章）；
-- 布局布线或优化求解器：语言不提供约束求解或启发式搜索，外部布局布线算法与 agent 的产物作为普通源码或外部 GDS 接入；
-- 通用编程语言：语言能力封闭，不允许宿主调用、一般 I/O 或网络访问（第 3 章）；
-- 保密工具：Laylark 不做任何保密设计。层号、规则值等工艺数据在源码、`str`/`repr`、报告与诊断中一律明文出现；工艺接口与工艺实现的分离只为隔离 PDK、便于移植。源码、报告与交付物是否符合保密协议，由用户负责。
+- A circuit definition language: circuit semantics are governed by netlists (Chapter 14);
+- A replacement for official signoff tools: assertion checking in this language provides design-intent early screening and does not replace official DRC and LVS signoff (Chapters 16 and 17);
+- A placement-and-routing or optimization solver: the language provides no constraint solver or heuristic search; outputs of external place-and-route algorithms and AI agents integrate as ordinary source files or external GDS inputs;
+- A general-purpose programming language: language capabilities are closed, forbidding host calls, general I/O, and network access (Chapter 3);
+- A confidentiality or obfuscation tool: Laylark includes no confidentiality mechanisms. Process data such as layer numbers and design rule values appear in plaintext in source code, `str`/`repr`, reports, and diagnostics; separating process interfaces from process implementations serves solely to isolate PDK specifics for portability. Ensuring that source files, reports, and deliverables comply with non-disclosure obligations is the user's responsibility.
 
-0.1.5 本规范在开发阶段以中文为工作文本；正式发布时将译为英文，此后以英文文本为准，中文及其他语言版本作为参考译本。源码标识符、内置函数与方法名以及错误编号一律使用英文。
+0.1.5 This English specification (`docs/spec/`) is the **normative, authoritative text** of Laylark 0.2. The Chinese edition ([`docs/spec/zh/`](zh/00-scope.md)) and translations into any other languages are non-normative reference translations; in case of any discrepancy between a translation and this English specification, this English specification prevails. Source identifiers, built-in function and method names, and error codes are always written in English.
 
-## 0.2 规范用语与文档约定
+## 0.2 Normative Terminology and Document Conventions
 
-0.2.1 本规范正文采用下列规范用语表达要求等级：
+0.2.1 The normative body of this specification uses the following modal verbs to express requirement levels:
 
-- **必须**、**应**：表示强制性要求，合规实现不得违反；
-- **不能**、**不应**：表示绝对禁止，合规实现不得允许；
-- **建议**：表示推荐做法，不遵循不影响规范一致性；
-- **可以**、**允许**：表示明确的许可或可选项。
+- **must** / **shall**: denotes a mandatory requirement that a conforming implementation must not violate;
+- **must not** / **shall not**: denotes an absolute prohibition that a conforming implementation must not permit;
+- **should** / **should not**: denotes a recommended practice whose non-observance does not affect conformance;
+- **may**: denotes an explicit permission or optional capability.
 
-0.2.2 对规范未唯一限定的行为，本规范区分两档表述：
+0.2.2 For behavior not uniquely fixed by this specification, two categories are distinguished:
 
-- **未规定（unspecified）**：合规实现可以在允许范围内任选行为，且不必在输出报告中说明；
-- **由实现定义（implementation-defined）**：合规实现必须在允许范围内做出明确选择，并**必须在本次报告中写明**所采用的行为、配置或取值（产品文档可另供查阅，但不得替代本次求值报告或检查报告中的声明；已知的由实现定义项汇总于 0.2.3，包括求值资源上限、`BOUNDARY` 多边形切分策略、宽松模式放宽规则、扩展网表方言与适配器诊断标识，以及断言检查默认档 `check_level = "auto"` 的复杂度度量、阈值配置与自适应展开切分策略）。
+- **unspecified**: a conforming implementation may choose any behavior within the permitted range and need not document that choice in its output report;
+- **implementation-defined**: a conforming implementation must make an explicit choice within the permitted range and **must state in the report of the current run** the behavior, configuration, or value adopted (product documentation may additionally describe it, but must not substitute for the declaration in the evaluation report or check report of the current run; the known implementation-defined items are summarized in 0.2.3, including evaluation resource limits, the `BOUNDARY` polygon decomposition strategy, lenient-mode relaxation rules, extended netlist dialects and adapter diagnostic identifiers, and the complexity metric, threshold configuration, and adaptive expansion strategy of the default assertion check level `check_level = "auto"`).
 
-0.2.3 本规范（Laylark 0.1 冻结基线）中已知的“由实现定义”项包括：求值资源上限（第 3 章 3.6.2）、区域写成 `BOUNDARY` 时的多边形切分策略（须满足不改点集且不引入新顶点的约束，报告中须以稳定的算法名及版本标识所采用的切分策略，第 6 章 6.7.2 与第 10 章 10.3.2）、宽松模式下各项放宽的具体规则（0.4.3）、断言检查档位 `check_level = "auto"` 所采用的复杂度度量、预算阈值与自适应层次展开策略（须满足至少展透检查顶层与一切从已展开父节点可达的 `@cell(..., check_flatten=True)` 边，以及相对 `"full"` 的单调可靠性不变量，且检查报告必须声明所用策略标识/版本、阈值配置与实际展开边界摘要，第 16 章 16.5.1 与第 17 章 17.3.1）、实现另行接受的网表方言名（第 14 章 14.1.4），以及网表等外部格式适配器诊断的标识与具体错误码（第 20 章 20.2.1；标识不得写成与语言错误码同形的 `E<数字>-<数字>`，建议写作 `<方言名>:<标识>`，例如 `spice:unclosed-subckt`）。
+0.2.3 The known **implementation-defined** items in Laylark 0.2 are: evaluation resource limits (Chapter 3, 3.6.2); the polygon decomposition strategy when writing a region as `BOUNDARY` records (which must preserve the point set without introducing new vertices, and must be identified in the report by a stable algorithm name and version; Chapter 6, 6.7.2 and Chapter 10, 10.3.2); the concrete rules for each relaxation in lenient mode (0.4.3); the complexity metric, budget thresholds, and adaptive hierarchy expansion strategy used by assertion check level `check_level = "auto"` (which must at minimum expand the check top and every `@cell(..., check_flatten=True)` edge reachable from an expanded parent node, satisfy the monotonic soundness invariant relative to `"full"`, and declare in the check report the strategy identifier/version, threshold configuration, and summary of the actual expansion frontier; Chapter 16, 16.5.1 and Chapter 17, 17.3.1); additional netlist dialect names accepted by an implementation (Chapter 14, 14.1.4); and the identifiers and concrete error codes of diagnostics emitted by external format adapters such as netlist readers (Chapter 20, 20.2.1; such identifiers must not take the `E<digits>-<digits>` form reserved for language error codes, and should be formatted as `<dialect>:<id>`, e.g., `spice:unclosed-subckt`).
 
-0.2.4 本规范正文中显式以“示例”或“注”开头的段落、说明性注释以及标明属于示例或注的代码块均为资料性内容，不构成额外的规范要求；规范条文自身嵌入的正式文法、公式与算法代码块仍属规范性内容。资料性内容与规范条文冲突时，以规范条文为准。
+0.2.4 Paragraphs in the body of this specification that explicitly begin with "Example" or "Note", explanatory comments, and code blocks explicitly marked as examples or notes are informative and impose no additional normative requirements; formal grammars, mathematical formulas, and algorithmic code blocks embedded within normative clauses remain normative. In case of any conflict between informative material and normative clauses, the normative clauses prevail.
 
-0.2.5 本规范严格区分四类非正常或非“满足”结果：
+0.2.5 This specification strictly distinguishes four categories of abnormal or non-"satisfied" outcomes:
 
-- **基本错误（basic error）**：违反语言静态或动态规范的程序错误或输入错误，存在基本错误时整次求值失败且不得产出有效 GDS（第 20 章）；
-- **资源中止（resource abort）**：实现因超出自身资源上限而中止求值，不产出有效 GDS，不属于程序基本错误，也不构成另一种合法输出（第 3 章 3.6.2）；
-- **违例（violation）**：断言在最终版图上检查不成立，允许产出 GDS 但必须在报告中标明（第 16、17 章）；
-- **未检查（unchecked）**：因缺少支持或遇到看不透的内容而无法确定断言结论（第 16 章）。
+- **basic error**: a program or input error violating static or dynamic language rules; whenever any basic error occurs during evaluation, the entire evaluation fails and must not produce a valid GDS output (Chapter 20);
+- **resource abort**: termination of execution when an implementation exceeds its own resource limits; evaluation-time resource aborts produce no valid GDS, are not basic errors of the program, and do not constitute an alternative valid output (Chapter 3, 3.6.2);
+- **violation**: an assertion that does not hold on the final layout; GDS output is permitted, and the violation must be recorded in the check report (Chapters 16 and 17);
+- **unchecked**: an assertion outcome whose truth cannot be determined due to missing support or encountering opaque content (Chapter 16).
 
-此外，解释器在规定情形下（如第 2 章 2.2.9 对整数值 `num` 调用 `int(x)` 显式强转、第 8 章 8.5.1 同一 `@cell` 生成内多次有效调用 `set_bbox(box)`，或第 8 章、第 17 章 17.2.7 负片切及引脚渲染图形与删除文字标签）发出**运行期告警（warning）**：告警不中止求值、不改变输出 GDS，记入诊断与求值报告。
+In addition, the interpreter emits **runtime warnings** in specified situations (such as explicitly converting an integer-valued `num` via `int(x)` in Chapter 2, 2.2.9; calling `set_bbox(box)` effectively more than once within the same `@cell` generation in Chapter 8, 8.5.1; or negative-layer clipping cutting rendered pin geometry or deleting text labels in Chapter 8 and Chapter 17, 17.2.7): warnings do not abort evaluation, do not alter output GDS, and are recorded in diagnostics and the evaluation report.
 
-## 0.3 规范性引用
+## 0.3 Normative References
 
-0.3.1 本规范与上游 Starlark 规范采用混合依托方式：凡 Laylark 相对 Starlark 改动或需要更精确限定的语义（包括离散整数 `int` 与连续精确有理数 `num` 的分立与单向隐式提升、可选动态运行时类型标注与带类型容器、顶层变量重绑与模块加载后冻结、`is None`/`is not None`、整数次幂 `**`、作用域、顶层控制流、递归、`@abstract` 类与 `ABSTRACT` 抽象成员及工艺类内 `@cell` 方法、内置函数与方法取舍、cell 入口封闭以及全部版图领域语义），均在本规范中自包含地写出；未改动的基础语言核心语义（如常规字符串与列表方法、基本表达式求值与核心容器操作）规范性引用下列固定版本：
+0.3.1 This specification adopts a hybrid relationship with the upstream Starlark specification: every semantic rule where Laylark diverges from Starlark or requires stricter precision (including the separation and one-way implicit promotion between discrete integer `int` and continuous exact rational `num`, optional dynamic runtime type annotations and typed containers, top-level variable rebinding and post-load module freezing, `is None`/`is not None`, integer exponentiation `**`, lexical scoping, top-level control flow, recursion, `@abstract` classes, `ABSTRACT` members, and in-class `@cell` methods on process classes, built-in function and method selection, `@cell` entry closure, and all layout domain semantics) is stated self-containedly in this specification; unmodified core language semantics (such as standard string and list methods, basic expression evaluation, and core container operations) normatively reference the following fixed revision:
 
-- *Starlark Language Specification*，`bazelbuild/starlark` 仓库 `spec.md`，提交 `c0af0ea03dc90d3bbc021394b693e6957cc15030`（2026-02-06）。
+- *Starlark Language Specification*, `spec.md` in the `bazelbuild/starlark` repository, commit `c0af0ea03dc90d3bbc021394b693e6957cc15030` (2026-02-06).
 
-0.3.2 本规范的 GDSII 数据模型、记录类型、二进制编码及标准缺省值规范性引用下列手册版本，Laylark 对该手册的支持范围（逐记录、逐字段三档支持表）及显式扩展（包括单条 `XY` 上限扩展至 8191 点、层号与类型号按 16 位无符号范围 `0..65535` 编解码、外部 GDS 结构名按原名保留（新生成或显式改写的结构名须符合 `[A-Za-z0-9_]{1,32}`，第 11 章）以及原始非 ASCII 字节往返保留）详见第 7 章与第 10 章 10.6 节：
+0.3.2 The GDSII data model, record types, binary encodings, and standard defaults in this specification normatively reference the following manual edition; Laylark's exact support scope (the record-by-record, field-by-field three-tier support table) and explicit extensions (including extending single-record `XY` capacity to 8191 points, encoding and decoding layer numbers and type numbers over the 16-bit unsigned range `0..65535`, preserving external GDS structure names verbatim while requiring newly generated or explicitly renamed structure names to match `[A-Za-z0-9_]{1,32}` per Chapter 11, and round-trip preservation of raw non-ASCII bytes) are specified in Chapter 7 and Chapter 10, Section 10.6:
 
-- Calma Company，*GDSII Stream Format Manual*，Release 6.0，Document No. B97E060，February 1987。
+- Calma Company, *GDSII Stream Format Manual*, Release 6.0, Document No. B97E060, February 1987.
 
-0.3.3 若本规范自包含条文与 0.3.1 或 0.3.2 引用的外部文件存在差异，以本规范条文为准；全部相对 Starlark 的偏离汇总于第 21 章。
+0.3.3 Where any self-contained clause of this specification differs from the external documents referenced in 0.3.1 or 0.3.2, this specification prevails; all differences relative to Starlark are summarized in Chapter 21.
 
-## 0.4 求值输入、确定性与模式开关
+## 0.4 Evaluation Inputs, Determinism, and Mode Switches
 
-0.4.1 一次 Laylark 求值的完整输入由下列五项构成：
+0.4.1 The complete input to a single Laylark evaluation consists of the following five items:
 
-1. 设计源码文件集合；
-2. 预声明前导库（附录 I）、所导入的包，以及所选入口以 `@entry(tech=...)` 指定的工艺实现（第 4、5、18 章）；
-3. 入口声明引用的网表文件（第 5、14 章，附录 G、H）；
-4. 引用的外部 GDS 文件及其映射配置（第 12 章）；
-5. 求值配置，包括求值的主文件与选定的入口（只有主文件中定义的 `@entry` 参加选定；主文件仅含唯一 `@entry` 时自动选定，存在多个时须显式指定，第 5 章 5.6.1）、可选的检查顶层与唯一规范检查档位 `check_level`（默认每个输出根各作一次检查顶层；`check_level` 取非负整数 `0`/`1`/`<k>`、默认自适应档 `"auto"` 或完整复核档 `"full"`，不设 `check_mode`、`--full` 或 `all` 别名，第 16 章 16.1.2、16.5）、有序的外部 GDS 搜索路径（第 12 章 12.2）与求值模式（0.4.3）。
+1. The set of design source files under all mount roots (Chapter 4, Section 4.1) that are reachable from the selected entry and actually loaded;
+2. The predeclared prelude (Appendix I; in Laylark 0.2, `1191` bytes, MD5 `7095291bba5ab78d7a3f0021c7bbeb1b`), together with the unique process implementation specified by the selected entry via `@entry(tech=...)` (or by a single-cell test entry configuration; Chapters 4, 5, and 18);
+3. Netlist files referenced by the entry declaration (which may be overridden per logical netlist entry and granted external netlist search roots by the optional `netlist_map` in the evaluation configuration; Chapters 5 and 14, 14.6.1; Appendices G and H);
+4. Referenced external GDS files and their mapping configurations (Chapter 12);
+5. The evaluation configuration (Appendix E.5), comprising: the explicit mount root table `roots` (mapping each `root_id` to a host directory `path`, optional display-only `label`, optional OpenPDK role/maturity/visibility/override policy `kind`/`maturity`/`visibility`/`allow_overrides`, local cross-root slot table `mounts`, and ordered top-level `@cell` structure renaming rule array `gds_names`; running a single file without configuration establishes a fixed implicit single root `"workspace"`; Chapter 4, 4.1–4.2 and 4.5); the optional production gate `production` (Chapter 4, 4.2.1); entry selection (`entry_root`, `entry_file`, and optional `entry_name`, or `single_cell` target selection; only `@entry` definitions in the main file participate in selection, selecting automatically when the main file defines a single `@entry` and requiring explicit specification when multiple exist; Chapter 5, 5.6.1 and 5.7.1); the optional explicit single-hop symbol-level override table `load_overrides` (Chapter 4, 4.2.2); the optional external logical netlist override table `netlist_map` (Chapter 14, 14.6.1); the optional check top selection and the sole normative check level `check_level` (by default each output root serves as an independent check top; `check_level` takes a non-negative integer `0`/`1`/`<k>`, the default adaptive level `"auto"`, or the full verification level `"full"`, with no `check_mode`, `--full`, or `all` aliases; Chapter 16, 16.1.2 and 16.5); the ordered external GDS search paths (Chapter 12, 12.2); and the evaluation mode (0.4.3). Laylark 0.2 is incompatible with 0.1; a conforming 0.2 implementation accepts only `.lyk` source files declaring `from __future__ import laylark_0_2` (Chapter 1, Section 1.5).
 
-0.4.2 给定 0.4.1 的全部输入，在**保守模式**下（0.4.3），任何合规解释器只要成功完成求值，其输出在几何等价意义下（第 19 章）必须唯一，且输出的结构名集合与断言实例语义唯一；模块加载结束即冻结全部顶层值且加载期间禁止调用 cell，保证了每个 cell 看到的全局量都是常量（第 3 章 3.1.7、3.5.1）。实现因资源中止而无输出，不算另一种结果。
+0.4.2 Given all inputs in 0.4.1, in **conservative mode** (0.4.3), whenever any conforming interpreter completes evaluation without error, its output must be unique up to geometric equivalence (Chapter 19), with a unique set of output structure names and unique assertion instance semantics; freezing all top-level values upon completion of module loading and forbidding `@cell` calls during loading guarantee that every global quantity observed by any cell is constant (Chapter 3, 3.1.7 and 3.5.1). Producing no output due to a resource abort does not constitute a different result.
 
-0.4.3 **保守模式与宽松模式**：合规实现（解释器、检查器与网表适配器）必须提供保守模式，可以另外提供宽松模式。本条是两种模式的唯一定义，各章只引用本条，不另设模式开关。
+0.4.3 **Conservative mode and lenient mode**: Conforming implementations (interpreters, checkers, and netlist adapters) must provide conservative mode and may additionally provide lenient mode. This clause is the sole definition of the two modes; other chapters only reference this clause and define no separate mode switches.
 
-1. **保守模式（默认）**：凡规范要求结果可以精确表示而实际不能，或规范要求输入给出显式说明而输入没有给出，实现必须报对应的基本错误，不得舍入、猜测或静默丢弃。未开启宽松模式的求值一律按保守模式执行。
-2. **宽松模式**：实现提供时，只能由调用方在求值配置中显式开启，源码不能开启或关闭。开启后，实现**只**对下列情形放宽，其余基本错误照常报告：
-   - 放置时与负片裁剪后的离网坐标舍入到网格（第 8 章 8.2.6，取代原“强制舍入模式”）；
-   - 回读结果无法用 `Region` 精确表示时按配置取整，返回值精确描述取整后的几何（第 9 章 9.3）；透传放置句柄上的锚点与引脚坐标无法精确表示时同样按配置取整，放置原点 `.pos` 恒为精确值（第 8 章 8.1.7）；
-   - 外部 GDS 中实际用到、却没有映射条目的源层自动丢弃（第 12 章 12.4）；
-   - 网表函数结果不能精确表示时按配置舍入（第 14 章）；
-   - `Region` 测量方法省略 `grid` 时使用全局网格与舍入方向（第 6 章 6.5.7）。
-3. 宽松模式下放宽的具体规则（网格、取整方向、计算步骤）**由实现定义**（0.2.2）。求值报告必须写明本次所用模式与放宽配置，并按类别记录实际发生的放宽（位置与次数，第 17 章）。
-4. 开启宽松模式的求值，其输出与检查结果不在实现间等价的要求之内（第 19 章）。
+1. **Conservative mode (default)**: Whenever this specification requires a result to be exactly representable and it is not, or requires an input to provide an explicit specification and none is given, the implementation must report the corresponding basic error and must not round, guess, or silently discard data. Any evaluation in which lenient mode is not explicitly enabled executes in conservative mode.
+2. **Lenient mode**: When provided by an implementation, lenient mode may only be enabled explicitly by the caller in the evaluation configuration; source code cannot enable or disable it. When enabled, the implementation relaxes **only** the following situations and reports all other basic errors normally:
+   - Rounding off-grid coordinates at placement time and after negative-layer clipping onto the grid (Chapter 8, 8.2.6, replacing the former "forced rounding mode");
+   - Rounding readback results according to configuration when they cannot be represented exactly as a `Region`, returning geometry that exactly describes the rounded result (Chapter 9, 9.3); anchors and pin coordinates on pass-through placement handles that cannot be represented exactly are likewise rounded according to configuration, whereas the placement origin `.pos` is always exact (Chapter 8, 8.1.7);
+   - Automatically discarding source layers actually used in an external GDS that have no entry in the layer map (Chapter 12, 12.4);
+   - Rounding netlist function results according to configuration when they cannot be represented exactly (Chapter 14);
+   - Using the global grid and configured rounding direction when `grid` is omitted on `Region` measurement methods (Chapter 6, 6.5.7).
+3. The concrete relaxation rules in lenient mode (grid, rounding direction, and intermediate computation steps) are **implementation-defined** (0.2.2). The evaluation report must state the mode and relaxation configuration used for the run and record all relaxations that actually occurred by category (locations and counts; Chapter 17).
+4. Evaluations executed in lenient mode are outside cross-implementation equivalence requirements for output and check results (Chapter 19).
 
-0.4.4 结构名的兼容改名不是语言的模式：新生成或显式改写的结构名必须符合第 11 章的字符集与长度规则，输出目标需要另行兼容时，由导出工具决定替代名（第 11 章 11.2）。“收集缺失的外部输入模式”（遇缺失外部 GDS 不立即停下、汇总全部路径且不输出 GDS）作为实现可选的辅助工具模式放在资料性附录 F，不属于本条的模式。
+0.4.4 Compatibility renaming of structure names is not a language mode: newly generated or explicitly rewritten structure names must conform to the character set and length rules of Chapter 11; if an output target requires further compatibility adaptation, an export tool chooses substitute names (Chapter 11, 11.2). A "missing external input collection mode" (continuing past missing external GDS files to collect all missing paths without producing GDS) is an optional auxiliary tool workflow described in informative Appendix F and is not an evaluation mode under this clause.
 
-## 0.5 一致性类别
+## 0.5 Conformance Classes
 
-0.5.1 本规范按实现的职责分工定义三类规范一致性，每类实现应明确声明其声称满足的类别：
+0.5.1 This specification defines three conformance classes according to division of responsibilities; every implementation must explicitly declare the class it claims to satisfy:
 
-- **解释器（Interpreter）**：完整实现第二部分（语言核心，第 1–5 章）与第三部分（几何与输出，第 6–12 章），绑定所选入口指定的工艺实现（第 7、18 章），执行源码求值，正确检测本部分规定的全部基本错误，并输出符合第 10、19 章要求的无压缩 GDS 及供检查器消费的标注与证据（第 17 章、附录 E）；
-- **检查器（Checker）**：实现第四部分（电气与检查，第 13、15–17 章及规范性附录 B）的全部规范性要求（含 `sel` 选择器、全部 10 个内置断言、`waiver`、`@cell(..., check_flatten=False)` 零成本透视边以及唯一规范检查档位 `check_level`——非负整数 `0`/`<k>`、默认 `"auto"` 与完整复核 `"full"`），读入 GDS、检查证据与工艺连通规则，按选定检查顶层执行断言检查并输出符合第 17、19 章要求的断言报告；
-- **完整实现（Full Implementation）**：同时满足解释器与检查器的全部一致性要求，并完整实现标准内置网表适配器（第 14 章及规范性附录 G、H）。
+- **Interpreter**: completely implements Part II (Language Core, Chapters 1–5) and Part III (Geometry and Output, Chapters 6–12), binds the process implementation specified by the selected entry (Chapters 7 and 18), executes source evaluation, detects all basic errors specified in those parts, and outputs uncompressed GDS conforming to Chapters 10 and 19 together with annotations and check evidence for consumption by a checker (Chapter 17 and Appendix E);
+- **Checker**: implements all normative requirements of Part IV (Electrical Semantics and Checking, Chapters 13 and 15–17 and normative Appendix B), including `sel` selectors, all 11 built-in assertions, `waiver`, `@cell(..., check_flatten=True)` zero-cost see-through edges and `@cell(..., check_flatten=False)` default hierarchy boundaries, and the sole normative check level `check_level` (non-negative integers `0`/`<k>`, default `"auto"`, and full verification `"full"`), reads GDS, check evidence, and process connectivity rules, executes assertion checks for each selected check top, and outputs check reports conforming to Chapters 17 and 19;
+- **Full Implementation**: simultaneously satisfies all conformance requirements of both Interpreter and Checker, and completely implements the standard built-in netlist adapters (Chapter 14 and normative Appendices G and H).
 
-每类实现在声明一致性时，还应注明所支持的功能以及实际运行过的一致性测试包版本；测试包独立发版，各用例自行规定适用功能、具体规模与预期结果（第 19 章 19.6）。
+When declaring conformance, each implementation must also state the features it supports and the version of the conformance test suite it actually executed; the conformance test suite is versioned independently, and each test case specifies its applicable features, scale, and expected outcome (Chapter 19, 19.6).
 
-0.5.2 一致性验证以实现间几何等价、记录等价与已检查断言实例结果一致为判据，具体验收规则见第 19 章；同一实现、同一版本对同一输入逐字节相同属于推荐性质（建议），非强制一致性条件。
+0.5.2 Conformance verification is judged by cross-implementation geometric equivalence, record equivalence, and agreement on checked assertion instance outcomes, as specified in Chapter 19; byte-for-byte identical output across runs of the same version of the same implementation on identical inputs is recommended (**should**), not a mandatory conformance requirement.
 
-## 0.6 术语表
+## 0.6 Glossary
 
-下列术语在本规范全文中具有固定含义。
+The following terms carry fixed meanings throughout this specification.
 
-0.6.1 **数据库单位（dbu，database unit）与网格（grid）**：GDS 中所有整数坐标对应的物理长度单位，以微米（μm）为参考单位给出精确有理值（例如 1 nm 对应 `dbu = 1/1000` μm）。由所选入口的 `@entry(dbu=...)` 声明（单 cell 测试由求值配置给出），在源码中读作系统常量 `DBU`（第 3 章 3.1.9，第 5 章 5.6.2、5.7.1）。`DBU` 只管 GDS 的单位与整数编码：库头 `UNITS`、坐标写成整数、32 位范围与外部 GDS 的单位换算（第 8 章 8.2.1，第 10、12 章）；坐标是否离网按下文的 `GRID` 判定。工艺类仍声明成员 `dbu`，语言不读它（第 18 章 18.1.3）。
+0.6.1 **Database unit (`dbu`) and grid (`grid` / `GRID`)**: The physical length corresponding to one integer coordinate unit in GDS, expressed as a positive exact rational number in micrometers (μm; for example, 1 nm corresponds to `dbu = 1/1000` μm). It is declared by `@entry(dbu=...)` on the selected entry (or provided by the evaluation configuration in single-cell tests) and read in source code as the system constant `DBU` (Chapter 3, 3.1.9; Chapter 5, 5.6.2 and 5.7.1). `DBU` governs only GDS units and integer encoding: library header `UNITS`, conversion of coordinates to integers, 32-bit signed integer range checks, and unit conversion of external GDS files (Chapter 8, 8.2.1; Chapters 10 and 12); whether a coordinate is off-grid is determined by `GRID` below. Process classes still declare a `dbu` member, which the language itself does not read (Chapter 18, 18.1.3).
 
-**网格（`GRID`）**：判定写进 GDS 的坐标是否离网所用的网格，单位 μm 的正精确有理数，是 `DBU` 的正整数倍。由所选入口的 `@entry(grid=...)` 声明（单 cell 测试由求值配置给出），在源码中读作系统常量 `GRID`（第 3 章 3.1.9，第 5 章 5.6.2）。放置时与 cell 结束时的离网判定、宽松模式的舍入以及结构外框的向外取整都按 `GRID`（第 8 章 8.2、8.5）；几何运算、几何值的 `bbox()` 与断言比较都用精确值，不按 `GRID` 取整。工艺类仍声明成员 `grid`，语言不读它（第 18 章 18.1.3）。
+**Grid (`GRID`)**: The manufacturing/placement grid used to determine whether coordinates written to GDS are off-grid, given as a positive exact rational number in μm that is a positive integer multiple of `DBU`. It is declared by `@entry(grid=...)` on the selected entry (or provided by the evaluation configuration in single-cell tests) and read in source code as the system constant `GRID` (Chapter 3, 3.1.9; Chapter 5, 5.6.2). Off-grid checks at placement time and at cell completion, rounding in lenient mode, and outward rounding of structure bounding boxes all use `GRID` (Chapter 8, 8.2 and 8.5); geometric operations, `bbox()` on geometry values, and assertion comparisons use exact values without rounding to `GRID`. Process classes still declare a `grid` member, which the language itself does not read (Chapter 18, 18.1.3).
 
-0.6.2 **几何值（geometry value）**：仅存在于求值变量中的不可变几何对象，不携带层号与电气声明，坐标为精确有理数 `num`（单位 μm），包括共享内置公共父类型 `Shape` 的五类标准图形（`Box`、`Polygon`、`Path`、`Text`、`Region`）以及用于逐元素无损表达的 GDS 记录级构造（`RecordShape`）（第 6 章）。
+0.6.2 **Geometry value**: An immutable geometric object existing solely in evaluation variables, carrying neither layer numbers nor electrical declarations, with exact rational `num` coordinates in μm. Geometry values comprise the five standard shape types sharing the built-in abstract supertype `Shape` (`Box`, `Polygon`, `Path`, `Text`, and `Region`) together with the GDS record-level shape constructors (`RecordShape`) used for lossless element-by-element representation (Chapter 6).
 
-0.6.3 **基本图形（basic shape）**：几何值的一类，包括矩形（`Box`）、多边形（`Polygon`）、路径（`Path`）、文字（`Text`）以及 GDS 记录级构造（`RecordShape`）；未被负片切割时按原元素写出到 GDS（第 6、8、10 章）。其中 `Box`、`Polygon`、`Path`、`Text` 与区域 `Region` 共同归入内置抽象父类型 **`Shape`**（第 6 章 6.1.3）。
+0.6.3 **Basic shape**: The category of geometry values comprising axis-aligned rectangles (`Box`), polygons (`Polygon`), paths (`Path`), text labels (`Text`), and GDS record-level shapes (`RecordShape`); when not clipped by a negative layer, a basic shape is written to GDS as its native element (Chapters 6, 8, and 10). `Box`, `Polygon`, `Path`, `Text`, and `Region` share the built-in abstract supertype **`Shape`** (Chapter 6, 6.1.3).
 
-0.6.4 **区域（region）**：几何值的一类，表示二维平面上有限个有理顶点闭合多边形之并经正则化得到的正则闭集；区域仅由其点集决定，不保留构造历史或切分方式（第 6 章）。
+0.6.4 **Region (`Region`)**: A geometry value representing the regular closed set obtained by regularizing the union of finitely many closed polygons with rational vertices in the Euclidean plane; a region is determined solely by its point set and retains neither construction history nor polygon decomposition (Chapter 6).
 
-0.6.5 **正则闭集（regular closed set）**：满足 $S = \operatorname{cl}(\operatorname{int}(S))$ 的平面闭点集，包含其边界且不含孤立点、悬边等零面积退化部分（第 6 章）。
+0.6.5 **Regular closed set**: A closed planar point set $S$ satisfying $S = \operatorname{cl}(\operatorname{int}(S))$, containing its boundary and free of zero-area degenerate artifacts such as isolated points or dangling edges (Chapter 6).
 
-0.6.6 **规范轮廓（canonical contour）**：按区域的每个几何连通块唯一确定的有向边界环集合（外轮廓逆时针、洞轮廓顺时针，去除连续重复与共线顶点，起点取字典序最小顶点并按规范顺序排列），仅取决于区域点集（第 6 章）。
+0.6.6 **Canonical contour**: The set of directed boundary loops uniquely determined for each geometric connected component of a region (outer contour counterclockwise, hole contours clockwise, with consecutive duplicate and collinear vertices removed, starting at the lexicographically smallest vertex and ordered canonically), depending solely on the region's point set (Chapter 6).
 
-0.6.7 **几何连通块（geometric connected component）**：区域内部开集的一个连通分量的闭包；仅在角点处相接的两块属于不同几何连通块（第 6 章）。（与第 15 章跨层经通孔相连的电气“连通块”区分。）
+0.6.7 **Geometric connected component**: The closure of a connected component of the open interior of a region; two pieces touching only at isolated corner vertices belong to distinct geometric connected components (Chapter 6). (Distinguished from cross-layer electrical connected components joined through vias in Chapter 15.)
 
-0.6.8 **GDS 图形（GDS shape）**：几何值经放置动作写出到当前正在生成的结构某一层之后的产物；写出后不可修改、不可移动、不可删除，亦不可直接引用（第 8 章）。
+0.6.8 **GDS shape**: The artifact produced once a geometry value is written onto a layer of the currently active structure by a placement action; once written, it cannot be modified, moved, deleted, or directly referenced (Chapter 8).
 
-0.6.9 **GDS 记录（GDS record）**：GDSII 二进制流中由 2 字节长度、1 字节记录类型、1 字节数据类型与载荷组成的原子数据单元（第 10 章）。
+0.6.9 **GDS record**: An atomic data unit in a GDSII binary stream consisting of a 2-byte length, 1-byte record type, 1-byte data type, and payload (Chapter 10).
 
-0.6.10 **层（`Layer`）与编号（layer number）**：层是不可变值（内置类型名 `Layer`，以 `layer(L, D)` 构造），其底层身份是一对整数 `(L, D)`（层号与 datatype/texttype/boxtype/nodetype）。两数均非负（`0..65535`）的为**普通层**，写进 GDS；含负数的不写进 GDS，分为**负片层**（由普通正片层 `layer(L, d).neg` 取得，底层记为 `0 <= L <= 65535` 且 `-65536 <= D <= -1`）与**特殊层**（`L <= -1` 且 `0 <= D <= 65535`，已释放 `-1`）（第 7 章）。
+0.6.10 **Layer (`Layer`) and layer number**: A layer is an immutable value (built-in type `Layer`, constructed via `layer(L, D)`) whose underlying identity is an integer pair `(L, D)` (layer number and datatype/texttype/boxtype/nodetype). Pairs with both numbers non-negative (`0..65535`) are **ordinary layers** and are written to GDS; pairs containing a negative component are never written to GDS and divide into **negative layers** (obtained from an ordinary positive layer via `layer(L, d).neg`, represented internally with `0 <= L <= 65535` and `-65536 <= D <= -1`) and **special layers** (`L <= -1` and `0 <= D <= 65535`, with `-1` released as a general special layer number; Chapter 7).
 
-0.6.11 **别名（layer alias）**：两个不同的层名（例如工艺实现类的两个层属性）取得同一 `(L, D)` 编号的关系；别名在负片、回读、连通、断言与相等比较中视为同一层（第 7 章）。
+0.6.11 **Layer alias**: The relationship where two distinct layer names (for example, two layer attributes on a process implementation class) evaluate to the same `(L, D)` number; aliases are indistinguishable and treated as the exact same layer in negative clipping, readback, connectivity, assertions, and equality comparisons (Chapter 7).
 
-0.6.12 **负片系统派生层（negative layer）**：每个 `0 <= d <= 65535` 的普通层 `layer(L, d)` 由语言直接派生出配对的**负片层** `layer(L, d).neg`（不写进 GDS，仅在结构封口时从同结构同层普通图形中做布尔差集挖空；系统不再保留外框伪层 `(-1, 0)`，结构外框改由 `set_bbox(box)` 声明，第 7、8 章）。
+0.6.12 **System-derived negative layer (negative layer)**: For every ordinary layer `layer(L, d)` with `0 <= d <= 65535`, the language directly derives a paired **negative layer** `layer(L, d).neg` (never written to GDS; used solely at structure sealing time to subtract the negative-layer geometry from ordinary shapes on the same `(L, d)` layer within the same structure by Boolean difference; the system no longer reserves `(-1, 0)` as a boundary pseudo-layer, and structure bounding boxes are instead declared via `set_bbox(box)`; Chapters 7 and 8).
 
-0.6.13 **层映射（layer map）**：只读的 `layer_map` 值，键为外部 GDS 的源编号 `(layer, datatype)`，值为目标层或显式丢弃标记 `None`；手写映射（`layer_map(d)`）、工艺实现提供的 `tech().layer_map` 及二者的合并结果属于同一类型，均可查询、遍历、打印、按内容比较并传给 cell（第 12 章 12.4、第 18 章）。层名与 `(L, D)` 编号的对应由工艺实现类的层属性给出，可直接读取（第 7、18 章）。
+0.6.13 **Layer map (`layer_map`)**: A read-only `layer_map` value mapping external GDS source pairs `(layer, datatype)` to a target `Layer` or the explicit discard marker `None`; handwritten maps (`layer_map(d)`), `tech().layer_map` provided by a process implementation, and their merged unions share the same type and can be queried, iterated, formatted, compared by content, and passed into cells (Chapter 12, 12.4; Chapter 18). The correspondence between symbolic layer names and `(L, D)` numbers is given by layer attributes on process implementation classes, which can be read directly (Chapters 7 and 18).
 
-0.6.14 **结构（structure）**：调用 `@cell` 或引用外部 GDS 得到的不可变单元，对应 GDS 中的一个结构（`BGNSTR`…`ENDSTR`），具有结构名与局部坐标系，无语言内可观察身份（第 2、5、10、11 章）。
+0.6.14 **Structure (`Structure`)**: An immutable cell unit produced by calling a `@cell` generator or referencing an external GDS file, corresponding to one structure (`BGNSTR`...`ENDSTR`) in GDS, possessing a structure name and local coordinate system, and having no observable object identity inside the language (Chapters 2, 5, 10, and 11).
 
-0.6.15 **生成（generation）**：调用 `@cell` 按该时刻求出的参数执行其定义体并产出不可变结构的过程（第 5 章）。
+0.6.15 **Generation**: The act of invoking a `@cell` with arguments evaluated at call time, executing its body, and producing an immutable structure (Chapter 5).
 
-0.6.16 **放置（placement）与放置句柄（placement handle）**：**放置**是在当前 cell 中写出图形或引用的唯一输出动作，分为三类：将几何值放置到层上写出图形；将结构放置到当前 cell 写出 `SREF`/`AREF` 引用；放置 pin 对象，登记当前 cell 的逻辑端口并由所绑定实现渲染其图形与标签（第 13 章、第 18 章 18.1.7）；**放置句柄**是结构放置或阵列放置返回的不可变领域值（第 8 章 8.1.2、8.1.4），可用于查询外框、放置原点（`.pos`、`.x`、`.y`）、子单元公开的引脚（`.pins[name]`）与锚点（`.anchors[name]`）、按坐标回读或按下标查询阵列元素（几何值放置不返回可编辑的 GDS 图形句柄）。
+0.6.16 **Placement and placement handle**: **Placement** is the sole output action that writes geometry, structure references, or ports into the active cell, in three forms: placing a geometry value onto a layer to write shapes; placing a structure into the active cell to write an `SREF`/`AREF` reference; and placing a `Pin` object to register a logical port of the active cell and optionally invoke the bound process implementation to render its physical shape and label (Chapter 13; Chapter 18, 18.1.7). A **placement handle** is the immutable domain value returned by structure placement or array placement (Chapter 8, 8.1.2 and 8.1.4), supporting queries for bounding box, placement origin (`.pos`, `.x`, `.y`), exposed child pins (`.pins[name]`) and anchors (`.anchors[name]`), coordinate-transformed readback, or element indexing on arrays (placing a geometry value returns `None`, never an editable GDS shape handle).
 
-0.6.17 **试生成（trial generation）**：已调用 `@cell` 生成、可能被查询或回读、但最终未在任何从输出根可达的层次中被放置（也未在入口经 `place(s)` 写出为输出根）的结构生成；试生成不写出到 GDS，其断言不检查，并在报告中按生成调用单列（第 5、17 章）。
+0.6.17 **Trial generation**: A `@cell` structure generation that was called—and possibly queried or read back—but ultimately never placed along any hierarchy reachable from an output root (nor submitted as an output root via entry-level `place(s)`); trial generations are omitted from GDS output, their assertions are not checked, and they are listed separately per logical generation in the evaluation report (Chapters 5 and 17).
 
-0.6.18 **入口（entry）与根（root）**：入口是以 `@entry` 定义的求值起点（相当于整个输出 GDS 库），负责声明外部输入并通过入口级 `place(s)` 将一个或多个结构及其可达子结构写出到输出 GDS。经入口 `place(s)` 写出的全部结构共同构成输出的**根（输出根）**集合，只有从输出根经放置可达的结构才写出到 GDS；输出根集合不能为空，入口未写出任何结构即报基本错误（`E5-5`，第 5 章 5.6.3、第 10 章 10.5.1）。
+0.6.18 **Entry and output root**: An entry is an evaluation starting point defined with `@entry` (representing an entire output GDS library), responsible for declaring external inputs and writing one or more structures together with their reachable substructures into the output GDS via entry-level `place(s)`. All structures submitted via entry-level `place(s)` form the **output root** set; only structures reachable from the output roots through placements are written to GDS. The output root set must be non-empty; an entry that submits no structure raises a basic error (`E5-5`; Chapter 5, 5.6.3; Chapter 10, 10.5.1).
 
-0.6.19 **检查顶层（check top）与最终版图（final layout）**：一次断言检查所依据的单一顶层结构称为检查顶层；检查器默认将入口写出的每个输出根各自作为一次检查顶层、各出一份独立检查结果，配置亦可只选其中一个（第 16 章 16.1.2）；从该检查顶层展开全部放置引用（含上层压入几何）后的完整图形集合及其坐标系构成该次检查的最终版图。
+0.6.19 **Check top and final layout**: The single top-level structure against which one assertion checking pass is evaluated is called the **check top**; by default, the checker treats each output root submitted by the entry as a separate check top producing an independent check result, though configuration may select a single root (Chapter 16, 16.1.2). The complete set of shapes obtained by expanding all placement references (including geometry pushed down from ancestor structures) from that check top, in the check top's coordinate system, constitutes the **final layout** for that check.
 
-0.6.20 **外框（bounding box / bbox）**：结构的代表性轴对齐外接矩形；若结构在生成期通过 `set_bbox(box)` 显式声明了外框，则取最后一次有效声明按 `GRID` 向外取整后的矩形；否则取结构内图形与各放置外框之并按 `GRID` 向外取整后的矩形（第 8 章 8.5）。结构外框 `s.bbox()` 与用于渲染/空间索引/检查包络校验的**实际图形空间包络（`content_envelope`）**及写出 GDS 的**物理边界层**严格区分。
+0.6.20 **Bounding box (`bbox`)**: The representative axis-aligned bounding rectangle of a structure. If the structure explicitly declared a bounding box via `set_bbox(box)` during generation, its bounding box is the rectangle from the last effective declaration rounded outward to `GRID`; otherwise it is the union of the bounding boxes of the structure's own shapes and child placements rounded outward to `GRID` (Chapter 8, 8.5). The logical structure bounding box `s.bbox()` is strictly distinguished from the **actual content spatial envelope (`content_envelope`)** used for rendering, spatial indexing, and bounded-check envelope verification, as well as from any physical boundary layer written to GDS.
 
-0.6.21 **回读（readback）与摊平（flattening）**：回读指按层号与可选窗口查询正在生成的本 cell、已生成的结构或已有放置中的图形，返回区域（或文字列表）；摊平指以 `place(s, ..., flatten=True)` 把结构 `s` 封口后的元素逐个拷进当前 cell，成为当前 cell 自己的元素，只拷元素、不带声明（第 9 章 9.4）；按层回读后把所得几何作为本 cell 的几何值放置，称为回读再放置，不叫摊平（9.4.7）。
+0.6.21 **Readback and flattening**: **Readback** queries shapes on a specified layer within an optional window from the currently generating cell, an already-sealed structure, or an existing placement handle, returning a `Region` (or list of text entries). **Flattening** (`place(s, ..., flatten=True)`) copies the sealed elements of structure `s` one by one into the active cell as the active cell's own elements, copying only physical elements without declarations (Chapter 9, 9.4). Reading back a layer as geometry and placing that geometry value into the active cell is called **readback-and-place**, not flattening (9.4.7).
 
-0.6.22 **看不透的内容（opaque content）**：无法精确表示为有理顶点直边多边形区域的内容，包括外轮廓含无理坐标的斜向路径、圆端头路径、自相交多边形以及有效变换含非 90° 整数倍旋转角的透传引用（第 6、8、9、16 章）。只是 90° 整数倍旋转（含镜像）加正有理放大的透传引用能精确展开，不算看不透：外框（第 8 章 8.5.3）、回读（第 9 章 9.3.2）与检查器（第 15 章 15.5.3、第 16 章 16.4.3）都按精确变换处理。解释器对含非正交角度的透传引用的回读按第 9 章 9.3 精确计算；对检查器而言，它们仍按第 16 章 16.4.3 作看不透处理。
+0.6.22 **Opaque content**: Content that cannot be represented exactly as a straight-edged polygon region with rational vertices, including diagonal paths whose outer outline has irrational vertex coordinates, round-ended paths, self-intersecting polygons, and pass-through references whose effective transform involves a rotation angle that is not an integer multiple of 90° (Chapters 6, 8, 9, and 16). Pass-through references consisting solely of integer-multiple-of-90° rotations (with optional reflection) plus positive rational magnification can be expanded exactly and are **not** opaque: bounding boxes (Chapter 8, 8.5.3), readback (Chapter 9, 9.3.2), and the checker (Chapter 15, 15.5.3; Chapter 16, 16.4.3) all process them under exact rational transforms. For pass-through references with non-orthogonal angles, the interpreter computes readback under the exact rules of Chapter 9, 9.3, whereas the checker treats them as opaque content per Chapter 16, 16.4.3.
 
-0.6.23 **断言标注（assertion annotation）、断言实例（assertion instance）与豁免（waiver）**：断言语句在所在结构的当次生成上登记一条断言标注；结构沿检查顶层出发的每条放置路径各衍生一个断言实例，在最终版图上统一检查；豁免是按断言名字、区域或放置路径前缀向下匹配并压制指定违例的配套声明（第 16 章）。
+0.6.23 **Assertion annotation, assertion instance, and waiver**: Executing an assertion statement registers an **assertion annotation** on the current logical generation of its enclosing structure; each placement path from the check top to that structure derives one **assertion instance**, evaluated uniformly on the final layout; a **waiver** is a companion declaration that matches downward by assertion target/class, region, or placement path prefix to suppress matching violations (Chapter 16).
 
-0.6.24 **几何等价（geometric equivalence）与记录等价（record equivalence）**：**几何等价**是合规实现间比较 GDS 输出的标准，要求物理单位 `UNITS` 一致、结构名集合相同、`SREF`/`AREF` 引用一致（不展开阵列）、每层（带属性面积元素按 `(层, datatype, 属性无序集合)` 分组）点集 XOR 为空，以及路径、文字、零面积元素、`BOX` 与 `NODE` 按各自字段比较一致，不约束区域切分与元素/结构先后；**记录等价**是第 10 章支持表范围内 GDS 无损往返的标准，要求库头全部受支持记录（含 `UNITS` 原始编码，不含时间戳）、受支持结构级记录（如外部引用保留的 `STRCLASS`）与各结构内元素的全部字段及有序属性列表逐元素多重集匹配（省略字段与显式缺省值视为相同），仅不约束元素与结构先后（统一比较字段见第 10 章 10.6.4 与第 19 章）。
+0.6.24 **Geometric equivalence and record equivalence**: **Geometric equivalence** is the standard for comparing GDS outputs across conforming implementations, requiring identical physical `UNITS`, identical structure name sets, matching `SREF`/`AREF` references (without expanding arrays), empty point-set XOR per layer (grouping attributed area elements by `(layer, datatype, unordered property set)`), and field-wise agreement on paths, texts, zero-area elements, `BOX`, and `NODE`, without constraining polygon decomposition or element/structure ordering. **Record equivalence** is the standard for lossless GDS round-tripping within the Chapter 10 support table, requiring multiset equality across all supported library header records (including raw `UNITS` encoding, excluding timestamps), supported structure-level records (such as `STRCLASS` preserved from external references), and all fields and ordered property lists of every element within each structure (treating omitted optional fields and explicit default values as identical), leaving only element and structure ordering unconstrained (see Chapter 10, 10.6.4 and Chapter 19).
 
-0.6.25 **工艺接口（process interface）与工艺实现（process implementation）**：工艺接口是以 `@abstract class` 声明的公开契约，由接口包以 `tech_interface` 导出，用 `ABSTRACT` 或缺省值声明设计源码依赖的属性（层、规则值等）、辅助方法与器件生成器（含抽象类内 `@cell` 方法）的调用签名及可选类型标注，并可在同名初始化方法中检查规则值；工艺实现是继承所实现接口类、未标 `@abstract` 且已完整实现沿继承链全部 `ABSTRACT` 属性与方法的具体类，由实现包以 `tech_impl` 导出，提供属性取值、连通规则表、方法与类内 `@cell` 实现。全部接口类与实现类都继承预声明前导库的抽象工艺基类 `BaseTech`（附录 I）。模块顶层 cell 以 `@cell(tech=...)` 声明所需接口（工艺类内 `@cell` 方法隐式绑定所属工艺类），每次运行只绑定所选入口以 `@entry(tech=...)` 指定的唯一实现，求值阶段经 `tech()` 只读访问所声明接口的成员并受所声明接口的方法签名守门（第 18 章）。
+0.6.25 **Process interface and process implementation**: A **process interface** is a public contract declared as an `@abstract class`, defined and exported by an ordinary `.lyk` module, using `ABSTRACT` or default values to declare attributes (layers, rule values, etc.), helper methods, and device generators (including abstract in-class `@cell` methods) together with their call signatures and optional type annotations, and optionally validating rule invariants in a same-named initializer method. A **process implementation** is a concrete class inheriting the interface class(es) it implements, not marked `@abstract`, and implementing every `ABSTRACT` attribute and method along its inheritance chain (exported directly under its true class name such as `Sky130` or `Mock180`, without requiring a uniform alias), supplying concrete attribute values, connectivity rules, methods, and in-class `@cell` implementations. Every process interface class and process implementation class inherits the abstract root class `BaseTech` from the predeclared prelude (Appendix I). Module-top-level cells declare their required interface(s) via `@cell(tech=...)` (while in-class `@cell` methods implicitly bind to their defining process class); each evaluation binds a single concrete implementation specified by the selected entry via `@entry(tech=...)`, and during evaluation `tech()` provides read-only access gated to the members and method signatures visible on the cell's declared interface(s) (Chapter 18).
 
-0.6.26 **冻结（freezing）与快照（snapshot）**：冻结是将可变容器（及从其可达的全部可变值）转为永久不可变的操作，发生于模块加载结束及 cell 入口快照；快照指在 cell 入口或断言登记时刻捕获值及其嵌套内容的不可变副本，使调用方原对象保持原有读写权限且后续修改不影响已捕获的值（第 2、5、16 章）。
+0.6.26 **Freezing and snapshot**: **Freezing** permanently converts a mutable container (and all mutable values reachable from it) into an immutable state, occurring at the end of module loading and in cell-entry snapshots. A **snapshot** captures an immutable copy of a value and its nested object graph at cell entry or assertion/waiver/device registration time so that the caller's original containers retain their existing mutability and subsequent mutations do not affect the captured value (Chapters 2, 5, and 16).
 
-0.6.27 **弱简单多边形（weakly simple polygon）**：允许在孤立顶点处自接触或含正反两向重合桥边、但各非边界点环绕数全部属于 `{0, +1}` 或全部属于 `{0, −1}` 的闭合多边形；在 Laylark 中不算自相交，可用于带洞区域的 `BOUNDARY` 写出（第 6、10 章）。
+0.6.27 **Weakly simple polygon**: A closed polygon that may self-touch at isolated vertices or traverse coincident bridge edges in opposite directions, provided the winding numbers of all non-boundary points lie entirely in `{0, +1}` or entirely in `{0, -1}`; in Laylark, weakly simple polygons are not self-intersecting and may be used to represent regions with holes as single `BOUNDARY` records (Chapters 6 and 10).
 
-## 0.7 本章基本错误
+## 0.7 Basic Errors in This Chapter
 
-0.7.1 本章定义总则与术语框架，不直接规定独立的运行期基本错误；各章规定的基本错误均汇总并统一编号于第 20 章。
+0.7.1 This chapter establishes general principles and the terminology framework and defines no standalone runtime basic error codes; all basic errors defined across subsequent chapters are cataloged and numbered uniformly in Chapter 20.

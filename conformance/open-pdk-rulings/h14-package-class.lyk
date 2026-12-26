@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: class identity omits the mounted root
+# expect: success
+# clauses: 11.1.2
+# ruling: Laylark 0.2 mounted roots and lexical bindings
+# config: configs/h14-package-class.json
+# files: pkgs/lyk_hash/cells/match.lyk
+# hash text of pone_f6f8030e402e: cell("cells/match.lyk", "ONE")(v=class("cells/match.lyk", "Opt"))
+load("./testlib.lyk", "assert_eq")
+
+load("@lib/cells/match.lyk", "ONE", "Opt")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE(Opt)), "pone_f6f8030e402e")
+    place(TOP())

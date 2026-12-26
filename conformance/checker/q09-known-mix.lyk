@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+S = layer(4, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M, U])
+
+@cell(name="child", tech=BaseTech)
+def CHILD():
+    place(pin("C", layer=U, label_pos=(0, 0)))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(B, layer=M)
+    place(pin("ZZ", layer=M, label_pos=(0, 0)))
+    place(pin("AA", layer=M, label_pos=(2, 2)))
+    place(CHILD(), x=5)
+    assert_connected(sel.self_pins(layer=M), name="mixed")  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

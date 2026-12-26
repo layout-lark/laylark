@@ -1,0 +1,22 @@
+{
+  "Language design": "语言设计",
+  "A closed dialect with Python syntax makes placement explicit and keeps coordinates exact.": "封闭的语言采用 Python 语法，显式放置图形，并保留精确坐标。",
+  "Laylark 0.2 specification": "Laylark 0.2 规范",
+  "One load operation resolves modules within a root and across explicitly mounted libraries.": "统一使用 load 加载根内模块与显式挂载的外部库。",
+  "Rust toolchain": "Rust 工具链",
+  "The CLI builds GDSII, records evidence and checks design intent offline.": "命令行工具生成 GDSII、记录证据，并离线检查设计意图。",
+  "Wasm runtime and 0.2 Viewer": "Wasm 运行时与 0.2 查看器",
+  "The viewer links LLDB v1 geometry to source and displays E.4.2 findings on the layout.": "查看器将 LLDB v1 几何与源码关联，在版图上显示 E.4.2 检查结果。",
+  "Conformance suite 2026.12-r1": "一致性测试套件 2026.12-r1",
+  "Versioned cases document expected results for implementations of the 0.2 specification.": "版本化案例记录 0.2 规范实现的预期结果。",
+  "Headless laylark render": "无头出图 laylark render",
+  "Direct PNG and SVG export from .lyk and .gds with process stipples, fitted legends and JSON plot metadata.": "支持从 .lyk 与 .gds 直接导出带经典工艺花纹、自适应图例与 JSON 视口元数据的 PNG 和 SVG。",
+  "Streaming evaluation, Virtual Flatten and OpenPDK deliver": "流式求值、虚拟展平与 OpenPDK 交付清单",
+  "Bounded-memory streaming GDS output, virtual flattening, disk-spilled recordings, SHA-256 public/private delivery manifests, assert_area (11 assertions) and physical text options.": "落地受限内存流式 GDS 写出、虚拟展平、分页磁盘溢盘录制、SHA-256 公私分立交付清单（laylark deliver）、第 11 类断言 assert_area 与物理文字样式选项。",
+  "Desktop Viewer V2, Display Filter and agent bridge": "桌面端 Viewer V2、显示过滤面板与受控 Agent 桥接",
+  "Tauri 2 native desktop app streams large GDS layouts on 4K HiDPI single-canvas RGBA with a 7-item Display Filter, 1 μm Stick vector text, layer search, snapping ruler, OS file associations and opt-in Connect to Agent (--agent-exec).": "Tauri 2 原生桌面端支持大型 GDS 4K HiDPI 单画布 RGBA 流式渲染、7 项对象显示过滤、1 μm 物理文字与 Stick 矢量字体、图层即时搜索、点/边吸附标尺、系统文件关联及按需开启的 Connect to Agent（--agent-exec）。",
+  "More worked examples": "更多完整示例",
+  "Explore additional process bindings and reusable analog layout patterns.": "探索更多工艺绑定和可复用的模拟版图模式。",
+  "Analog block libraries and verification recipes": "模拟模块库与验证流程范例",
+  "Expand portable open-PDK generators, schematic-driven testbenches and editor integrations.": "持续扩展跨开源工艺的可复用模拟生成器、原理图驱动测试基准与编辑器集成。"
+}

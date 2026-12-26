@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+# title: return checking and primary location: nested-call
+# expect: error E2-2
+# clauses: 3.6.3, REVIEW-R1 9.4
+
+# error-column: 12
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def inner(n: int) -> int:
+    return n
+
+def bad() -> int:
+    return inner(2.0)  # <- error
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    bad()
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

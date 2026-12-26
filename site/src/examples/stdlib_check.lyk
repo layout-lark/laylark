@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+
+load("@cells/geometry.lyk", "cut_boxes")
+M1: Layer = layer(31, 0)
+V1: Layer = layer(41, 0)
+M2: Layer = layer(32, 0)
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+def place_all(shapes: list[Box], lyr: Layer) -> None:
+    for s in shapes:
+        place(s, layer=lyr)
+
+@cell(name="pad_{name_layer(M1)}", tech=BaseTech, check_flatten=True)
+def PAD(w: num, h: num) -> Structure:
+    set_bbox(box((0, 0), (w, h)))
+    cuts: list[Box] = cut_boxes(box((0.2, 0.2), (w - 0.2, h - 0.2)), 0.3, 0.3)
+    place_all([box((-0.4, 0), (w + 0.4, h))], M1)
+    place_all(cuts, V1)
+    place(box((0, 0), (w, h)), layer=M2)
+    assert_width(sel.own(M1), 0.5, name="m1_min_w")
+    assert_keepout(V1, box((-0.4, 0), (0, h)), scope="own", name="edge_clear")
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    s = PAD(w=2.4, h=1.6)
+    print(s.bbox())
+    place(s)

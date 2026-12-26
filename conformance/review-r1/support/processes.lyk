@@ -1,0 +1,37 @@
+from __future__ import laylark_0_2
+
+@abstract
+class Common(BaseTech):
+    metal: Layer = ABSTRACT
+
+    @cell
+    def DEVICE(self, w: num, nf: int = 1) -> Structure:
+        """Common generator."""
+        ABSTRACT
+
+    def width(self, w: num) -> num:
+        ABSTRACT
+
+class Alpha(Common):
+    dbu = 0.001
+    grid = 0.005
+    metal = layer(1, 0)
+
+    @cell(name="alpha_{nf}")
+    def DEVICE(self, w: num, nf: int = 2, sd_l: num | None = None) -> Structure:
+        place(box((0, 0), (self.width(w, sd_l), nf)), layer=self.metal)
+
+    def width(self, w: num, sd_l: num | None = None) -> num:
+        return w if sd_l == None else w + sd_l
+
+class Beta(Common):
+    dbu = 0.001
+    grid = 0.005
+    metal = layer(2, 0)
+
+    @cell(name="beta_{nf}")
+    def DEVICE(self, w: num, nf: int = 1) -> Structure:
+        place(box((0, 0), (w, nf)), layer=self.metal)
+
+    def width(self, w: num) -> num:
+        return w

@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: shapes, records and regions as arguments
+# expect: success
+# clauses: 11.1.2, 6.2.8, 6.3.7
+# ruling: R2-6, author 2026-12-08
+# files: cells/kinds.lyk
+# hash text of one_0ca5f21e3ee4: cell("cells/kinds.lyk", "ONE")(v=box((0, 0), (2, 1)))
+# hash text of one_5d2764a4003d: cell("cells/kinds.lyk", "ONE")(v=[polygon([(0, 0), (3, 0), (0, 2)]), path([(0, 0), (1, 0)], width=1, pathtype=0)])
+# hash text of one_4190d9857196: cell("cells/kinds.lyk", "ONE")(v=[text((1, 1), "INP"), path_rec([(0, 0), (1, 0)])])
+# hash text of one_98c170e46eda: cell("cells/kinds.lyk", "ONE")(v=[region([([(0, 0), (2, 0), (2, 1), (0, 1)], [])]), region([])])
+load("./testlib.lyk", "assert_eq")
+
+load("./cells/kinds.lyk", "ONE")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(str(ONE(box((2, 1), (0, 0)))), "one_0ca5f21e3ee4")
+    assert_eq(str(ONE([polygon([(0, 0), (3, 0), (0, 2)]), path([(0, 0), (1, 0)], width=1)])), "one_5d2764a4003d")
+    assert_eq(str(ONE([text((1, 1), "INP"), path_rec([(0, 0), (1, 0)])])), "one_4190d9857196")
+    assert_eq(str(ONE([region(box((0, 0), (2, 1))), region()])), "one_98c170e46eda")
+    place(TOP())

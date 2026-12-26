@@ -1,0 +1,6 @@
+from __future__ import laylark_0_2
+load("@pdk/tech.lyk", "TechX")
+load("@util/util.lyk", "Leaf")
+@cell(tech=TechX, name="amp")
+def Amp():
+    place(Leaf())

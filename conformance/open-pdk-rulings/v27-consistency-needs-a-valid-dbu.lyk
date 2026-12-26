@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: with units given, a dbu that is not a number is still E5-4
+# expect: error E5-4
+# clauses: 5.6.2, 10.2.6
+# ruling: P-50 item 1 (spec PR 47), lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+UNITS_1NM = b"\x3e\x41\x89\x37\x4b\xc6\xa7\xf0\x39\x44\xb8\x2f\xa0\x9b\x5a\x53"
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(  # <- error
+    tech=lyk_Tech,
+    units=UNITS_1NM,
+    dbu="0.001",
+    grid=0.005
+)
+def lyk_entry():
+    place(TOP())

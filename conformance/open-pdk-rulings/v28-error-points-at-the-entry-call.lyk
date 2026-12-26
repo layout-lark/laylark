@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: a rejected declaration item is reported at the call, not at the argument
+# expect: error E5-4
+# clauses: 5.6.2, 3.6.3
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(  # <- error
+    tech=lyk_Tech,
+    libname=3,
+    dbu=0.001,
+    grid=0.005
+)
+def lyk_entry():
+    place(TOP())

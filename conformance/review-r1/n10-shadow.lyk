@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: the annotation uses the built-in while the value uses a local
+# expect: success
+# clauses: REVIEW-R1 3.5
+# ruling: provisional, L2-5
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    int = "local"
+    x: int = 2
+    assert_eq(int, "local")
+    assert_eq(type(x), "int")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: an exact num converted to int produces a warning
+# expect: success
+# clauses: 2.2.9, REVIEW-R1 9.1
+# ruling: provisional, REVIEW-R1 9.1
+# gds: structures top
+# gds: top rect 1/0 0,0 2,1
+# warnings: cast
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    result = int(4 / 2)  # <- warning cast cell 2 top gen
+    assert_eq(type(result), "int")
+    assert_eq(result, 2)
+    place(box((0, 0), (result, 1)), layer=layer(1, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,954 @@
+from __future__ import laylark_0_1
+package(name="gf180_opdk", version="0.1.0")
+
+# GlobalFoundries GF180MCU implementation of the shared open-PDK interfaces (`opdk_cmos`):
+# 3.3 V core devices (nfet_03v3, pfet_03v3), 5 V HV devices (nfet_05v0, pfet_05v0 under
+# Dualgate + V5_XTOR), 6 routing metals (Metal1-Metal5 + 9 kA MetalTop), MIM option B
+# (FuseTop between Metal5 and MetalTop), and ppolyf_u unsalicided p+ poly resistor.
+# Data extracted from the open-source GF180MCU PDK (Apache-2.0); see ../ORIGIN.md.
+
+IFC = use("opdk_cmos", version="0.1.0")
+R = use("geometry", version="0.1.0")
+
+
+# ---- Section 1: Private Geometry & Array Helpers ---------------------------------------------
+def _sd_name(sd_l: num | None, sd_inner: num | None) -> str:
+    if sd_l is None and sd_inner is None:
+        return ""
+    return "_sd" + name_num(0 if sd_l is None else sd_l) + "_" + name_num(0 if sd_inner is None else sd_inner)
+
+
+def _fit(span: num, size: num, space: num) -> int:
+    if span < size:
+        return 0
+    return floor((span - size) / (size + space)) + 1
+
+
+def _cut_boxes_gf(area: Box | None, size: num, base_s: num, big_s: num, min_s: num = 0) -> list[Box]:
+    """GF180MCU contact/via array: CO.2b / Vn.2b widen spacing when nx >= 4 and ny >= 4."""
+    if area is None or area.width < size or area.height < size:
+        return list[Box]()
+    s: num = max(base_s, min_s)
+    if _fit(area.width, size, s) >= 4 and _fit(area.height, size, s) >= 4:
+        s = max(big_s, min_s)
+    return R.cut_boxes(area, size, s)
+
+
+def _bbox_of(boxes) -> Box:
+    b = R.bbox_of(boxes)
+    if b is None:
+        fail("expected non-empty shape list for bbox_of")
+    return b
+
+
+def _widen(b: Box, wmin: num) -> Box:
+    return R.widen(b, wmin)
+
+
+def _enc_xy(side: num, end: num, vertical: bool) -> tuple:
+    return (side, end) if vertical else (end, side)
+
+
+def _legal_pad(rules: dict, b: Box, vertical: bool) -> Box:
+    return R.legal_pad(b, rules["w"], rules["area"], vertical)
+
+
+def _flip(rec: dict, w: num, side: str) -> dict:
+    return R.moved(R.oriented(rec, "MX"), 0, w) if side == "b" else rec
+
+
+def _sd_regions(sd_l: num, l: num, nf: int, sd_inner: num) -> tuple:
+    xs = [sd_l + i * (l + sd_inner) for i in range(nf)]
+    ld: num = 2 * sd_l + nf * l + (nf - 1) * sd_inner
+    regions = [(0, sd_l)]
+    for i in range(1, nf):
+        regions.append((xs[i - 1] + l, xs[i]))
+    regions.append((ld - sd_l, ld))
+    return xs, ld, regions
+
+
+def _mark_boxes(cls_r: dict, devs: list, polys: list, nwells: list) -> list:
+    out = []
+    for m in cls_r["marks"]:
+        parts = [d.grow(m[1]) for d in devs] + [p.grow(m[2]) for p in polys] + nwells
+        out.append((_widen(_bbox_of(parts), m[3]), m[0]))
+    return out
+
+
+def _xspan(s: Structure, layers: list) -> Box | None:
+    reg = None
+    for ly in layers:
+        g = s.region(ly)
+        if not g.is_empty():
+            reg = g if reg is None else reg | g
+    return None if reg is None else reg.bbox()
+
+
+def _span_box(x0: num, y0: num, x1: num, y1: num, size: num) -> Box | None:
+    if x1 - x0 < size or y1 - y0 < size:
+        return None
+    return box((x0, y0), (x1, y1))
+
+
+def _ring_band(cx0: num, cy0: num, cx1: num, cy1: num, bw: num) -> Region:
+    c = box((cx0, cy0), (cx1, cy1))
+    return c.grow(bw / 2) - c.shrink(bw / 2)
+
+
+# ---- Section 2: Gf180 Process Implementation Class -------------------------------------------
+class Gf180(IFC.Cmos6M, IFC.FullCmos):
+    dbu = 1 * nm
+    grid = 5 * nm                                  # OFFGRID check of the KLayout deck
+    tool_config = {"viewer": "display/gf180mcu.styles.json"}
+
+    # Public front-end and routing layers (OpenCmos, Cmos5M, Cmos6M, HasMim).
+    l_nwell = layer(21, 0)
+    l_diff = layer(22, 0)                          # COMP (diffusion and taps share one layer)
+    l_tap = l_diff
+    l_poly = layer(30, 0)                          # Poly2
+    l_nimp = layer(32, 0)                          # Nplus
+    l_pimp = layer(31, 0)                          # Pplus
+    l_m1 = layer(34, 0)                            # Metal1
+    l_m2 = layer(36, 0)                            # Metal2
+    l_m3 = layer(42, 0)                            # Metal3
+    l_m4 = layer(46, 0)                            # Metal4
+    l_m5 = layer(81, 0)                            # Metal5
+    l_m6 = layer(53, 0)                            # MetalTop (9 kA)
+    l_mtop = l_m6
+    l_mim_bot = l_m5
+    l_mim_pin = l_m6
+
+    # Private contact, via, marker, and boundary layers (hidden above pcells by E18-12).
+    l_cont = layer(33, 0)                          # Contact
+    l_v1 = layer(35, 0)                            # Via1
+    l_v2 = layer(38, 0)                            # Via2
+    l_v3 = layer(40, 0)                            # Via3
+    l_v4 = layer(41, 0)                            # Via4
+    l_v5 = layer(82, 0)                            # Via5
+    l_fusetop = layer(75, 0)                       # FuseTop (MIM top plate)
+    l_cap_mk = layer(117, 5)
+    l_sab = layer(49, 0)
+    l_res_mk = layer(110, 5)
+    l_dualgate = layer(55, 0)
+    l_v5_xtor = layer(112, 1)
+    l_pr_bndry = layer(0, 0)
+
+    # Label layers (L, 10) declared plainly on the class (GF180MCU has no separate pin purpose).
+    l_diff_lbl = layer(22, 10)
+    l_poly_lbl = layer(30, 10)
+    l_m1_lbl = layer(34, 10)
+    l_m2_lbl = layer(36, 10)
+    l_m3_lbl = layer(42, 10)
+    l_m4_lbl = layer(46, 10)
+    l_m5_lbl = layer(81, 10)
+    l_m6_lbl = layer(53, 10)
+
+    # Full back-end + conditional MIM connectivity (Via5 splits at FuseTop via stop=/within= so
+    # top-plate vias connect FuseTop<->MetalTop while off-plate vias connect Metal5<->MetalTop).
+    connectivity = connectivity(
+        conductors=[l_m1, l_m2, l_m3, l_m4, l_m5, l_fusetop, l_m6],
+        connect=[
+            connect(l_v1, l_m1, l_m2),
+            connect(l_v2, l_m2, l_m3),
+            connect(l_v3, l_m3, l_m4),
+            connect(l_v4, l_m4, l_m5),
+            connect(l_v5, l_m5, l_m6, stop=l_fusetop),
+            connect(l_v5, l_fusetop, l_m6, within=l_fusetop),
+        ],
+        pin_map={
+            l_m1_lbl: l_m1,
+            l_m2_lbl: l_m2,
+            l_m3_lbl: l_m3,
+            l_m4_lbl: l_m4,
+            l_m5_lbl: l_m5,
+            l_m6_lbl: l_m6,
+        },
+    )
+
+    # ---- Section 2a: Public & Private Design Rules -------------------------------------------
+    # Public interface minimums & spacings (OpenCmos, HasMim, HasPolyRes, HasHv).
+    diff_s = 0.28                                  # DF.3a
+    poly_s = 0.24                                  # PL.3a
+    imp_s = 0.4                                    # NP.2, PP.2
+    sc_site = 0.56                                 # gf180mcu_fd_sc_mcu7t5v0 site
+    gate_w_min = 0.22                              # DF.2a
+    gate_l_min = 0.28                              # PL.2
+    hv_gate_l_min = 0.6                            # PL.2 (NMOS 0.6, PMOS 0.5)
+    mim_w_min = 5                                  # MIMTM.8a: 25 um^2 taken as 5 um side
+    mim_bot_s = 1.2                                # MIMTM.1
+    pres_widths = ()                               # any width >= pres_w_min
+    pres_w_min = 0.8                               # PRES.1
+
+    # Private back-end stack & cut rules keyed by named Layer.
+    _metal_order = (l_m1, l_m2, l_m3, l_m4, l_m5, l_m6)
+    _metal_table = {
+        l_m1: {"w": 0.23, "s": 0.23, "area": 0.1444},   # M1.1, M1.2a, M1.3
+        l_m2: {"w": 0.28, "s": 0.28, "area": 0.1444},   # M2.1, M2.2a, M2.3
+        l_m3: {"w": 0.28, "s": 0.28, "area": 0.1444},   # M3.1, M3.2a, M3.3
+        l_m4: {"w": 0.28, "s": 0.28, "area": 0.1444},   # M4.1, M4.2a, M4.3
+        l_m5: {"w": 0.28, "s": 0.28, "area": 0.1444},   # M5.1, M5.2a, M5.3
+        l_m6: {"w": 0.44, "s": 0.46, "area": 0.5625},   # MT.1, MT.2a, MT.4 (9K)
+    }
+    _cut_by_lo = {
+        # Via1: V1.1, V1.2a/b, V1.3a/c/d, V1.4a/b/c
+        l_m1: {"ly": l_v1, "hi": l_m2, "size": 0.26, "s": 0.26, "big_s": 0.36,
+               "enc_lo": 0, "enc_lo_end": 0.06, "enc_hi": 0.01, "enc_hi_end": 0.06},
+        # Via2-Via5: Vn.1, Vn.2a/b, Vn.3b/c/d, Vn.4a/b/c
+        l_m2: {"ly": l_v2, "hi": l_m3, "size": 0.26, "s": 0.26, "big_s": 0.36,
+               "enc_lo": 0.01, "enc_lo_end": 0.06, "enc_hi": 0.01, "enc_hi_end": 0.06},
+        l_m3: {"ly": l_v3, "hi": l_m4, "size": 0.26, "s": 0.26, "big_s": 0.36,
+               "enc_lo": 0.01, "enc_lo_end": 0.06, "enc_hi": 0.01, "enc_hi_end": 0.06},
+        l_m4: {"ly": l_v4, "hi": l_m5, "size": 0.26, "s": 0.26, "big_s": 0.36,
+               "enc_lo": 0.01, "enc_lo_end": 0.06, "enc_hi": 0.01, "enc_hi_end": 0.06},
+        l_m5: {"ly": l_v5, "hi": l_m6, "size": 0.26, "s": 0.26, "big_s": 0.36,
+               "enc_lo": 0.01, "enc_lo_end": 0.06, "enc_hi": 0.01, "enc_hi_end": 0.06},
+    }
+
+    # Private device-class rules: 3.3 V Core and 5 V Hv.
+    _core = {
+        "diff_w": 0.22, "diff_s": 0.28, "tap_w": 0.22,
+        "gate_w_min": 0.22, "gate_l_min": 0.28, "poly_diff_s": 0.1,
+        "nwell_w": 0.86, "nwell_s": 0.6, "nwell_enc_pdiff": 0.43, "nwell_enc_ntap": 0.12,
+        "nwell_s_ndiff": 0.43, "nwell_s_ptap": 0.12, "nwell_s_other": 0.6,
+        "marks": (), "mark_s": 0,
+        "sc_height": 3.92, "sc_site": 0.56,
+    }
+    _hv = {
+        "diff_w": 0.3, "diff_s": 0.36, "tap_w": 0.3,
+        "gate_w_min": 0.3, "gate_l_min": 0.6, "poly_diff_s": 0.3,
+        "nwell_w": 0.86, "nwell_s": 0.74, "nwell_enc_pdiff": 0.6, "nwell_enc_ntap": 0.16,
+        "nwell_s_ndiff": 0.6, "nwell_s_ptap": 0.16, "nwell_s_other": 1.7,
+        "marks": ((l_dualgate, 0.24, 0.4, 0.7), (l_v5_xtor, 0.24, 0.4, 0.7)),
+        "mark_s": 0.24,
+        "sc_height": 3.92, "sc_site": 0.56,
+    }
+
+    # Private front-end, contact, implant, MIM, resistor, and standard-cell constants.
+    _poly_endcap = 0.22                            # PL.4
+    _cont_size = 0.22                              # CO.1
+    _cont_s = 0.25                                 # CO.2a
+    _cont_big_s = 0.28                             # CO.2b (4x4+ array)
+    _cont_diff_enc = 0.07                          # CO.4
+    _cont_poly_enc = 0.07                          # CO.3
+    _cont_gate_s = 0.15                            # CO.7
+    _pcont_diff_s = 0.17                           # CO.8
+    _m1_cont_enc = 0.005                           # CO.6
+    _m1_cont_enc_end = 0.06                        # CO.6a, CO.6b
+    _imp_enc = 0.16                                # NP.5b, PP.5b
+    _imp_enc_gate = 0.23                           # NP.5a, PP.5a
+    _imp_opp_s = 0.16                              # NP.3a, PP.3a
+    _imp_opp_gate_s = 0.32                         # NP.12, PP.12
+    _imp_w = 0.4                                   # NP.1, PP.1
+    _sd_l_min = ceil(0.07 + 0.22 + 0.15, grid)
+    _sd_inner_min = ceil(2 * 0.15 + 0.22, grid)
+
+    _mim_bot_enc = 0.6                             # MIMTM.3
+    _mim_via_enc = 0.4                             # MIMTM.4
+    _mim_via_s = 0.5                               # MIMTM.9
+    _mim_bot_via_s = 0.4                           # MIMTM.5
+    _mim_bot_via_enc = 0.4                         # MIMTM.2
+
+    _pres_s = 0.4                                  # PRES.2
+    _pres_cont_gap = 0.22                          # PRES.7
+    _pres_sab_enc = 0.28                           # PRES.6
+    _pres_pimp_enc = 0.3                           # PRES.5
+    _sc_rail_w = 0.6                               # 7-track power rails on Metal1
+
+    _ring_tap_w = ceil(max(0.22, 0.22 + 2 * 0.07), 2 * grid)
+    _ring_reach_in = 0.16                          # NP.5b / PP.5b inside edge reach
+    _ring_line = _ring_tap_w / 2
+
+    # ---- Section 2b: Rule Queries, Implant Fill, Guard-Ring Helpers, Pin Render --------------
+    def metal_rules(self, ly: Layer) -> dict:
+        if ly not in self._metal_table:
+            fail("unknown GF180MCU metal layer " + str(ly))
+        return dict(self._metal_table[ly])
+
+    def metal_space(self, ly: Layer, width: num = 0, length: num = 0) -> num:
+        # M1.2b-M5.2b: 0.3 to wide metal (width > 10 um and length > 10 um).
+        if width > 10 and length > 10 and ly != self.l_m6:
+            return 0.3
+        return self.metal_rules(ly)["s"]
+
+    def fill_nimp(self, area: Box) -> Region:
+        """Fill Nplus inside `area`, keeping NP.3a (p+ COMP), NP.12 (p+ gates), NP.1, NP.2."""
+        hull = region(self.l_nimp, window=area).bbox()
+        if hull is None:
+            return region()
+        win = area.grow(max(self._imp_opp_s, self._imp_opp_gate_s, self.imp_s))
+        have = region(self.l_nimp, window=win)
+        other = region(self.l_pimp, window=win)
+        act = region(self.l_diff, window=win) & other
+        gates = act & region(self.l_poly, window=win)
+        keep_out = other | act.grow(self._imp_opp_s) | gates.grow(self._imp_opp_gate_s)
+        fill = (region(hull) & area) - keep_out
+        d: num = (self._imp_w - GRID) / 2
+        add = ((have | fill).shrink(d).grow(d) & fill) - have
+        if add.is_empty():
+            return add
+        done = have | add
+        if done.min_width(grid=GRID, rounding="floor") < self._imp_w:
+            fail("fill_nimp: Nplus narrower than minimum width")
+        s = done.min_space(grid=GRID, rounding="floor")
+        if s is not None and s < self.imp_s:
+            fail("fill_nimp: Nplus closer than minimum spacing")
+        place(add, layer=self.l_nimp)
+        return add
+
+    def fill_pimp(self, area: Box) -> Region:
+        """Fill Pplus inside `area`, keeping PP.3a (n+ COMP), PP.12 (n+ gates), PP.1, PP.2."""
+        hull = region(self.l_pimp, window=area).bbox()
+        if hull is None:
+            return region()
+        win = area.grow(max(self._imp_opp_s, self._imp_opp_gate_s, self.imp_s))
+        have = region(self.l_pimp, window=win)
+        other = region(self.l_nimp, window=win)
+        act = region(self.l_diff, window=win) & other
+        gates = act & region(self.l_poly, window=win)
+        keep_out = other | act.grow(self._imp_opp_s) | gates.grow(self._imp_opp_gate_s)
+        fill = (region(hull) & area) - keep_out
+        d: num = (self._imp_w - GRID) / 2
+        add = ((have | fill).shrink(d).grow(d) & fill) - have
+        if add.is_empty():
+            return add
+        done = have | add
+        if done.min_width(grid=GRID, rounding="floor") < self._imp_w:
+            fail("fill_pimp: Pplus narrower than minimum width")
+        s = done.min_space(grid=GRID, rounding="floor")
+        if s is not None and s < self.imp_s:
+            fail("fill_pimp: Pplus closer than minimum spacing")
+        place(add, layer=self.l_pimp)
+        return add
+
+    def ring_margin(self, route_layers: tuple = ()) -> num:
+        ms: num = max([self._metal_table[self.l_m1]["s"]]
+                      + [self.metal_rules(ly)["s"] for ly in route_layers])
+        return max(self.diff_s, self.poly_s, self._imp_opp_gate_s, ms)
+
+    def ring_pair_gap(self, route_layers: tuple = ()) -> num:
+        ms: num = max([self._metal_table[self.l_m1]["s"]]
+                      + [self.metal_rules(ly)["s"] for ly in route_layers])
+        sep: num = ceil(max(2 * self._imp_enc,
+                            self._core["nwell_enc_ntap"] + self._core["nwell_s_ptap"],
+                            self.diff_s, ms), self.grid)
+        return 2 * (self._ring_reach_in + self._ring_tap_w) + sep
+
+    def ring_fits(self, ring_handle: Placement, devices: tuple, margin: num) -> None:
+        free = region(ring_handle.anchors["free"])
+        for h in devices:
+            if not (region(h.bbox().grow(margin)) - free).is_empty():
+                fail("placed device does not fit inside guard ring free area")
+
+    def hv_pair_offset(self, core_cell: Structure, hv_cell: Structure) -> num:
+        need: num = core_cell.bbox().x1 - hv_cell.bbox().x0
+        na = _xspan(core_cell, [self.l_nwell])
+        nb = _xspan(hv_cell, [self.l_nwell])
+        if na is not None and nb is not None:
+            need = max(need, na.x1 + max(self._core["nwell_s_other"], self._hv["nwell_s_other"]) - nb.x0)
+        da = _xspan(core_cell, [self.l_diff])
+        if da is not None:
+            for ly in (self.l_dualgate, self.l_v5_xtor):
+                m = _xspan(hv_cell, [ly])
+                if m is not None:
+                    need = max(need, da.x1 + self._hv["mark_s"] - m.x0)
+        return need
+
+    def render_pin(self, p):
+        lbl_ly = p.layer
+        if p.layer == self.l_m1:
+            lbl_ly = self.l_m1_lbl
+        elif p.layer == self.l_m2:
+            lbl_ly = self.l_m2_lbl
+        elif p.layer == self.l_m3:
+            lbl_ly = self.l_m3_lbl
+        elif p.layer == self.l_m4:
+            lbl_ly = self.l_m4_lbl
+        elif p.layer == self.l_m5:
+            lbl_ly = self.l_m5_lbl
+        elif p.layer == self.l_m6:
+            lbl_ly = self.l_m6_lbl
+        elif p.layer == self.l_poly:
+            lbl_ly = self.l_poly_lbl
+        elif p.layer == self.l_diff:
+            lbl_ly = self.l_diff_lbl
+        if p.shape is not None:
+            place(p.shape, layer=p.layer)
+        if p.label_pos is not None:
+            place(text(p.label_pos, p.name), layer=lbl_ly)
+
+    # ---- Section 2c: MOS & Abutted MOS Strip Generators --------------------------------------
+    def _sd_contacts(self, regions: list, y0: num, w: num) -> list:
+        size: num = self._cont_size
+        last: int = len(regions) - 1
+        out = []
+        for j in range(len(regions)):
+            a, b = regions[j]
+            if j == 0:
+                cx0: num = b - self._cont_gate_s - size
+            elif j == last:
+                cx0 = a + self._cont_gate_s
+            else:
+                cx0 = a + floor((b - a - size) / 2, GRID)
+            col = box((cx0, y0 + self._cont_diff_enc), (cx0 + size, y0 + w - self._cont_diff_enc))
+            cs = _cut_boxes_gf(col, size, self._cont_s, self._cont_big_s)
+            if len(cs) == 0:
+                fail("W too small for a source/drain contact")
+            m1 = _legal_pad(self._metal_table[self.l_m1],
+                            _bbox_of(cs).grow(self._m1_cont_enc, self._m1_cont_enc_end), True)
+            out.append({"cont": cs, "m1": m1})
+        return out
+
+    def _sd_columns(self, w: num, regions: list) -> list:
+        return [R.add(R.add({}, self.l_m1, c["m1"]), self.l_cont, *c["cont"])
+                for c in self._sd_contacts(regions, 0, w)]
+
+    def _gate_strap(self, xs: list, l: num, yc: num) -> dict:
+        size: num = self._cont_size
+        gx0: num = xs[0]
+        gx1: num = xs[-1] + l
+        need: num = size + 2 * self._cont_poly_enc
+        if gx1 - gx0 < need:
+            d: num = ceil((need - (gx1 - gx0)) / 2, GRID)
+            gx0 = gx0 - d
+            gx1 = gx1 + d
+        bar = box((gx0, yc - self._cont_poly_enc), (gx1, yc + size + self._cont_poly_enc))
+        cs = _cut_boxes_gf(bar.shrink(self._cont_poly_enc, self._cont_poly_enc),
+                           size, self._cont_s, self._cont_big_s)
+        m1 = _legal_pad(self._metal_table[self.l_m1],
+                        _bbox_of(cs).grow(self._m1_cont_enc_end, self._m1_cont_enc), False)
+        return R.add(R.add(R.add({}, self.l_m1, m1), self.l_cont, *cs), self.l_poly, bar)
+
+    def _clear_strap(self, sd: list, xs: list, l: num, yc: num) -> dict:
+        g = self._gate_strap(xs, l, yc)
+        sp: num = self._metal_table[self.l_m1]["s"]
+        for _ in range(4):
+            gb = R.bbox(g, self.l_m1)
+            worst: num = 0
+            for p in sd:
+                sb = R.bbox(p, self.l_m1)
+                if sb.x1 > gb.x0 and sb.x0 < gb.x1:
+                    worst = max(worst, sb.y1 + sp - gb.y0)
+            if worst <= 0:
+                break
+            yc = yc + ceil(worst, GRID)
+            g = self._gate_strap(xs, l, yc)
+        return g
+
+    def _draw_mos(self, cls_r: dict, is_pmos: bool, w: num, l: num, nf: int, gate: str,
+                  sd_l: num | None, sd_inner: num | None) -> None:
+        if gate not in ("t", "b", "tb", "none"):
+            fail("gate must be 't', 'b', 'tb', or 'none'")
+        if w < cls_r["gate_w_min"] or l < cls_r["gate_l_min"] or nf < 1:
+            fail("W, L or nf below GF180MCU minimum")
+        xs, ld, regions = _sd_regions(self._sd_l_min if sd_l is None else sd_l, l, nf,
+                                      self._sd_inner_min if sd_inner is None else sd_inner)
+        sd = self._sd_columns(w, regions)
+        dbox = box((0, 0), (ld, w))
+        yc0: num = max(self._pcont_diff_s, cls_r["poly_diff_s"] + self._cont_poly_enc)
+        dev = R.add(R.merged(*sd), self.l_diff, dbox)
+        g_pins = []
+        if gate == "none":
+            dev = R.add(dev, self.l_poly,
+                        *[box((x, -self._poly_endcap), (x + l, w + self._poly_endcap)) for x in xs])
+        elif gate == "tb":
+            gt = self._clear_strap(sd, xs, l, w + ceil(yc0, GRID))
+            gb = _flip(gt, w, "b")
+            dev = R.merged(dev, gt, gb)
+            dev = R.add(dev, self.l_poly,
+                        *[box((x, R.bbox(gb, self.l_poly).y1), (x + l, R.bbox(gt, self.l_poly).y0)) for x in xs])
+            g_pins = [R.bbox(gt, self.l_m1), R.bbox(gb, self.l_m1)]
+        else:
+            g = self._clear_strap(sd, xs, l, w + ceil(yc0, GRID))
+            dev = R.merged(dev, g)
+            dev = R.add(dev, self.l_poly,
+                        *[box((x, -self._poly_endcap), (x + l, R.bbox(g, self.l_poly).y0)) for x in xs])
+            g_pins = [R.bbox(_flip(g, w, gate), self.l_m1)]
+        imp_ly = self.l_pimp if is_pmos else self.l_nimp
+        dev = R.add(dev, imp_ly, dbox.grow(self._imp_enc, self._imp_enc_gate))
+        nwells = []
+        if is_pmos:
+            nw = _widen(dbox.grow(cls_r["nwell_enc_pdiff"]), cls_r["nwell_w"])
+            dev = R.add(dev, self.l_nwell, nw)
+            nwells = [nw]
+        for b, ly in _mark_boxes(cls_r, [dbox], [R.bbox(dev, self.l_poly)], nwells):
+            dev = R.add(dev, ly, b)
+        flip_side: str = "b" if gate == "b" else "t"
+        R.place_rec(_flip(dev, w, flip_side))
+        for gp in g_pins:
+            place(pin("g", layer=self.l_m1, shape=gp))
+        for j in range(len(sd)):
+            place(pin("s" if j % 2 == 0 else "d", layer=self.l_m1,
+                      shape=R.bbox(_flip(sd[j], w, flip_side), self.l_m1)))
+
+    def _single_gate_head(self, x: num, l: num, yc: num) -> dict:
+        size: num = self._cont_size
+        cx0: num = floor(x + (l - size) / 2, GRID)
+        pc = box((cx0, yc), (cx0 + size, yc + size))
+        head = box((min(x, pc.x0 - self._cont_poly_enc), pc.y0 - self._cont_poly_enc),
+                   (max(x + l, pc.x1 + self._cont_poly_enc), pc.y1 + self._cont_poly_enc))
+        # Square 0.38 x 0.38 um Metal1 pad (area 0.1444 >= M1.3) cleanly encloses Contact and Via1.
+        m1_pad = pc.grow(0.08)
+        return R.add(R.add(R.add({}, self.l_m1, m1_pad), self.l_cont, pc), self.l_poly, head)
+
+    def _draw_strip(self, is_pmos: bool, w: num, l: num, nf: int, gate: str,
+                    sd_l: num | None, sd_inner: num | None) -> None:
+        if w < self.gate_w_min or l < self.gate_l_min or nf < 1:
+            fail("W, L or nf below GF180MCU core minimum")
+        if gate == "t" or gate == "b":
+            sides = [gate] * nf
+        elif len(gate) == nf:
+            sides = list(gate.elems())
+            for s in sides:
+                if s != "t" and s != "b":
+                    fail("strip gate sides must be 't' or 'b'")
+        else:
+            fail("strip gate must be 't', 'b', or a length-nf string of 't'/'b'")
+        xs, ld, regions = _sd_regions(self._sd_l_min if sd_l is None else sd_l, l, nf,
+                                      self._sd_inner_min if sd_inner is None else sd_inner)
+        sd = self._sd_columns(w, regions)
+        yc: num = w + ceil(max(self._pcont_diff_s, self._core["poly_diff_s"] + self._cont_poly_enc), GRID)
+        sp_m1: num = self._metal_table[self.l_m1]["s"]
+        heads = []
+        for _ in range(4):
+            heads = [self._single_gate_head(xs[i], l, yc) for i in range(nf)]
+            worst: num = 0
+            for h in heads:
+                hb = R.bbox(h, self.l_m1)
+                for p in sd:
+                    sb = R.bbox(p, self.l_m1)
+                    if sb.x1 + sp_m1 > hb.x0 and sb.x0 - sp_m1 < hb.x1:
+                        worst = max(worst, sb.y1 + sp_m1 - hb.y0)
+            if worst <= 0:
+                break
+            yc = yc + ceil(worst, GRID)
+        check_layers = (
+            (self.l_poly, self.poly_s, "poly"),
+            (self.l_cont, self._cont_s, "contact"),
+            (self.l_m1, sp_m1, "Metal1"),
+        )
+        for side in ("t", "b"):
+            idxs = [i for i in range(nf) if sides[i] == side]
+            for k in range(len(idxs) - 1):
+                ia: int = idxs[k]
+                ib: int = idxs[k + 1]
+                for ly, sp, tag in check_layers:
+                    gap: num = R.bbox(heads[ib], ly).x0 - R.bbox(heads[ia], ly).x1
+                    if gap < sp:
+                        fail("adjacent same-side strip gates g" + str(ia) + "/g" + str(ib)
+                             + " violate " + tag + " spacing (" + str(gap) + " < " + str(sp)
+                             + "); alternate gate sides or widen L / sd_inner")
+        dbox = box((0, 0), (ld, w))
+        rec = R.add(R.merged(*sd), self.l_diff, dbox)
+        g_flipped = []
+        for i in range(nf):
+            head_poly = R.bbox(heads[i], self.l_poly)
+            fg = R.add(heads[i], self.l_poly, box((xs[i], -self._poly_endcap), (xs[i] + l, head_poly.y0)))
+            fl = _flip(fg, w, sides[i])
+            g_flipped.append(fl)
+            rec = R.merged(rec, fl)
+        if is_pmos:
+            rec = R.add(rec, self.l_pimp, dbox.grow(self._imp_enc, self._imp_enc_gate))
+            rec = R.add(rec, self.l_nwell, _widen(dbox.grow(self._core["nwell_enc_pdiff"]), self._core["nwell_w"]))
+        else:
+            rec = R.add(rec, self.l_nimp, dbox.grow(self._imp_enc, self._imp_enc_gate))
+        R.place_rec(rec)
+        for i in range(nf):
+            place(pin("g" + str(i), layer=self.l_m1, shape=R.bbox(g_flipped[i], self.l_m1)))
+            anchor("f" + str(i), (xs[i] + l / 2, w / 2))
+        for j in range(len(sd)):
+            place(pin("sd" + str(j), layer=self.l_m1, shape=R.bbox(sd[j], self.l_m1)))
+        anchor("axis", (ld / 2, w / 2))
+
+    @cell(name="nmos_w{name_num(w)}_l{name_num(l)}_f{nf}{gate}{_sd_name(sd_l, sd_inner)}")
+    def NMOS(self, w: num, l: num, nf: int = 1, gate: str = "t",
+             sd_l: num | None = None, sd_inner: num | None = None) -> Structure:
+        """nfet_03v3 core NMOS."""
+        self._draw_mos(self._core, False, w, l, nf, gate, sd_l, sd_inner)
+
+    @cell(name="pmos_w{name_num(w)}_l{name_num(l)}_f{nf}{gate}{_sd_name(sd_l, sd_inner)}")
+    def PMOS(self, w: num, l: num, nf: int = 1, gate: str = "t",
+             sd_l: num | None = None, sd_inner: num | None = None) -> Structure:
+        """pfet_03v3 core PMOS with its own minimum n-well."""
+        self._draw_mos(self._core, True, w, l, nf, gate, sd_l, sd_inner)
+
+    @cell(name="nmos_w{name_num(w)}_l{name_num(l)}_f{nf}{gate}{_sd_name(sd_l, sd_inner)}_hv")
+    def NMOS_HV(self, w: num, l: num, nf: int = 1, gate: str = "t",
+                sd_l: num | None = None, sd_inner: num | None = None) -> Structure:
+        """nfet_05v0 5 V NMOS under Dualgate and V5_XTOR."""
+        self._draw_mos(self._hv, False, w, l, nf, gate, sd_l, sd_inner)
+
+    @cell(name="pmos_w{name_num(w)}_l{name_num(l)}_f{nf}{gate}{_sd_name(sd_l, sd_inner)}_hv")
+    def PMOS_HV(self, w: num, l: num, nf: int = 1, gate: str = "t",
+                sd_l: num | None = None, sd_inner: num | None = None) -> Structure:
+        """pfet_05v0 5 V PMOS under Dualgate and V5_XTOR with its own minimum n-well."""
+        self._draw_mos(self._hv, True, w, l, nf, gate, sd_l, sd_inner)
+
+    @cell(name="nstrip_{arg_hash()}")
+    def NMOS_STRIP(self, w: num, l: num, nf: int, gate: str = "t",
+                   sd_l: num | None = None, sd_inner: num | None = None) -> Structure:
+        """Abutted core NMOS strip with independent l_m1 gate and S/D pins."""
+        self._draw_strip(False, w, l, nf, gate, sd_l, sd_inner)
+
+    @cell(name="pstrip_{arg_hash()}")
+    def PMOS_STRIP(self, w: num, l: num, nf: int, gate: str = "t",
+                   sd_l: num | None = None, sd_inner: num | None = None) -> Structure:
+        """Abutted core PMOS strip with independent l_m1 gate and S/D pins."""
+        self._draw_strip(True, w, l, nf, gate, sd_l, sd_inner)
+
+    # ---- Section 2d: Tap & Guard-Ring Generators ---------------------------------------------
+    def _m1_band_w(self) -> num:
+        return max(self._cont_size + 2 * self._m1_cont_enc, self._metal_table[self.l_m1]["w"])
+
+    def _tap_end_enc(self) -> num:
+        return max(self._cont_diff_enc, self._m1_cont_enc_end)
+
+    def _strip_metal(self, l: num, h: num) -> Box:
+        ch: num = self._cont_size / 2
+        ee: num = self._tap_end_enc()
+        for c in _cut_boxes_gf(box((ee, h - ch), (l - ee, h + ch)),
+                               self._cont_size, self._cont_s, self._cont_big_s):
+            place(c, layer=self.l_cont)
+        bw: num = self._m1_band_w()
+        top = box((0, h - bw / 2), (l, h + bw / 2))
+        place(top, layer=self.l_m1)
+        return top
+
+    def _draw_tap(self, cls_r: dict, is_ntap: bool, l: num) -> None:
+        tw: num = ceil(max(cls_r["tap_w"], self._cont_size + 2 * self._cont_diff_enc), 2 * GRID)
+        strip = box((0, 0), (l, tw))
+        place(strip, layer=self.l_tap)
+        place(strip.grow(self._imp_enc), layer=self.l_nimp if is_ntap else self.l_pimp)
+        nwells = []
+        if is_ntap:
+            nw = strip.grow(max(cls_r["nwell_enc_ntap"], ceil((cls_r["nwell_w"] - tw) / 2, GRID)))
+            place(nw, layer=self.l_nwell)
+            nwells = [nw]
+        for b, ly in _mark_boxes(cls_r, [strip], [], nwells):
+            place(b, layer=ly)
+        place(pin("b", layer=self.l_m1, shape=self._strip_metal(l, tw / 2)))
+
+    def _outline_cuts(self, pts: list) -> list:
+        size: num = self._cont_size
+        space: num = self._cont_s
+        h: num = size / 2
+        ee: num = self._tap_end_enc()
+        out = []
+        n: int = len(pts)
+        for i in range(n):
+            p = pts[i]
+            q = pts[(i + 1) % n]
+            if p[1] == q[1]:
+                a = _span_box(min(p[0], q[0]) - h + ee, p[1] - h,
+                              max(p[0], q[0]) + h - ee, p[1] + h, size)
+            else:
+                a = _span_box(p[0] - h, min(p[1], q[1]) + h + space,
+                              p[0] + h, max(p[1], q[1]) - h - space, size)
+            out = out + _cut_boxes_gf(a, size, space, self._cont_big_s)
+        return out
+
+    def _ring_base(self, w: num, h: num, imp_ly: Layer) -> None:
+        tw: num = self._ring_tap_w
+        half: num = self._ring_line
+        cx0, cy0, cx1, cy1 = -half, -half, w + half, h + half
+        place(_ring_band(cx0, cy0, cx1, cy1, tw), layer=self.l_tap)
+        inner = box((0, 0), (w, h))
+        place(inner.grow(tw + self._imp_enc) - region(inner).shrink(self._ring_reach_in), layer=imp_ly)
+        pts = [(cx0, cy0), (cx1, cy0), (cx1, cy1), (cx0, cy1)]
+        for c in self._outline_cuts(pts):
+            place(c, layer=self.l_cont)
+        m1_bw: num = self._m1_band_w()
+        band = _ring_band(cx0, cy0, cx1, cy1, m1_bw)
+        place(band, layer=self.l_m1)
+        place(pin("b", layer=self.l_m1, shape=band))
+        anchor("free", inner.shrink(self._ring_reach_in))
+        anchor("line", box((cx0, cy0), (cx1, cy1)))
+        anchor("band_path", path(pts + [pts[0]], width=m1_bw, pathtype=2))
+
+    def _ring_around(self, area: Box | Region, imp_ly: Layer):
+        cs = region(area).contours()
+        if len(cs) != 1 or len(cs[0][1]) != 0:
+            fail("a guard ring goes around one area without holes")
+        tw: num = self._ring_tap_w
+        inner = area.grow(self._ring_reach_in)
+        line = inner.grow(self._ring_line)
+        tap = inner.grow(tw) - inner
+        gap = tap.min_space(grid=GRID, rounding="floor")
+        if gap is not None and gap < self.diff_s:
+            fail("the area has a notch too narrow for a guard ring")
+        place(tap, layer=self.l_tap)
+        place(inner.grow(tw + self._imp_enc) - area, layer=imp_ly)
+        pts = list(region(line).contours()[0][0])
+        for c in self._outline_cuts(pts):
+            place(c, layer=self.l_cont)
+        m1_bw: num = self._m1_band_w()
+        band = line.grow(m1_bw / 2) - line.shrink(m1_bw / 2)
+        place(band, layer=self.l_m1)
+        place(pin("b", layer=self.l_m1, shape=band))
+        anchor("free", area)
+        anchor("line", line if type(area) == "box" else polygon(pts))
+        anchor("band_path", path(pts + [pts[0]], width=m1_bw, pathtype=2))
+        return inner
+
+    @cell(name="tap_p_{name_num(l)}", check_flatten=True)
+    def PTAP(self, l: num) -> Structure:
+        self._draw_tap(self._core, False, l)
+
+    @cell(name="tap_n_{name_num(l)}", check_flatten=True)
+    def NTAP(self, l: num) -> Structure:
+        self._draw_tap(self._core, True, l)
+
+    @cell(name="tap_p_{name_num(l)}_hv", check_flatten=True)
+    def PTAP_HV(self, l: num) -> Structure:
+        self._draw_tap(self._hv, False, l)
+
+    @cell(name="tap_n_{name_num(l)}_hv", check_flatten=True)
+    def NTAP_HV(self, l: num) -> Structure:
+        self._draw_tap(self._hv, True, l)
+
+    @cell(name="ring_p_{name_num(w)}x{name_num(h)}", check_flatten=True)
+    def PRING(self, w: num, h: num) -> Structure:
+        self._ring_base(w, h, self.l_pimp)
+
+    @cell(name="ring_n_{name_num(w)}x{name_num(h)}", check_flatten=True)
+    def NRING(self, w: num, h: num) -> Structure:
+        self._ring_base(w, h, self.l_nimp)
+        place(box((0, 0), (w, h)).grow(self._ring_tap_w + self._core["nwell_enc_ntap"]), layer=self.l_nwell)
+
+    @cell(name="ring_pa_{arg_hash()}", check_flatten=True)
+    def PRING_AROUND(self, area: Box | Region) -> Structure:
+        self._ring_around(area, self.l_pimp)
+
+    @cell(name="ring_na_{arg_hash()}", check_flatten=True)
+    def NRING_AROUND(self, area: Box | Region) -> Structure:
+        inner = self._ring_around(area, self.l_nimp)
+        place(inner.grow(self._ring_tap_w + self._core["nwell_enc_ntap"]), layer=self.l_nwell)
+
+    # ---- Section 2e: MIM, Poly Resistor, Standard-Cell Inverter, Via Generators --------------
+    @cell(name="mim_{name_num(w)}x{name_num(h)}", check_flatten=True)
+    def MIM(self, w: num, h: num) -> Structure:
+        """MIM option B (FuseTop between Metal5 and MetalTop, marked by CAP_MK)."""
+        if w < self.mim_w_min or h < self.mim_w_min:
+            fail("MIM plate below GF180MCU minimum width")
+        e = self._cut_by_lo[self.l_mim_bot]
+        size: num = e["size"]
+        top = box((0, 0), (w, h))
+        place(top, layer=self.l_fusetop)
+        place(top, layer=self.l_cap_mk)
+        tv = _cut_boxes_gf(top.shrink(self._mim_via_enc), size, e["s"], e["big_s"], self._mim_via_s)
+        if len(tv) == 0:
+            fail("MIM top plate too small for a via")
+        for c in tv:
+            place(c, layer=e["ly"])
+        up: num = max(e["enc_hi"], e["enc_hi_end"])
+        top_pad = _legal_pad(self._metal_table[self.l_mim_pin], _bbox_of(tv).grow(up), True)
+        place(top_pad, layer=self.l_mim_pin)
+        sp: num = self.metal_space(self.l_mim_pin, min(top_pad.width, top_pad.height),
+                                   max(top_pad.width, top_pad.height))
+        x0: num = ceil(max(w + self._mim_bot_via_s, top_pad.x1 + sp + up), GRID)
+        bv = _cut_boxes_gf(box((x0, 0), (x0 + size, h)), size, e["s"], e["big_s"])
+        for c in bv:
+            place(c, layer=e["ly"])
+        bb = _bbox_of(bv)
+        bot_pad = _legal_pad(self._metal_table[self.l_mim_pin], bb.grow(up), True)
+        place(bot_pad, layer=self.l_mim_pin)
+        plate = top.grow(self._mim_bot_enc) | bb.grow(max(self._mim_bot_via_enc, e["enc_lo"]))
+        place(plate.bbox(), layer=self.l_mim_bot)
+        place(pin("top", layer=self.l_mim_pin, shape=top_pad))
+        place(pin("bot", layer=self.l_mim_pin, shape=bot_pad))
+        assert_isolated(name="mim_plates")
+
+    def _pres_head(self, x0: num, w: num, y0: num, up: bool) -> dict:
+        ca: num = self._cont_size
+        yc: num = y0 + self._pres_cont_gap if up else y0 - self._pres_cont_gap - ca
+        e: num = self._cont_poly_enc
+        area = box((x0 + e, yc), (x0 + w - e, yc + ca))
+        cnt: int = floor((area.width - ca) / (ca + self._cont_s)) + 1 if area.width >= ca else 0
+        if cnt < 1:
+            fail("resistor body too narrow for a head contact")
+        span: num = cnt * ca + (cnt - 1) * self._cont_s
+        cx: num = area.x0 + floor((area.width - span) / 2, GRID)
+        cs = [box((cx + i * (ca + self._cont_s), yc),
+                  (cx + i * (ca + self._cont_s) + ca, yc + ca)) for i in range(cnt)]
+        pad = _legal_pad(self._metal_table[self.l_m1],
+                         _bbox_of(cs).grow(self._m1_cont_enc_end, self._m1_cont_enc), False)
+        return R.add(R.add({}, self.l_m1, pad), self.l_cont, *cs)
+
+    @cell(name="pres_w{name_num(w)}_l{name_num(l)}_n{n}", check_flatten=True)
+    def PRES(self, w: num, l: num, n: int = 1) -> Structure:
+        """ppolyf_u unsalicided p+ poly resistor under SAB, marked by RES_MK."""
+        if w < self.pres_w_min or n < 1:
+            fail("resistor width below minimum or non-positive segment count")
+        head: num = self._pres_cont_gap + self._cont_size + self._cont_poly_enc
+        pitch: num = w + self._pres_s
+        heads = []
+        for i in range(n):
+            x0: num = i * pitch
+            body = box((x0, 0), (x0 + w, l))
+            place(box((x0, -head), (x0 + w, l + head)), layer=self.l_poly)
+            place(body, layer=self.l_res_mk)
+            place(body.grow(self._pres_sab_enc, 0), layer=self.l_sab)
+            pair = [R.place_rec(self._pres_head(x0, w, 0, False)),
+                    R.place_rec(self._pres_head(x0, w, l, True))]
+            heads.append([R.bbox(h, self.l_m1) for h in pair])
+        poly = box((0, -head), ((n - 1) * pitch + w, l + head))
+        place(poly.grow(self._pres_pimp_enc), layer=self.l_pimp)
+        for i in range(n - 1):
+            end: int = 1 if i % 2 == 0 else 0
+            place((heads[i][end] | heads[i + 1][end]).bbox(), layer=self.l_m1)
+        place(pin("a", layer=self.l_m1, shape=heads[0][0]))
+        place(pin("b", layer=self.l_m1, shape=heads[n - 1][0 if n % 2 == 0 else 1]))
+
+    def _draw_inv(self, cls_r: dict, is_hv: bool, nf: int) -> None:
+        H: num = cls_r["sc_height"]
+        if nf < 1 or nf > 2:
+            fail("INV supports nf = 1 or 2")
+        tw: num = ceil(max(cls_r["tap_w"], self._cont_size + 2 * self._cont_diff_enc), 2 * GRID)
+        s0: num = self._metal_table[self.l_m1]["s"]
+        size: num = self._cont_size
+        sep: num = max(cls_r["diff_s"], self._imp_enc + self._imp_enc_gate,
+                       self._imp_opp_s + self._imp_enc_gate, self._imp_enc + self._imp_opp_s,
+                       self._imp_enc + self._imp_opp_gate_s, self._poly_endcap + cls_r["poly_diff_s"])
+        yn0: num = ceil(tw / 2 + sep, GRID)
+        yp1: num = H - yn0
+        over: num = max(0, self._m1_cont_enc_end - self._cont_diff_enc)
+        below: num = max(self._pcont_diff_s, cls_r["poly_diff_s"] + self._cont_poly_enc,
+                         over + s0 + self._m1_cont_enc)
+        above: num = below
+        gap: num = ceil(max(below + size + above, cls_r["nwell_s_ndiff"] + cls_r["nwell_enc_pdiff"]), GRID)
+        avail: num = yp1 - yn0 - gap
+        wn: num = floor(avail * 2 / 5, GRID)
+        wp: num = avail - wn
+        if wn < cls_r["gate_w_min"] or wp < cls_r["gate_w_min"]:
+            fail("sc_height leaves no room for minimum devices")
+        yn1: num = yn0 + wn
+        yp0: num = yp1 - wp
+        yc: num = yn1 + ceil(below, GRID) + floor((gap - ceil(below, GRID) - size - above) / 2, GRID)
+
+        l: num = cls_r["gate_l_min"]
+        xs, ld, regions = _sd_regions(self._sd_l_min, l, nf, self._sd_inner_min)
+        ncol = self._sd_contacts(regions, yn0, wn)
+        pcol = self._sd_contacts(regions, yp0, wp)
+        pad = _legal_pad(self._metal_table[self.l_m1],
+                         box((0, yc - self._m1_cont_enc),
+                             (size + 2 * self._m1_cont_enc_end, yc + size + self._m1_cont_enc)),
+                         False)
+        pad = pad.moved(ncol[1]["m1"].x0 - s0 - pad.x1, 0)
+        pc = box((pad.x1 - self._m1_cont_enc_end - size, yc), (pad.x1 - self._m1_cont_enc_end, yc + size))
+        head = pc.grow(self._cont_poly_enc, self._cont_poly_enc)
+        bar = box((min(head.x0, xs[0]), head.y0), (max(head.x1, xs[-1] + l), head.y1))
+
+        left: num = min(-cls_r["diff_s"] / 2, head.x0 - self.poly_s / 2, pad.x0 - s0 / 2)
+        right: num = max(ld + cls_r["diff_s"] / 2, pcol[-1]["m1"].x1 + s0 / 2)
+        W: num = ceil((right - left) / cls_r["sc_site"]) * cls_r["sc_site"]
+        xo: num = ceil(-left, GRID) + floor((W - (right - left)) / 2, GRID)
+
+        ndiff = box((xo, yn0), (xo + ld, yn1))
+        pdiff = box((xo, yp0), (xo + ld, yp1))
+        place(ndiff, layer=self.l_diff)
+        place(pdiff, layer=self.l_diff)
+        poly = region(bar.moved(xo, 0))
+        for x in xs:
+            poly = poly | region(box((xo + x, yn0 - self._poly_endcap), (xo + x + l, yp1 + self._poly_endcap)))
+        place(poly, layer=self.l_poly)
+        place(pc.moved(xo, 0), layer=self.l_cont)
+        e: num = self._imp_enc
+        ix0: num = min(0, xo - e)
+        ix1: num = max(W, xo + ld + e)
+        place(box((ix0, yn0 - self._imp_enc_gate), (ix1, yn1 + self._imp_enc_gate)), layer=self.l_nimp)
+        place(box((ix0, yp0 - self._imp_enc_gate), (ix1, yp1 + self._imp_enc_gate)), layer=self.l_pimp)
+        place(box((ix0, -tw / 2 - e), (ix1, tw / 2 + e)), layer=self.l_pimp)
+        place(box((ix0, H - tw / 2 - e), (ix1, H + tw / 2 + e)), layer=self.l_nimp)
+        nwe: num = cls_r["nwell_enc_pdiff"]
+        nw_top: num = H + max(tw / 2 + cls_r["nwell_enc_ntap"], nwe)
+        nw_bot: num = ceil(yn1 + cls_r["nwell_s_ndiff"], GRID)
+        if nw_bot > yp0 - nwe:
+            fail("no room for the n-well edge")
+        nwell = box((-nwe, nw_bot), (W + nwe, nw_top))
+        place(nwell, layer=self.l_nwell)
+
+        inset: num = ceil(cls_r["diff_s"] / 2, GRID)
+        if is_hv:
+            place(self.PTAP_HV(W - 2 * inset), x=inset, y=-tw / 2)
+            place(self.NTAP_HV(W - 2 * inset), x=inset, y=H - tw / 2)
+        else:
+            place(self.PTAP(W - 2 * inset), x=inset, y=-tw / 2)
+            place(self.NTAP(W - 2 * inset), x=inset, y=H - tw / 2)
+        taps = [box((inset, y - tw / 2), (W - inset, y + tw / 2)) for y in (0, H)]
+        for b, ly in _mark_boxes(cls_r, [ndiff, pdiff] + taps, [poly.bbox()], [nwell]):
+            place(b, layer=ly)
+
+        for col in ncol + pcol:
+            for c in col["cont"]:
+                place(c.moved(xo, 0), layer=self.l_cont)
+        for j in range(len(regions)):
+            nl = ncol[j]["m1"].moved(xo, 0)
+            pl = pcol[j]["m1"].moved(xo, 0)
+            if j % 2 == 0:
+                place(box((nl.x0, 0), (nl.x1, nl.y1)), layer=self.l_m1)
+                place(box((pl.x0, pl.y0), (pl.x1, H)), layer=self.l_m1)
+            else:
+                place(box((nl.x0, nl.y0), (nl.x1, pl.y1)), layer=self.l_m1)
+        gpad = pad.moved(xo, 0)
+        place(gpad, layer=self.l_m1)
+        for y in (0, H):
+            place(box((0, y - self._sc_rail_w / 2), (W, y + self._sc_rail_w / 2)), layer=self.l_m1)
+
+        set_bbox(box((0, 0), (W, H)))
+        place(box((0, 0), (W, H)), layer=self.l_pr_bndry)
+        out = ncol[1]["m1"].moved(xo, 0)
+        yshape = box((out.x0, out.y0), (out.x1, pcol[1]["m1"].y1))
+        place(pin("A", layer=self.l_m1, shape=gpad,
+                  label_pos=(floor(gpad.cx, GRID), floor(gpad.cy, GRID)), direction="input"))
+        place(pin("Y", layer=self.l_m1, shape=yshape,
+                  label_pos=(floor(yshape.cx, GRID), floor(yc + size / 2, GRID)), direction="output"))
+        rw: num = self._sc_rail_w / 2
+        place(pin("VDD", layer=self.l_m1, shape=box((0, H - rw), (W, H + rw)),
+                  label_pos=(floor(W / 2, GRID), H), use="power"))
+        place(pin("VSS", layer=self.l_m1, shape=box((0, -rw), (W, rw)),
+                  label_pos=(floor(W / 2, GRID), 0), use="ground"))
+
+    @cell(name="inv_x{nf}")
+    def INV(self, nf: int = 1) -> Structure:
+        """3.3 V core inverter (gf180mcu_fd_sc_mcu7t5v0 template); pins A, Y, VDD, VSS on l_m1."""
+        self._draw_inv(self._core, False, nf)
+
+    @cell(name="inv_x{nf}_hv")
+    def INV_HV(self, nf: int = 1) -> Structure:
+        """5 V HV inverter (gf180mcu_fd_sc_mcu7t5v0 template); pins A, Y, VDD, VSS on l_m1."""
+        self._draw_inv(self._hv, True, nf)
+
+    @cell(name="via_{name_layer(l_lo)}_{name_layer(l_hi)}_{lo_dir}{hi_dir}", check_flatten=True)
+    def VIA(self, l_lo: Layer, l_hi: Layer, lo_dir: str = "h", hi_dir: str = "h") -> Structure:
+        """Via stack from l_lo to l_hi centred at (0, 0) with explicit landing pad directions."""
+        if lo_dir not in ("h", "v") or hi_dir not in ("h", "v"):
+            fail("VIA lo_dir and hi_dir must be 'h' or 'v'")
+        lo_i: int = -1
+        hi_i: int = -1
+        for k in range(len(self._metal_order)):
+            if self._metal_order[k] == l_lo:
+                lo_i = k
+            if self._metal_order[k] == l_hi:
+                hi_i = k
+        if lo_i < 0 or hi_i < 0 or hi_i <= lo_i:
+            fail("VIA requires two GF180MCU metal layers with l_lo strictly below l_hi")
+        rec = {}
+        hi_vert: bool = hi_dir == "v"
+        for k in range(lo_i, hi_i):
+            mk = self._metal_order[k]
+            e = self._cut_by_lo[mk]
+            mk1 = e["hi"]
+            lo_vert: bool = (lo_dir == "v") if k == lo_i else hi_vert
+            h: num = e["size"] / 2
+            c = box((-h, -h), (h, h))
+            pad_lo = _legal_pad(self._metal_table[mk],
+                                c.grow(*_enc_xy(e["enc_lo"], e["enc_lo_end"], lo_vert)), lo_vert)
+            below = R.bbox(rec, mk)
+            rec = R.put(rec, mk, pad_lo if below is None else (region(below) | pad_lo).bbox())
+            pad_hi = _legal_pad(self._metal_table[mk1],
+                                c.grow(*_enc_xy(e["enc_hi"], e["enc_hi_end"], hi_vert)), hi_vert)
+            rec = R.put(rec, mk1, pad_hi)
+            rec = R.add(rec, e["ly"], c)
+        R.place_rec(rec)
+
+
+tech_impl = Gf180

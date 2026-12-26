@@ -1,0 +1,35 @@
+from __future__ import laylark_0_2
+# title: pin and placement transforms preserve continuous coordinates
+# expect: success
+# clauses: 8.5.1, 13.4.6, 13.6.2
+# ruling: REVIEW-R1 9.5, d98fa2b
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    b = box((0, 0), (4, 2))
+    place(pin("P", layer=layer(1, 0), shape=b, label_pos=(1, 1)))
+    anchor("c", (1, 1))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    s = LEAF()
+    p = place(s, x=10, y=20, orient="MY")
+    assert_eq(p.bbox(), box((6, 20), (10, 22)))
+    for owner, expected in [(s, (1, 1)), (p, (9, 21))]:
+        pins = owner.pins["P"]
+        assert_eq(type(len(pins)), "int")
+        assert_eq(pins[0].label_pos, expected)
+        assert_eq(owner.anchors["c"], expected)
+        for point in [pins[0].label_pos, owner.anchors["c"], owner.bbox().center]:
+            assert_eq([type(v) for v in point], ["num", "num"])
+        assert_eq(type(pins[0].shape.bbox().width), "num")
+        assert_eq(type(owner.bbox().x0), "num")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

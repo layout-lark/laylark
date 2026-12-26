@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: earlier evaluation
+# clauses: 5.2.6, 5.2.7, 5.6.2
+# expect: error E2-9
+
+@cell(tech=fail("earlier"), tech=BaseTech)  # <- error
+def Leaf():
+    pass
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

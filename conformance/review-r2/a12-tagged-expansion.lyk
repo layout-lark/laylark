@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: expansion preserves existing labels
+# expect: success
+# clauses: 2.4.6, 3.4.3, R8-4
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def accept(xs: list[num]):
+    return xs
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = list[num]([1])
+    assert_eq(accept(*[xs]), [1])
+    assert_eq(accept(**{"xs": xs}), [1])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,5 @@
+from __future__ import laylark_0_2
+
+@cell(tech=BaseTech, name="other")
+def TOP():
+    assert_count(sel.self_pins(), 0, name="A")

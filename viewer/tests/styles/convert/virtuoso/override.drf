@@ -1,0 +1,7 @@
+; Hand-written sample, loaded after basic.drf: later definitions win.
+drDefineColor(
+ ( display green 0 255 0 )
+)
+drDefinePacket(
+ ( display nw dots dashed flash white outlineStipple )
+)

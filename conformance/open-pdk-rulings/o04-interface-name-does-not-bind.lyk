@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: a top-level cell assigned in the class cannot override a method
+# expect: error E3-13
+# clauses: 3.7.5, 18.2.4, REVIEW-R1 4.2
+# ruling: provisional, effective assignment site for L3 overrides
+# The binding is installed in the class body.
+
+@abstract
+class lyk_Iface(BaseTech):
+    def PTAP(self, l=7):  # <- related
+        ABSTRACT
+
+@cell(name="lyk_ptap_{l}", tech=BaseTech)
+def PTAP(l=2):
+    place(box((0, 0), (l, 1)), layer=layer(20, 0))
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    PTAP = PTAP  # <- error
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("signature checks must precede entry")

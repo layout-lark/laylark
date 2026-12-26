@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="child", tech=BaseTech)
+def CHILD(sub):
+    device("dev", "mos", params={"w": 2}, netlist_dev=sub.devices["m1"])
+    assert_param_match("dev", "w", name="width")
+
+@cell(name="top", tech=BaseTech)
+def TOP(sub):
+    s = CHILD(sub)
+    place(s, devmap={"dev": sub.devices["m2"]})
+    place(s, x=4)
+
+@entry(tech=Process, dbu=0.001, grid=0.005, netlists={"sch": {"path": "pair.spi", "format": "spice"}})
+def main():
+    s = netlist("sch").subckts["pair"]
+    place(TOP(s), subckt=s)

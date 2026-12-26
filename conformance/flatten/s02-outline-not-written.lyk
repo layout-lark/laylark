@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: explicit bounds add no physical outline after flattening
+# expect: success
+# clauses: 9.4.2, 8.5.1
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 5,0 9,2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    set_bbox(box((-10, -10), (20, 20)))
+    place(box((0, 0), (4, 2)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=5, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

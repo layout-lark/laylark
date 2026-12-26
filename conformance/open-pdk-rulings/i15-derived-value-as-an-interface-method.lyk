@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: a cell declaring the interface calls the method and gets the implementation's value
+# expect: success
+# clauses: 3.7.3, 18.2.2, 18.4.4
+# ruling: R5-4, author 2026-12-08
+load("./testlib.lyk", "assert_eq")
+
+@abstract
+class lyk_Iface(BaseTech):
+    m1_pitch = ABSTRACT
+
+    def m1_track(self):
+        return self.m1_pitch
+
+class lyk_Impl(lyk_Iface):
+    dbu = 0.001
+    grid = 0.001
+    m1_pitch = 2
+
+@cell(name="lyk_top", tech=lyk_Iface)
+def TOP():
+    assert_eq(tech().m1_track(), 2)
+
+@entry(tech=lyk_Impl, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

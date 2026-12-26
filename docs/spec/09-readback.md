@@ -1,191 +1,191 @@
-# 第 9 章　回读与摊平
+# Chapter 9 Readback and Flattening
 
-本章规定 Laylark 中面积几何回读与文字回读的语义、三种可回读对象、按 GDS 编号匹配与回读区域的精确外框查询、文字回读的规范顺序、透传引用的精确回读、看不透内容的精确判定式、摊平放置与回读再放置的规则及回读依赖记录。
+This chapter specifies the semantics of area geometry readback and text readback in Laylark, the three readable target categories, matching by GDS number and exact bounding-box queries on readback regions, the canonical ordering of text readback, exact readback through pass-through references, exact decision formulas for opaque content, rules for flattened placement and readback-and-place, and runtime readback dependency tracking.
 
-## 9.1 面积几何回读与三种对象
+## 9.1 Area Geometry Readback and the Three Readable Targets
 
-9.1.1 **回读的本质与无电气属性原则**：面积几何回读按指定层与可选窗口查询目标的几何内容，返回该层与窗口交集的精确 `Region`（二维正则闭集，第 6 章 6.3 节）。回读不返回 GDS 图形元素，不需要先写出 GDS 文件，也**不携带**网络、引脚、器件关联、断言或 GDS `props` 等声明信息（“回读不带网络”）。
+9.1.1 **Nature of Readback and Absence of Electrical Attributes**: Area geometry readback queries the geometric content of a target on a given layer within an optional window, returning the exact `Region` (two-dimensional regular closed set, Chapter 6, Section 6.3) of the intersection between that layer and the window. Readback does not return GDS shape elements, does not require writing a GDS file first, and **carries no** declarative information such as nets, pins, device associations, assertions, or GDS `props` ("readback carries no nets").
 
-9.1.2 **窗口参数**：回读的可选参数 `window` 默认为 `None`（表示全平面 $\mathbb{R}^2$）；显式给出时接受轴对齐矩形 `Box` 或任意有理 `Region`（传入其他类型报 `E9-3`）。在**面积回读**中，若传入的 `window` 为空区域或零面积退化矩形（$w_{x0} == w_{x1}$ 或 $w_{y0} == w_{y1}$，内部为空 $\operatorname{int}(W) = \emptyset$），结果直接短路返回空区域 `∅`（可通过 `region([])` 或 `region()` 构造，9.1.4），且**不**触发任何看不透内容报错（`E9-1`/`E9-2`）；在**文字回读**中，点框与线段框按未正则化的闭矩形选点（9.2.2）。
+9.1.2 **Window Parameter**: The optional `window` parameter defaults to `None` (denoting the entire plane $\mathbb{R}^2$); when given explicitly, it accepts an axis-aligned rectangle `Box` or any rational `Region` (passing any other type reports `E9-3`). In **area readback**, if the supplied `window` is an empty region or a zero-area degenerate rectangle ($w_{x0} == w_{x1}$ or $w_{y0} == w_{y1}$, whose interior is empty, $\operatorname{int}(W) = \emptyset$), the query short-circuits immediately to the empty region `∅` (constructible via `region([])` or `region()`, 9.1.4) and **never** triggers opaque-content errors (`E9-1`/`E9-2`); in **text readback**, point boxes and line-segment boxes select points as unregularized closed rectangles (9.2.2).
 
-9.1.3 **逻辑运行时层视图、按 GDS 编号匹配与可读层范围**：回读定义在**逻辑运行时层视图**之上——即各 cell 完成各自负片裁剪（第 8 章 8.3 节）之后、执行非输出特殊层过滤之前的按底层 `(L, D)` 编号展开视图。回读一律按层的底层 `(L, D)` 编号匹配（第 7 章 7.3.2），因此回读某层会包含经所有别名层名放置到同一 `(L, D)` 编号上的全部图形。普通层（`0 <= L, D <= 65535`）与全部非输出特殊层（`L <= -1, 0 <= D <= 65535`，含已释放的 `(-1, 0)` 及工艺分配阻挡层，第 7 章 7.1.2）均可回读；禁止直接回读负片层（`D < 0`，报 `E9-4`）。设计代码持有的任何非负片层值都可以回读：直接构造的 `layer(L, D)`、经 `tech()` 读到的实现类属性，以及工艺实现方法返回的层值（第 7 章 7.4.2）。
+9.1.3 **Logical Runtime Layer View, Matching by GDS Number, and Readable Layer Range**: Readback is defined over the **logical runtime layer view**—that is, the expanded view indexed by underlying `(L, D)` numbers after each cell has completed its own negative-layer clipping (Chapter 8, Section 8.3) and before non-output special layers are filtered out. Readback always matches by underlying `(L, D)` layer number (Chapter 7, 7.3.2), so reading back a layer includes all shapes placed onto that same `(L, D)` number through every aliased layer name. Both ordinary layers (`0 <= L, D <= 65535`) and all non-output special layers (`L <= -1, 0 <= D <= 65535`, including the released `(-1, 0)` and process-allocated blockage layers, Chapter 7, 7.1.2) are readable; reading back a negative layer (`D < 0`) directly is forbidden and reports `E9-4`. Any non-negative layer value held by design code may be read back: directly constructed `layer(L, D)`, process implementation class attributes read via `tech()`, and layer values returned by process implementation methods (Chapter 7, 7.4.2).
 
-9.1.4 **全局 `region(...)` 重载分派与三种可回读对象**：全局内置名 `region` 同时承担**纯几何转区域/空区域构造**与**当前活动 cell 图层回读**两项职责，按首参形式与类型严格分派（无二义性）：
+9.1.4 **Global `region(...)` Overload Dispatch and the Three Readable Targets**: The global built-in name `region` serves both **pure geometry-to-region / empty-region construction** and **active-cell layer readback**, dispatching unambiguously on the form and type of its first argument:
 
-- **纯几何构造与空区域重载（不要求活动 `@cell`；禁止传入 `window` 关键字参数，否则报 `E3-8`）**：
-  - `region()`（无实参）或 `region([])`（空列表）：返回空区域 `∅`；
-  - `region(components)`（符合第 6 章 6.3.7 `repr` 格式的 `(outer_pts, hole_pts_list)` 列表，允许空列表 `[]`）：按第 6 章 6.3.4–6.3.5 规范化重建 `Region`（与 `repr(r)` 严格往返；含自相交或不足 3 点环时报 `E6-1`/`E6-3`）；
-  - `region(geom)`（`geom` 为 `Box`、`Polygon`、`Path`、`Region`、`boundary_rec`、`path_rec`）：按第 6 章 6.2–6.3 节转为精确 `Region`（自相交多边形报 `E6-1`，类别 P1/P2/P6/P7 路径报 `E6-2`）；若 `geom` 为 `Text`、`text_rec`、`box_rec`、`node_rec`，按第 6 章 6.2.6–6.2.7 报 `E6-4`；
-- **图层回读重载（首参为 `layer` 值）**：进入下述第 1 项当前 cell 面积回读（须存在活动 `@cell`，否则报 `E3-6`；负片层报 `E9-4`；支持可选 `window=`，非法窗口报 `E9-3`）；
-- **其他首参类型**：向全局 `region(...)` 传入既非上述几何/列表构造输入亦非 `layer` 的值，报类型错误（`E2-2`）。接收者方法 `s.region(layer, window=None)` 与 `p.region(layer, window=None)` 仅作图层回读，首参非 `layer` 或为负片层均报 `E9-4`。
+- **Pure geometry construction and empty-region overloads (do not require an active `@cell`; passing a `window` keyword argument is forbidden and reports `E3-8`)**:
+  - `region()` (no arguments) or `region([])` (empty list): returns the empty region `∅`;
+  - `region(components)` (a list of `(outer_pts, hole_pts_list)` tuples matching the `repr` format of Chapter 6, 6.3.7, allowing the empty list `[]`): reconstructs and canonicalizes a `Region` per Chapter 6, 6.3.4–6.3.5 (round-tripping strictly with `repr(r)`; reporting `E6-1`/`E6-3` if self-intersecting or containing rings with fewer than 3 points);
+  - `region(geom)` (`geom` being `Box`, `Polygon`, `Path`, `Region`, `boundary_rec`, or `path_rec`): converts to an exact `Region` per Chapter 6, Sections 6.2–6.3 (self-intersecting polygons report `E6-1`; paths in categories P1/P2/P6/P7 report `E6-2`); if `geom` is `Text`, `text_rec`, `box_rec`, or `node_rec`, reports `E6-4` per Chapter 6, 6.2.6–6.2.7;
+- **Layer readback overload (first argument is a `Layer` value)**: dispatches to item 1 below, active-cell area readback (requires an active `@cell`, otherwise `E3-6`; negative layers report `E9-4`; accepts optional `window=`, reporting `E9-3` for invalid windows);
+- **Other first-argument types**: passing a value to global `region(...)` that is neither one of the geometry/list construction inputs above nor a `Layer` reports a type error (`E2-2`). Receiver methods `s.region(layer, window=None)` and `p.region(layer, window=None)` perform layer readback exclusively, reporting `E9-4` whenever their first argument is not a `Layer` or is a negative layer.
 
-面积回读支持下列三种对象（对于输出 GDS 中的普通层 `0 <= L, D <= 65535`，其逻辑运行时视图结果与展平后查询输出 GDS 相同；对非输出特殊层 `L <= -1`，以 9.1.3 逻辑运行时层视图为准）：
+Area readback is supported on three targets (for ordinary layers `0 <= L, D <= 65535` emitted to GDS, the logical runtime view agrees with flattening and querying the output GDS; for non-output special layers `L <= -1`, the logical runtime layer view of 9.1.3 governs):
 
-1. **正在生成的本 cell（`region(layer, window=None)`）**：只能在活动 `@cell` 上下文中调用（否则报 `E3-6`，第 3 章 3.5.2）。返回截至**当前语句为止**的本 cell 逻辑运行时视图在层 `(L, D)` 上的展开结果：
-   - 对普通层 `(L, D)`：截至当前语句本 cell 放置在 `(L, D)` 上的正片面积图形之并，减去截至当前语句本 cell 放置在 `(L, ~D)` 上的负片图形之并，再与截至当前语句已执行的全部结构放置展开并换算到本 cell 坐标系后的 `(L, D)` 内容求并，最后与 `window` 求正则交；
-   - 对特殊层（`L < 0, D >= 0`）：不存在负片层，仅取截至当前语句的本 cell 放置与子结构展开之并与 `window` 求交；
-2. **自己生成的或外部 GDS 的结构（`s.region(layer, window=None)`）**：不论结构 `s` 是否已被放置（含试生成结构与外部 GDS 结构），均使用 `s` 自身的局部坐标系返回 `s` 完整封口后在 `(L, D)` 上逐级展开的全部内容（`s` 自身正片减自身负片，再并上 `s` 内全部 `SREF`/`AREF` 逐级展开内容）与 `window` 的交集，与调用语句先后顺序无关；
-3. **自己的放置句柄（`p.region(layer, window=None)`）**：对单个有效正交单位缩放的 `SREF` 放置句柄 `p`、有效正交单位缩放 `AREF` 的单元素虚拟句柄 `arr[col, row]` 或整个有效正交单位缩放 `AREF` 句柄 `arr`（第 8 章 8.1.4–8.1.5；`AREF` 各元素平移量 $P_0 + i \cdot \text{col\_step} + j \cdot \text{row\_step}$ 为精确有理数，故可精确回读；语言写出的阵列平移量都在网格上，外部 GDS 中的阵列步距可以是分数，同样精确），将所放置结构的展开内容变换到**本 cell 坐标系**后与 `window` 求交；若 `p` 本身属透传放置（8.1.5），同样把展开内容按其有效变换精确变换到本 cell 坐标系，按 9.3.2 计算（结果不能精确表示时保守模式报 `E9-1`，宽松模式按配置取整）。
+1. **The currently active cell (`region(layer, window=None)`)**: callable only inside an active `@cell` context (otherwise `E3-6`, Chapter 3, 3.5.2). Returns the expanded content on layer `(L, D)` of the current cell's logical runtime view **up to the current statement**:
+   - For an ordinary layer `(L, D)`: the union of positive area shapes placed by the current cell onto `(L, D)` up to the current statement, minus the union of negative shapes placed by the current cell onto `(L, ~D)` up to the current statement, unioned with the `(L, D)` contents of all structure placements executed up to the current statement expanded and transformed into the current cell's coordinate system, and finally intersected (regularized) with `window`;
+   - For a special layer (`L < 0, D >= 0`): no negative layer exists, so take the union of current-cell placements and expanded child-structure placements up to the current statement and intersect with `window`;
+2. **A language-generated or external GDS structure (`s.region(layer, window=None)`)**: regardless of whether structure `s` has been placed (covering trial-generated structures and external GDS structures), returns—in `s`'s own local coordinate system—the intersection of `window` with all hierarchically expanded content on `(L, D)` of the fully sealed structure `s` (`s`'s own positive shapes minus its own negative shapes, unioned with the recursively expanded contents of all `SREF`/`AREF` inside `s`), independent of statement order;
+3. **A placement handle (`p.region(layer, window=None)`)**: on a single effective orthogonal unit-scale `SREF` handle `p`, a single-element virtual handle `arr[col, row]` of an effective orthogonal unit-scale `AREF`, or an entire effective orthogonal unit-scale `AREF` handle `arr` (Chapter 8, 8.1.4–8.1.5; every `AREF` instance translation $P_0 + i \cdot \text{col\_step} + j \cdot \text{row\_step}$ is an exact rational vector and thus readable exactly, including fractional array steps inside external GDS), transforms the placed structure's expanded content into the **current cell's coordinate system** and intersects with `window`; if `p` itself is a pass-through placement (8.1.5), its expanded content is likewise transformed into the current cell's coordinate system by its exact effective transformation and evaluated per 9.3.2 (reporting `E9-1` in conservative mode or rounding per configuration in lenient mode when the result cannot be represented as an exact `Region`).
 
-三种对象的逐级展开都包括透传 `SREF`/`AREF`（第 8 章 8.1.5）：其内容按 9.3.2 精确变换后计入，语言只约定成功返回的 `Region` 是精确几何值。
+Hierarchical expansion across all three targets includes pass-through `SREF`/`AREF` references (Chapter 8, 8.1.5): their contents are transformed exactly and included per 9.3.2; the language requires only that any successfully returned `Region` be the exact geometric result.
 
-9.1.5 **不计入面积回读的元素**：文字（`Text`/`text_rec`）、`NODE`（`node_rec`）、透传 `BOX`（`box_rec`，第 6 章 6.2.7、第 10 章 10.3.3）、零面积 `Box`、共线零面积 `Polygon` 以及第 6 章 6.2.5 类别 P3/P4 的退化路径均无面积贡献（在面积回读中贡献 `∅`）。
+9.1.5 **Elements Excluded from Area Readback**: Text (`Text`/`text_rec`), `NODE` (`node_rec`), pass-through `BOX` (`box_rec`, Chapter 6, 6.2.7 and Chapter 10, 10.3.3), zero-area `Box`, collinear zero-area `Polygon`, and degenerate paths in categories P3 and P4 of Chapter 6, 6.2.5 contribute zero area (`∅` in area readback).
 
-9.1.6 **回读区域的外框查询**：面积回读的返回值是普通几何值 `Region`（第 6 章 6.3 节），因此对其调用 `.bbox()` 严格遵循第 6 章 6.5.1：**返回精确有理坐标的 `Box` 几何值（空区域返回 `None`），具备只读字段且可直接放置或参与几何运算，对本条返回的 `Region` 绝不按网格向外取整**（第 6 章 6.5.1 对未耗尽 P6 无理斜向路径自身调用 `.bbox()` 的向外取整例外，以及第 8 章 8.5 节结构外框统一向外取整到网格 `GRID` 的规则均保持不变）。
+9.1.6 **Bounding-Box Queries on Readback Regions**: The return value of area readback is an ordinary `Region` geometry value (Chapter 6, Section 6.3), so calling `.bbox()` on it strictly follows Chapter 6, 6.5.1: **it returns a `Box` geometry value with exact rational coordinates (`None` for an empty region), equipped with read-only attributes and directly placeable or usable in geometry operations, and never rounds outward to the grid on a `Region` returned here** (leaving intact both the outward-rounding exception for calling `.bbox()` directly on an unexhausted P6 irrational diagonal path in Chapter 6, 6.5.1 and the uniform outward-rounding-to-`GRID` rule for structure bounding boxes in Chapter 8, Section 8.5).
 
-## 9.2 文字回读与规范顺序
+## 9.2 Text Readback and Canonical Ordering
 
-9.2.1 **文字回读接口与展开**：文字没有面积，不在面积回读结果中；文字通过单独的文字回读接口按层查询：本 cell 的 `texts(layer, window=None)`（需活动 `@cell`，否则 `E3-6`）、结构的 `s.texts(layer, window=None)` 与放置句柄的 `p.texts(layer, window=None)`。文字回读在 9.1.3 逻辑运行时层视图上按底层 `(L, D)` 编号匹配（含别名，对应 GDS `TEXTTYPE`；首参非 `layer` 或为负片层报 `E9-4`），逐级展开全部 `SREF` 与 `AREF`（含外部 GDS 中步距为分数的阵列；透传引用按 9.3.3），收集全部 `Text` 与 `text_rec` 元素（含引脚渲染放置的标签），并将每条文字的注册点位置 `(x, y)` 精确变换到回读者的坐标系。
+9.2.1 **Text Readback Interfaces and Expansion**: Text has no area and does not appear in area readback; instead, text is queried per layer through dedicated text readback interfaces: `texts(layer, window=None)` on the active cell (requiring an active `@cell`, otherwise `E3-6`), `s.texts(layer, window=None)` on a structure, and `p.texts(layer, window=None)` on a placement handle. Text readback matches by underlying `(L, D)` number (including aliases, corresponding to GDS `TEXTTYPE`; reporting `E9-4` if the first argument is not a `Layer` or is a negative layer) on the logical runtime layer view of 9.1.3, recursively expands all `SREF` and `AREF` references (including external GDS arrays with fractional steps; pass-through references follow 9.3.3), collects all `Text` and `text_rec` elements (including labels placed by pin rendering), and transforms each text element's registration point `(x, y)` exactly into the reader's coordinate system.
 
-文字不被负片几何裁剪，但注册点落在同 cell 同编号负片内部的标签会被删除（第 8 章 8.3.6 第 1 项）。文字回读对删除的处理与 9.1.4 面积回读对负片的处理一致：对已封口的结构 `s` 与放置句柄 `p`，每个结构的删除已在其 cell 结束时完成，回读结果不含被删除的标签；对正在生成的本 cell，`texts(layer, ...)` 返回截至当前语句本 cell 已放置的文字中注册点不落在截至当前语句已放置的同编号负片之并内部的那些，再并上截至当前语句已执行的结构放置中（已完成删除的）展开文字。因此本 cell 中途的文字回读同样只反映截至当前语句的状态，后续放置的负片可能使已读到的标签在 cell 结束时被删除（9.5.1）。
+Text is not geometrically clipped by negative layers, but labels whose registration point falls inside the interior of a same-numbered negative layer in the same cell are deleted (Chapter 8, 8.3.6, item 1). Text readback handles deletion consistently with how 9.1.4 area readback handles negative layers: on a sealed structure `s` or placement handle `p`, deletion in every structure has already finished at cell completion, so readback excludes deleted labels; on the currently active cell, `texts(layer, ...)` returns those texts placed by the current cell up to the current statement whose registration points do not lie in the interior of the union of same-numbered negative shapes placed up to the current statement, unioned with expanded texts (already post-deletion) from structure placements executed up to the current statement. Mid-cell text readback therefore reflects only the state up to the current statement, and negative shapes placed later in the cell may still delete previously read labels at cell completion (9.5.1).
 
-9.2.2 **文字回读的窗口选点**：文字是否被窗口选中按其注册点在回读者坐标系中的精确位置 $(x, y)$ 判定（透传引用内文字位置的精确性见 9.3.3）：
+9.2.2 **Window Filtering in Text Readback**: Whether a text element is selected by `window` is determined by the exact position $(x, y)$ of its registration point in the reader's coordinate system (see 9.3.3 for exactness inside pass-through references):
 
-- 当 `window is None` 时保留全部展开的文字；
-- 当 `window` 为 `Box`（含点框 $w_{x0} == w_{x1} \land w_{y0} == w_{y1}$ 与线段框 $w_{x0} == w_{x1}$ 或 $w_{y0} == w_{y1}$）时，按**未正则化的闭矩形**判定注册点包含（$w_{x0} \le x \le w_{x1} \land w_{y0} \le y \le w_{y1}$）；
-- 当 `window` 为 `Region` 时，按第 6 章 6.5.2 闭集包含 `window.contains_point((x, y))` 判定（空区域不选中任何文字，直接返回 `[]`）。
+- When `window is None`, all expanded text elements are retained;
+- When `window` is a `Box` (including a point box $w_{x0} == w_{x1} \land w_{y0} == w_{y1}$ or a line-segment box $w_{x0} == w_{x1}$ or $w_{y0} == w_{y1}$), registration-point containment is tested against the **unregularized closed rectangle** ($w_{x0} \le x \le w_{x1} \land w_{y0} \le y \le w_{y1}$);
+- When `window` is a `Region`, containment is tested via closed-set point containment `window.contains_point((x, y))` per Chapter 6, 6.5.2 (an empty region selects no text and immediately returns `[]`).
 
-9.2.3 **返回项形式与统一 UTF-8 返回类型**：文字回读返回无容器标签的列表，每项为混合二元组 `((x, y), text_val)`，其中 `(x, y)` 为回读者坐标系下的精确有理坐标对（两分量运行时类型**恒为 `num`**），`text_val` 的类型**不分文字来源**（统一适用于源码 `Text`、源码 `text_rec` 与外部 GDS `TEXT`）按字节内容决定：凡内容为合法 UTF-8 字节序列者一律返回 `string`（例如 `text_rec(..., b"OK")` 与外部 `TEXT` `b"OK"` 均返回 `"OK"`），仅当内容为非法 UTF-8 原始字节序列时按 `bytes` 原样保留。
+9.2.3 **Return Item Form and Unified UTF-8 Return Type**: Text readback returns an untagged list of heterogeneous 2-tuples `((x, y), text_val)`, where `(x, y)` is the exact rational coordinate pair in the reader's coordinate system (both components **always having runtime type `num`**), and the type of `text_val` is determined **solely by byte content regardless of text origin** (applying uniformly to source `Text`, source `text_rec`, and external GDS `TEXT`): whenever the payload is a valid UTF-8 byte sequence, `text_val` is returned as a `string` (for instance, both `text_rec(..., b"OK")` and external `TEXT` `b"OK"` return `"OK"`), and only when the payload is an invalid UTF-8 raw byte sequence is it preserved verbatim as `bytes`.
 
-9.2.4 **标准规定的文字回读顺序与重数保留（位置、字符串、层次路径）**：文字回读**完整保留全部命中文字的重数**（不得对位置与内容相同的多条文字去重），返回的列表必须严格按下列三级复合键升序排列：
+9.2.4 **Canonical Text Readback Ordering and Multiplicity Preservation (Position, String, Hierarchy Path)**: Text readback **preserves the full multiplicity of all matching text elements** (multiple text elements at the same position with identical content must not be deduplicated), and the returned list must be sorted strictly in ascending order by the following three-level composite key:
 
-1. **位置 `(x, y)`**：先按精确有理坐标 $x$ 升序，再按精确有理坐标 $y$ 升序；
-2. **字符串内容**：按 Unicode 码点字典序升序（第 2 章 2.3.1；若存在非法 UTF-8 原始 `bytes`，则统一按 UTF-8 编码字节序列与原始字节序列的逐字节字典序比较）；
-3. **层次路径**：从回读目标根出发到达该文字所属结构的放置路径元组（回读目标自身为空元组 `()`；每一级放置段记为三元组 `(placement_seq, col, row)`，其中 `placement_seq` 为该次放置在所在结构当次生成中的零基动态放置序号（第 8 章 8.2.5：按全部 `place(...)` 调用的实际顺序编号，不按语句分别计数），外部 GDS 取其结构内元素序号；`SREF` 取 `(seq, 0, 0)`，`AREF` 取 `(seq, col, row)`）。
+1. **Position `(x, y)`**: ascending by exact rational coordinate $x$ first, then ascending by exact rational coordinate $y$;
+2. **String content**: ascending by Unicode code-point lexicographical order (Chapter 2, 2.3.1; if invalid-UTF-8 raw `bytes` values are present, compare uniformly by byte-by-byte lexicographical order over UTF-8-encoded byte sequences and raw byte sequences);
+3. **Hierarchy path**: the tuple of placement segments from the readback target root down to the structure owning the text element (empty tuple `()` for elements directly in the readback target; each placement level encoded as a 3-tuple `(placement_seq, col, row)`, where `placement_seq` is the zero-based dynamic placement sequence number of that placement within the owning structure's logical generation per Chapter 8, 8.2.5—numbered sequentially across all `place(...)` calls rather than per statement—or the element index within an external GDS structure; `(seq, 0, 0)` for `SREF`, `(seq, col, row)` for `AREF`).
 
-若同一结构内存在多条位置、字符串与层次路径完全相同的文字，全部条数均予保留，且因对应二元组 `((x, y), text_val)` 完全相同，它们之间的相对顺序差异不可观察。
+If multiple text elements within the same structure share identical position, string content, and hierarchy path, all occurrences are retained, and because their 2-tuples `((x, y), text_val)` are completely identical, their relative order is unobservable.
 
-## 9.3 透传引用的精确回读与看不透内容的精确判定
+## 9.3 Exact Readback Through Pass-Through References and Exact Decisions for Opaque Content
 
-9.3.1 **回读中需要专门判定的四类内容**：以下内容可能使回读结果无法表示为有理顶点的直边正则区域（第 0 章 0.6.22），按 9.3.2–9.3.6 规定的精确规则判定是否触发回读错误：
+9.3.1 **Four Content Categories Requiring Dedicated Readback Decisions**: The following content categories can prevent a readback result from being representable as a straight-edged regular closed region with rational vertices (Chapter 0, 0.6.22), and whether they trigger a readback error is governed by the exact decision rules of 9.3.2–9.3.6:
 
-1. 按第 8 章 8.1.5 判定的**透传引用**（`mag != 1`、`angle % 90 != 0`、`abs_mag == True` 或 `abs_angle == True` 的 `SREF`/`AREF`）：其内容按 9.3.2–9.3.3 精确变换后计入回读，不按外接范围整体拒绝；
-2. 查询层 `(L, D)` 上第 6 章 6.2.5 类别 **P6** 的未耗尽单段斜向无理长路径；
-3. 查询层 `(L, D)` 上第 6 章 6.2.5 类别 **P2** 的非负宽非退化圆端路径（`pathtype == 1`）；
-4. 查询层 `(L, D)` 上的**自相交多边形**（第 6 章 6.2.3）及类别 **P1**（负绝对宽 `path_rec`）/**P7**（多段非轴向方端路径）。
+1. **Pass-through references** as classified in Chapter 8, 8.1.5 (`SREF`/`AREF` with `mag != 1`, `angle % 90 != 0`, `abs_mag == True`, or `abs_angle == True`): their contents are transformed exactly and included per 9.3.2–9.3.3 rather than being rejected wholesale by bounding envelope;
+2. Unexhausted single-segment diagonal paths of irrational length on queried layer `(L, D)` belonging to category **P6** of Chapter 6, 6.2.5;
+3. Non-negative-width non-degenerate round-ended paths (`pathtype == 1`) on queried layer `(L, D)` belonging to category **P2** of Chapter 6, 6.2.5;
+4. **Self-intersecting polygons** (Chapter 6, 6.2.3) and paths in categories **P1** (negative absolute width `path_rec`) and **P7** (multi-segment non-axis-aligned square-ended paths) on queried layer `(L, D)`.
 
-9.3.2 **透传引用的精确面积回读**：面积回读的展开内容含透传引用时，按下列规则计算：
+9.3.2 **Exact Area Readback Through Pass-Through References**: When expanded content in area readback includes pass-through references, evaluation proceeds as follows:
 
-1. **精确变换**：透传引用的内容按 GDS 语义的有效变换（镜像、放大倍率 `mag`、旋转角 `angle`，含逐级嵌套的透传引用）精确变换到回读者坐标系。带 `abs_mag` 或 `abs_angle` 位的引用，其有效变换以回读者坐标系为层次根计算，即回读结果不取决于回读者所在结构今后被怎样放置；
-2. **判定对象**：先按放置路径精确合成有效变换（放大倍率相乘，旋转角相加，经过镜像时按 GDS 语义取相应的符号），再判定；例如嵌套的 30° 与 60° 合成 90°，按正交处理。回读结果是窗口 $W$（`window is None` 时为全平面）与查询层上全部展开内容之并的正则交——一个精确点集 $X$。若 $X$ 能表示为 `Region`（全部规范轮廓顶点均为有理坐标，第 6 章 6.3），返回该 `Region`；
-3. **保守模式（默认，第 0 章 0.4.3）**：$X$ 不能由 `Region` 精确表示时报 `E9-1`，不得舍入；
-4. **宽松模式（第 0 章 0.4.3）**：$X$ 不能精确表示时按求值配置取整，返回值精确描述依该配置取整后的几何；取整规则与计算步骤由实现定义，并按 0.4.3 记入求值报告；
-5. **只看实际贡献**：判定以实际交集 $X$ 为准。透传引用及其全部后代在查询层上没有图形，或其变换后内容与窗口内部不相交时，它对 $X$ 没有贡献，也不引起本条错误；实现必须精确判断，不得以外接矩形、外接圆或其他保守范围近似代替。例如一个旋转 30° 的宏只有 M1 图形，即使窗口落入它的外框，回读 M2 也不受它影响；
-6. **例**：顶点 `(2, 0)` 绕引用原点旋转 30° 后为 $(\sqrt{3}, 1)$。若该顶点保留在回读结果中，保守模式报 `E9-1`，宽松模式按配置取整。只放大不旋转的引用（如 `mag = 2`、`angle = 0`）变换后坐标仍为有理数，回读总能精确完成；
-7. **与看不透图形的关系**：透传引用内部、位于查询层上的 P1/P2/P6/P7 路径与自相交多边形仍按 9.3.4–9.3.6 判定，以其变换后的真实轮廓精确判断是否与窗口内部相交（变换后端点不再是有理数时，9.3.4–9.3.5 的有理判定式不能直接套用，由实现以等价的精确方法判断）；同一次回读既触发 `E9-2` 又触发 `E9-1` 时，主错误码为 `E9-2`。宽松模式不放宽 `E9-2`。
+1. **Exact transformation**: contents inside pass-through references are transformed exactly into the reader's coordinate system according to the effective GDS transformation (reflection, magnification `mag`, and rotation `angle`, composed across arbitrarily nested pass-through references). For references carrying `abs_mag` or `abs_angle` bits, the effective transformation is evaluated with the reader's coordinate system as the hierarchy root, so readback does not depend on how the reader's enclosing structure may later be placed;
+2. **Decision target**: effective transformations are composed exactly along each placement path first (multiplying magnifications and adding rotation angles with appropriate sign flips across reflections per GDS semantics) before testing—for example, nested 30° and 60° rotations compose to 90° and are treated as orthogonal. The readback result is the regularized intersection of window $W$ (the entire plane when `window is None`) with the union of all expanded shapes on the queried layer—an exact point set $X$. If $X$ can be represented as a `Region` (all canonical contour vertices having rational coordinates, Chapter 6, Section 6.3), that `Region` is returned;
+3. **Conservative mode (default, Chapter 0, 0.4.3)**: if $X$ cannot be represented exactly as a `Region`, `E9-1` is reported; rounding is forbidden;
+4. **Lenient mode (Chapter 0, 0.4.3)**: if $X$ cannot be represented exactly, it is rounded according to the evaluation configuration, returning a `Region` that describes the rounded geometry; rounding rules and intermediate steps are implementation-defined and recorded in the evaluation report per 0.4.3;
+5. **Actual contribution only**: decisions depend strictly on the actual intersection $X$. When a pass-through reference and all of its descendants have no shapes on the queried layer, or when their transformed shapes do not intersect the interior of the window, they contribute nothing to $X$ and never trigger this error; implementations must decide this exactly and must not substitute axis-aligned bounding boxes, bounding circles, or other conservative approximations. For instance, if a macro rotated by 30° contains only M1 shapes, reading back M2 is unaffected even when the window falls inside the macro's bounding box;
+6. **Example**: rotating vertex `(2, 0)` by 30° around the reference origin yields $(\sqrt{3}, 1)$. If that vertex survives in the readback result, conservative mode reports `E9-1` while lenient mode rounds per configuration. References that scale without non-orthogonal rotation (e.g. `mag = 2`, `angle = 0`) preserve rational coordinates and can always be read back exactly;
+7. **Interaction with opaque shapes**: P1/P2/P6/P7 paths and self-intersecting polygons on the queried layer inside a pass-through reference are still governed by 9.3.4–9.3.6, testing exactly whether their transformed true outlines intersect the window's interior (when transformed endpoints are no longer rational, the rational formulas of 9.3.4–9.3.5 do not apply directly and implementations must decide using an equivalent exact method); if a single readback simultaneously triggers both `E9-2` and `E9-1`, the primary error code is `E9-2`. Lenient mode does not relax `E9-2`.
 
-计算步骤由实现决定；语言只约定成功返回的 `Region` 是精确几何值。按 9.1.2，零面积窗口直接返回空区域，不进入本条判定。
+Internal computation steps are up to the implementation; the language specifies only that any successfully returned `Region` is the exact geometric value. By 9.1.2, a zero-area window immediately returns the empty region without entering these checks.
 
-9.3.3 **透传引用中的文字、锚点与引脚**：
+9.3.3 **Text, Anchors, and Pins Through Pass-Through References**:
 
-- **文字回读**：透传引用内文字的注册点按 9.3.2 第 1 项精确变换到回读者坐标系，再按 9.2.2 判定是否被窗口选中（精确判定，含落在窗口边界上的情形）。被选中文字的位置不能表示为精确有理坐标时，保守模式报 `E9-1`，宽松模式按配置取整；未被选中的文字不引起错误；
-- **锚点与引脚查询**：在透传放置句柄上读取 `p.anchors[name]` 与 `p.pins[name]`（第 8 章 8.1.7，第 13 章 13.4.6、13.6.2）时，锚点、pin 的 `shape` 与 `label_pos` 按同一有效变换逐条目精确换算：只有读到某个不能精确表示的条目（例如 `p.pins["g"]` 或 `p.anchors["axis"]`）时，保守模式才报 `E9-1`，宽松模式按配置取整（第 0 章 0.4.3 的回读放宽同样适用）；`len(p.pins)`、`p.pins.keys()`、`name in p.pins` 等不读条目值的操作不报错。放置原点 `p.pos` 由放置参数直接给出，不受本条影响。
+- **Text readback**: registration points of text elements inside pass-through references are transformed exactly into the reader's coordinate system per 9.3.2 item 1 and tested for window selection per 9.2.2 (exact test, including boundary points). If a selected text element's transformed position is not an exact rational coordinate pair, conservative mode reports `E9-1` while lenient mode rounds per configuration; unselected text elements never trigger an error;
+- **Anchor and pin queries**: when reading `p.anchors[name]` or `p.pins[name]` on a pass-through placement handle (Chapter 8, 8.1.7; Chapter 13, 13.4.6 and 13.6.2), anchors and each pin's `shape` and `label_pos` are transformed entry by entry on demand via the exact effective transformation: conservative mode reports `E9-1` (and lenient mode rounds per configuration under Chapter 0, 0.4.3) only when reading a specific entry whose transformed value cannot be represented exactly (e.g. `p.pins["g"]` or `p.anchors["axis"]`); operations that do not read entry values—such as `len(p.pins)`, `p.pins.keys()`, and `name in p.pins`—do not report an error. The placement origin `p.pos` comes directly from the placement arguments and is unaffected.
 
-9.3.4 **窗口碰到无理斜向路径轮廓（P6）的精确二次根式判定式**：设查询层 `(L, D)` 上（已变换至回读者坐标系）存在第 6 章 6.2.5 类别 P6 的未耗尽单段斜向无理长路径，合并同向共线线段后唯一线段为 $a \to b$，令 $\vec{u} = b - a = (u_x, u_y) \in \mathbb{Q}^2$，$s = u_x^2 + u_y^2 \in \mathbb{Q}_{>0}$（$\sqrt{s} \notin \mathbb{Q}$），$\vec{p} = (-u_y, u_x)$，半宽 $h = \text{width}/2 \in \mathbb{Q}_{>0}$，有效起止延伸 $(e_b, e_e)$（第 6 章 6.2.4）：
+9.3.4 **Exact Quadratic-Radical Decision Formula for Window Intersection with an Irrational Diagonal Path Outline (P6)**: Suppose queried layer `(L, D)` (already transformed into the reader's coordinate system) contains an unexhausted single-segment diagonal path of irrational length in category P6 of Chapter 6, 6.2.5 whose single merged segment is $a \to b$, with $\vec{u} = b - a = (u_x, u_y) \in \mathbb{Q}^2$, $s = u_x^2 + u_y^2 \in \mathbb{Q}_{>0}$ ($\sqrt{s} \notin \mathbb{Q}$), $\vec{p} = (-u_y, u_x)$, half-width $h = \text{width}/2 \in \mathbb{Q}_{>0}$, and effective end extensions $(e_b, e_e)$ (Chapter 6, 6.2.4):
 
-1. **精确轮廓四角**：该路径的真实闭合矩形轮廓 $O$ 的四个顶点为 $Q_k = P_k + \frac{V_k}{s}\sqrt{s}$（$k = 1, 2, 3, 4$），其中 $(P_k, V_k)$ 依次为：
+1. **Exact four corners of the outline**: the four vertices of the path's true closed rectangular outline $O$ are $Q_k = P_k + \frac{V_k}{s}\sqrt{s}$ ($k = 1, 2, 3, 4$), where $(P_k, V_k)$ are respectively:
    - $(a,\; -e_b\vec{u} - h\vec{p})$
    - $(b,\; +e_e\vec{u} - h\vec{p})$
    - $(b,\; +e_e\vec{u} + h\vec{p})$
    - $(a,\; -e_b\vec{u} + h\vec{p})$
-2. **精确二次根式符号函数**：对任意有理数 $A, B \in \mathbb{Q}$ 与固定 $s \in \mathbb{Q}_{>0}$，定义 $\operatorname{sgn}_{\sqrt{s}}(A, B) = \operatorname{sgn}(A + B\sqrt{s}) \in \{-1, 0, +1\}$ 仅以精确有理运算求值：
-   - 若 $B = 0$，返回 $\operatorname{sgn}(A)$；
-   - 若 $A = 0$ 或 $\operatorname{sgn}(A) = \operatorname{sgn}(B)$，返回 $\operatorname{sgn}(B)$；
-   - 若 $\operatorname{sgn}(A) = -\operatorname{sgn}(B)$，计算 $\Delta = A^2 - B^2 s \in \mathbb{Q}$：$\Delta = 0$ 返回 `0`，$\Delta > 0$ 返回 $\operatorname{sgn}(A)$，$\Delta < 0$ 返回 $\operatorname{sgn}(B)$；
-3. **精确分离轴内部相交判定式**：对具有非空内部的有理凸多边形窗口 $W$（轴对齐矩形 $W = [w_{x0}, w_{x1}] \times [w_{y0}, w_{y1}]$ 为其特例；对一般非凸 `Region` 窗口，先用已有顶点剖分为有理凸多边形集合，当且仅当至少一片满足下式时判定为相交），取分离轴法向集合 $\mathcal{M} = \{\vec{u},\, \vec{p}\} \cup \{W \text{ 的全部边法向}\}$（轴对齐矩形时即 $\mathcal{M} = \{\vec{u},\, \vec{p},\, (1, 0),\, (0, 1)\}$）。对每条轴 $\vec{m} \in \mathcal{M}$：
-   - 计算 $O$ 的四个投影 $\pi_k = A_k + B_k\sqrt{s}$，其中 $A_k = P_k \cdot \vec{m}$、$B_k = (V_k \cdot \vec{m}) / s$，并以 $\operatorname{sgn}_{\sqrt{s}}(A_i - A_j,\, B_i - B_j)$ 精确求出最小投影 $\text{lo}_1 = A_{\text{lo}_1} + B_{\text{lo}_1}\sqrt{s}$ 与最大投影 $\text{hi}_1 = A_{\text{hi}_1} + B_{\text{hi}_1}\sqrt{s}$；
-   - 计算 $W$ 顶点的有理投影区间 $[\text{lo}_2, \text{hi}_2] = [\min_{v \in W}(v \cdot \vec{m}),\; \max_{v \in W}(v \cdot \vec{m})]$；
-   - 当且仅当对**全部** $\vec{m} \in \mathcal{M}$ 同时成立：
+2. **Exact quadratic-radical sign function**: for any rationals $A, B \in \mathbb{Q}$ and fixed $s \in \mathbb{Q}_{>0}$, define $\operatorname{sgn}_{\sqrt{s}}(A, B) = \operatorname{sgn}(A + B\sqrt{s}) \in \{-1, 0, +1\}$ using pure exact rational arithmetic:
+   - If $B = 0$, return $\operatorname{sgn}(A)$;
+   - If $A = 0$ or $\operatorname{sgn}(A) = \operatorname{sgn}(B)$, return $\operatorname{sgn}(B)$;
+   - If $\operatorname{sgn}(A) = -\operatorname{sgn}(B)$, compute $\Delta = A^2 - B^2 s \in \mathbb{Q}$: return `0` if $\Delta = 0$, $\operatorname{sgn}(A)$ if $\Delta > 0$, and $\operatorname{sgn}(B)$ if $\Delta < 0$;
+3. **Exact separating-axis interior-intersection criterion**: for a rational convex polygon window $W$ with non-empty interior (of which an axis-aligned rectangle $W = [w_{x0}, w_{x1}] \times [w_{y0}, w_{y1}]$ is a special case; for a general non-convex `Region` window, partition $W$ into rational convex polygons using existing vertices first, declaring intersection if and only if at least one convex piece satisfies the criterion below), take the separating-axis normal set $\mathcal{M} = \{\vec{u},\, \vec{p}\} \cup \{\text{all edge normals of } W\}$ (reducing to $\mathcal{M} = \{\vec{u},\, \vec{p},\, (1, 0),\, (0, 1)\}$ for an axis-aligned rectangle). For each axis $\vec{m} \in \mathcal{M}$:
+   - Compute the four projections of $O$, $\pi_k = A_k + B_k\sqrt{s}$ where $A_k = P_k \cdot \vec{m}$ and $B_k = (V_k \cdot \vec{m}) / s$, and determine the exact minimum projection $\text{lo}_1 = A_{\text{lo}_1} + B_{\text{lo}_1}\sqrt{s}$ and maximum projection $\text{hi}_1 = A_{\text{hi}_1} + B_{\text{hi}_1}\sqrt{s}$ via $\operatorname{sgn}_{\sqrt{s}}(A_i - A_j,\, B_i - B_j)$;
+   - Compute the rational projection interval of $W$'s vertices, $[\text{lo}_2, \text{hi}_2] = [\min_{v \in W}(v \cdot \vec{m}),\; \max_{v \in W}(v \cdot \vec{m})]$;
+   - The window and the P6 path's true outline **intersect in interior** ($\operatorname{int}(O) \cap \operatorname{int}(W) \neq \emptyset$) if and only if for **every** $\vec{m} \in \mathcal{M}$ simultaneously:
 
 $$\operatorname{sgn}_{\sqrt{s}}(A_{\text{hi}_1} - \text{lo}_2,\; B_{\text{hi}_1}) > 0 \quad \land \quad \operatorname{sgn}_{\sqrt{s}}(A_{\text{lo}_1} - \text{hi}_2,\; B_{\text{lo}_1}) < 0$$
 
-则判定窗口与该 P6 路径真实轮廓**内部相交**（$\operatorname{int}(O) \cap \operatorname{int}(W) \neq \emptyset$）。
+Thus the criterion decides exact interior intersection.
 
-当 `window is None` 或上述精确判定式成立时，回读报基本错误（`E9-2`）；否则（包括仅在边界接触）不得报错，且实现不得用轴对齐外接矩形近似替代上述精确判定式。
+When `window is None` or the exact criterion above holds, readback reports a basic error (`E9-2`); otherwise (including boundary-only contact) no error may be reported, and implementations must not approximate this exact formula with an axis-aligned bounding box.
 
-9.3.5 **窗口碰到圆端路径（P2）与自相交多边形的精确判定**：
+9.3.5 **Exact Decisions for Window Intersection with Round-Ended Paths (P2) and Self-Intersecting Polygons**:
 
-- **P2 非负宽圆端路径（`pathtype == 1`）**：若 `width == 0` 则其面积回读贡献为 `∅`、不报错（直接将其转区域仍按 6.2.5 报 `E6-2`）；当半宽 $h = \text{width}/2 > 0$ 时，设 $S$ 为其中心线折线段集合（全部顶点重合时为单点）。对非空内部正则闭窗口 $W$（可含洞），圆端路径真实轮廓 $S \oplus \overline{B}(0, h)$ 与 $W$ **内部相交**当且仅当点集 $S$ 与实心闭点集 $W$ 的最小欧氏平方距离严格小于 $h^2$，即 $d^2(S, W) < h^2$，其中 $d^2(S, W)$ 按下列精确有理规则计算：
-  1. 若 $S$ 的任一顶点满足 `W.contains_point(v)`（第 6 章 6.5.2，已计入洞）或 $S$ 的任一线段与 $W$ 的任一规范边界边（含全部外轮廓边与全部洞轮廓边）相交，则点集交 $S \cap W \neq \emptyset$，故 $d^2(S, W) = 0$（注意：当 $S$ 完全落在实心 $W$ 内部时，不得仅计算 $S$ 到 $W$ 边界边的距离）；
-  2. 否则，$S$ 与 $W$ 不相交（可能完全位于 $W$ 外部或完全位于 $W$ 某一洞的开内部），此时 $d^2(S, W) = \min_{e_1 \in S,\, e_2 \in \partial W} d^2(e_1, e_2)$（$\partial W$ 遍历 $W$ 全部规范外轮廓边与全部规范洞轮廓边，按第 6 章 6.5.3 线段间有理平方距离求最小）。
-  当 `window is None` 或 $d^2(S, W) < h^2$ 时报 `E9-2`；否则（含 $d^2(S, W) = h^2$ 仅边界相切）不报错；
-- **自相交多边形（第 6 章 6.2.3）**：由于自相交多边形不选定填充规则，令 $B_P$ 为其全部顶点的精确有理轴对齐外接矩形；当 `window is None` 或 `W.intersects(B_P)`（内部相交）时，面积回读以 **`E9-2`** 为唯一主错误码报基本错误（直接调用 `region(poly)` 或区域布尔运算仍按第 6 章 6.2.3 报 `E6-1`），否则不报错。
+- **P2 non-negative-width round-ended path (`pathtype == 1`)**: if `width == 0`, its area readback contribution is `∅` without error (converting it directly to a region still reports `E6-2` per 6.2.5); when half-width $h = \text{width}/2 > 0$, let $S$ be its set of centerline segments (a single point if all vertices coincide). For a regular closed window $W$ with non-empty interior (possibly with holes), the round-ended path's true outline $S \oplus \overline{B}(0, h)$ **intersects $W$ in interior** if and only if the minimum Euclidean squared distance between point set $S$ and solid closed set $W$ is strictly less than $h^2$, i.e. $d^2(S, W) < h^2$, where $d^2(S, W)$ is computed in exact rational arithmetic as follows:
+  1. If any vertex $v$ of $S$ satisfies `W.contains_point(v)` (Chapter 6, 6.5.2, accounting for holes) or any segment of $S$ intersects any canonical boundary edge of $W$ (across all outer and hole contours), then $S \cap W \neq \emptyset$ and $d^2(S, W) = 0$ (note: when $S$ lies completely inside solid $W$, one must not merely compute distances from $S$ to $\partial W$);
+  2. Otherwise $S$ and $W$ are disjoint (lying completely outside $W$ or completely inside the open interior of a hole of $W$), and $d^2(S, W) = \min_{e_1 \in S,\, e_2 \in \partial W} d^2(e_1, e_2)$ ($\partial W$ ranging over all canonical outer-contour edges and hole-contour edges of $W$, taking the minimum rational segment-to-segment squared distance per Chapter 6, 6.5.3).
+  When `window is None` or $d^2(S, W) < h^2$, `E9-2` is reported; otherwise (including tangent boundary contact $d^2(S, W) = h^2$), no error is reported;
+- **Self-intersecting polygon (Chapter 6, 6.2.3)**: because no fill rule is chosen for self-intersecting polygons, let $B_P$ be the exact rational axis-aligned bounding rectangle of all its vertices; when `window is None` or `W.intersects(B_P)` (interior intersection), area readback reports a basic error with **`E9-2`** as its sole primary error code (calling `region(poly)` directly or performing region Boolean operations still reports `E6-1` per Chapter 6, 6.2.3); otherwise no error is reported.
 
-9.3.6 **P1 与 P7 路径在回读中的保守拒绝**：第 6 章 6.2.5 类别 P1（负绝对宽 `path_rec`）与 P7（多段非轴向方端路径）在 0.1 中轮廓未定义；若回读目标的展开内容在查询层 `(L, D)` 上包含任何 P1 或 P7 路径，任何非退化窗口或全层面积回读一律保守报基本错误（`E9-2`）。
+9.3.6 **Conservative Rejection of P1 and P7 Paths in Readback**: Paths in categories P1 (negative absolute width `path_rec`) and P7 (multi-segment non-axis-aligned square-ended paths) of Chapter 6, 6.2.5 have undefined outlines in 0.2; if the expanded content of a readback target contains any P1 or P7 path on queried layer `(L, D)`, any area readback with a non-degenerate window or full-plane window conservatively reports a basic error (`E9-2`).
 
-## 9.4 摊平放置与回读再放置
+## 9.4 Flattened Placement and Readback-and-Place
 
-9.4.1 **摊平放置 `place(s, ..., flatten=True)`**：在活动 `@cell` 内以 `flatten=True` 放置结构 `s`（第 8 章 8.1.2 第 2 项），称为**摊平放置**，简称**摊平**（flattening）。它不写出引用，而是在执行这次放置的那一刻把 `s` 的元素逐个拷进当前 cell：每个拷贝保留元素自己的类型（矩形、多边形、路径、文字、记录级构造、结构引用），施加这次放置的姿态与平移，变换规则与几何值放置的 `obj.oriented(orient).moved(x, y)` 相同（第 6 章 6.4.2–6.4.4）。此后这些拷贝就是当前 cell 自己的元素：
+9.4.1 **Flattened Placement `place(s, ..., flatten=True)`**: Placing a structure `s` with `flatten=True` inside an active `@cell` (Chapter 8, 8.1.2, item 2) is called **flattened placement**, or **flattening** for short. Rather than emitting a structure reference, it copies `s`'s elements one by one into the current cell at the moment the placement executes: each copy preserves the element's own type (rectangle, polygon, path, text, record-level shape, or structure reference) and applies the placement's orientation and translation using the exact same transformation rules as `obj.oriented(orient).moved(x, y)` in geometry placement (Chapter 6, 6.4.2–6.4.4). Thereafter, those copies are ordinary elements belonging to the current cell itself:
 
-- 当前 cell 的负片按第 8 章 8.3.6 切它们，文字按注册点删除；
-- 本 cell 回读（9.1.4 第 1 项、9.2.1）与当前结构封口后的回读都把它们算作当前 cell 自己的图形与文字；
-- 当前 cell 的隐式外框按第 8 章 8.5.2 第 1 项计入它们。
+- Negative layers of the current cell clip them per Chapter 8, 8.3.6, and delete text labels by registration point;
+- Active-cell readback (9.1.4 item 1, 9.2.1) and readback on the current structure after sealing treat them as the current cell's own shapes and text;
+- The implicit bounding box of the current cell includes them under Chapter 8, 8.5.2 item 1.
 
-本规范中“摊平”只指摊平放置。按层回读子结构、再把所得几何作为本 cell 的几何值放置，称为**回读再放置**（9.4.7），不叫摊平。
+Throughout this specification, "flattening" refers exclusively to flattened placement. Reading back a child structure layer by layer and placing the resulting geometry as geometry values of the current cell is called **readback-and-place** (9.4.7), not flattening.
 
-9.4.2 **拷贝 `s` 封口后的元素，只拷一层**：拷进当前 cell 的是 `s` 封口时写进其 GDS 的那组元素，引脚渲染出的文字除外（第 4 项），按 `s` 中的元素次序。`s` 自己的负片裁剪与文字删除都已完成（第 8 章 8.3.6），拷贝不再重做：
+9.4.2 **Copying Sealed Elements of `s`, One Level Only**: What gets copied into the current cell is the sequence of elements written to `s`'s GDS when `s` was sealed—except for text rendered by pins (item 4)—in `s`'s element order. `s`'s own negative-layer clipping and text deletion have already completed (Chapter 8, 8.3.6) and are not re-run on `s`'s negative layers:
 
-1. **几何与文字**：
-   - 没有被 `s` 的负片切到、且写出时与放置的值一一对应的放置，按放置时的值拷贝，保留类型与字段：`Box` 仍是 `Box`，`Polygon` 仍是 `Polygon`，`Path` 仍是 `Path`，文字与记录级构造仍是同类的值；
-   - 写出的 GDS 元素与放置的值不是一一对应的放置，按 `s` 为它写出的每个 `BOUNDARY` 拷成一个 `Polygon`，顶点序列与写出的相同。这包括被 `s` 的负片切到的放置、`Region` 值的放置（怎样切成多边形由实现决定，第 6 章 6.7.2），以及写出时要拆分的其他值（如超过 8191 点、按区域拆分写出的普通 `Polygon`，第 10 章 10.3.2）。这样拷贝的结果不取决于当前 cell 的姿态，写出时展开（附录 F F.2 第 4 项）才能逐字节相同；
-   - 被 `s` 的负片删除的文字不拷。
-2. **结构引用只拷引用，不往下摊**：`s` 中的每条 `SREF` 或 `AREF` 拷成当前 cell 的一条同类引用，被引用的结构不变。原点与阵列步距向量按这次放置的姿态变换后再平移；镜像位与旋转角按 GDS 语义与这次放置的姿态复合，`mag` 不变；复合后的 `angle` 规整到 `[0, 360)`，这次放置是恒等姿态时也一样，再按第 10 章 10.3.8 判定，不能由正规 `REAL8` 精确表示时报 `E10-3`。规整的做法与第 6 章 6.4.3 对 `text_rec` 复合角度的处理相同。其余记录字段（`elflags`、`plex`）照抄。需要摊得更深时，在 `s` 的定义体里对它自己的子结构摊平放置。
-3. **特殊层与显式外框**：
-   - 负片层上的图形不是 `s` 的元素，不拷；它们的作用已体现在第 1 项的结果里；
-   - 非输出特殊层（`L <= -1`，含已释放的 `(-1, 0)` 及工艺分配的阻挡层，第 7 章 7.1.2）上的图形照常拷贝；
-   - `s` 自身的 `set_bbox(box)` 显式外框声明属于结构级声明（9.4.3），**不随摊平继承**到当前 cell（第 8 章 8.5.1）。
-4. **引脚的渲染输出只拷形状，不拷文字**：`s` 中 `place(p)` 由 `render_pin` 渲染出的放置是引脚渲染输出（第 13 章 13.4.2），分两类处理：
-   - 文字以外的放置（矩形、多边形、路径、区域、记录级的面积构造等）按第 1 项照常拷贝，不论画在绘图层还是工艺专用的引脚标记层；
-   - 文字（`Text` 与 `text_rec`）不拷，不论内容是不是引脚名、写在哪一层：端口不随摊平带过来（9.4.3），留下的标签就成了没有端口的标签；
-   - 来源按放置时的事实判定：`s` 生成时在 `render_pin` 执行期间产生的放置就是引脚渲染输出（第 8 章 8.3.8），实现在放置时记下，不从 GDS 的层号、文字内容或属性推断。`s` 用 `text()` 自己放的文字照常按第 1 项拷贝，即使内容与引脚名相同、写在同一层；
-   - 拷进当前 cell 的元素不再算引脚渲染输出：当前 cell 没有那个引脚，第 8 章 8.3.8 对引脚渲染输出的说明与第 17 章 17.2.7 的“pin 渲染图形被切”警告都不适用于它们；拷贝不带声明，被切空时按 9.4.5 不报 `E8-6`；拷进来的文字被当前 cell 的负片删除时，按普通文字给出 17.2.7 的“标签被删除”警告。
+1. **Geometry and text**:
+   - Placements not clipped by `s`'s negative layers whose emitted GDS element corresponds one-to-one with the placed value are copied as that placed value, preserving type and fields: `Box` remains `Box`, `Polygon` remains `Polygon`, `Path` remains `Path`, and text and record-level shapes remain values of the same kind;
+   - Placements whose emitted GDS elements do not correspond one-to-one with a single placed value are copied as one `Polygon` per `BOUNDARY` emitted by `s`, with the exact emitted vertex sequence. This covers placements clipped by `s`'s negative layers, `Region` placements (whose polygon decomposition is implementation-defined per Chapter 6, 6.7.2), and any other value split at output time (such as an ordinary `Polygon` exceeding 8191 points split as a region per Chapter 10, 10.3.2). Copying the emitted polygons ensures that the result does not depend on the current cell's orientation and allows write-time expansion (Appendix F, F.2 item 4) to match byte for byte;
+   - Text deleted by `s`'s negative layers is not copied.
+2. **Structure references copy only the reference, without recursive flattening**: each `SREF` or `AREF` inside `s` is copied into the current cell as a reference of the same kind targeting the same structure. Its origin and array step vectors are transformed by the placement's orientation and then translated; reflection bits and rotation angle compose with the placement's orientation per GDS semantics while `mag` is unchanged; the composed `angle` is normalized into `[0, 360)` (even when the placement orientation is identity) and checked per Chapter 10, 10.3.8, reporting `E10-3` if not exactly representable as a normalized `REAL8`. Angle normalization matches the composed-angle rule for `text_rec` in Chapter 6, 6.4.3. Remaining record fields (`elflags`, `plex`) are copied verbatim. When deeper flattening is desired, flatten child structures inside `s`'s own definition body.
+3. **Special layers and explicit bounding boxes**:
+   - Shapes on negative layers are not elements of `s` and are not copied; their effect is already reflected in item 1;
+   - Shapes on non-output special layers (`L <= -1`, including the released `(-1, 0)` and process-allocated blockage layers, Chapter 7, 7.1.2) are copied as usual;
+   - `s`'s own explicit bounding-box declaration `set_bbox(box)` is a structure-level declaration (9.4.3) and **is not inherited through flattening** into the current cell (Chapter 8, 8.5.1).
+4. **Pin rendering output copies shapes only, omitting text**: placements produced inside `s` by `render_pin` during `place(p)` constitute pin rendering output (Chapter 13, 13.4.2) and are split into two cases:
+   - Non-text placements (rectangles, polygons, paths, regions, record-level area shapes, etc.) are copied normally per item 1, whether drawn on a drawing layer or on a dedicated process pin-marker layer;
+   - Text placements (`Text` and `text_rec`) are not copied, regardless of whether their string equals the pin name or which layer they occupy: logical ports do not carry over across flattening (9.4.3), so keeping the label would leave an orphan port label without a port;
+   - Provenance is determined strictly by placement-time fact: placements executed during `render_pin` while generating `s` are pin rendering output (Chapter 8, 8.3.8), recorded by the implementation at placement time rather than guessed from GDS layer numbers, text strings, or properties. Text placed directly by `s` via `text()` is copied normally per item 1 even if its string matches a pin name on the same layer;
+   - Elements copied into the current cell no longer count as pin rendering output: the current cell does not own that pin, so neither the pin-rendering exemption of Chapter 8, 8.3.8 nor the "pin-rendered shape clipped" warning of Chapter 17, 17.2.7 applies to them; because copies carry no declarations, clipping them to empty does not report `E8-6` (9.4.5); if copied text is deleted by a negative layer of the current cell, it emits the ordinary "label deleted" warning of 17.2.7.
 
-   逻辑引脚本身按 9.4.3 不跟随。两种少见的情形同样按放置时的事实判定：这次摊平放置本身在当前 cell 的 `render_pin` 执行期间执行时，拷贝是当前 cell 那个引脚的渲染输出（13.4.2）；`s` 的 `render_pin` 放置的结构引用不是文字，按第 2 项拷贝。
+   Logical pins themselves do not carry over (9.4.3). Two edge cases likewise follow placement-time fact: if the flattened placement itself executes while the current cell's `render_pin` is running, the copies belong to that current-cell pin's rendering output (13.4.2); if `s`'s `render_pin` placed a structure reference, it is not text and is copied per item 2.
 
-拷贝不改变 `s`：`s` 仍是不可变结构，可以再被摊平，也可以按引用放置。
+Copying does not mutate `s`: `s` remains an immutable structure that may be flattened again or placed by reference.
 
-9.4.3 **只拷元素，不带声明**：`s` 上的 `set_bbox` 显式外框声明、逻辑引脚、锚点、障碍（`obstruction`）、网络声明、器件声明与器件关联、断言与豁免一律不跟随摊平；`s` 中引用上的网表对应（`inst`、`netmap`、`devmap`）同样不跟随。Laylark 0.1 不提供让引脚或锚点随摊平带过来的选项。拷贝不带 GDS `props`；记录级构造的其余字段保留。当前 cell 需要对外公开引脚或锚点时，另行 `place(pin(...))`、`anchor(...)`：可以先读 `s.pins`、`s.anchors`（第 13 章 13.4.6、13.6.2），按这次放置的变换换算后再放置，例如用 `from_pin`（13.4.5）。
+9.4.3 **Elements Only, Without Declarations**: Explicit bounding-box declarations (`set_bbox`), logical pins, anchors, obstructions (`obstruction`), net declarations, device declarations and associations, assertions, and waivers on `s` never carry over through flattening; netlist correspondences (`inst`, `netmap`, `devmap`) on references inside `s` likewise do not carry over. Laylark 0.2 provides no option to propagate pins or anchors automatically on flattening. Copies drop GDS `props` while retaining all other fields of record-level shapes. When the current cell needs to expose pins or anchors externally, it calls `place(pin(...))` or `anchor(...)` explicitly—for instance by reading `s.pins` or `s.anchors` (Chapter 13, 13.4.6 and 13.6.2), transforming them by the placement transformation, and placing them, e.g. via `from_pin` (13.4.5).
 
-9.4.4 **能摊平的结构与放置参数**：
+9.4.4 **Structures Eligible for Flattening and Placement Parameter Restrictions**:
 
-- 只有本语言生成的结构可以摊平。以 `flatten=True` 放置外部 GDS 结构（第 12 章）报 `E9-5`；要取外部结构的几何，用 9.4.7 的回读再放置。`s` 中含带 `abs_mag` 或 `abs_angle` 位的引用时，同样报 `E9-5`；
-- 摊平放置的有效变换必须是有效正交单位缩放（第 8 章 8.1.5）。可以写 `orient`，也可以写有效变换相同的原生字段，例如 `angle=90`。`mag != 1`、`angle` 不是 90 的整数倍、`abs_mag` 或 `abs_angle` 为真，报 `E8-10`；
-- 摊平放置不写出引用，因此不接受阵列参数 `cols`、`rows`、`col_step`、`row_step`，不接受引用记录字段 `elflags`、`plex`、`props`，也不接受网表对应 `inst`、`netmap`、`devmap`，给出非 `None` 的值报 `E8-10`；显式传 `None` 与省略相同（第 8 章 8.1.2）。要摊成阵列，在循环里逐个摊平放置；
-- `flatten` 只属于结构放置。几何值放置、引脚放置与入口级 `place` 的签名里没有 `flatten`，传入就是错误，不论取值，`flatten=False` 也算：对几何值或 pin 对象报 `E8-10`（第 8 章 8.1.2），`@entry` 定义体中的入口级 `place` 报 `E5-5`（第 5 章 5.6.3）。在结构放置中，`flatten` 不是 `bool` 报 `E2-2`，`flatten=False` 与省略相同。
+- Only structures generated by the language can be flattened. Placing an external GDS structure (Chapter 12) with `flatten=True` reports `E9-5`; to extract geometry from an external structure, use readback-and-place (9.4.7). If `s` contains any reference carrying `abs_mag` or `abs_angle` bits, flattening likewise reports `E9-5`;
+- The effective transformation of a flattened placement must be effective orthogonal unit-scale (Chapter 8, 8.1.5), written either via `orient` or via equivalent native fields such as `angle=90`. Having `mag != 1`, `angle` not an integer multiple of 90, or `abs_mag` or `abs_angle` true reports `E8-10`;
+- Because flattened placement emits no reference, it rejects array parameters (`cols`, `rows`, `col_step`, `row_step`), reference record fields (`elflags`, `plex`, `props`), and netlist correspondence parameters (`inst`, `netmap`, `devmap`), reporting `E8-10` whenever any non-`None` value is given; passing `None` explicitly is identical to omitting them (Chapter 8, 8.1.2). To flatten an array, flatten individual instances inside a loop;
+- `flatten` belongs exclusively to structure placement. The signatures of geometry placement, pin placement, and entry-level `place` do not include `flatten`, so passing it is an error regardless of value (including `flatten=False`): reporting `E8-10` on a geometry value or pin object (Chapter 8, 8.1.2) and `E5-5` on entry-level `place` inside an `@entry` body (Chapter 5, 5.6.3). In structure placement, a non-`bool` `flatten` reports `E2-2`, and `flatten=False` is identical to omitting it.
 
-一次摊平放置的放置时错误按 `E8-10` → `E9-5` → `E8-1` → `E8-2` 的次序报告。
+Placement-time errors on a flattened placement are reported in precedence order `E8-10` → `E9-5` → `E8-1` → `E8-2`.
 
-9.4.5 **网格、负片与诊断**：
+9.4.5 **Grid Checks, Negative Layers, and Diagnostics**:
 
-- **放置时判网格**：每个拷贝按自己的类型在这次放置时判网格（第 8 章 8.2.2）：几何按其写进 GDS 的字段，引用按原点与步距。这次放置的平移 `(x, y)` 本身不另判。网格上的 `s` 经正交姿态与网格上的平移得到的拷贝仍在网格上；
-- **cell 结束时**：拷贝与当前 cell 自己放置的图形一样，受当前 cell 同层负片裁剪，并按第 8 章 8.2.3、8.3.6 判定（含 `E8-3`、`E8-4`、`E8-5`）。拷贝不带网络声明，被切空时不报 `E8-6`；
-- **序号与诊断**：一次摊平放置占一个动态放置序号（第 8 章 8.2.5），它的各个拷贝按 `s` 中的元素次序排在这个序号之下。cell 结束时的检测按这个次序逐个进行；放置时离网，报告按这个次序第一个离网的拷贝，以及该拷贝按 8.2.5 排序键取的最小项与离网字段总数。拷进来的文字是当前 cell 自己的文字，文字回读的层次路径为空元组（9.2.4）。
+- **Grid check at placement time**: each copied element is checked against the grid at this placement time according to its own type (Chapter 8, 8.2.2)—geometry by its GDS fields, references by origin and step vectors. The placement translation `(x, y)` itself is not checked separately. An on-grid `s` transformed by an orthogonal orientation and an on-grid translation always yields on-grid copies;
+- **At cell completion**: copies are clipped by same-layer negative layers of the current cell just like shapes placed directly by the current cell, and are checked per Chapter 8, 8.2.3 and 8.3.6 (including `E8-3`, `E8-4`, `E8-5`). Because copies carry no net declarations, clipping a copy to empty never reports `E8-6`;
+- **Sequence numbers and diagnostics**: a flattened placement consumes a single dynamic placement sequence number (Chapter 8, 8.2.5), with its individual copies ordered underneath that sequence number in `s`'s element order. Cell-completion checks iterate in that exact order; if an off-grid error occurs at placement time, diagnostics report the first off-grid copy in that order along with that copy's minimum off-grid item and total off-grid field count under the sort key of 8.2.5. Copied text becomes text of the current cell itself, with an empty hierarchy-path tuple `()` in text readback (9.2.4).
 
-9.4.6 **返回值与输出**：
+9.4.6 **Return Value and Output Reachability**:
 
-- **返回值**：摊平放置返回 `None`，不产生放置句柄。需要外框、引脚或锚点时从 `s` 读取，再按这次放置的变换换算，例如 `s.bbox().oriented(o).moved(x, y)`；
-- **输出可达**：摊平不建立放置引用，因此不使 `s` 输出可达（第 5 章 5.5.1）。只被摊平、从未按引用放进输出可达结构的 `s` 是试生成：不写进 GDS（第 10 章 10.5.1），不参与第 11 章的同名冲突检查与合并，不进入结构清单（11.6.1），它登记的断言与豁免不产生断言实例（第 5 章 5.5.2）；
-- **拷成引用的子结构**：9.4.2 第 2 项拷进来的引用属于当前 cell，所引用的结构经当前 cell 照常输出可达。
+- **Return value**: flattened placement returns `None` and produces no placement handle. When bounding boxes, pins, or anchors are needed, read them from `s` and transform them explicitly, e.g. `s.bbox().oriented(o).moved(x, y)`;
+- **Output reachability**: flattening establishes no structure reference and therefore does not make `s` output-reachable (Chapter 5, 5.5.1). A structure `s` that is only ever flattened and never placed by reference into an output-reachable structure is a trial generation: it is not written to GDS (Chapter 10, 10.5.1), does not participate in same-name conflict checks or merging in Chapter 11, does not enter the structure manifest (11.6.1), and assertions or waivers registered inside it produce no assertion instances (Chapter 5, 5.5.2);
+- **Child structures referenced by copied references**: references copied under 9.4.2 item 2 belong to the current cell, so the structures they reference become output-reachable through the current cell as usual.
 
-9.4.7 **回读再放置**：只要子结构的部分层几何、或者对象不能摊平时，可以按层回读（9.1 节），按需施加正交姿态与平移（第 6 章 6.4.2–6.4.3），再作为本 cell 自己的几何值放置（第 8 章 8.1.2 第 1 项）。这样放置的图形同样是本 cell 自己的图形，本 cell 的负片可以切到（第 8 章 8.3.3）。它与摊平放置的区别：
+9.4.7 **Readback-and-Place**: Whenever only specific layers of a child structure are needed or the target cannot be flattened, design code can read back layer geometry (Section 9.1), apply orthogonal orientations and translations as needed (Chapter 6, 6.4.2–6.4.3), and place the result as the current cell's own geometry value (Chapter 8, 8.1.2, item 1). Shapes placed this way belong to the current cell and can be clipped by the current cell's negative layers (Chapter 8, 8.3.3). It differs from flattened placement as follows:
 
-- 只得到被显式回读的各层几何点集，是 `Region` 值，不保留元素类型；
-- 源结构上的网络声明、引脚、锚点、器件关联、断言、豁免以及 GDS `props` 一律不跟随（Laylark 0.1 不提供保留声明的带属性图形集合复制）；
-- 回读对象可以是外部 GDS 结构与透传放置句柄，全过程照常受 9.3 节回读限制；
-- 设计代码持有的任何层值都可以回读再放置：直接构造的 `layer(L, D)`、经 `tech()` 读到的实现类属性，以及工艺实现方法返回的层值（第 7 章 7.4.2）。放置照常按第 8 章 8.2 节判网格。
+- It obtains only the explicitly read-back layer point sets as `Region` values, without preserving original element types;
+- Net declarations, pins, anchors, device associations, assertions, waivers, and GDS `props` on the source structure do not carry over (Laylark 0.2 provides no declaration-preserving attributed shape-set copy);
+- Readback targets may include external GDS structures and pass-through placement handles, subject to the readback rules of Section 9.3;
+- Any layer value held by design code can be read back and placed: directly constructed `layer(L, D)`, process implementation class attributes read via `tech()`, and layer values returned by implementation methods (Chapter 7, 7.4.2). Placement checks the grid per Chapter 8, Section 8.2 as usual.
 
-9.4.8 **摊平用在哪里（资料性说明）**：摊平放置是为工艺包自己的器件 pcell 设的：把通孔、焊盘、电阻头这类自成一块的小辅助 cell 在原点画好，再摊平并入器件，使器件的负片与回读把它们当作器件自己的图形。pcell 以上（阵列、布线、模块）的生成逻辑跨工艺共用，按引用放置子 cell：先生成子 cell，读它的引脚、锚点、图形与外框，算出位置与连线，再按引用放置，不摊平（第 18 章 18.2.4）。这是写法建议，语言不限制摊平放置用在哪里。
+9.4.8 **Where to Use Flattening (Informative)**: Flattened placement is designed for a process implementation's own device pcells: small self-contained helper cells—such as via stacks, contact pads, or resistor heads—can be drawn cleanly at the origin and flattened into the device so the device's negative layers and readback treat them as native device geometry. Above the pcell level (arrays, routing, circuit blocks), generator logic shared across processes places child cells by reference: generate the child cell first, inspect its pins, anchors, geometry, and bounding box, compute positions and interconnects, and place by reference without flattening (Chapter 18, 18.2.4). This is an architectural recommendation; the language imposes no restriction on where flattening may be used.
 
-与引脚相关的两条写法说明：
+Two practical guidelines regarding pins:
 
-- **给摊平用的辅助 cell 用锚点标连接点**：pin 的逻辑端口与标签都不随摊平带过来，只留下渲染出的形状（9.4.2 第 4 项）。专门给摊平用的辅助 cell 宜用锚点（第 13 章 13.6.2）而不是 pin 标出连接点：锚点不产生输出，器件读 `s.anchors` 按这次放置的变换换算即可；
-- **引脚标记层上的形状照常拷贝**：工艺的 `render_pin` 若在专用的引脚标记层上另画一份形状（例如开源工艺 SKY130 的 `met1.pin`），这份形状照常拷进当前 cell，成为没有端口、没有标签的形状。语言分不出它与普通形状，不为此报错；用锚点标连接点的辅助 cell 不会有这类形状。
+- **Use anchors rather than pins to mark connection points on helper cells intended for flattening**: logical ports and pin labels are dropped on flattening, leaving behind only rendered pin shapes (9.4.2, item 4). Helper cells built specifically for flattening should mark connection points with anchors (Chapter 13, 13.6.2) rather than pins: anchors emit no GDS output, and the device simply reads `s.anchors` and transforms coordinates by the placement;
+- **Shapes on pin marker layers are still copied**: if a process's `render_pin` draws an extra shape on a dedicated pin marker layer (such as `met1.pin` in SKY130), flattening copies that shape into the current cell as an ordinary portless, labelless shape. The language cannot distinguish it from ordinary shapes and reports no error; helper cells that use anchors instead of pins avoid producing such marker shapes.
 
-示例：摊平放置一个小辅助 cell，再用本 cell 的负片切拷贝（纯数，虚构层号 `M1 = layer(20, 0)`、`V12 = layer(21, 0)`、`M2 = layer(22, 0)`）：
+Example: Flattening a small helper cell and clipping a copy with the current cell's negative layer (pure numbers, fictitious layers `M1 = layer(20, 0)`, `V12 = layer(21, 0)`, `M2 = layer(22, 0)`):
 
 ```python
 @cell(tech=BaseTech, name="via12")
-def VIA12():                                   # 在原点画好的小辅助 cell
+def VIA12():                                   # small helper cell drawn at the origin
     place(box((0, 0), (4, 4)), layer=M1)
     place(box((1, 1), (3, 3)), layer=V12)
     place(box((0, 0), (4, 4)), layer=M2)
@@ -194,53 +194,53 @@ def VIA12():                                   # 在原点画好的小辅助 cel
 def STRAP():
     v = VIA12()
     for i in range(3):
-        place(v, x=6 * i, y=0, flatten=True)   # 三份拷贝都是本 cell 自己的 Box；返回 None
-    place(box((1, 0), (3, 1)), layer=M1.neg)   # 本 cell 的负片切到第一份拷贝的 M1
-    # via12 只被摊平，是试生成，不写进 GDS；strap 的 GDS 中没有 SREF
+        place(v, x=6 * i, y=0, flatten=True)   # three copies become this cell's own Boxes; returns None
+    place(box((1, 0), (3, 1)), layer=M1.neg)   # current cell's negative layer clips M1 of the first copy
+    # via12 was only flattened, so it is a trial generation not written to GDS; strap's GDS contains no SREF
 ```
 
-示例：摊平一个带 pin 与 `text()` 文字的辅助 cell（纯数，虚构层号同上，`render_pin` 用 `BaseTech` 的缺省画法）：
+Example: Flattening a helper cell carrying both a pin and `text()` text (pure numbers, same fictitious layers, using `BaseTech`'s default `render_pin`):
 
 ```python
 @cell(tech=BaseTech, name="via12p")
 def VIA12P():
     place(box((0, 0), (4, 4)), layer=M1)
     place(box((1, 1), (3, 3)), layer=V12)
-    place(pin("top", layer=M2, shape=box((0, 0), (4, 4)), label_pos=(2, 2)))   # 渲染出 M2 上的 Box 与标签 "top"
-    place(text((2, 2), "v12"), layer=M1)      # text() 自己放的文字
-    anchor("c", (2, 2))                        # 给摊平用的连接点
+    place(pin("top", layer=M2, shape=box((0, 0), (4, 4)), label_pos=(2, 2)))   # renders Box on M2 plus label "top"
+    place(text((2, 2), "v12"), layer=M1)      # text placed directly via text()
+    anchor("c", (2, 2))                        # connection point for flattening
 
 @cell(tech=BaseTech, name="pair")
 def PAIR():
     v = VIA12P()
     place(v, x=0, y=0, flatten=True)
     place(v, x=10, y=0, flatten=True)
-    # 本 cell 得到两份 M1、V12 图形、两份 pin 渲染出的 M2 形状与两条 "v12" 文字；
-    # 两条 "top" 标签不拷，pair 没有引脚 top。via12p 若另按引用放置，它的 GDS 里照常有 "top" 标签
-    cx, cy = v.anchors["c"]                    # 要公开端口时读锚点，按放置的平移换算后另放 pin
+    # this cell receives two copies of M1 and V12 shapes, two copies of the pin-rendered M2 shape, and two "v12" texts;
+    # the two "top" pin labels are not copied, and pair has no pin named "top". If via12p is also placed by reference elsewhere, its GDS retains "top"
+    cx, cy = v.anchors["c"]                    # read anchor and translate by placement offset to expose a port on pair
     place(pin("a", layer=M2, shape=box((10, 0), (14, 4)), label_pos=(cx + 10, cy)))
 ```
 
-示例：回读再放置后用本 cell 负片开槽（纯数，虚构层号 `M3 = layer(30, 0)`）：
+Example: Readback-and-place followed by slotting with the current cell's negative layer (pure numbers, fictitious layer `M3 = layer(30, 0)`):
 
 ```python
-seg = BUS_SEG(w=4, l=20)                        # 试生成，不作为引用放置
-place(seg.region(M3).moved(10, 0), layer=M3)    # 回读再放置：成为本 cell 自己的 M3 图形
-place(box((12, 1), (18, 3)), layer=M3.neg)      # 本 cell 的负片可切到它
+seg = BUS_SEG(w=4, l=20)                        # trial generation, not placed by reference
+place(seg.region(M3).moved(10, 0), layer=M3)    # readback-and-place: becomes this cell's own M3 geometry
+place(box((12, 1), (18, 3)), layer=M3.neg)      # current cell's negative layer can clip it
 ```
 
-## 9.5 回读依赖与顺序取舍
+## 9.5 Readback Dependencies and Ordering Trade-Offs
 
-9.5.1 **承认顺序依赖**：本 cell 回读（9.1.4 第 1 项）只包含执行到该回读语句之前已放置的图形与结构，后续放置语句可能使更早一次回读得到的区域“过期”。顺序依赖是本语言的有意取舍；语言不把过期回读定义为错误，防线是在最终版图上统一检查的断言（第 16 章；实现级提示归资料性附录 F）。
+9.5.1 **Acknowledged Order Dependency**: Active-cell readback (9.1.4, item 1) includes only shapes and structures placed prior to executing that readback statement; subsequent placements may render an earlier readback region "stale". This order dependency is a deliberate design choice; the language does not classify stale readback as an error, relying instead on assertions checked uniformly across the final layout (Chapter 16; implementation-level advisory hints belong to informative Appendix F).
 
-9.5.2 **运行时回读依赖记录**：上层回读子结构或外部 GDS 会建立对被回读结构真实几何内容的依赖；实现在求值期间记录回读依赖以支持增量重算（附录 F），但增量缓存必须严格遵守第 5 章 5.4.3 的冷热等价验收要求。
+9.5.2 **Runtime Readback Dependency Tracking**: Reading back a child structure or external GDS from a parent cell establishes a dependency on the target structure's actual geometric content; implementations track readback dependencies at evaluation time to support incremental recomputation (Appendix F), and any incremental cache must strictly satisfy the cold-versus-warm equivalence requirement of Chapter 5, 5.4.3.
 
-## 9.6 本章基本错误
+## 9.6 Basic Errors in This Chapter
 
-本章规定下列基本错误（第 20 章统一编号）：
+This chapter defines the following basic errors (uniformly numbered in Chapter 20):
 
-- **E9-1（经透传引用的回读结果无法精确表示）**：保守模式下，面积回读、文字回读或在透传放置句柄上查询锚点与引脚时，经透传 `SREF`/`AREF`（非正交、非单位缩放或带绝对变换位）精确变换后的结果不能精确表示——面积回读结果不能由 `Region` 精确表示，被选中文字的位置或查询到的锚点、引脚坐标不是精确有理值（9.1.4、9.3.2、9.3.3；第 8 章 8.1.7）。宽松模式按配置取整，不报本错误（第 0 章 0.4.3）；透传引用对结果没有实际贡献时不报本错误。
-- **E9-2（回读窗口碰到无理轮廓、自相交或未定义轮廓图形）**：面积回读在查询层上（含透传引用内部）碰到满足精确判定式的 P6 无理斜向路径或 P2 圆端路径、顶点外框与窗口内部相交的自相交多边形（自相交多边形无法回读为面积，面积回读的唯一主错误码为本码；直接几何转区域仍用 `E6-1`），或存在 P1/P7 未定义轮廓路径（9.3.2 第 7 项、9.3.4、9.3.5、9.3.6）。与 `E9-1` 同时出现时以本码为主错误码；宽松模式不放宽本错误。
-- **E9-3（非法回读窗口参数）**：向 `region()` 或 `texts()` 传入既非 `None` 亦非 `Box`/`Region` 的 `window` 参数（9.1.2）。
-- **E9-4（回读负片层或非法层）**：向图层回读接口传入负片层（`D < 0`），或向 `s.region()`、`p.region()`、`texts()`/`s.texts()`/`p.texts()` 传入非层值（全局 `region(x)` 首参既非合法几何/列表构造输入亦非层值时按 9.1.4 报 `E2-2`）（9.1.3、9.1.4、9.2.1）。
-- **E9-5（对象不能摊平）**：以 `flatten=True` 放置外部 GDS 结构，或被摊平的结构中含带 `abs_mag` 或 `abs_angle` 位的引用（9.4.4）。
+- **E9-1 (Readback result through pass-through reference not exactly representable)**: in conservative mode, during area readback, text readback, or anchor/pin queries on a pass-through placement handle, the exact transformed result across a pass-through `SREF`/`AREF` (non-orthogonal, non-unit-scale, or carrying absolute transformation bits) cannot be represented exactly—an area readback result cannot be represented exactly as a `Region`, or a selected text position or queried anchor/pin coordinate is not an exact rational value (9.1.4, 9.3.2, 9.3.3; Chapter 8, 8.1.7). Lenient mode rounds per configuration without reporting this error (Chapter 0, 0.4.3); pass-through references making no actual contribution to the result never trigger this error.
+- **E9-2 (Readback window encounters irrational, self-intersecting, or undefined outline)**: area readback on the queried layer (including inside pass-through references) encounters a P6 irrational diagonal path or P2 round-ended path satisfying the exact interior-intersection decision formula, a self-intersecting polygon whose vertex bounding box intersects the window in interior (self-intersecting polygons cannot be read back as area, with `E9-2` as the sole primary error code in area readback, while direct geometry-to-region conversion uses `E6-1`), or any P1/P7 path with undefined outline (9.3.2 item 7, 9.3.4, 9.3.5, 9.3.6). Takes precedence as primary error code when co-occurring with `E9-1`; not relaxed in lenient mode.
+- **E9-3 (Illegal readback window parameter)**: passing a `window` argument to `region()` or `texts()` that is neither `None` nor a `Box`/`Region` (9.1.2).
+- **E9-4 (Reading back a negative layer or invalid layer argument)**: passing a negative layer (`D < 0`) to a layer readback interface, or passing a non-`Layer` value to `s.region()`, `p.region()`, or `texts()`/`s.texts()`/`p.texts()` (when the first argument to global `region(x)` is neither a valid geometry/list construction input nor a `Layer`, `E2-2` is reported per 9.1.4) (9.1.3, 9.1.4, 9.2.1).
+- **E9-5 (Target cannot be flattened)**: placing an external GDS structure with `flatten=True`, or flattening a structure that contains references carrying `abs_mag` or `abs_angle` bits (9.4.4).

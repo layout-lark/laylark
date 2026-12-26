@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: defaults and explicit arguments are checked and promoted
+# expect: success
+# clauses: 5.1, 5.2
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def kind(x: num | None = 1) -> str:
+    return type(x)
+
+@cell(name="scale_{nf}", tech=BaseTech)
+def SCALE(nf: int = 2) -> Structure:
+    anchor("w", (nf, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(kind(), "num")
+    assert_eq(kind(2), "num")
+    assert_eq(kind(None), "NoneType")
+    assert_eq(SCALE().anchors["w"], (2, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

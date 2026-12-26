@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+# title: an attribute write in a function that never runs
+# expect: success
+# clauses: R2 item 1, 3.1.9
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def f(x):
+    x.BOUNDARY = 1
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

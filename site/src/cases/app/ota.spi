@@ -1,0 +1,8 @@
+* Five-transistor OTA core. Width per finger in metres, m counts active fingers.
+.subckt ota inp inn out vbias vdd vss
+M1 x   inp   tail vss nmos w=3u l=0.5u m=8
+M2 out inn   tail vss nmos w=3u l=0.5u m=8
+M3 x   x     vdd  vdd pmos w=3u l=1u   m=4
+M4 out x     vdd  vdd pmos w=3u l=1u   m=4
+M5 tail vbias vss vss nmos w=3u l=1u   m=8
+.ends ota

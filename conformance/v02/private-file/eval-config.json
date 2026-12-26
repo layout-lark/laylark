@@ -1,0 +1,17 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "..",
+      "mounts": {
+        "lib": "lib"
+      }
+    },
+    "lib": {
+      "path": ".."
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "private-file.lyk"
+}

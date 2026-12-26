@@ -1,0 +1,128 @@
+# The Laylark toolchain: one Rust workspace (docs/design/toolchain.md section 2).
+#
+# The root files of this workspace belong to work package W01 (docs/design/work-breakdown.md
+# section 1, rule 2). Another package that needs a third-party crate adds its one line to
+# [workspace.dependencies] in its own PR and says why; Cargo.lock is regenerated after a rebase,
+# never merged by hand.
+#
+# Layers and what each may depend on are listed in README.md and checked by `cargo xtask ci`.
+
+[workspace]
+resolver = "3"
+members = [
+    # L0 diagnostics, L1 host interface
+    "crates/laylark-diag",
+    "crates/laylark-host",
+    # L2 base
+    "crates/laylark-num",
+    "crates/laylark-geom",
+    "crates/laylark-gds",
+    "crates/laylark-compare",
+    "crates/laylark-syntax",
+    "crates/laylark-evidence",
+    "crates/laylark-record",
+    # L3 layout model
+    "crates/laylark-layout",
+    # L4 language
+    "crates/laylark-eval",
+    "crates/laylark-check",
+    "crates/laylark-netlist",
+    # L5 tools
+    "crates/laylark-fmt",
+    "crates/laylark-edit",
+    "crates/laylark-view",
+    "crates/laylark-import",
+    "crates/laylark-raster",
+    "crates/laylark-conformance",
+    # L6 applications
+    "crates/laylark-cli",
+    "crates/laylark-lsp",
+    "crates/laylark-serve",
+    "crates/laylark-render",
+    "crates/laylark-host-fs",
+    "bindings/laylark-wasm",
+    # development only
+    "crates/laylark-testkit",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+laylark-render = { path = "crates/laylark-render" }
+# Pure Rust zlib stream for the native headless PNG exporter.
+miniz_oxide = "0.8.9"
+laylark-diag = { path = "crates/laylark-diag" }
+laylark-host = { path = "crates/laylark-host" }
+laylark-num = { path = "crates/laylark-num" }
+laylark-geom = { path = "crates/laylark-geom" }
+laylark-gds = { path = "crates/laylark-gds" }
+laylark-compare = { path = "crates/laylark-compare" }
+laylark-syntax = { path = "crates/laylark-syntax" }
+laylark-evidence = { path = "crates/laylark-evidence" }
+laylark-record = { path = "crates/laylark-record" }
+laylark-layout = { path = "crates/laylark-layout" }
+laylark-eval = { path = "crates/laylark-eval" }
+laylark-check = { path = "crates/laylark-check" }
+laylark-netlist = { path = "crates/laylark-netlist" }
+laylark-fmt = { path = "crates/laylark-fmt" }
+laylark-edit = { path = "crates/laylark-edit" }
+laylark-view = { path = "crates/laylark-view" }
+laylark-import = { path = "crates/laylark-import" }
+laylark-raster = { path = "crates/laylark-raster" }
+laylark-conformance = { path = "crates/laylark-conformance" }
+laylark-lsp = { path = "crates/laylark-lsp" }
+laylark-serve = { path = "crates/laylark-serve" }
+laylark-host-fs = { path = "crates/laylark-host-fs" }
+laylark-testkit = { path = "crates/laylark-testkit" }
+
+# Third-party crates: one line each, with the reason in the PR that adds it. Licenses must be on
+# the allow list in deny.toml (pm decision T-10).
+# Big integers and rationals behind laylark-num (W02; S2 chose dashu). Default features off:
+# that leaves out dashu-float and num-order.
+dashu-int = { version = "0.4.3", default-features = false, features = ["std"] }
+dashu-ratio = { version = "0.4.4", default-features = false, features = ["std"] }
+unicode-normalization = { version = "=0.1.26", default-features = false }
+blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
+md-5 = { version = "=0.11.0", default-features = false }
+
+[workspace.lints.rust]
+# Base and language crates also write #![forbid(unsafe_code)] in lib.rs (toolchain.md 8.4, 11);
+# `cargo xtask ci` checks that they do.
+unsafe_code = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+# Exact and deterministic (toolchain.md 1, 8.3, 11). clippy.toml bans the types f32, f64 and the
+# std hash containers; a tool or application crate that draws something may lift the float ban
+# for itself only, in its own clippy.toml and lib.rs, and says where in its README.
+float_arithmetic = "deny"
+float_cmp = "deny"
+float_cmp_const = "deny"
+lossy_float_literal = "deny"
+cast_precision_loss = "deny"
+disallowed_types = "deny"
+disallowed_methods = "deny"
+disallowed_macros = "deny"
+# usize is 32 bits on wasm32: casts that may cut, wrap or lose a sign are looked at.
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+# A missing piece returns a "not implemented" error; it does not panic (work-breakdown 1, rule 5).
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+# The WebAssembly binding: small rather than fast.
+# `cargo build --profile wasm --target wasm32-unknown-unknown -p laylark-wasm`
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,34 @@
+from __future__ import laylark_0_2
+# title: classes are initialised in the order of their class statements
+# expect: error E2-9
+# clauses: 3.7.5
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+class C:
+    tag = "C"
+
+    def C(self):
+        if self.tag == "B":
+            fail("B was initialised before A")
+        if self.tag == "A":
+            fail("A is initialised before B")  # <- error
+
+class A(C):
+    tag = "A"
+
+class B(C):
+    tag = "B"
+
+class D(A, B):
+    tag = "D"
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    fail("the entry must not be reached")

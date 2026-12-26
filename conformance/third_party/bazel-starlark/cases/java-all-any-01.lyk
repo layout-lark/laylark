@@ -1,0 +1,49 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/java/all_any.star lines 1-35 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# All with empty value
+assert_eq(all([]), True, at="L2")
+
+# All with list
+assert_eq(all(['t', 'e']), True, at="L5")
+assert_eq(all([False]), False, at="L6")
+assert_eq(all([True, False]), False, at="L7")
+assert_eq(all([False, False]), False, at="L8")
+assert_eq(all([False, True]), False, at="L9")
+assert_eq(all(['', True]), False, at="L10")
+assert_eq(all([0, True]), False, at="L11")
+assert_eq(all([[], True]), False, at="L12")
+assert_eq(all([True, 't', 1]), True, at="L13")
+
+# All with dict
+assert_eq(all({1 : None}), True, at="L16")
+assert_eq(all({None : 1}), False, at="L17")
+
+# Any with empty value
+assert_eq(any([]), False, at="L20")
+
+# Any with list
+assert_eq(any([False]), False, at="L23")
+assert_eq(any([0]), False, at="L24")
+assert_eq(any(['']), False, at="L25")
+assert_eq(any([[]]), False, at="L26")
+assert_eq(any([True, False]), True, at="L27")
+assert_eq(any([False, False]), False, at="L28")
+assert_eq(any([False, '', 0]), False, at="L29")
+assert_eq(any([False, '', 42]), True, at="L30")
+
+# Any with dict
+assert_eq(any({1 : None, '' : None}), True, at="L33")
+assert_eq(any({None : 1, '' : 2}), False, at="L34")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

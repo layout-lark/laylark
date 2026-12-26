@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: Layer construction and display for ordinary, negative and special layers
+# expect: success
+# clauses: 7.1.4, 7.5.1
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    m: Layer = layer(68, 20)
+    assert_eq(type(m), "layer")
+    assert_eq(str(m), "layer(68, 20)")
+    assert_eq(repr(m), "layer(68, 20)")
+    assert_eq(str(m.neg), "layer(68, 20).neg")
+    assert_eq(repr(layer(-2, 0)), "layer(-2, 0)")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

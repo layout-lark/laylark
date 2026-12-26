@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: named expressions use structural keys in ordinary and typed containers
+# expect: success
+# clauses: REVIEW-R2 7.3, 2.5.6
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    m = layer(1, 0)
+    u = layer(2, 0)
+    d = derive_layer("D", layer_not(m, u))
+    alias = derive_layer("D", layer_not(layer(1, 0), u))
+    other = derive_layer("D", layer_not(u, m))
+    data: dict[DerivedLayer, Layer] = {d: m, other: u}
+    assert_eq(data[alias], m)
+    data[alias] = u
+    assert_eq(len(data), 2)
+    assert_eq(data[d], u)
+    assert_eq(len(set[DerivedLayer]([d, alias, other])), 2)
+    assert_eq({(d,): u}[(alias,)], u)
+    a = derive_layer("G", layer_grow(m, 1))
+    b = derive_layer("G", layer_grow(m, 1.0))
+    assert_eq({a: m}[b], m)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

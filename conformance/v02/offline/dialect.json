@@ -1,0 +1,21 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "."
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "dialect.lyk",
+  "netlist_map": {
+    "sch": {
+      "path": "dialect.sp",
+      "roots": [
+        "left",
+        "right"
+      ]
+    }
+  },
+  "check_level": "full"
+}

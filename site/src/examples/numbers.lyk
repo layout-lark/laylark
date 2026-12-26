@@ -1,0 +1,19 @@
+from __future__ import laylark_0_2
+
+print(0.1 + 0.2 == 0.3, type(1), type(1.0))
+print(1 / 3, 6 / 8, 3 * nm, 2.5 * um)
+w = 1.2345
+print(floor(w), floor(w, 5 * nm), ceil(w, 5 * nm), round(w, 5 * nm), trunc(-w, 5 * nm))
+print(fixed_num_str(1 / 3, 4), f"bar_w{name_num(w / nm)}nm")
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="dot", tech=BaseTech)
+def DOT():
+    place(box((0, 0), (1, 1)), layer=layer(31, 0))
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(DOT())

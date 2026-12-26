@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: arg_hash in the body of a cell that has a template
+# expect: error E11-8
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="x_{arg_hash()}")
+def X():
+    v = arg_hash()  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(X())

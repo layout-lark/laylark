@@ -1,0 +1,50 @@
+from __future__ import laylark_0_2
+# title: in a diamond, every initialiser sees the receiver as self and reads along its MRO
+# expect: success
+# clauses: 3.7.2, 3.7.3, 3.7.5
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+class C:
+    tag = "C"
+
+    def kind(self):
+        return "C"
+
+    def C(self):
+        if self.kind() != {"C": "C", "A": "C", "B": "B", "D": "B"}[self.tag]:
+            fail("self is not the receiver", self.tag, self.kind())
+
+class A(C):
+    tag = "A"
+
+    def A(self):
+        if self.tag not in ["A", "D"] or (self.tag == "D" and self.kind() != "B"):
+            fail("A ran for", self.tag)
+
+class B(C):
+    tag = "B"
+
+    def kind(self):
+        return "B"
+
+    def B(self):
+        if self.tag not in ["B", "D"] or self.kind() != "B":
+            fail("B ran for", self.tag)
+
+class D(A, B):
+    tag = "D"
+
+    def D(self):
+        if self.tag != "D" or self.kind() != "B":
+            fail("D ran for", self.tag)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

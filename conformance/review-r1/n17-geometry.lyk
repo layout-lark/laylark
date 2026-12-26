@@ -1,0 +1,33 @@
+from __future__ import laylark_0_2
+# title: whole-valued coordinates, spans, centres and areas retain continuous kind
+# expect: success
+# clauses: 6.2.1, 6.5.1, 8.5.1
+# ruling: REVIEW-R1 9.5, d98fa2b
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def check_box(b, wanted):
+    fields = (b.x0, b.y0, b.x1, b.y1, b.width, b.height, b.cx, b.cy)
+    assert_eq(fields, wanted)
+    assert_eq([type(v) for v in fields], ["num"] * 8)
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    b = box((0, 0), (4, 2))
+    check_box(b, (0, 0, 4, 2, 4, 2, 2, 1))
+    r = region(b)
+    assert_eq(r.area(), 8)
+    assert_eq(type(r.area()), "num")
+    assert_eq(type(region().area()), "num")
+    assert_eq(type(len(r.edges())), "int")
+    assert_eq(type(len(range(4))), "int")
+    place(b, layer=layer(1, 0))
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    s = TOP()
+    check_box(s.bbox(), (0, 0, 4, 2, 4, 2, 2, 1))
+    place(s)

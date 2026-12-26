@@ -1,0 +1,252 @@
+{
+ "chapters": [
+  {
+   "file": "00-scope",
+   "n": "0",
+   "title_en": "Scope, terms and conformance",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "01-syntax",
+   "n": "1",
+   "title_en": "File marker, lexis and syntax",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "02-values",
+   "n": "2",
+   "title_en": "Values and types",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "03-evaluation",
+   "n": "3",
+   "title_en": "Names, statements and evaluation",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "04-modules",
+   "n": "4",
+   "title_en": "Modules and workspace configuration",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "05-cells",
+   "n": "5",
+   "title_en": "Functions, cells and entries",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "06-geometry",
+   "n": "6",
+   "title_en": "Geometric values and regions",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "07-layers",
+   "n": "7",
+   "title_en": "Layers: GDS numbers, aliases and system layers",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "08-placement",
+   "n": "8",
+   "title_en": "Placement, grid and negative layers",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "09-readback",
+   "n": "9",
+   "title_en": "Readback and flattening",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "10-gds-output",
+   "n": "10",
+   "title_en": "The GDS data model and output",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "11-structure-names",
+   "n": "11",
+   "title_en": "Structure names and merging",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "12-external-gds",
+   "n": "12",
+   "title_en": "External GDS and layer maps",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "13-nets-pins",
+   "n": "13",
+   "title_en": "Nets, pins and device association",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "14-netlist",
+   "n": "14",
+   "title_en": "The netlist query interface",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "15-connectivity",
+   "n": "15",
+   "title_en": "Connectivity rules",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "16-assertions",
+   "n": "16",
+   "title_en": "Assertions, the checker and waivers",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "17-reports",
+   "n": "17",
+   "title_en": "Reports",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "18-tech",
+   "n": "18",
+   "title_en": "Process interfaces and implementations",
+   "kind": {
+    "en": "Main text"
+   }
+  },
+  {
+   "file": "19-conformance",
+   "n": "19",
+   "title_en": "Equivalence and conformance",
+   "kind": {
+    "en": "Normative"
+   }
+  },
+  {
+   "file": "20-errors",
+   "n": "20",
+   "title_en": "The list of basic errors",
+   "kind": {
+    "en": "Normative summary"
+   }
+  },
+  {
+   "file": "21-starlark-diff",
+   "n": "21",
+   "title_en": "Differences from Starlark",
+   "kind": {
+    "en": "Normative summary"
+   }
+  },
+  {
+   "file": "appendix-a-builtins",
+   "n": "A",
+   "title_en": "Built-in functions, constants and methods",
+   "kind": {
+    "en": "Normative summary"
+   }
+  },
+  {
+   "file": "appendix-b-assertions",
+   "n": "B",
+   "title_en": "Catalogue of assertion kinds",
+   "kind": {
+    "en": "Normative"
+   }
+  },
+  {
+   "file": "appendix-c-format",
+   "n": "C",
+   "title_en": "Formatting",
+   "kind": {
+    "en": "C.1 normative, the rest informative"
+   }
+  },
+  {
+   "file": "appendix-d-release",
+   "n": "D",
+   "title_en": "(deleted)",
+   "kind": {
+    "en": "Deleted"
+   }
+  },
+  {
+   "file": "appendix-e-delivery",
+   "n": "E",
+   "title_en": "Delivery formats",
+   "kind": {
+    "en": "Informative"
+   }
+  },
+  {
+   "file": "appendix-f-implementation",
+   "n": "F",
+   "title_en": "Advice to implementers",
+   "kind": {
+    "en": "Informative"
+   }
+  },
+  {
+   "file": "appendix-g-spice-cdl",
+   "n": "G",
+   "title_en": "Reading SPICE and CDL netlists",
+   "kind": {
+    "en": "Normative"
+   }
+  },
+  {
+   "file": "appendix-h-spectre",
+   "n": "H",
+   "title_en": "Reading Spectre netlists",
+   "kind": {
+    "en": "Normative"
+   }
+  },
+  {
+   "file": "appendix-i-prelude",
+   "n": "I",
+   "title_en": "The predeclared prelude",
+   "kind": {
+    "en": "Normative"
+   }
+  }
+ ]
+}

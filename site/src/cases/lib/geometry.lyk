@@ -1,0 +1,153 @@
+from __future__ import laylark_0_2
+
+
+def _pair(value):
+    if type(value) == "tuple":
+        if len(value) != 2:
+            fail("expected a scalar or an (x, y) pair")
+        return value
+    return (value, value)
+
+
+def _cut_origin(lo: num, hi: num, size: num, space: num) -> num | None:
+    if size <= 0 or space < 0:
+        fail("cut size must be positive and spacing nonnegative")
+    if floor(size, GRID) != size or floor(space, GRID) != space:
+        fail("cut size and spacing must be multiples of GRID")
+    # Only the grid-aligned part of the window is usable. An odd spare step
+    # goes to the high end, including when both endpoints are negative.
+    start = ceil(lo, GRID)
+    free = floor(hi, GRID) - start - size
+    if free < 0:
+        return None
+    pitch = size + space
+    slack = free - floor(free / pitch) * pitch
+    return start + floor(slack / 2, GRID)
+
+
+def cut_boxes(area: Box | None, size: num | tuple, space: num | tuple) -> list[Box]:
+    """Fit a centered rectangular cut array, ordered by row and then column."""
+    if area is None:
+        return list[Box]()
+    w, h = _pair(size)
+    sx, sy = _pair(space)
+    x = _cut_origin(area.x0, area.x1, w, sx)
+    y = _cut_origin(area.y0, area.y1, h, sy)
+    if x is None or y is None:
+        return list[Box]()
+    return grid_sites(area, (w, h), (w + sx, h + sy), origin=(x, y))
+
+
+def bbox_of(shapes) -> Box | None:
+    """Bound all nonempty bboxes, retaining point and line bounds."""
+    result = None
+    for shape in shapes:
+        b = shape.bbox()
+        if b is not None:
+            if result is None:
+                result = b
+            else:
+                result = box((min(result.x0, b.x0), min(result.y0, b.y0)),
+                             (max(result.x1, b.x1), max(result.y1, b.y1)))
+    return result
+
+
+def widen(b: Box, wmin: num) -> Box:
+    """Grow each side by whole GRID steps, preserving the center."""
+    if wmin < 0:
+        fail("minimum width must be nonnegative")
+    dx = ceil(max(0, wmin - b.width) / 2, GRID)
+    dy = ceil(max(0, wmin - b.height) / 2, GRID)
+    return b.grow(dx, dy)
+
+
+def legal_pad(b: Box, wmin: num, min_area: num, vertical: bool) -> Box:
+    """Meet the width first, then add equal steps at the two selected ends."""
+    if min_area < 0:
+        fail("minimum area must be nonnegative")
+    pad = widen(b, wmin)
+    if pad.width * pad.height >= min_area:
+        return pad
+    if vertical:
+        return pad.grow(0, ceil((min_area / pad.width - pad.height) / 2, GRID))
+    return pad.grow(ceil((min_area / pad.height - pad.width) / 2, GRID), 0)
+
+
+# Layer records follow the layrec convention. Copy every list, even those for
+# untouched layers. Only the immutable geometry values may be shared.
+def _shape(g: Shape | RecordShape):
+    # Reject nested mutable values and keep region() on its pure conversion path.
+    return g
+
+
+def _append_layer(out: dict, ly: Layer, values):
+    if ly not in out:
+        out[ly] = []
+    for g in values:
+        out[ly].append(_shape(g))
+
+
+def merged(*records) -> dict:
+    """Collect values by first layer occurrence, then record and shape order."""
+    out = {}
+    for record in records:
+        for ly, values in record.items():
+            _append_layer(out, ly, values)
+    return out
+
+
+def add(r: dict, layer: Layer, *gs) -> dict:
+    """Append geometry on one layer and keep its original layer position."""
+    return merged(r, {layer: gs})
+
+
+def put(r: dict, layer: Layer, *gs) -> dict:
+    """Replace one layer's contents, keeping an empty list for zero arguments."""
+    out = merged(r)
+    out[layer] = [_shape(g) for g in gs]
+    return out
+
+
+def shapes(r: dict, layer: Layer) -> list:
+    """Return an independent list, empty for a missing layer."""
+    return [_shape(g) for g in r.get(layer, [])]
+
+
+def moved(r: dict, dx: num, dy: num) -> dict:
+    """Translate every shape without changing layer or list order."""
+    return {ly: [g.moved(dx, dy) for g in values] for ly, values in r.items()}
+
+
+def oriented(r: dict, o: str) -> dict:
+    """Orient each shape about the origin."""
+    return {ly: [g.oriented(o) for g in values] for ly, values in r.items()}
+
+
+def region_of(r: dict, layer: Layer) -> Region | None:
+    """Union one layer, returning None when there are no shapes on it."""
+    result = None
+    for g in r.get(layer, []):
+        area = region(_shape(g))
+        result = area if result is None else result | area
+    return result
+
+
+def bbox(r: dict, layer: Layer | None = None) -> Box | None:
+    """Bound the selected layer or the complete record."""
+    if layer is not None:
+        return bbox_of(r.get(layer, []))
+    bounds = []
+    for values in r.values():
+        b = bbox_of(values)
+        if b is not None:
+            bounds.append(b)
+    return bbox_of(bounds)
+
+
+def place_rec(r: dict) -> dict:
+    """Explicitly place a record in the active cell and return a detached copy."""
+    out = merged(r)
+    for ly, values in out.items():
+        for g in values:
+            place(g, layer=ly)
+    return out

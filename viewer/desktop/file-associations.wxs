@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="LaylarkDefaultApps" Guid="*" Win64="yes">
+        <RegistryKey Root="HKLM" Key="Software\RegisteredApplications">
+          <RegistryValue Name="Laylark Viewer" Value="Software\Laylark\Laylark Viewer\Capabilities" Type="string" KeyPath="yes" />
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Classes\LaylarkViewer.Layout">
+          <RegistryValue Value="Laylark Layout or GDSII file" Type="string" />
+          <RegistryKey Key="DefaultIcon">
+            <RegistryValue Value="&quot;[INSTALLDIR]laylark-viewer.exe&quot;,0" Type="string" />
+          </RegistryKey>
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Value="&quot;[INSTALLDIR]laylark-viewer.exe&quot; &quot;%1&quot;" Type="string" />
+          </RegistryKey>
+          <RegistryKey Key="Application">
+            <RegistryValue Name="ApplicationName" Value="Laylark Viewer" Type="string" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Classes\.lyk\OpenWithProgids"><RegistryValue Name="LaylarkViewer.Layout" Type="string" Value="" /></RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Classes\.gds\OpenWithProgids"><RegistryValue Name="LaylarkViewer.Layout" Type="string" Value="" /></RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Classes\.gdsii\OpenWithProgids"><RegistryValue Name="LaylarkViewer.Layout" Type="string" Value="" /></RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Laylark\Laylark Viewer\Capabilities">
+          <RegistryValue Name="ApplicationName" Value="Laylark Viewer" Type="string" />
+          <RegistryValue Name="ApplicationDescription" Value="View and inspect Laylark 0.2 layouts and GDSII files." Type="string" />
+          <RegistryValue Name="ApplicationIcon" Value="&quot;[INSTALLDIR]laylark-viewer.exe&quot;,0" Type="string" />
+          <RegistryKey Key="FileAssociations">
+            <RegistryValue Name=".lyk" Value="LaylarkViewer.Layout" Type="string" />
+            <RegistryValue Name=".gds" Value="LaylarkViewer.Layout" Type="string" />
+            <RegistryValue Name=".gdsii" Value="LaylarkViewer.Layout" Type="string" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

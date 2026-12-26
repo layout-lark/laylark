@@ -1,0 +1,40 @@
+@@ earlier_default E2-8 2 9
+def f(x=float, y: Missing = 1): pass
+@@ reversed E3-1 2 9
+def f(x=Missing, y: float = 1): pass
+@@ first_annotation E3-1 2 10
+def f(x: Missing = ABSTRACT, y: Other = 1): pass
+@@ second_default E2-12 2 21
+def f(a: int = 0, b=ABSTRACT, c: Missing = 1): pass
+@@ before_return E2-8 2 9
+def f(x=float) -> Missing: pass
+@@ return_before_body E3-1 2 22
+def f(x: int = 1) -> Missing: return ABSTRACT
+@@ before_varargs E2-8 2 9
+def f(x=dir, *args: Missing): pass
+@@ varargs_first E3-1 2 14
+def f(*args: Missing, x=ABSTRACT, **kw: Other): pass
+@@ keyword_only E2-8 2 12
+def f(*, a=getattr, b: Missing = 1): pass
+@@ before_kwargs E2-8 2 21
+def f(*args: int, k=hasattr, **kw: Missing) -> Other: pass
+@@ kwargs_first E2-12 2 30
+def f(*args: int, k=1, **kw: ABSTRACT) -> Missing: pass
+@@ nested E2-8 3 17
+def outer():
+    def inner(x=float, y: Missing = 1): pass
+@@ nested_shadow E3-1 3 27
+def outer(float):
+    def inner(x=float, y: Missing = 1): pass
+@@ system_first E3-12 3 1
+def f(x=float, y: Missing = 1): pass
+GRID = 0
+@@ dynamic_later E3-1 2 19
+def f(x=1 / 0, y: Missing = 1): pass
+@@ no_evaluation ok
+def f(x=1 / 0, y: list[int | str] = []): pass
+@@ method E2-8 3 19
+class C:
+    def f(self, x=dir, *, y: Missing): pass
+@@ bare_star E2-12 2 24
+def f(*, x: int = 0, y=ABSTRACT) -> Missing: pass

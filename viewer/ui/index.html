@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laylark · Layout inspector</title>
+<link rel="stylesheet" href="/assets/workbench.css">
+</head>
+<body>
+<header>
+<button id="fileMenu" type="button"><span data-zh="文件">File</span></button>
+<button id="editMenu" type="button"><span data-zh="编辑">Edit</span></button>
+<button id="viewMenu" type="button"><span data-zh="视图">View</span></button>
+<button id="measureMenu" type="button"><span data-zh="测量">Measure</span></button>
+<button id="helpMenu" type="button"><span data-zh="帮助">Help</span></button>
+<span class="project"><span id="project"></span><span id="entryWrap" class="entry-wrap" hidden><span class="entry-tag">@entry</span><select id="entrySelect" aria-label="Entry"></select></span></span>
+<em></em>
+</header>
+<main>
+<button id="railL" class="edge-rail" type="button" hidden></button>
+<aside id="left">
+<nav class="dock" id="dock0"></nav>
+<section id="p1" hidden>
+<select id="sample" aria-label="Example" hidden><option>Contacts</option><option>Bus</option></select>
+<input id="files" type="file" multiple hidden><input id="dir" type="file" webkitdirectory multiple hidden>
+<div id="tree">
+<div class="group"><h4><span data-zh="当前设计">Workspace</span></h4><div id="entryLibRow" class="entry-lib" hidden><span class="entry-tag">@entry</span><select id="entryLibSelect" aria-label="Active entry"></select></div><div id="workspace"></div><p id="policy"></p></div>
+<div class="group"><h4><span data-zh="已挂载库">Mounted libraries</span> · RO</h4><div id="libraries"></div><p id="digest"></p></div>
+<div class="group"><h4><span data-zh="工艺预设与样式">Tech presets &amp; styles</span></h4><code id="preset"></code><p id="styleName"></p><button id="toStyles" type="button" data-icon="layers"><span data-zh="选择显示样式">Choose display style</span></button></div>
+<div class="group"><div class="group-head"><h4><span data-zh="外部只读输入">External inputs</span> · RO</h4><button id="addGdsBtn" class="lib-head-btn" type="button" hidden data-icon="plus"><span data-zh="添加 GDS…">Add GDS…</span></button></div><div id="external"></div><p><span data-zh="网表、GDS 与物化配置只读。">Netlists, GDS and materialized config are read-only.</span></p></div>
+</div></section>
+<section id="p2">
+<div id="filebar"><div class="row"><select id="tabs" aria-label="Source file"></select><small id="permission"></small></div>
+<div class="row"><button id="editText" type="button" data-icon="edit"><span data-zh="编辑">Edit</span></button><button id="save" type="button" data-icon="save"><span data-zh="保存">Save</span></button><em></em><button id="find" type="button" data-icon="aim"><span data-zh="在版图中查找">Find in layout</span></button></div></div>
+<div id="findStatus" class="find-status" role="status" aria-live="polite" hidden></div>
+<div id="editor"></div>
+<div id="loc"><span id="position"></span>　UTF-8</div>
+<div class="split horizontal" id="hsplit" role="separator" aria-orientation="horizontal" aria-label="Problems" tabindex="0"></div>
+<section id="problems"><button class="line head" id="fold" type="button" aria-expanded="true" data-icon="down"><span data-zh="问题与诊断">Problems</span><em></em><span id="counts"></span></button><div id="issues"></div></section>
+</section>
+<section id="p3" hidden><div id="hier"></div><div class="split horizontal" id="isplit" role="separator" aria-orientation="horizontal" aria-label="Cell index" tabindex="0"></div>
+<div id="cells"><div class="row"><span data-zh="单元索引">Cell index</span><input type="search" id="filter" aria-label="Cell index"></div><div id="index"></div></div></section>
+</aside><div class="split" id="ls" role="separator" aria-orientation="vertical" aria-label="Left sidebar" tabindex="0"></div>
+<section id="drawing"><div class="row" id="bar"><button id="up" type="button" data-icon="back" data-tip="返回上一级 · Shift+B|Return to parent · Shift+B"></button><nav id="crumb"></nav></div>
+<div id="stage"><canvas id="canvas"></canvas><canvas id="overlay" tabindex="0"></canvas><div id="tools" role="toolbar">
+<button id="fit" type="button" data-icon="fit" data-tip="适应 · F|Fit · F"></button>
+<button id="plus" type="button" data-icon="plus" data-tip="放大|Zoom in"></button>
+<button id="minus" type="button" data-icon="minus" data-tip="缩小|Zoom out"></button>
+<button id="mode" type="button" data-icon="aim" data-tip="穿透选择 · H|Through · H"></button>
+<button id="gridToggle" type="button" data-icon="grid" data-tip="显示网格 · G|Show grid · G"></button>
+<button id="rulerToggle" type="button" data-icon="ruler" data-tip="标尺 · K|Ruler · K"></button>
+<div id="depthRail"><button id="depthToggle" type="button" aria-haspopup="true" aria-controls="depthMenu" aria-expanded="false"></button><div id="depthMenu" role="menu" hidden></div></div>
+<button id="layerPickToggle" type="button" data-icon="layerPick" data-tip="拾取层 · Shift+右键快捷触发|Pick layers · Shift+Right-click"></button>
+<button id="minimal-layers" type="button" data-icon="layers" data-tip="快捷图层|Quick Layers" aria-haspopup="true" aria-controls="quick-layers" aria-expanded="false"></button>
+<div id="precisionRail" hidden><button id="precisionToggle" type="button" aria-expanded="false" aria-controls="precisionMenu">HD</button><div id="precisionMenu" hidden></div></div>
+<button id="canvasBg" type="button" data-icon="moon" data-tip="画布背景|Canvas background"></button>
+<button id="marks" type="button" data-icon="alert" data-tip="断言标记|Findings"></button>
+<button id="minimal-full" type="button" data-icon="side" data-tip="完整查看器 · M|Full Viewer · M"></button>
+</div><div id="openProgressCard" class="open-progress-card" role="status" aria-live="polite" hidden></div><span id="banner" hidden></span><span class="render-progress-anchor"><span id="renderProgress" class="render-progress" role="status" aria-live="polite" hidden>
+  <span class="render-progress-fill coarse" aria-hidden="true"></span>
+  <span class="render-progress-fill fine" aria-hidden="true"></span>
+  <span class="render-progress-label"></span>
+</span></span><span id="queryStatus" class="loading-cue" role="status" aria-live="polite" hidden></span></div></section>
+<div class="split" id="rs" role="separator" aria-orientation="vertical" aria-label="Right sidebar" tabindex="0"></div><aside id="right"><nav class="dock" id="dock1"></nav>
+<section id="p4">
+<div class="row style-bar"><select id="styleChoice" aria-label="Layer style"></select><button id="styles" type="button"><span data-zh="导入样式">Load styles</span></button><button id="exportStyles" type="button" disabled><span data-zh="导出样式">Export styles</span></button><input id="styleFile" type="file" accept=".json" hidden></div>
+<div class="row layer-search-row"><div class="layer-search-wrap"><input id="layerSearch" type="search" autocomplete="off" spellcheck="false" aria-label="Search layers" placeholder="Filter layers by name or L/D (e.g. 150/1)…"><button id="layerSearchClear" type="button" class="layer-search-clear" hidden aria-label="Clear search">×</button></div></div>
+<div class="row"><b id="visible"></b><em></em><button id="all" type="button" data-tip="全显 · Shift+A|All on · Shift+A"><span data-zh="全显">All on</span></button><button id="none" type="button" data-tip="全隐 · Ctrl+A|All off · Ctrl+A"><span data-zh="全隐">All off</span></button></div>
+<div id="layers" class="list"></div><div id="displayFilter" class="display-filter"></div><div class="foot" id="provenance"></div></section>
+<section id="p5" hidden><div id="inspectorStatus" class="inspector-loading" role="status" aria-live="polite" hidden></div><div class="card"><h4><span data-zh="命中对象">Hits</span></h4><div id="hits" tabindex="-1"></div><pre id="incomplete" hidden></pre></div>
+<div id="summary"></div><div class="card"><h4><span data-zh="源码与重放">Source &amp; Replay</span></h4><div id="actions"></div></div></section>
+<section id="p6" hidden>
+<div id="checks"><div class="group"><h4>E.4.2　<span data-zh="离线断言">Offline assertions</span></h4>
+<label><span data-zh="逻辑顶层">Logical top</span><select id="tops"></select></label>
+<label><span data-zh="检查深度">Check level</span><span class="level-wrap"><select id="levelPreset" aria-label="Check level"><option value="auto" data-zh="自动 (auto)">Auto (auto)</option><option value="full" data-zh="完整 (full)">Full (full)</option><option value="0" data-zh="仅顶层 (0)">Top only (0)</option><option value="1" data-zh="深度 1 (1)">Depth 1 (1)</option><option value="custom" data-zh="自定义深度…">Custom depth…</option></select><input id="level" value="auto" size="6" hidden aria-label="Custom check level"></span></label>
+<div class="setting"><button id="check" type="button" class="primary" disabled><span data-zh="运行检查">Run check</span></button><small id="checkRevision"></small></div>
+<div id="scope" class="warning" hidden><span data-zh="子视图隐藏顶层断言标记。">Top-scoped finding geometry is hidden in child view.</span></div></div>
+<div id="findings" aria-live="polite"></div></div></section>
+</aside>
+<button id="railR" class="edge-rail" type="button" hidden></button>
+</main>
+<footer><span id="state">Opening…</span><span id="textSampledCue" class="text-sampled-cue" role="status" aria-live="polite" hidden></span><em></em><span id="cursor"></span><button id="agentPill" type="button" class="pill agent-pill" data-state="off" hidden></button><button id="memPill" type="button" class="pill" hidden></button><span id="backend"></span><span id="actual"></span></footer>
+<svg id="mark" hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet"><path class="mk-m1" d="M4 -6 L7 -3 L7 -4.5 L6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L15 -17.5 L17 -17.5 L17 -15.5 L15 -15.5 L15 -17.5 L16 -19 L14 -21 L13 -21 L13 -15Z" fill="#c2410c" fill-opacity="0.94" stroke="#9a3412" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5 L3.5 -12.5Z" fill="#0f766e" fill-opacity="0.84" stroke="#115e59" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill="#be123c" stroke="#fffaf2" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke="#fffaf2" stroke-width="0.288" stroke-linecap="square"/></svg>
+<svg id="brandLogo" hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="1.5 -24 22.5 22.5" preserveAspectRatio="xMidYMid meet"><path class="mk-m1" d="M4 -6 L7 -3 L7 -4.5 L6 -5.5 L8.5 -8 L9.5 -7 L7 -4.5 L7 -3 L12 -8 L16 -8 L19 -11 L19 -16 L22 -16 L22 -17.5 L20.5 -19 L16 -19 L15 -17.5 L17 -17.5 L17 -15.5 L15 -15.5 L15 -17.5 L16 -19 L14 -21 L13 -21 L13 -15Z" fill="#c2410c" fill-opacity="0.94" stroke="#9a3412" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-m2" d="M3.5 -12.5 L10 -6 L16 -12 L5.5 -22.5 L3.5 -20.5 L5.5 -18.5 L3.5 -16.5 L5.5 -14.5 L6.2 -15.9 L6.75 -16.45 L8.9 -14.3 L9.5 -15.5 L7 -18 L7.55 -18.55 L10.05 -16.05 L9.5 -15.5 L8.9 -14.3 L8.35 -13.75 L6.2 -15.9 L5.5 -14.5Z" fill="#0f766e" fill-opacity="0.84" stroke="#115e59" fill-rule="evenodd" stroke-width="0.4018" stroke-linejoin="miter"/><path class="mk-via" d="M10.6 -9.65 L12.4 -9.65 L12.4 -11.45 L10.6 -11.45Z" fill="#be123c" stroke="#fffaf2" fill-rule="evenodd" stroke-width="0.288" stroke-linejoin="miter"/><path class="mk-via-x" d="M10.816 -9.866 L12.184 -11.234 M10.816 -11.234 L12.184 -9.866" fill="none" stroke="#fffaf2" stroke-width="0.288" stroke-linecap="square"/></svg>
+<div id="ghost" hidden></div><div id="target" hidden></div>
+<div id="menu" role="menu" hidden></div>
+<dialog id="modal"><pre id="message" class="report"></pre><form method="dialog"><button><span data-zh="关闭">Close</span></button></form></dialog>
+<dialog id="conflict"><h3><span data-zh="保存冲突">Save conflict</span> · 409</h3><p id="conflictText"></p><form method="dialog">
+<button value="cancel"><span data-zh="取消">Cancel</span></button><button value="reload"><span data-zh="放弃草稿并重载">Discard and reload</span></button><button value="overwrite" id="overwrite"><span data-zh="覆盖">Overwrite</span></button></form></dialog>
+<dialog id="gridModal">
+<h3><span data-zh="网格与原点设置">Grid &amp; Origin Settings</span></h3>
+<label class="grid-master"><input type="checkbox" id="gridMaster"><span data-zh="显示网格 (G)">Show Grid (G)</span></label>
+<fieldset class="grid-group"><legend><span data-zh="制造网格">Manufacturing grid</span> <code id="gridPitch"></code></legend>
+<label class="grid-opt"><input type="checkbox" id="gridMfgOn"><span data-zh="启用">Enabled</span></label>
+<div class="grid-modes"><label><input type="radio" name="gridMfgMode" id="gridMfgDots" value="dots"><span data-zh="点">Dots</span></label><label><input type="radio" name="gridMfgMode" id="gridMfgLines" value="lines"><span data-zh="线">Lines</span></label></div></fieldset>
+<fieldset class="grid-group"><legend><span data-zh="数据库单位网格">Database-unit grid</span> <code id="dbuPitch"></code></legend>
+<label class="grid-opt"><input type="checkbox" id="gridDbuOn"><span data-zh="启用">Enabled</span></label>
+<div class="grid-modes"><label><input type="radio" name="gridDbuMode" id="gridDbuDots" value="dots"><span data-zh="点">Dots</span></label><label><input type="radio" name="gridDbuMode" id="gridDbuLines" value="lines"><span data-zh="线">Lines</span></label></div></fieldset>
+<fieldset class="grid-group"><legend><span data-zh="原点与坐标轴">Origin &amp; Axes</span></legend>
+<label class="grid-opt"><input type="checkbox" id="originOn"><span data-zh="原点标记 (0, 0)">Origin marker (0, 0)</span></label>
+<div class="grid-modes"><label><input type="radio" name="originStyle" id="originCross" value="crosshair"><span data-zh="十字线">Crosshair (+)</span></label><label><input type="radio" name="originStyle" id="originCircleX" value="circle-x"><span data-zh="带 × 的圆">Circle + ×</span></label></div>
+<label class="grid-opt"><input type="checkbox" id="axesOn"><span data-zh="坐标轴 (X / Y)">Coordinate axes (X / Y)</span></label></fieldset>
+<form method="dialog"><button class="primary"><span data-zh="关闭">Close</span></button></form>
+</dialog>
+<dialog id="colorSchemeModal"></dialog>
+<dialog id="layerEditorModal"></dialog>
+<dialog id="dimModal"></dialog>
+<dialog id="depthModal"></dialog>
+<dialog id="aboutModal"></dialog>
+<dialog id="fileAssociationsModal"></dialog>
+<dialog id="updatesModal"></dialog>
+<dialog id="cacheSettingsModal"></dialog>
+<dialog id="agentBridgeModal"></dialog>
+<dialog id="envelopeApproveModal"></dialog>
+<dialog id="summaryModal">
+<h3><span data-zh="运行摘要">Run Summary</span></h3>
+<div class="row summary-tabs"><button id="manifest" type="button" disabled>Manifest</button><button id="evidence" type="button" disabled>Evidence</button><em></em><small>RO</small></div>
+<pre class="report summary-pre" id="record"></pre>
+<form method="dialog"><button><span data-zh="关闭">Close</span></button></form>
+</dialog>
+<script type="module" src="/assets/boot.js"></script>
+</body></html>

@@ -1,0 +1,35 @@
+[package]
+name = "laylark-cli"
+description = "The `laylark` command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "laylark"
+path = "src/main.rs"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+laylark-check.workspace = true
+laylark-compare.workspace = true
+laylark-conformance.workspace = true
+laylark-diag.workspace = true
+laylark-eval.workspace = true
+laylark-evidence.workspace = true
+laylark-fmt.workspace = true
+laylark-gds.workspace = true
+laylark-geom.workspace = true
+laylark-host.workspace = true
+laylark-host-fs.workspace = true
+laylark-import.workspace = true
+laylark-lsp.workspace = true
+laylark-netlist.workspace = true
+laylark-num.workspace = true
+laylark-serve.workspace = true
+laylark-render.workspace = true
+laylark-syntax.workspace = true
+
+[lints]
+workspace = true

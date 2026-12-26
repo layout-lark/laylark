@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: a text position off GRID
+# expect: error E8-1
+# clauses: 8.2.1, 8.2.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(1, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (0.005, 0.005)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(text((0.002, 0), "a"), layer=M1)  # <- error
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

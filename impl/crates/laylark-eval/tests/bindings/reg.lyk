@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu=nm
+    grid=nm
+@cell(tech=T,name="unit")
+def fixed():
+    place(box((0,0),(1,1)),layer=layer(1,0))
+@cell(tech=T,name="out")
+def wrap(child,view,extra):
+    place(child,inst=view.instances["x1"],cols=2,rows=1,col_step=(3,0),row_step=(0,2),netmap={(0,0):{"a":"a"},(1,0):{"a":"a"}})
+@cell(tech=T,name="trial")
+def trial(child,view):
+    place(child,inst=view.instances["x1"],cols=2,rows=1,col_step=(3,0),row_step=(0,2),netmap={(1,0):{"a":"a"},(0,0):{"a":"a"}})
+@entry(tech=T,dbu=nm,grid=nm,netlists={"sch":{"path":"data.sp","format":"spice"}})
+def main():
+    subs=netlist("sch").subckts
+    f=fixed()
+    p=subs["parent"]
+    w1=wrap(f,p,p.instances["x1"])
+    t1=trial(f,p)
+    w2=wrap(f,p,p.instances["x2"])
+    result=trial(f,p)
+    place(result)

@@ -1,0 +1,23 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+S = layer(4, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(B, layer=M, net="A")
+    place(B, x=5, layer=M, net="A")
+    assert_connected("A", name="open")
+    waiver("area", cls="connected", params={"target": "A"}, region=B)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,18 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from bazelbuild/starlark@c0af0ea test_suite/testdata/rust/regression.star lines 4-6 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# Make sure int * string works as well as string * int
+assert_eq(3 * "abc", "abcabcabc", at="L5")
+assert_eq("abc" * 3, "abcabcabc", at="L6")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

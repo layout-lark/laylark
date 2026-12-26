@@ -1,0 +1,6005 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "origin": "written from the Laylark 1.0 draft as changed by PR #44, #47, #49, #58 and #66",
+  "license": "same as this repository"
+ },
+ "generator": "conformance/tools/hardcases.py",
+ "cases": [
+  {
+   "id": "open-pdk-rulings/a01-skewed-array-on-grid",
+   "title": "a skewed array with origin and steps on GRID",
+   "file": "a01-skewed-array-on-grid.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.1.7"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a02-col-step-x",
+   "title": "x of the column step is off GRID",
+   "file": "a02-col-step-x.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a02-col-step-x.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a03-col-step-y",
+   "title": "y of the column step is off GRID",
+   "file": "a03-col-step-y.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a03-col-step-y.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a04-row-step-x",
+   "title": "x of the row step is off GRID",
+   "file": "a04-row-step-x.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a04-row-step-x.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a05-row-step-y",
+   "title": "y of the row step is off GRID",
+   "file": "a05-row-step-y.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a05-row-step-y.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a06-column-end-on-grid",
+   "title": "all three native points on GRID, column step off GRID",
+   "file": "a06-column-end-on-grid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a06-column-end-on-grid.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a07-row-end-on-grid",
+   "title": "all three native points on GRID, row step off GRID",
+   "file": "a07-row-end-on-grid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a07-row-end-on-grid.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a08-fractional-step",
+   "title": "a step of 5/3 whose column end is the integer 5",
+   "file": "a08-fractional-step.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a08-fractional-step.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/a09-array-origin",
+   "title": "the array origin is off GRID",
+   "file": "a09-array-origin.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "array-steps",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "8.2.2",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "a09-array-origin.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/b01-box-stays-a-box",
+   "title": "grow and shrink of a box give a box",
+   "file": "b01-box-stays-a-box.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.1.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 9
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b02-other-geometry-gives-a-region",
+   "title": "polygons, paths and regions give a region",
+   "file": "b02-other-geometry-gives-a-region.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.1.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 6
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b03-zero-distances-return-the-box",
+   "title": "dx and dy of zero return the same box",
+   "file": "b03-zero-distances-return-the-box.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b04-same-points-as-the-region",
+   "title": "the box result covers what the region result does",
+   "file": "b04-same-points-as-the-region.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b05-a-region-may-vanish",
+   "title": "converting to a region first allows shrinking to nothing",
+   "file": "b05-a-region-may-vanish.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b06-width-shrunk-away",
+   "title": "the width becomes zero",
+   "file": "b06-width-shrunk-away.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b06-width-shrunk-away.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b07-height-shrunk-away",
+   "title": "the height becomes zero",
+   "file": "b07-height-shrunk-away.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b07-height-shrunk-away.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b08-shrunk-past-zero",
+   "title": "shrinking further than the box is wide",
+   "file": "b08-shrunk-past-zero.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b08-shrunk-past-zero.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b09-zero-width-box-grow",
+   "title": "growing a box without area",
+   "file": "b09-zero-width-box-grow.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b09-zero-width-box-grow.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b10-zero-area-grow-by-zero",
+   "title": "growing a box without area by zero",
+   "file": "b10-zero-area-grow-by-zero.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b10-zero-area-grow-by-zero.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b11-zero-area-shrink-by-zero",
+   "title": "shrinking a box without area by zero",
+   "file": "b11-zero-area-shrink-by-zero.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b11-zero-area-shrink-by-zero.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b12-zero-area-before-distance",
+   "title": "the missing area is reported before a bad dx",
+   "file": "b12-zero-area-before-distance.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-8",
+    "file": "b12-zero-area-before-distance.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b13-bad-dy-before-shrunk-away",
+   "title": "a bad dy is reported although dx removes all",
+   "file": "b13-bad-dy-before-shrunk-away.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-5",
+    "file": "b13-bad-dy-before-shrunk-away.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/b14-bad-dx-before-shrunk-away",
+   "title": "a bad dx is reported although dy removes all",
+   "file": "b14-bad-dx-before-shrunk-away.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "box-scaling",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-5",
+    "file": "b14-bad-dx-before-shrunk-away.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/c01-module-assignment",
+   "title": "assignment to DBU in the module block",
+   "file": "c01-module-assignment.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c01-module-assignment.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c02-unpacking-target",
+   "title": "GRID as one target of an unpacking assignment",
+   "file": "c02-unpacking-target.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c02-unpacking-target.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c03-augmented-assignment",
+   "title": "augmented assignment to GRID",
+   "file": "c03-augmented-assignment.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c03-augmented-assignment.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c04-for-target",
+   "title": "DBU as a for loop target",
+   "file": "c04-for-target.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c04-for-target.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c05-comprehension-target",
+   "title": "BOUNDARY as a comprehension loop target",
+   "file": "c05-comprehension-target.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R2 item 1",
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c06-function-name",
+   "title": "a function named ABSTRACT",
+   "file": "c06-function-name.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c06-function-name.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c07-cell-name",
+   "title": "a cell function named GRID",
+   "file": "c07-cell-name.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c07-cell-name.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c08-entry-name",
+   "title": "an entry function named DBU",
+   "file": "c08-entry-name.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c08-entry-name.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c09-parameter",
+   "title": "a parameter named DBU",
+   "file": "c09-parameter.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c09-parameter.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c10-lambda-parameter",
+   "title": "a lambda parameter named GRID",
+   "file": "c10-lambda-parameter.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c10-lambda-parameter.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c11-class-name",
+   "title": "a class named BOUNDARY",
+   "file": "c11-class-name.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R2 item 1",
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c12-class-attribute",
+   "title": "a class attribute named DBU",
+   "file": "c12-class-attribute.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c12-class-attribute.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c13-method-name",
+   "title": "a method named GRID",
+   "file": "c13-method-name.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c13-method-name.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c14-load-alias",
+   "title": "load binds an alias named DBU",
+   "file": "c14-load-alias.lyk",
+   "extra_files": [
+    "support/helper.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2",
+    "4.3.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c14-load-alias.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c15-use-binding",
+   "title": "a load alias cannot bind GRID",
+   "file": "c15-use-binding.lyk",
+   "extra_files": [
+    "pkgs/lyk_consts/defs.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2",
+    "4.3.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c15-use-binding.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "config": "configs/c15-use-binding.json",
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "open-pdk-rulings/c16-unexecuted-branch",
+   "title": "a binding in a branch that never runs",
+   "file": "c16-unexecuted-branch.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c16-unexecuted-branch.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c17-required-no-longer-shadowable",
+   "title": "a module variable named ABSTRACT",
+   "file": "c17-required-no-longer-shadowable.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.8",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c17-required-no-longer-shadowable.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c18-local-in-a-cell",
+   "title": "a cell local named BOUNDARY",
+   "file": "c18-local-in-a-cell.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R2 item 1",
+    "3.1.9",
+    "3.1.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c19-keyword-parameter",
+   "title": "a **kwargs parameter named GRID",
+   "file": "c19-keyword-parameter.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c19-keyword-parameter.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c20-static-before-execution",
+   "title": "the static error comes before an earlier statement would fail",
+   "file": "c20-static-before-execution.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c20-static-before-execution.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c21-other-names-stay-free",
+   "title": "other predeclared names can be shadowed and keyword names are not bindings",
+   "file": "c21-other-names-stay-free.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c22-module-attribute-write",
+   "title": "writing the attribute GRID of a class at top level",
+   "file": "c22-module-attribute-write.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c22-module-attribute-write.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c23-initialisation-attribute-write",
+   "title": "self.DBU = 1 in an initialiser is E3-12 at name resolution, ahead of E3-10",
+   "file": "c23-initialisation-attribute-write.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c23-initialisation-attribute-write.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c24-attribute-write-never-run",
+   "title": "an attribute write in a function that never runs",
+   "file": "c24-attribute-write-never-run.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "R2 item 1",
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/c25-attribute-unpacking-target",
+   "title": "an attribute target inside an unpacking",
+   "file": "c25-attribute-unpacking-target.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c25-attribute-unpacking-target.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c26-attribute-reads-are-free",
+   "title": "reading such an attribute, keyword names and dict keys are not violations",
+   "file": "c26-attribute-reads-are-free.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c27-first-violation-wins",
+   "title": "of two violations the first in the source is reported",
+   "file": "c27-first-violation-wins.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c27-first-violation-wins.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c28-before-redefinition",
+   "title": "E3-12 is reported before an earlier E3-3",
+   "file": "c28-before-redefinition.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.1.7"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c28-before-redefinition.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c29-before-required",
+   "title": "E3-12 is reported before an earlier E2-12",
+   "file": "c29-before-required.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c29-before-required.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c30-augmented-attribute-write",
+   "title": "augmented assignment to an attribute GRID",
+   "file": "c30-augmented-attribute-write.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c30-augmented-attribute-write.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/c31-attribute-loop-target",
+   "title": "an attribute DBU as a for loop target",
+   "file": "c31-attribute-loop-target.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "system-constant-rebinding",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-12",
+    "file": "c31-attribute-loop-target.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "E3-12 attribute scope and priority, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/d01-positional-argument",
+   "title": "a positional argument of cell",
+   "file": "d01-positional-argument.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-decorator-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "d01-positional-argument.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "@cell argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/d02-unknown-keyword-is-not-evaluated",
+   "title": "the value of an unknown keyword is not run",
+   "file": "d02-unknown-keyword-is-not-evaluated.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-decorator-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "d02-unknown-keyword-is-not-evaluated.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "@cell argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/d03-unknown-keyword-before-tech-check",
+   "title": "an unknown keyword is reported before a bad tech",
+   "file": "d03-unknown-keyword-before-tech-check.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-decorator-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "d03-unknown-keyword-before-tech-check.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "@cell argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/d04-error-before-unknown-keyword",
+   "title": "a tech that fails to evaluate is reported before a later unknown keyword",
+   "file": "d04-error-before-unknown-keyword.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-decorator-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "d04-error-before-unknown-keyword.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "@cell argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/d05-bad-tech",
+   "title": "with a well formed argument list a bad tech is E18-7",
+   "file": "d05-bad-tech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "cell-decorator-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-7",
+    "file": "d05-bad-tech.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "@cell argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/g01-box-edge",
+   "title": "a box edge that dbu can encode but is off GRID",
+   "file": "g01-box-edge.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g01-box-edge.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g02-polygon-vertex",
+   "title": "a polygon vertex off GRID",
+   "file": "g02-polygon-vertex.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g02-polygon-vertex.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g03-path-width",
+   "title": "a path width off GRID",
+   "file": "g03-path-width.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g03-path-width.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g04-text-position",
+   "title": "a text position off GRID",
+   "file": "g04-text-position.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g04-text-position.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g05-reference-origin",
+   "title": "a reference origin off GRID",
+   "file": "g05-reference-origin.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g05-reference-origin.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g06-negative-layer-shape",
+   "title": "a shape on a negative layer is checked too",
+   "file": "g06-negative-layer-shape.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g06-negative-layer-shape.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g07-entry-grid-decides",
+   "title": "the grid of the entry decides, and values that are not placed need no grid",
+   "file": "g07-entry-grid-decides.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.1",
+    "8.2.2",
+    "6.1.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g08-cut-vertex-off-grid",
+   "title": "a negative layer cuts a slanted edge at a point that is off GRID only",
+   "file": "g08-cut-vertex-off-grid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.3",
+    "8.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-3",
+    "file": "g08-cut-vertex-off-grid.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g09-cut-keeps-half-width-edges",
+   "title": "a path one GRID wide is cut and keeps edges at half a GRID",
+   "file": "g09-cut-keeps-half-width-edges.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.2.3",
+    "8.2.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-3",
+    "file": "g09-cut-keeps-half-width-edges.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g10-structure-bbox-rounds-to-grid",
+   "title": "structure and handle bbox round outwards to GRID, not to DBU",
+   "file": "g10-structure-bbox-rounds-to-grid.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.5.1",
+    "8.5.2",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g11-geometry-bbox",
+   "title": "an irrational path bbox rounds to GRID and a rational bbox is not rounded",
+   "file": "g11-geometry-bbox.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.5.1",
+    "6.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/g12-external-structure-bbox",
+   "title": "the bbox of an external structure rounds to GRID, its own shapes are not checked",
+   "file": "g12-external-structure-bbox.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "support/ext_leaf.gds"
+   ],
+   "group": "core-eval",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.5.1",
+    "12.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/h01-spec-test-vector",
+   "title": "the example of 11.1.2",
+   "file": "h01-spec-test-vector.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h02-binding-form-does-not-matter",
+   "title": "binding form preserves a name while changing w to num changes it",
+   "file": "h02-binding-form-does-not-matter.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h03-tuple-is-not-a-list",
+   "title": "rows given as a tuple is another hash text",
+   "file": "h03-tuple-is-not-a-list.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h04-dot-slash-load",
+   "title": "the module path has no leading dot slash",
+   "file": "h04-dot-slash-load.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h05-parameter-kinds",
+   "title": "star, keyword only and double star parameters",
+   "file": "h05-parameter-kinds.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h06-scalar-values",
+   "title": "None, booleans, rationals, strings, bytes and ranges",
+   "file": "h06-scalar-values.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "2.3.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h07-containers",
+   "title": "containers recurse, and a shared list is not a cycle",
+   "file": "h07-containers.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "2.3.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h08-dict-insertion-order",
+   "title": "two insertion orders of one dict give two names",
+   "file": "h08-dict-insertion-order.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h09-layer-values",
+   "title": "layers are written by their numbers",
+   "file": "h09-layer-values.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "7.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h10-geometry-arguments",
+   "title": "shapes, records and regions as arguments",
+   "file": "h10-geometry-arguments.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "6.2.8",
+    "6.3.7"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h11-class-objects",
+   "title": "classes are written by their definition identity",
+   "file": "h11-class-objects.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h12-structure-arguments",
+   "title": "a structure is written by its candidate name",
+   "file": "h12-structure-arguments.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/kinds.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h13-package-and-workspace-cells",
+   "title": "same relative cell identity across mounted roots",
+   "file": "h13-package-and-workspace-cells.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "pkgs/lyk_hash/cells/match.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "config": "configs/h13-package-and-workspace-cells.json",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "open-pdk-rulings/h14-package-class",
+   "title": "class identity omits the mounted root",
+   "file": "h14-package-class.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "pkgs/lyk_hash/cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "config": "configs/h14-package-class.json",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "open-pdk-rulings/h15-inherited-cell",
+   "title": "a re-export keeps its original definition identity",
+   "file": "h15-inherited-cell.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "pkgs/lyk_hash/cells/match.lyk",
+    "pkgs/lyk_hash_derived/export.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "4.1.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "config": "configs/h15-inherited-cell.json",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "open-pdk-rulings/h16-renaming-is-not-hashed",
+   "title": "a renaming rule applies after the hash",
+   "file": "h16-renaming-is-not-hashed.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "pkgs/lyk_hash/cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "11.1.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "Laylark 0.2 mounted roots and lexical bindings",
+   "config": "configs/h16-renaming-is-not-hashed.json",
+   "migration": "mounted roots and bindings"
+  },
+  {
+   "id": "open-pdk-rulings/h17-dbu-and-grid-are-not-hashed",
+   "title": "another DBU and GRID give the same name",
+   "file": "h17-dbu-and-grid-are-not-hashed.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "cells/match.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "H2, REVIEW-R2 4.2"
+  },
+  {
+   "id": "open-pdk-rulings/h18-template-through-functions",
+   "title": "arg_hash reads the call whose template is being evaluated",
+   "file": "h18-template-through-functions.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h19-at-load-time",
+   "title": "arg_hash while a module loads",
+   "file": "h19-at-load-time.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h19-at-load-time.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h20-parameter-default",
+   "title": "arg_hash in a parameter default",
+   "file": "h20-parameter-default.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h20-parameter-default.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h21-cell-body",
+   "title": "arg_hash in the body of a cell that has a template",
+   "file": "h21-cell-body.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h21-cell-body.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h22-function-called-by-a-cell",
+   "title": "arg_hash in a function a cell body calls",
+   "file": "h22-function-called-by-a-cell.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h22-function-called-by-a-cell.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h23-explicit-name-in-a-cell",
+   "title": "arg_hash cannot build an explicit name in a cell",
+   "file": "h23-explicit-name-in-a-cell.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h23-explicit-name-in-a-cell.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h24-entry-body",
+   "title": "arg_hash in the entry",
+   "file": "h24-entry-body.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h24-entry-body.lyk",
+    "line": 21,
+    "line_span": [
+     21,
+     21
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h25-cell-body-run-from-a-template",
+   "title": "the body of a cell that a template calls is not in the template",
+   "file": "h25-cell-body-run-from-a-template.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-8",
+    "file": "h25-cell-body-run-from-a-template.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h26-takes-no-argument",
+   "title": "arg_hash with an argument",
+   "file": "h26-takes-no-argument.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "h26-takes-no-argument.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h27-no-template-no-name",
+   "title": "a cell without a template and without a name",
+   "file": "h27-no-template-no-name.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "5.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-3",
+    "file": "h27-no-template-no-name.lyk",
+    "line": 21,
+    "line_span": [
+     21,
+     21
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h28-layer-map",
+   "title": "a layer map",
+   "file": "h28-layer-map.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-9",
+    "file": "h28-layer-map.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h29-string-elems",
+   "title": "the elements view of a string",
+   "file": "h29-string-elems.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-9",
+    "file": "h29-string-elems.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h30-bytes-elems",
+   "title": "the elements view of bytes",
+   "file": "h30-bytes-elems.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-9",
+    "file": "h30-bytes-elems.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h31-cyclic-list",
+   "title": "a list that contains itself",
+   "file": "h31-cyclic-list.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-9",
+    "file": "h31-cyclic-list.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h32-nested-unhashable",
+   "title": "a layer map deep inside a dict",
+   "file": "h32-nested-unhashable.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E11-9",
+    "file": "h32-nested-unhashable.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h33-function-is-rejected-at-binding",
+   "title": "a function never reaches the hash: it is rejected at binding",
+   "file": "h33-function-is-rejected-at-binding.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-1",
+    "file": "h33-function-is-rejected-at-binding.lyk",
+    "line": 24,
+    "line_span": [
+     24,
+     24
+    ]
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/h34-hashed-only-on-request",
+   "title": "unhashable arguments are fine when arg_hash is not evaluated",
+   "file": "h34-hashed-only-on-request.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "arg-hash",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "5.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R2-6, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i01-initialiser-writes-self",
+   "title": "an initialiser writes an attribute of self",
+   "file": "i01-initialiser-writes-self.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i01-initialiser-writes-self.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i02-inherited-initialiser-writes-a-derived-value",
+   "title": "an interface initialiser fills a derived value of the implementation",
+   "file": "i02-inherited-initialiser-writes-a-derived-value.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i02-inherited-initialiser-writes-a-derived-value.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i03-writes-a-frozen-class",
+   "title": "a class initialised earlier is written: E3-10, not E2-6",
+   "file": "i03-writes-a-frozen-class.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i03-writes-a-frozen-class.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i04-writes-a-class-not-yet-initialised",
+   "title": "a class initialised later is written",
+   "file": "i04-writes-a-class-not-yet-initialised.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i04-writes-a-class-not-yet-initialised.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i05-writes-an-interface-class",
+   "title": "an interface class, not yet frozen, is written",
+   "file": "i05-writes-an-interface-class.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i05-writes-an-interface-class.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i06-write-in-a-called-function",
+   "title": "the write is in a module function that the initialiser calls",
+   "file": "i06-write-in-a-called-function.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i06-write-in-a-called-function.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i07-write-in-a-function-of-another-module",
+   "title": "a function writes the class of its own module, called while loading finishes",
+   "file": "i07-write-in-a-function-of-another-module.lyk",
+   "extra_files": [
+    "support/lyk_poke.lyk"
+   ],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10"
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i08-augmented-attribute-write",
+   "title": "an augmented assignment rebinds a class attribute",
+   "file": "i08-augmented-attribute-write.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.2.6",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-10",
+    "file": "i08-augmented-attribute-write.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i09-list-augmented-assignment-is-in-place",
+   "title": "+= on a list attribute extends the frozen list in place",
+   "file": "i09-list-augmented-assignment-is-in-place.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.2.6",
+    "3.2.7",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-6",
+    "file": "i09-list-augmented-assignment-is-in-place.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/i10-right-side-is-evaluated-first",
+   "title": "the right side reads DBU before the write is attempted",
+   "file": "i10-right-side-is-evaluated-first.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.2.5",
+    "3.5.1",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "i10-right-side-is-evaluated-first.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i11-write-that-is-not-executed",
+   "title": "E3-10 is raised by the write, not by its presence",
+   "file": "i11-write-that-is-not-executed.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i12-checks-with-locals-and-loops",
+   "title": "an initialiser computes with locals, a loop and a plain function",
+   "file": "i12-checks-with-locals-and-loops.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i13-bad-value-found-by-a-loop",
+   "title": "the loop of an initialiser finds a bad value",
+   "file": "i13-bad-value-found-by-a-loop.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9",
+    "file": "i13-bad-value-found-by-a-loop.lyk",
+    "line": 25,
+    "line_span": [
+     25,
+     25
+    ]
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i14-class-body-value-read-from-another-file",
+   "title": "a class body reads the final derived value of a loaded class",
+   "file": "i14-class-body-value-read-from-another-file.lyk",
+   "extra_files": [
+    "testlib.lyk",
+    "support/lyk_rules.lyk"
+   ],
+   "group": "core-eval",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.1",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i15-derived-value-as-an-interface-method",
+   "title": "a cell declaring the interface calls the method and gets the implementation's value",
+   "file": "i15-derived-value-as-an-interface-method.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.3",
+    "18.2.2",
+    "18.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i16-derived-class-extends-a-container",
+   "title": "a class body extends an ancestor's list; the ancestor keeps its own",
+   "file": "i16-derived-class-extends-a-container.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.1",
+    "3.7.4",
+    "18.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R5-4, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/i17-class-body-reads-a-later-class",
+   "title": "a class body reads a class defined later in the same file",
+   "file": "i17-class-body-reads-a-later-class.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "initialisers-only-check",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.4",
+    "3.7.1",
+    "3.7.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-2",
+    "file": "i17-class-body-reads-a-later-class.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k01-dbu-at-top-level",
+   "title": "reading DBU in a module statement",
+   "file": "k01-dbu-at-top-level.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k01-dbu-at-top-level.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k02-grid-at-top-level",
+   "title": "reading GRID in a module statement",
+   "file": "k02-grid-at-top-level.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k02-grid-at-top-level.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k03-read-through-a-function",
+   "title": "a function called while loading reads GRID",
+   "file": "k03-read-through-a-function.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k03-read-through-a-function.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k04-parameter-default",
+   "title": "a default value is evaluated while loading",
+   "file": "k04-parameter-default.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k04-parameter-default.lyk",
+    "line": 10,
+    "line_span": [
+     10,
+     10
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k05-decorator-argument",
+   "title": "an entry cannot take its own dbu from DBU",
+   "file": "k05-decorator-argument.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k05-decorator-argument.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k06-class-body",
+   "title": "a class body statement reads GRID",
+   "file": "k06-class-body.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k06-class-body.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k07-initialisation-method",
+   "title": "a class initialisation method reads DBU",
+   "file": "k07-initialisation-method.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k07-initialisation-method.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k08-irrational-path-bbox",
+   "title": "bbox of a slanted path with irrational corners needs GRID",
+   "file": "k08-irrational-path-bbox.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "6.5.1",
+    "6.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-11",
+    "file": "k08-irrational-path-bbox.lyk",
+    "line": 11,
+    "line_span": [
+     11,
+     11
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k09-no-read-while-loading",
+   "title": "defining code that reads DBU or GRID is legal if it does not run while loading",
+   "file": "k09-no-read-while-loading.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "3.5.1",
+    "6.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/k10-name-template-reads-grid",
+   "title": "a name template is evaluated during evaluation and may read GRID",
+   "file": "k10-name-template-reads-grid.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "load-time-reads",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.9",
+    "5.2.3",
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/m01-name-num",
+   "title": "name_num writes a number with name characters, also in a template",
+   "file": "m01-name-num.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "name-num",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2",
+    "2.3.2",
+    "2.3.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 9
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/m02-true",
+   "title": "True is not a number",
+   "file": "m02-true.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "name-num",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "m02-true.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/m03-false",
+   "title": "False is not a number",
+   "file": "m03-false.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "name-num",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "m03-false.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/m04-string",
+   "title": "a string is not cleaned up",
+   "file": "m04-string.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "name-num",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "m04-string.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/m05-none",
+   "title": "None is not a number",
+   "file": "m05-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "name-num",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "11.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "m05-none.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/o01-cell-assigned-to-a-generator",
+   "title": "class cell methods bind through the view, class and self",
+   "file": "o01-cell-assigned-to-a-generator.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.3",
+    "18.1.2",
+    "18.2.4",
+    "18.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_ptap_3",
+     "lyk_ptap_3 rect 20/0 0,0 3,1",
+     "lyk_top sref lyk_ptap_3 0,0",
+     "lyk_top sref lyk_ptap_3 10,0"
+    ]
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o02-implementation-default-wins",
+   "title": "the defaults of the implementation are used, not those of the interface",
+   "file": "o02-implementation-default-wins.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.2.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o03-different-parameter-names",
+   "title": "renaming a class cell parameter fails during finalisation",
+   "file": "o03-different-parameter-names.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.2.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-13",
+    "file": "o03-different-parameter-names.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ],
+    "related": [
+     {
+      "line": 10,
+      "col": 5
+     }
+    ],
+    "column": 5
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o04-interface-name-does-not-bind",
+   "title": "a top-level cell assigned in the class cannot override a method",
+   "file": "o04-interface-name-does-not-bind.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.5",
+    "18.2.4",
+    "REVIEW-R1 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-13",
+    "file": "o04-interface-name-does-not-bind.lyk",
+    "line": 20,
+    "line_span": [
+     20,
+     20
+    ],
+    "related": [
+     {
+      "line": 10,
+      "col": 5
+     }
+    ],
+    "column": 5
+   },
+   "ruling": "provisional, effective assignment site for L3 overrides"
+  },
+  {
+   "id": "open-pdk-rulings/o05-cell-needs-another-argument",
+   "title": "appending a required class cell parameter is invalid",
+   "file": "o05-cell-needs-another-argument.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.2.4",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-13",
+    "file": "o05-cell-needs-another-argument.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ],
+    "related": [
+     {
+      "line": 10,
+      "col": 5
+     }
+    ],
+    "column": 5
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o06-method-with-fewer-parameters",
+   "title": "removing a method parameter is invalid",
+   "file": "o06-method-with-fewer-parameters.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.2.4",
+    "3.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-13",
+    "file": "o06-method-with-fewer-parameters.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ],
+    "related": [
+     {
+      "line": 9,
+      "col": 5
+     }
+    ],
+    "column": 5
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o07-cell-as-render-pin",
+   "title": "a @cell is not a method, so render_pin cannot be one",
+   "file": "o07-cell-as-render-pin.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.3",
+    "18.1.3",
+    "18.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-9"
+   },
+   "ruling": "R4-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/o08-render-pin-of-an-unbound-implementation",
+   "title": "only the bound implementation's standard members are checked",
+   "file": "o08-render-pin-of-an-unbound-implementation.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R4-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/o09-functions-bind-builtins-do-not",
+   "title": "plain functions in class attributes get self; builtins and bound methods do not",
+   "file": "o09-functions-bind-builtins-do-not.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 7
+   },
+   "expect": {
+    "result": "success"
+   },
+   "ruling": "R4-5, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/o10-assigned-cell-reads-by-its-own-tech",
+   "title": "a class cell can read inherited members of its defining technology",
+   "file": "o10-assigned-cell-reads-by-its-own-tech.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.4.4",
+    "3.7.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_ptap_3",
+     "lyk_ptap_3 rect 20/0 0,0 3,2",
+     "lyk_top sref lyk_ptap_3 0,0"
+    ]
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o11-assigned-cell-declaring-basetech",
+   "title": "an inherited class cell retains its defining interface view",
+   "file": "o11-assigned-cell-declaring-basetech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-12",
+    "file": "o11-assigned-cell-declaring-basetech.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "review R1 L3, section 9.25"
+  },
+  {
+   "id": "open-pdk-rulings/o12-assigned-after-the-class",
+   "title": "a later assignment of a top-level cell cannot override a method",
+   "file": "o12-assigned-after-the-class.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "generator-overrides",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.7.4",
+    "3.7.5",
+    "18.2.4",
+    "REVIEW-R1 4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-13",
+    "file": "o12-assigned-after-the-class.lyk",
+    "line": 24,
+    "line_span": [
+     24,
+     24
+    ],
+    "related": [
+     {
+      "line": 12,
+      "col": 5
+     }
+    ],
+    "column": 1
+   },
+   "ruling": "provisional, effective assignment site for L3 overrides"
+  },
+  {
+   "id": "open-pdk-rulings/p01-prelude-identity",
+   "title": "identity of the Laylark 0.2 prelude",
+   "file": "p01-prelude-identity.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "prelude",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "I.4.1",
+    "R2 item 1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "prelude-md5",
+    "md5": "7095291bba5ab78d7a3f0021c7bbeb1b"
+   },
+   "ruling": "0.2 prelude, Appendix I.4.1",
+   "migration": "Appendix I.4.1 prelude MD5"
+  },
+  {
+   "id": "open-pdk-rulings/p02-tech-grid-not-a-multiple",
+   "title": "grid / dbu of the tech is 5/2",
+   "file": "p02-tech-grid-not-a-multiple.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "prelude",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "I.2",
+    "I.3",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/p03-tech-dbu-not-positive",
+   "title": "dbu of the tech is zero",
+   "file": "p03-tech-dbu-not-positive.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "prelude",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "I.2",
+    "I.3",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/p04-tech-grid-not-a-number",
+   "title": "grid of the tech is a string",
+   "file": "p04-tech-grid-not-a-number.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "prelude",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "I.2",
+    "I.3",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/p05-unbound-implementation-is-checked",
+   "title": "a loaded implementation class that no entry binds is initialised too",
+   "file": "p05-unbound-implementation-is-checked.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "prelude",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "I.3",
+    "3.7.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-9"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/p06-interface-class-is-not-initialised",
+   "title": "an explicitly abstract class is not initialised",
+   "file": "p06-interface-class-is-not-initialised.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "prelude",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "I.3",
+    "3.7.5",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r01-rectangle-grow-shrink",
+   "title": "grow and shrink by different dx and dy",
+   "file": "r01-rectangle-grow-shrink.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 8
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r02-defaults-zero-and-empty",
+   "title": "dy defaults to dx, zero is identity, thin parts go",
+   "file": "r02-defaults-zero-and-empty.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 10
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r03-l-shape",
+   "title": "an L shaped region grown and shrunk by a rectangle",
+   "file": "r03-l-shape.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r04-slanted-edge",
+   "title": "a 45 degree edge moves out by (dx + dy) / sqrt(2)",
+   "file": "r04-slanted-edge.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r05-negative-dx",
+   "title": "negative dx",
+   "file": "r05-negative-dx.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-5",
+    "file": "r05-negative-dx.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r06-negative-dy",
+   "title": "negative dy with a valid dx",
+   "file": "r06-negative-dy.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-5",
+    "file": "r06-negative-dy.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r07-dx-is-string",
+   "title": "dx is not a number",
+   "file": "r07-dx-is-string.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-5",
+    "file": "r07-dx-is-string.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r08-dy-is-bool",
+   "title": "a boolean dy is not an exact rational",
+   "file": "r08-dy-is-bool.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-5",
+    "file": "r08-dy-is-bool.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r09-old-keyword-d",
+   "title": "the former parameter name d is unknown",
+   "file": "r09-old-keyword-d.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "A.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-8",
+    "file": "r09-old-keyword-d.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/r10-no-area-before-distance",
+   "title": "a text cannot grow, and that is reported before the negative distance",
+   "file": "r10-no-area-before-distance.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-4",
+    "file": "r10-no-area-before-distance.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "grow/shrink check order, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/r11-self-intersecting-before-distance",
+   "title": "a bow tie with a negative dx",
+   "file": "r11-self-intersecting-before-distance.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-1",
+    "file": "r11-self-intersecting-before-distance.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "grow/shrink check order, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/r12-round-path-before-distance",
+   "title": "a round ended path with a negative dx",
+   "file": "r12-round-path-before-distance.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-2",
+    "file": "r12-round-path-before-distance.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "grow/shrink check order, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/r13-irrational-path-before-distance",
+   "title": "an irrational path with a negative dy",
+   "file": "r13-irrational-path-before-distance.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-2",
+    "file": "r13-irrational-path-before-distance.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "grow/shrink check order, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/r14-bent-path-before-distance",
+   "title": "a bent slanted path with a string dx",
+   "file": "r14-bent-path-before-distance.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5",
+    "6.2.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E6-2",
+    "file": "r14-bent-path-before-distance.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "grow/shrink check order, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/r15-dy-none-is-omitted",
+   "title": "passing dy=None is the same as leaving it out",
+   "file": "r15-dy-none-is-omitted.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "rectangular-grow-shrink",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "6.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/s01-symmetry-declaration",
+   "title": "symmetry is not a name any more",
+   "file": "s01-symmetry-declaration.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "symmetry-removed",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.4",
+    "13.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "s01-symmetry-declaration.lyk",
+    "line": 13,
+    "line_span": [
+     13,
+     13
+    ]
+   },
+   "ruling": "R2-2, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/s02-symmetry-never-run",
+   "title": "the name is rejected before anything runs",
+   "file": "s02-symmetry-never-run.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "symmetry-removed",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "3.1.4",
+    "13.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E3-1",
+    "file": "s02-symmetry-never-run.lyk",
+    "line": 12,
+    "line_span": [
+     12,
+     12
+    ]
+   },
+   "ruling": "R2-2, author 2026-12-08"
+  },
+  {
+   "id": "open-pdk-rulings/t01-config-values",
+   "title": "DBU and GRID of a single cell run come from its configuration",
+   "file": "t01-config-values.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "single-cell-config",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.7.1",
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   },
+   "cell": {
+    "tech": "lyk_Tech",
+    "dbu": "0.001",
+    "grid": "0.005",
+    "name": "TOP"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/t02-config-grid-decides",
+   "title": "placement is checked against the configured grid",
+   "file": "t02-config-grid-decides.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "single-cell-config",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.7.1",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "t02-config-grid-decides.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "cell": {
+    "tech": "lyk_Tech",
+    "dbu": "0.001",
+    "grid": "0.005",
+    "name": "TOP"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/t03-config-checked-before-loading",
+   "title": "a bad configuration is reported before an error of the source",
+   "file": "t03-config-checked-before-loading.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "single-cell-config",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.7.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4"
+   },
+   "cell": {
+    "tech": "lyk_Tech",
+    "dbu": "0.001",
+    "grid": "0.0025",
+    "name": "TOP"
+   },
+   "ruling": "P-50 item 3 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/t04-config-checked-before-static-errors",
+   "title": "a bad configuration is reported before a static error of the source",
+   "file": "t04-config-checked-before-static-errors.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "single-cell-config",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.7.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4"
+   },
+   "cell": {
+    "tech": "lyk_Tech",
+    "dbu": "0",
+    "grid": "0.005",
+    "name": "TOP"
+   },
+   "ruling": "P-50 item 3 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v01-entry-without-dbu",
+   "title": "dbu omitted",
+   "file": "v01-entry-without-dbu.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v01-entry-without-dbu.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v02-entry-without-grid",
+   "title": "grid omitted, with no fallback to dbu",
+   "file": "v02-entry-without-grid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v02-entry-without-grid.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v03-entry-without-either",
+   "title": "dbu and grid both omitted",
+   "file": "v03-entry-without-either.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v03-entry-without-either.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v04-dbu-zero",
+   "title": "dbu is zero",
+   "file": "v04-dbu-zero.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v04-dbu-zero.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v05-grid-zero",
+   "title": "grid is zero",
+   "file": "v05-grid-zero.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v05-grid-zero.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v06-both-negative",
+   "title": "both negative although grid / dbu is 5",
+   "file": "v06-both-negative.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v06-both-negative.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v07-grid-negative",
+   "title": "grid is negative",
+   "file": "v07-grid-negative.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v07-grid-negative.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v08-dbu-is-bool",
+   "title": "a boolean is not a number for dbu",
+   "file": "v08-dbu-is-bool.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v08-dbu-is-bool.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v09-grid-is-bool",
+   "title": "a boolean is not a number for grid",
+   "file": "v09-grid-is-bool.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v09-grid-is-bool.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v10-dbu-is-string",
+   "title": "dbu is a string",
+   "file": "v10-dbu-is-string.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v10-dbu-is-string.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v11-grid-is-none",
+   "title": "grid is None",
+   "file": "v11-grid-is-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v11-grid-is-none.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v12-grid-not-a-multiple",
+   "title": "grid / dbu is 5/2",
+   "file": "v12-grid-not-a-multiple.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v12-grid-not-a-multiple.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v13-grid-below-dbu",
+   "title": "grid / dbu is 1/2",
+   "file": "v13-grid-below-dbu.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v13-grid-below-dbu.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v14-checked-at-declaration",
+   "title": "dbu and grid are checked where the entry is declared, before later statements",
+   "file": "v14-checked-at-declaration.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v14-checked-at-declaration.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v15-second-entry-is-checked",
+   "title": "an entry that is not selected is checked as well",
+   "file": "v15-second-entry-is-checked.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v15-second-entry-is-checked.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v16-valid-values",
+   "title": "grid five times dbu, both readable in the entry and a cell",
+   "file": "v16-valid-values.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "3.1.9"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v17-entry-values-differ-from-the-tech",
+   "title": "DBU and GRID come from the entry and need not equal the tech members",
+   "file": "v17-entry-values-differ-from-the-tech.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "3.1.9",
+    "18.1.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v18-interface-class-as-tech",
+   "title": "an entry that binds an interface class",
+   "file": "v18-interface-class-as-tech.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "18.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-11"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v19-dbu-taken-from-an-interface",
+   "title": "dbu=Iface.dbu reads an ABSTRACT member before the implementation check",
+   "file": "v19-dbu-taken-from-an-interface.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-12",
+    "file": "v19-dbu-taken-from-an-interface.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v20-tech-before-libname",
+   "title": "a bad tech is reported before a bad libname",
+   "file": "v20-tech-before-libname.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "18.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-7",
+    "file": "v20-tech-before-libname.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   },
+   "ruling": "P-50 item 1 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v21-tech-before-dbu",
+   "title": "a missing tech is reported before missing dbu and grid",
+   "file": "v21-tech-before-dbu.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "18.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-7",
+    "file": "v21-tech-before-dbu.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "P-50 item 1 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v22-tech-before-gds-header",
+   "title": "a bad tech is reported before a bad header and dbu",
+   "file": "v22-tech-before-gds-header.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "18.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E18-7",
+    "file": "v22-tech-before-gds-header.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "P-50 item 1 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v23-declaration-before-implementation",
+   "title": "a bad grid is reported although the tech is an interface class",
+   "file": "v23-declaration-before-implementation.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "18.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v23-declaration-before-implementation.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "P-50 item 1 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v24-implementation-check-after-loading",
+   "title": "an interface tech is checked after loading, so a later load error wins",
+   "file": "v24-implementation-check-after-loading.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "18.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "v24-implementation-check-after-loading.lyk",
+    "line": 23,
+    "line_span": [
+     23,
+     23
+    ]
+   },
+   "ruling": "P-50 item 1 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v25-units-consistent-with-dbu",
+   "title": "UNITS bytes that agree with dbu are accepted",
+   "file": "v25-units-consistent-with-dbu.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "10.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v26-units-differ-from-dbu",
+   "title": "UNITS bytes for 1 nm with a dbu of 2 nm",
+   "file": "v26-units-differ-from-dbu.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "10.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v26-units-differ-from-dbu.lyk",
+    "line": 16,
+    "line_span": [
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v27-consistency-needs-a-valid-dbu",
+   "title": "with units given, a dbu that is not a number is still E5-4",
+   "file": "v27-consistency-needs-a-valid-dbu.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "10.2.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v27-consistency-needs-a-valid-dbu.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "P-50 item 1 (spec PR 47), lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v28-error-points-at-the-entry-call",
+   "title": "a rejected declaration item is reported at the call, not at the argument",
+   "file": "v28-error-points-at-the-entry-call.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "3.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v28-error-points-at-the-entry-call.lyk",
+    "line": 14,
+    "line_span": [
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/v29-positional-argument",
+   "title": "a positional argument",
+   "file": "v29-positional-argument.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v29-positional-argument.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v30-positional-before-tech-check",
+   "title": "a positional argument is reported before the missing tech",
+   "file": "v30-positional-before-tech-check.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v30-positional-before-tech-check.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v31-unknown-keyword-is-not-evaluated",
+   "title": "the value of an unknown keyword is not run",
+   "file": "v31-unknown-keyword-is-not-evaluated.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v31-unknown-keyword-is-not-evaluated.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v32-nothing-after-an-unknown-keyword",
+   "title": "arguments after an unknown keyword are not run either",
+   "file": "v32-nothing-after-an-unknown-keyword.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v32-nothing-after-an-unknown-keyword.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v33-unknown-keyword-before-tech-check",
+   "title": "an unknown keyword is reported before a bad tech",
+   "file": "v33-unknown-keyword-before-tech-check.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-4",
+    "file": "v33-unknown-keyword-before-tech-check.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v34-interface-read-before-unknown-keyword",
+   "title": "an earlier argument that reads ABSTRACT fails first",
+   "file": "v34-interface-read-before-unknown-keyword.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-12",
+    "file": "v34-interface-read-before-unknown-keyword.lyk",
+    "line": 21,
+    "line_span": [
+     21,
+     21
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v35-error-before-unknown-keyword",
+   "title": "an earlier argument that fails to evaluate is reported first",
+   "file": "v35-error-before-unknown-keyword.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-1",
+    "file": "v35-error-before-unknown-keyword.lyk",
+    "line": 17,
+    "line_span": [
+     17,
+     17
+    ]
+   },
+   "ruling": "entry argument shape, lead session ruling 2026-12-07"
+  },
+  {
+   "id": "open-pdk-rulings/v36-grid-taken-from-an-interface",
+   "title": "grid=Iface.grid reads an ABSTRACT member, not E18-11",
+   "file": "v36-grid-taken-from-an-interface.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "entry-dbu-grid",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "5.6.2",
+    "3.7.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-12",
+    "file": "v36-grid-taken-from-an-interface.lyk",
+    "line": 21,
+    "line_span": [
+     21,
+     21
+    ]
+   }
+  },
+  {
+   "id": "open-pdk-rulings/w01-upper-level-fills-wells-and-implants",
+   "title": "wells and implants between two devices are drawn above them, by reference",
+   "file": "w01-upper-level-fills-wells-and-implants.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "wells-and-implants",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "18.1.2",
+    "18.1.6",
+    "18.2.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 3
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_pmos_4",
+     "lyk_pmos_4 rect 1/0 0,0 4,2",
+     "lyk_pmos_4 rect 30/0 -1,-1 5,3",
+     "lyk_pmos_4 rect 31/0 -0.5,-0.5 4.5,2.5",
+     "lyk_top sref lyk_pmos_4 0,0",
+     "lyk_top sref lyk_pmos_4 8,0",
+     "lyk_top rect 30/0 -1,-1 13,3",
+     "lyk_top rect 31/0 -0.5,-0.5 12.5,2.5"
+    ]
+   },
+   "ruling": "R4-6, author 2026-12-08"
+  }
+ ]
+}

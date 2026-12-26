@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: reading such an attribute, keyword names and dict keys are not violations
+# expect: success
+# clauses: 3.1.9
+# ruling: E3-12 attribute scope and priority, lead session ruling 2026-12-07
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def f(x):
+    return (x.GRID, x.DBU, x.BOUNDARY, x.ABSTRACT)
+
+def g(**kw):
+    return kw
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    assert_eq(g(ABSTRACT=1), {"ABSTRACT": 1})
+    assert_eq({"GRID": 2}["GRID"], 2)
+    place(TOP())

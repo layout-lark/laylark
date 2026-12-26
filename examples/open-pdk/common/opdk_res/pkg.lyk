@@ -1,0 +1,12 @@
+from __future__ import laylark_0_1
+package(name="opdk_res", version="0.1.0", exports=["REFRES"])
+
+# Precision poly resistor capability module (`tech=IFC.HasPolyRes`).
+
+IFC = use("opdk_cmos", version="0.1.0")
+
+
+@cell(name="refres", tech=IFC.HasPolyRes)
+def REFRES(w: num, l: num, orient: str = "R0") -> Structure:
+    """One resistor segment for comparison with the PDK's reference PCell."""
+    place(tech().PRES(w, l), orient=orient)

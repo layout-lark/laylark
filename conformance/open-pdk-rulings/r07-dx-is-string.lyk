@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: dx is not a number
+# expect: error E6-5
+# clauses: 6.4.5, A.4.3
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    r = box((0, 0), (4, 2)).grow("1")  # <- error
+    place(TOP())

@@ -1,0 +1,24 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "workspace": {
+      "path": "..",
+      "mounts": {
+        "left": "left",
+        "right": "left"
+      }
+    },
+    "left": {
+      "path": "../pkgs/probe",
+      "gds_names": [
+        {
+          "pattern": "*",
+          "template": "L_{name}"
+        }
+      ]
+    }
+  },
+  "entry_root": "workspace",
+  "entry_file": "k09-class-imports.lyk"
+}

@@ -1,0 +1,6 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/set.star lines 244-248 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+update_set = set([1, 2, 3])
+update_set.update([4])
+skip_check(4 in update_set)

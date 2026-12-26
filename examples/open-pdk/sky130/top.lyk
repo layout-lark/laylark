@@ -1,0 +1,108 @@
+from __future__ import laylark_0_1
+
+# Standalone geometry entries binding the capability-split open-PDK modules to SKY130.
+# Schematic-driven `OTA2` with netlist-bound assertions lives in `review/ota2_top.lyk`.
+
+core = use("opdk_core", version="0.1.0")
+ota_pkg = use("opdk_ota", version="0.1.0")
+res_pkg = use("opdk_res", version="0.1.0")
+hv_pkg = use("opdk_hv", version="0.1.0")
+show_pkg = use("opdk_showcase", version="0.1.0")
+pdk = use("sky130_opdk", version="0.1.0")
+T = pdk.tech_impl
+
+
+# SKY130 reference comparisons use the PDK's trailing optional sd_l / sd_inner parameters
+# (0.3 um S/D lengths matching sky130_klayout_pdk's nfet/pfet PCells), bound concretely to T.
+@cell(name="sky_refset", tech=T)
+def SKY_REFSET() -> Structure:
+    t: T = tech()
+    l: num = t.gate_l_min
+    place(t.NMOS(1, l, sd_l=0.3, sd_inner=0.3), x=0)
+    place(t.NMOS(2, 0.5, nf=4, sd_l=0.3, sd_inner=0.3), x=20)
+    place(t.PMOS(1, l, sd_l=0.3, sd_inner=0.3), x=40)
+    place(t.PMOS(2, 0.5, nf=4, sd_l=0.3, sd_inner=0.3), x=60)
+
+
+@cell(name="sky_refhv", tech=T)
+def SKY_REFHV() -> Structure:
+    t: T = tech()
+    l: num = t.hv_gate_l_min
+    place(t.NMOS_HV(1, l, sd_l=0.3, sd_inner=0.3), x=0)
+    place(t.PMOS_HV(1, l, sd_l=0.3, sd_inner=0.3), x=20)
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def main():
+    place(show_pkg.SHOWCASE())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def pcells():
+    place(show_pkg.PCELLS())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def inv():
+    place(tech().INV(1))
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def ota():
+    place(ota_pkg.OTA())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def ringpoly():
+    place(core.RINGPOLY())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def matchp():
+    place(core.MATCHP())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def strip_min():
+    place(core.STRIP_MIN())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def hv():
+    place(hv_pkg.HVSET())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def mixv():
+    place(hv_pkg.MIXV())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def mixbad():
+    place(hv_pkg.MIXBAD())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refcmp():
+    place(SKY_REFSET())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refhv():
+    place(SKY_REFHV())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refring():
+    place(core.REFRING())
+
+
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refmim():
+    place(ota_pkg.REFMIM())
+
+
+# res_poly of sky130_klayout_pdk draws the poly.res marker 0.12 um longer than its "len".
+@entry(tech=T, dbu=T.dbu, grid=T.grid)
+def refres():
+    place(res_pkg.REFRES(0.35, 3.62))

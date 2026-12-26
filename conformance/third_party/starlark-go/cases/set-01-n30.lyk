@@ -1,0 +1,66 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/set.star lines 42-144 (see ORIGIN.md)
+load("./testlib.lyk", "skip_check")
+x = set([1, 2, 3])
+y = set([3, 4, 5])
+
+skip_check(type(x | y), "set")
+skip_check(list(x | y), [1, 2, 3, 4, 5])
+skip_check(list(x | set([5, 1])), [1, 2, 3, 5])
+skip_check(list(x | set((6, 5, 4))), [1, 2, 3, 6, 5, 4])
+
+skip_check(type(x.union(y)), "set")
+skip_check(list(x.union()), [1, 2, 3])
+skip_check(list(x.union(y)), [1, 2, 3, 4, 5])
+skip_check(list(x.union(y, [6, 7])), [1, 2, 3, 4, 5, 6, 7])
+skip_check(list(x.union([5, 1])), [1, 2, 3, 5])
+skip_check(list(x.union((6, 5, 4))), [1, 2, 3, 6, 5, 4])
+
+def test_update_return_value():
+    skip_check(set(x).update(y), None)
+
+def test_update_set():
+    s = set(x)
+    s.update(y)
+    skip_check(list(s), [1, 2, 3, 4, 5])
+
+def test_update_set_multiple_args():
+    s = set(x)
+    s.update([11, 12], [11, 13, 14])
+    skip_check(list(s), [1, 2, 3, 11, 12, 13, 14])
+
+def test_update_list_intersecting():
+    s = set(x)
+    s.update([5, 1])
+    skip_check(list(s), [1, 2, 3, 5])
+
+def test_update_list_non_intersecting():
+    s = set(x)
+    s.update([6, 5, 4])
+    skip_check(list(s), [1, 2, 3, 6, 5, 4])
+
+def test_update_non_hashable():
+    s = set(x)
+    pass
+
+def test_update_non_iterable():
+    s = set(x)
+    pass
+
+def test_update_kwargs():
+    s = set(x)
+    (lambda: x.update(gee = [3, 4]))()
+
+test_update_kwargs()
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

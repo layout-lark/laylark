@@ -1,0 +1,101 @@
+from __future__ import laylark_0_1
+package(name="opdk_core", version="0.1.0",
+        exports=["RINGPOLY", "REFRING", "REFSET", "MATCHP", "STRIP_MIN"])
+
+# Core-CMOS-only portable cells (`tech=IFC.OpenCmos` exclusively).
+# Loads and runs on any process implementing `OpenCmos`, without requiring 5M/6M, MIM,
+# precision poly resistor, or HV device sub-interfaces.
+
+IFC = use("opdk_cmos", version="0.1.0")
+
+
+def _l_pair(t: IFC.OpenCmos, is_pmos: bool) -> list:
+    wide = t.PMOS(4, 0.5, nf=4) if is_pmos else t.NMOS(4, 0.5, nf=4)
+    narrow = t.PMOS(1, 0.5) if is_pmos else t.NMOS(1, 0.5)
+    bw, bn = wide.bbox(), narrow.bbox()
+    gap: num = ceil(max(t.imp_s, t.diff_s, t.poly_s, t.metal_rules(t.l_m1)["s"]), GRID)
+    return [(wide, -bw.x0, -bw.y0), (narrow, -bn.x0, bw.height + gap - bn.y0)]
+
+
+def _l_group(t: IFC.OpenCmos, is_pmos: bool, dx: num, dy: num, swap: bool) -> Placement:
+    margin: num = t.ring_margin((t.l_m1,))
+    devs = _l_pair(t, is_pmos)
+    boxes = [s.bbox().moved(x, y).grow(margin) for s, x, y in devs]
+    if swap:
+        boxes = [boxes[1], boxes[0]]
+    area = region(boxes[0]) | region(boxes[1])
+    ring = t.NRING_AROUND(area) if is_pmos else t.PRING_AROUND(area)
+    hs = tuple([place(s, x=x + dx, y=y + dy) for s, x, y in devs])
+    hr = place(ring, x=dx, y=dy)
+    t.ring_fits(hr, hs, margin)
+    return hr
+
+
+@cell(name="ringpoly", tech=IFC.OpenCmos)
+def RINGPOLY() -> Structure:
+    """L-shaped guard rings around rectilinear areas, verifying Shape anchor transforms."""
+    t: IFC.OpenCmos = tech()
+    hp = _l_group(t, False, 0, 0, False)
+    b = hp.bbox()
+    hn = _l_group(t, True, ceil(b.x1 + 3, GRID), 0, False)
+    hp2 = _l_group(t, False, 0, ceil(b.y1 + 2 - b.y0, GRID), True)
+    # Verify non-rectangular Shape anchors (`free`: Region, `line`: Polygon, `band_path`: Path)
+    # survive placement translation and expose valid bbox and transformed `.points` tuples.
+    for hr in (hp, hn, hp2):
+        ln: Polygon = hr.anchors["line"]
+        bp: Path = hr.anchors["band_path"]
+        if ln.bbox() is None or bp.bbox() is None or len(ln.points) < 6 or len(bp.points) < 7:
+            fail("ring Shape anchor must expose valid bbox and transformed .points")
+    anchor("p_line", hp.anchors["line"])
+    anchor("p_band", hp.anchors["band_path"])
+
+
+@cell(name="refring", tech=IFC.OpenCmos)
+def REFRING() -> Structure:
+    """Single p-tap guard ring for comparison with the PDK's reference PCell."""
+    place(tech().PRING(3, 2))
+
+
+@cell(name="refset", tech=IFC.OpenCmos)
+def REFSET() -> Structure:
+    """Four core transistors (1-finger min-L and 4-finger W=2 L=0.5 NMOS/PMOS), 20 um apart."""
+    t: IFC.OpenCmos = tech()
+    l: num = t.gate_l_min
+    place(t.NMOS(1, l), x=0)
+    place(t.NMOS(2, 0.5, nf=4), x=20)
+    place(t.PMOS(1, l), x=40)
+    place(t.PMOS(2, 0.5, nf=4), x=60)
+
+
+@cell(name="matchp", tech=IFC.OpenCmos)
+def MATCHP() -> Structure:
+    """Two-row PMOS strip array exercising n-well bridging and PDK fill_pimp (incl. licon.9)."""
+    t: IFC.OpenCmos = tech()
+    w: num = 3
+    l: num = 0.5
+    p0 = t.PMOS_STRIP(w, l, 10, gate="bttbbbbttb")
+    p1 = t.PMOS_STRIP(w, l, 10, gate="tbbttttbbt")
+    b0, b1 = p0.bbox(), p1.bbox()
+    s_m1: num = t.metal_rules(t.l_m1)["s"]
+    s_m2: num = t.metal_rules(t.l_m2)["s"]
+    gap: num = ceil(max(t.poly_s, t.imp_s, s_m1, s_m2), GRID)
+    y1: num = ceil(b0.y1 - b1.y0 + gap, GRID)
+    h0 = place(p0, x=0, y=0)
+    h1 = place(p1, x=0, y=y1)
+    both = (region(h0.bbox()) | h1.bbox()).bbox()
+    t.fill_pimp(both)
+    nw = region(t.l_nwell)
+    if not nw.is_empty():
+        place(nw.bbox(), layer=t.l_nwell)
+
+
+@cell(name="strip_min", tech=IFC.OpenCmos)
+def STRIP_MIN() -> Structure:
+    """Minimum-L strip boundary: alternating 'tbtb' gates pass cleanly on both SKY130 and GF180."""
+    t: IFC.OpenCmos = tech()
+    w: num = max(t.gate_w_min, 0.5)
+    n_s = t.NMOS_STRIP(w, t.gate_l_min, 4, gate="tbtb")
+    p_s = t.PMOS_STRIP(w, t.gate_l_min, 4, gate="tbtb")
+    bn, bp = n_s.bbox(), p_s.bbox()
+    place(n_s, x=-bn.x0, y=-bn.y0)
+    place(p_s, x=ceil(bn.width + 2, GRID) - bp.x0, y=-bp.y0)

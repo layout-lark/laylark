@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+# title: a class and a matching technology view satisfy the interface annotation
+# expect: success
+# clauses: 18.2.4, 18.4.3, 18.4.4
+load("./testlib.lyk", "assert_eq")
+
+# files: support/processes.lyk
+load("./support/processes.lyk", "Common", "Alpha", "Beta")
+
+def read(t: Common) -> Layer:
+    return t.metal
+
+@cell(name="top", tech=Common)
+def TOP():
+    assert_eq(read(Alpha), layer(1, 0))
+    assert_eq(read(tech()), layer(1, 0))
+
+@entry(tech=Alpha, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

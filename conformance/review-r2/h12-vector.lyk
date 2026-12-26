@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: H2 reference vector 7
+# expect: success
+# clauses: 11.1.2, REVIEW-R2 4.2
+# hash text: cell("pkg.lyk", "Sky130.NMOS")(self=class("pkg.lyk", "Sky130"), w=num(2), l=num(0.15), nf=4)
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+# files: pkgs/sky130_opdk/pkg.lyk
+# config: configs/h12-vector.json
+load("@pdk/pkg.lyk", "Sky130")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    assert_eq(str(Sky130.NMOS(2, 0.15, 4)), "v_e563643c0eae")
+
+@entry(tech=Sky130, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())
+
+# ruling: Laylark 0.2 mounted roots and lexical bindings

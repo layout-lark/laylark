@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+
+class Opt:
+    w = 1
+
+@cell(tech=BaseTech, name="one_{arg_hash()}")
+def ONE(v):
+    pass
+
+@cell(tech=BaseTech, name="mix_{arg_hash()}")
+def MIX(a, *rest, flag=False, **extra):
+    pass
+
+@cell(tech=BaseTech, name="bare_{arg_hash()}")
+def BARE():
+    pass

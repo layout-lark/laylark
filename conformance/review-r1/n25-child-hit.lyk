@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: an uncached parent replays its cached child once at the call site
+# expect: success
+# clauses: 17.2.7, E.4.1, REVIEW-R1 9.1
+# ruling: provisional, REVIEW-R1 9.1 replay
+# warnings: before child after before child after
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="child", tech=BaseTech)
+def CHILD():
+    x = int(3.0)  # <- warning child cell 3 child gen
+
+@cell(name="parent", tech=BaseTech)
+def PARENT(k):
+    a = int(1.0)  # <- warning before cell 1 parent gen
+    place(CHILD())
+    b = int(2.0)  # <- warning after cell 2 parent gen
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(PARENT(1))
+    place(PARENT(2), x=4)
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

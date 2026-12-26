@@ -1,0 +1,158 @@
+from __future__ import laylark_0_1
+package(name="text", version="0.1.0",
+        exports=["list_fonts", "glyph_region", "text_region", "measure_text",
+                 "glyph_cell", "text_cell"])
+load("fonts/mono.lyk", "MONO")
+load("fonts/bold.lyk", "BOLD")
+
+# Width, cap height, default gap and glyph runs, all in stroke units.
+_FONTS = {"mono": (7, 10, 1, MONO), "bold": (15, 20, 2, BOLD)}
+
+
+def list_fonts() -> tuple[str, ...]:
+    return tuple[str, ...](_FONTS.keys())
+
+
+def _grid(x: num, label: str) -> num:
+    if floor(x, GRID) != x:
+        fail(label + " must be a multiple of GRID")
+    return x
+
+
+def _offset(side, span):
+    if side == "c":
+        return -floor(span / 2, GRID)
+    return -span if side in ("r", "t") else 0
+
+
+def _layout(text, height, stroke, font, align, line_spacing, letter_spacing, fallback):
+    if font not in _FONTS:
+        fail("unknown text font: " + font)
+    w, h, gap, glyphs = _FONTS[font]
+    if height != None and stroke != None:
+        fail("specify height or stroke, not both")
+    s = height / h if height != None else (GRID if stroke == None else stroke)
+    if s <= 0:
+        fail("text height and stroke must be positive")
+    _grid(s, "stroke (height / " + str(h) + ")")
+    dx = gap*s if letter_spacing == None else _grid(letter_spacing, "letter_spacing")
+    dy = gap*s if line_spacing == None else _grid(line_spacing, "line_spacing")
+    if dx < s or dy < s:
+        fail("letter_spacing and line_spacing must be at least one stroke")
+    if align not in ("bl", "bc", "br", "cl", "cc", "cr", "tl", "tc", "tr"):
+        fail("invalid text alignment: " + align)
+    if fallback != None and fallback not in glyphs:
+        fail("fallback must be one supported character")
+    lines = text.split("\n")
+    pitch = h*s + dy
+    y = _offset(align[0], len(lines)*pitch - dy) + (len(lines)-1)*pitch
+    items = []
+    for line in lines:
+        x = _offset(align[1], len(line)*(w*s + dx) - dx)
+        for ch in line.elems():
+            if ch not in glyphs:
+                if fallback == None:
+                    fail("unsupported character in " + font + ": " + repr(ch))
+                ch = fallback
+            if glyphs[ch]:
+                items.append((ch, x, y))
+            x += w*s + dx
+        y -= pitch
+    return (items, glyphs, s)
+
+
+def _origin(origin):
+    if len(origin) != 2:
+        fail("origin must be an (x, y) pair")
+    return (_grid(origin[0], "origin x"), _grid(origin[1], "origin y"))
+
+
+def _ink(layout):
+    items, glyphs, s = layout
+    parts = []
+    for ch, x, y in items:
+        for l, b, r, t in glyphs[ch]:
+            x0, x1 = x+l*s, x+r*s
+            y0, y1 = y+b*s, y+t*s
+            parts.append(([(x0,y0), (x1,y0), (x1,y1), (x0,y1)], []))
+    return region(parts)
+
+
+def _bounds(layout, orient):
+    items, glyphs, s = layout
+    # Transform the complete ink box once. Spaces contribute advance only.
+    if not items:
+        region().oriented(orient)
+        return None
+    initial, x, y = items[0]
+    l, b, r, t = glyphs[initial][0]
+    left, bottom, right, top = x+l*s, y+b*s, x+r*s, y+t*s
+    for ch, x, y in items:
+        for l, b, r, t in glyphs[ch]:
+            left = min(left, x+l*s)
+            bottom = min(bottom, y+b*s)
+            right = max(right, x+r*s)
+            top = max(top, y+t*s)
+    return box((left,bottom), (right,top)).oriented(orient)
+
+
+def text_region(text: str, height: num | None = None, *, stroke: num | None = None,
+                font: str = "mono", align: str = "bl", line_spacing: num | None = None,
+                letter_spacing: num | None = None, origin: tuple = (0, 0),
+                orient: str = "R0", fallback: str | None = None) -> Region:
+    plan = _layout(text, height, stroke, font, align, line_spacing, letter_spacing, fallback)
+    x, y = _origin(origin)
+    return _ink(plan).oriented(orient).moved(x, y)
+
+
+def glyph_region(ch: str, height: num | None = None, *, stroke: num | None = None,
+                 font: str = "mono", origin: tuple = (0, 0), orient: str = "R0",
+                 fallback: str | None = None) -> Region:
+    if len(ch) != 1 or ch == "\n":
+        fail("glyph requires one character, excluding newline")
+    return text_region(ch, height, stroke=stroke, font=font, origin=origin,
+                       orient=orient, fallback=fallback)
+
+
+def measure_text(text: str, height: num | None = None, *, stroke: num | None = None,
+                 font: str = "mono", align: str = "bl", line_spacing: num | None = None,
+                 letter_spacing: num | None = None, origin: tuple = (0, 0),
+                 orient: str = "R0", fallback: str | None = None) -> Box | None:
+    plan = _layout(text, height, stroke, font, align, line_spacing, letter_spacing, fallback)
+    x, y = _origin(origin)
+    bounds = _bounds(plan, orient)
+    return None if bounds == None else bounds.moved(x, y)
+
+
+def _cell_layer(layer: Layer):
+    if name_layer(layer).endswith("_neg"):
+        fail("glyph_cell and text_cell cannot use a negative layer; use text_region with layer.neg")
+
+
+@cell(tech=BaseTech, name="txt_g_{arg_hash()}")
+def glyph_cell(ch: str, layer: Layer, height: num | None = None, *,
+               stroke: num | None = None, font: str = "mono", fallback: str | None = None):
+    _cell_layer(layer)
+    ink = glyph_region(ch, height, stroke=stroke, font=font, fallback=fallback)
+    if ink:
+        place(ink, layer=layer)
+        set_bbox(ink.bbox())
+
+
+@cell(tech=BaseTech, name="txt_s_{arg_hash()}")
+def text_cell(text: str, layer: Layer, height: num | None = None, *,
+              stroke: num | None = None, font: str = "mono", align: str = "bl",
+              line_spacing: num | None = None, letter_spacing: num | None = None,
+              orient: str = "R0", fallback: str | None = None):
+    _cell_layer(layer)
+    plan = _layout(text, height, stroke, font, align, line_spacing, letter_spacing, fallback)
+    items, _, s = plan
+    bounds = _bounds(plan, orient)
+    if bounds != None:
+        set_bbox(bounds)
+    masters = {}
+    for ch, x, y in items:
+        if ch not in masters:
+            masters[ch] = glyph_cell(ch, layer, stroke=s, font=font)
+        px, py = box((x, y), (x, y)).oriented(orient).lower_left
+        place(masters[ch], x=px, y=py, orient=orient)

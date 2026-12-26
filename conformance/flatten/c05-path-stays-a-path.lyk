@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+# title: a path one GRID wide is copied as a path, so its half-grid outline is not checked
+# expect: success
+# clauses: 9.4.1, 9.4.2, 8.2.2
+# gds: structures lyk_top
+# gds: lyk_top path 20/0 width=0.005 pathtype=2 0.05,0 0.05,0.02 0.02,0.02
+# gds: lyk_top path 20/0 width=0.005 pathtype=2 0,0.1 0.02,0.1 0.02,0.13
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(path([(0, 0), (0.02, 0), (0.02, 0.03)], width=0.005, pathtype=2), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    v = LEAF()
+    place(v, x=0.05, y=0, orient="R90", flatten=True)
+    place(v, x=0, y=0.1, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

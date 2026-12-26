@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: -2**-60 is a REAL8, its reduced value 360 - 2**-60 is not
+# expect: error E10-3
+# clauses: 9.4.2, 10.3.8
+# where: unspecified
+# ruling: composed angle reduced to [0, 360) before the REAL8 check, lead 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_gg", tech=BaseTech)
+def GG():
+    place(box((0, 0), (2, 1)), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(GG(), angle=2 ** -60)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(MID(), orient="MX", flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

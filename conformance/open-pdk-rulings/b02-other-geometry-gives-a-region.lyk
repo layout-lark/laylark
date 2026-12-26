@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+# title: polygons, paths and regions give a region
+# expect: success
+# clauses: 6.4.5, 6.1.4
+# ruling: R2-5, author 2026-12-08
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    b = box((0, 0), (4, 2))
+    p = polygon([(0, 0), (4, 0), (4, 2), (0, 2)])
+    assert_eq(type(p.grow(1)), "region")
+    assert_eq(type(p.grow(0)), "region")
+    assert_eq(type(path([(0, 0), (4, 0)], width=1).grow(1)), "region")
+    assert_eq(type(region(b).grow(1)), "region")
+    assert_eq(type(region(b).grow(0)), "region")
+    assert_eq(type((b | box((4, 0), (6, 2))).shrink(0.5)), "region")
+    place(TOP())

@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/assign.star lines 243-258 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq")
+# option:set
+# Same as above, but set is dialect-specific;
+# we shouldn't notice any difference.
+
+
+set = [1, 2, 3]
+assert_eq(type(set), "list", at="L249")
+
+# As in Python 2 and Python 3,
+# all 'in x' expressions in a comprehension are evaluated
+# in the comprehension's lexical block, except the first,
+# which is resolved in the outer block.
+x = [[1, 2]]
+assert_eq([x for x in x for y in x],
+          [[1, 2], [1, 2]], at="L256")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

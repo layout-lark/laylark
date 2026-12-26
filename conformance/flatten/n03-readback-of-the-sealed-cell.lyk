@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# title: readback of the finished structure sees the copies
+# expect: success
+# clauses: 9.4.1, 9.1.4, 9.4.5
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (4, 4)), layer=M1)
+    place(text((2, 2), "t"), layer=M1)
+
+@cell(name="lyk_mid", tech=BaseTech)
+def MID():
+    place(LEAF(), x=10, flatten=True)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    s = MID()
+    assert_eq(s.region(M1), region(box((10, 0), (14, 4))))
+    assert_eq(s.texts(M1), [((12, 2), "t")])
+    place(s)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

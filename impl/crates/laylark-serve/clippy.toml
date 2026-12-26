@@ -1,0 +1,10 @@
+# This crate reads and writes files, prints or starts processes, so it does not take the bans on
+# such calls in impl/clippy.toml. clippy.toml files do not merge: the type bans are repeated here
+# and stay in force (toolchain.md 11; impl/README.md).
+disallowed-types = [
+    { path = "f32", reason = "no floats outside display code (impl/README.md)" },
+    { path = "f64", reason = "no floats outside display code (impl/README.md)" },
+    { path = "std::collections::HashMap", reason = "iteration order depends on the hash; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order depends on the hash; use BTreeSet" },
+    { path = "std::hash::RandomState", reason = "random hashing is not reproducible" },
+]

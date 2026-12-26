@@ -1,0 +1,2972 @@
+{
+ "suite_version": "2026.12-r1",
+ "cohort": "original",
+ "migration": "language and delivery migration",
+ "source": {
+  "origin": "written from the Laylark 1.0 draft as changed by PR #53 and #56 (flatten placement, 9.4), and PR #62 (the lead's rulings of 2026-12-08)",
+  "license": "same as this repository"
+ },
+ "generator": "conformance/tools/hardcases.py",
+ "cases": [
+  {
+   "id": "flatten/a01-flatten-with-none-arguments",
+   "title": "reference-only arguments passed as None do not stop a flatten",
+   "file": "a01-flatten-with-none-arguments.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "A.1.1",
+    "8.1.2",
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 10,0 14,2"
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a02-single-none-array-argument",
+   "title": "cols=None alone is not a partial array",
+   "file": "a02-single-none-array-argument.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "A.1.1",
+    "8.1.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 4,2",
+     "lyk_top sref lyk_leaf 0,0",
+     "lyk_top sref lyk_leaf 10,0",
+     "lyk_top sref lyk_leaf 20,0",
+     "lyk_top sref lyk_leaf 30,0"
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a03-orient-none-with-native-fields",
+   "title": "orient=None does not exclude native fields",
+   "file": "a03-orient-none-with-native-fields.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "A.1.1",
+    "A.6.1",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 4,2",
+     "lyk_top sref lyk_leaf 0,0 reflect"
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a04-array-with-rows-none",
+   "title": "cols=2 with rows=None is a partial array",
+   "file": "a04-array-with-rows-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.4",
+    "A.1.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a04-array-with-rows-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a05-flatten-array-with-rows-none",
+   "title": "a flatten with cols=2 and rows=None still passes an array argument",
+   "file": "a05-flatten-array-with-rows-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "A.1.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a05-flatten-array-with-rows-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a06-geometry-with-none-arguments",
+   "title": "props=None does not add a second set of properties",
+   "file": "a06-geometry-with-none-arguments.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "A.1.1",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top path 20/0 width=2 prop=5:p 0,0 4,0"
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a07-entry-with-none-arguments",
+   "title": "the entry level place accepts its None defaults",
+   "file": "a07-entry-with-none-arguments.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "A.1.1",
+    "5.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 4,2",
+     "lyk_top sref lyk_leaf 0,0"
+    ]
+   },
+   "ruling": "an argument that defaults to None may be passed None, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/a08-array-with-row-step-none",
+   "title": "row_step=None leaves a partial array",
+   "file": "a08-array-with-row-step-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2",
+    "8.1.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a08-array-with-row-step-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a09-all-array-arguments-none",
+   "title": "four array arguments of None give a plain SREF",
+   "file": "a09-all-array-arguments-none.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2",
+    "8.1.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 4,2",
+     "lyk_top sref lyk_leaf 10,0"
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a10-geometry-with-cols-none",
+   "title": "cols=None of a geometry value is a keyword of another form",
+   "file": "a10-geometry-with-cols-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a10-geometry-with-cols-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a11-geometry-with-inst-none",
+   "title": "inst=None of a geometry value is a keyword of another form",
+   "file": "a11-geometry-with-inst-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a11-geometry-with-inst-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a12-geometry-with-mag-at-its-default",
+   "title": "mag=1 of a geometry value is a keyword of another form",
+   "file": "a12-geometry-with-mag-at-its-default.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a12-geometry-with-mag-at-its-default.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a13-structure-with-net-none",
+   "title": "net=None of a structure is a keyword of another form",
+   "file": "a13-structure-with-net-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a13-structure-with-net-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a14-structure-with-layer-none",
+   "title": "layer=None of a structure is a keyword of another form",
+   "file": "a14-structure-with-layer-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a14-structure-with-layer-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a15-structure-with-subckt-none",
+   "title": "subckt=None of a structure in a cell is a keyword of another form",
+   "file": "a15-structure-with-subckt-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a15-structure-with-subckt-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a16-pin-with-net-none",
+   "title": "net=None of a pin is a keyword of another form",
+   "file": "a16-pin-with-net-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "a16-pin-with-net-none.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a17-entry-with-cols-none",
+   "title": "cols=None is not a parameter of the entry level place",
+   "file": "a17-entry-with-cols-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2",
+    "5.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-5",
+    "file": "a17-entry-with-cols-none.lyk",
+    "line": 23,
+    "line_span": [
+     23,
+     23
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/a18-entry-with-x-at-its-default",
+   "title": "x=0 is not a parameter of the entry level place",
+   "file": "a18-entry-with-x-at-its-default.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "place-arguments",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2",
+    "5.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-5",
+    "file": "a18-entry-with-x-at-its-default.lyk",
+    "line": 23,
+    "line_span": [
+     23,
+     23
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/c01-strap-of-copies",
+   "title": "three flatten placements copy the shapes; nothing else is written",
+   "file": "c01-strap-of-copies.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.4.2",
+    "9.4.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 0,0 1,4",
+     "lyk_top rect 20/0 1,1 3,4",
+     "lyk_top rect 20/0 3,0 4,4",
+     "lyk_top rect 20/0 6,0 10,4",
+     "lyk_top rect 20/0 12,0 16,4",
+     "lyk_top rect 21/0 1,1 3,3",
+     "lyk_top rect 21/0 7,1 9,3",
+     "lyk_top rect 21/0 13,1 15,3",
+     "lyk_top rect 22/0 0,0 4,4",
+     "lyk_top rect 22/0 6,0 10,4",
+     "lyk_top rect 22/0 12,0 16,4"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c02-flatten-false-places-a-reference",
+   "title": "flatten=False is an ordinary placement; obj may be named",
+   "file": "c02-flatten-false-places-a-reference.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.2",
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 4,2",
+     "lyk_top rect 20/0 10,0 14,2",
+     "lyk_top sref lyk_leaf 5,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c03-orientation-and-translation",
+   "title": "copies are turned by orient and then moved",
+   "file": "c03-orientation-and-translation.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "6.4.2",
+    "6.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 9,1 10,3",
+     "lyk_top polygon 22/0 8,0 8,3 7,3 7,1 5,1 5,0",
+     "lyk_top text 20/0 9,2 \"t\"",
+     "lyk_top rect 20/0 1,-11 3,-10",
+     "lyk_top polygon 22/0 0,-12 3,-12 3,-13 1,-13 1,-15 0,-15",
+     "lyk_top text 20/0 2,-11 \"t\""
+    ]
+   }
+  },
+  {
+   "id": "flatten/c04-native-transform-fields",
+   "title": "native reflect and angle with the same effective transform are accepted",
+   "file": "c04-native-transform-fields.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "8.1.5",
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 9,1 10,3",
+     "lyk_top text 20/0 9,3 \"t\"",
+     "lyk_top rect 20/0 1,-11 3,-10",
+     "lyk_top text 20/0 3,-11 \"t\"",
+     "lyk_top rect 20/0 -3,20 -1,21",
+     "lyk_top text 20/0 -3,21 \"t\"",
+     "lyk_top rect 20/0 30,-3 31,-1",
+     "lyk_top text 20/0 31,-3 \"t\""
+    ]
+   }
+  },
+  {
+   "id": "flatten/c05-path-stays-a-path",
+   "title": "a path one GRID wide is copied as a path, so its half-grid outline is not checked",
+   "file": "c05-path-stays-a-path.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.4.2",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top path 20/0 width=0.005 pathtype=2 0.05,0 0.05,0.02 0.02,0.02",
+     "lyk_top path 20/0 width=0.005 pathtype=2 0,0.1 0.02,0.1 0.02,0.13"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c06-path-record-fields",
+   "title": "a path record keeps its fields but not its properties",
+   "file": "c06-path-record-fields.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.3",
+    "6.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf path 20/0 width=2 pathtype=4 bgnext=1 endext=3 elflags=1 plex=7 prop=5:p 0,0 10,0",
+     "lyk_top path 20/0 width=2 pathtype=4 bgnext=1 endext=3 elflags=1 plex=7 20,10 10,10",
+     "lyk_top sref lyk_leaf 0,40"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c07-text-record-fields",
+   "title": "a text record keeps its fields and composes its angle",
+   "file": "c07-text-record-fields.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "6.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top text 20/0 8,1 \"n\" angle=180 mag=2 presentation=5",
+     "lyk_top text 20/0 21,-2 \"n\" angle=270 reflect mag=2 presentation=5",
+     "lyk_top text 20/0 1,22 \"n\" angle=90 mag=2 presentation=5",
+     "lyk_top text 20/0 40,0 \"m\" angle=-45"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c08-box-and-node-records",
+   "title": "BOX and NODE records are copied as BOX and NODE",
+   "file": "c08-box-and-node-records.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.4.2",
+    "6.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top box 23/1 elflags=2 10,0 10,2 9,2 9,0 10,0",
+     "lyk_top node 24/3 10,0 8,1"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c09-boundary-record-stays-a-record",
+   "title": "a copied boundary record still rejects an overlapping negative",
+   "file": "c09-boundary-record-stays-a-record.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.5",
+    "8.3.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-4",
+    "file": "c09-boundary-record-stays-a-record.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/c10-region-and-clipped-shapes",
+   "title": "regions and clipped shapes are copied as written",
+   "file": "c10-region-and-clipped-shapes.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 10,0 16,2",
+     "lyk_top rect 20/0 10,4 16,6",
+     "lyk_top rect 20/0 10,2 12,4",
+     "lyk_top rect 20/0 14,2 16,4",
+     "lyk_top rect 22/0 10,10 12,12",
+     "lyk_top rect 22/0 14,10 16,12"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c11-clipped-path",
+   "title": "a path cut by its own cell is copied as the polygons written",
+   "file": "c11-clipped-path.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 0,-1 4,1",
+     "lyk_top rect 20/0 6,-1 10,1"
+    ]
+   }
+  },
+  {
+   "id": "flatten/c12-flatten-inside-the-flattened",
+   "title": "deeper flattening composes cell by cell",
+   "file": "c12-flatten-inside-the-flattened.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "copied-elements",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 3,9 5,10",
+     "lyk_top rect 22/0 0,9 1,10"
+    ]
+   }
+  },
+  {
+   "id": "flatten/d01-pins-and-anchors-not-carried",
+   "title": "the flattening cell has neither the pins nor the anchors; the child keeps them",
+   "file": "d01-pins-and-anchors-not-carried.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "declarations",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.3",
+    "9.4.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 5
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "flatten/d02-properties-not-copied",
+   "title": "copies carry no GDS properties",
+   "file": "d02-properties-not-copied.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "declarations",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 2,2 prop=1:x",
+     "lyk_leaf text 20/0 1,1 \"n\" prop=2:y",
+     "lyk_top rect 20/0 10,0 12,2",
+     "lyk_top text 20/0 11,1 \"n\"",
+     "lyk_top sref lyk_leaf 0,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/e01-external-structure",
+   "title": "an external structure cannot be flattened",
+   "file": "e01-external-structure.lyk",
+   "extra_files": [
+    "support/ext_leaf.gds"
+   ],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E9-5",
+    "file": "e01-external-structure.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   }
+  },
+  {
+   "id": "flatten/e02-reference-with-abs-mag",
+   "title": "a structure with an abs_mag reference cannot be flattened",
+   "file": "e02-reference-with-abs-mag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E9-5",
+    "file": "e02-reference-with-abs-mag.lyk",
+    "line": 26,
+    "line_span": [
+     26,
+     26
+    ]
+   }
+  },
+  {
+   "id": "flatten/e03-reference-with-abs-angle",
+   "title": "a structure with an abs_angle reference cannot be flattened",
+   "file": "e03-reference-with-abs-angle.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E9-5",
+    "file": "e03-reference-with-abs-angle.lyk",
+    "line": 26,
+    "line_span": [
+     26,
+     26
+    ]
+   }
+  },
+  {
+   "id": "flatten/e04-mag",
+   "title": "mag other than 1 is rejected",
+   "file": "e04-mag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e04-mag.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e05-angle-45",
+   "title": "an angle that is not a multiple of 90 is rejected",
+   "file": "e05-angle-45.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e05-angle-45.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e06-abs-mag",
+   "title": "abs_mag is rejected",
+   "file": "e06-abs-mag.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e06-abs-mag.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e07-abs-angle",
+   "title": "abs_angle is rejected",
+   "file": "e07-abs-angle.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e07-abs-angle.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e08-array",
+   "title": "array arguments is rejected",
+   "file": "e08-array.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e08-array.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e09-elflags",
+   "title": "elflags is rejected",
+   "file": "e09-elflags.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e09-elflags.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e10-plex",
+   "title": "plex is rejected",
+   "file": "e10-plex.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e10-plex.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e11-props",
+   "title": "props is rejected",
+   "file": "e11-props.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e11-props.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e12-netmap",
+   "title": "netmap is rejected",
+   "file": "e12-netmap.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e12-netmap.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e13-flatten-on-geometry",
+   "title": "flatten belongs to structure placement only",
+   "file": "e13-flatten-on-geometry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e13-flatten-on-geometry.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e14-flatten-on-pin",
+   "title": "a pin placement takes no flatten",
+   "file": "e14-flatten-on-pin.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e14-flatten-on-pin.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e15-flatten-int",
+   "title": "flatten must be a bool",
+   "file": "e15-flatten-int.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "e15-flatten-int.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e16-flatten-none",
+   "title": "None is not a bool",
+   "file": "e16-flatten-none.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E2-2",
+    "file": "e16-flatten-none.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e17-flatten-in-the-entry",
+   "title": "the entry level place takes no flatten",
+   "file": "e17-flatten-in-the-entry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "5.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-5",
+    "file": "e17-flatten-in-the-entry.lyk",
+    "line": 22,
+    "line_span": [
+     22,
+     22
+    ]
+   }
+  },
+  {
+   "id": "flatten/e18-argument-before-object",
+   "title": "E8-10 is reported before E9-5",
+   "file": "e18-argument-before-object.lyk",
+   "extra_files": [
+    "support/ext_leaf.gds"
+   ],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e18-argument-before-object.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   }
+  },
+  {
+   "id": "flatten/e19-argument-before-grid",
+   "title": "E8-10 is reported before E8-1",
+   "file": "e19-argument-before-grid.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e19-argument-before-grid.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/e20-object-before-grid",
+   "title": "E9-5 is reported before E8-1",
+   "file": "e20-object-before-grid.lyk",
+   "extra_files": [
+    "support/ext_leaf.gds"
+   ],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E9-5",
+    "file": "e20-object-before-grid.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   }
+  },
+  {
+   "id": "flatten/e21-inst",
+   "title": "inst is rejected",
+   "file": "e21-inst.lyk",
+   "extra_files": [
+    "support/lyk_pair.spi"
+   ],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "14.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e21-inst.lyk",
+    "line": 19,
+    "line_span": [
+     19,
+     19
+    ]
+   }
+  },
+  {
+   "id": "flatten/e22-devmap",
+   "title": "devmap is rejected",
+   "file": "e22-devmap.lyk",
+   "extra_files": [
+    "support/lyk_pair.spi"
+   ],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "14.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e22-devmap.lyk",
+    "line": 20,
+    "line_span": [
+     20,
+     20
+    ]
+   }
+  },
+  {
+   "id": "flatten/e23-flatten-false-on-geometry",
+   "title": "flatten=False on a geometry value",
+   "file": "e23-flatten-false-on-geometry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e23-flatten-false-on-geometry.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "flatten on a geometry value, a pin or the entry is rejected for any value, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/e24-flatten-false-on-pin",
+   "title": "flatten=False on a pin",
+   "file": "e24-flatten-false-on-pin.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e24-flatten-false-on-pin.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "flatten on a geometry value, a pin or the entry is rejected for any value, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/e25-flatten-false-in-the-entry",
+   "title": "flatten=False in the entry",
+   "file": "e25-flatten-false-in-the-entry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "5.6.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E5-5",
+    "file": "e25-flatten-false-in-the-entry.lyk",
+    "line": 23,
+    "line_span": [
+     23,
+     23
+    ]
+   },
+   "ruling": "flatten on a geometry value, a pin or the entry is rejected for any value, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/e26-flatten-none-on-geometry",
+   "title": "flatten=None on a geometry value",
+   "file": "e26-flatten-none-on-geometry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e26-flatten-none-on-geometry.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "flatten on a geometry value, a pin or the entry is rejected for any value, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/e27-flatten-int-on-geometry",
+   "title": "a non-bool flatten on a geometry value is E8-10, not E2-2",
+   "file": "e27-flatten-int-on-geometry.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "errors",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "8.1.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-10",
+    "file": "e27-flatten-int-on-geometry.lyk",
+    "line": 15,
+    "line_span": [
+     15,
+     15
+    ]
+   },
+   "ruling": "flatten on a geometry value, a pin or the entry is rejected for any value, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/g01-off-grid-translation",
+   "title": "the copies are off GRID",
+   "file": "g01-off-grid-translation.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.5",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g01-off-grid-translation.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/g02-off-grid-copied-reference",
+   "title": "a copied reference origin is off GRID",
+   "file": "g02-off-grid-copied-reference.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.5",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g02-off-grid-copied-reference.lyk",
+    "line": 22,
+    "line_span": [
+     22,
+     22
+    ]
+   }
+  },
+  {
+   "id": "flatten/g03-translation-itself-not-checked",
+   "title": "flattening an empty structure at an off-grid point checks nothing",
+   "file": "g03-translation-itself-not-checked.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top"
+    ]
+   }
+  },
+  {
+   "id": "flatten/g04-cut-leaves-off-grid-vertices",
+   "title": "the cell's negative cuts a copy off GRID",
+   "file": "g04-cut-leaves-off-grid-vertices.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.5",
+    "8.2.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-3",
+    "file": "g04-cut-leaves-off-grid-vertices.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/g05-copy-out-of-range",
+   "title": "the copies leave the 32 bit range",
+   "file": "g05-copy-out-of-range.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "9.4.5",
+    "8.2.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-2",
+    "file": "g05-copy-out-of-range.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/g06-off-grid-before-out-of-range",
+   "title": "E8-1 is reported before E8-2",
+   "file": "g06-off-grid-before-out-of-range.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "grid-checks",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E8-1",
+    "file": "g06-off-grid-before-out-of-range.lyk",
+    "line": 18,
+    "line_span": [
+     18,
+     18
+    ]
+   }
+  },
+  {
+   "id": "flatten/n01-negative-before-and-after",
+   "title": "the cell's negatives cut the copies",
+   "file": "n01-negative-before-and-after.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.4.5",
+    "8.3.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 0,0 1,4",
+     "lyk_top rect 20/0 1,0 2,1",
+     "lyk_top rect 20/0 1,2 2,4",
+     "lyk_top rect 20/0 2,0 3,4",
+     "lyk_top rect 20/0 3,0 4,3"
+    ]
+   }
+  },
+  {
+   "id": "flatten/n02-readback-inside-the-cell",
+   "title": "the copies are the cell's own shapes at once; a referenced child is not cut",
+   "file": "n02-readback-inside-the-cell.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.1.4",
+    "9.2.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 4
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "flatten/n03-readback-of-the-sealed-cell",
+   "title": "readback of the finished structure sees the copies",
+   "file": "n03-readback-of-the-sealed-cell.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.1.4",
+    "9.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "flatten/n04-child-negative-already-applied",
+   "title": "what the child's own negative removed is not copied",
+   "file": "n04-child-negative-already-applied.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 10,0 12,2",
+     "lyk_top rect 20/0 14,0 16,2",
+     "lyk_top text 20/0 11,1 \"kept\""
+    ]
+   }
+  },
+  {
+   "id": "flatten/n05-child-negative-is-not-copied",
+   "title": "the child's negative does not cut the parent",
+   "file": "n05-child-negative-is-not-copied.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 10,0 12,2",
+     "lyk_top rect 20/0 14,0 16,2",
+     "lyk_top rect 20/0 13,-1 15,3",
+     "lyk_top text 20/0 11,1 \"kept\"",
+     "lyk_top text 20/0 13,1 \"own\""
+    ]
+   }
+  },
+  {
+   "id": "flatten/n06-negative-deletes-a-copied-text",
+   "title": "a negative over the registration point deletes the copied text",
+   "file": "n06-negative-deletes-a-copied-text.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.1",
+    "9.4.5",
+    "8.3.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 0,0 1,4",
+     "lyk_top rect 20/0 1,0 2.5,1",
+     "lyk_top rect 20/0 1,2.5 2.5,4",
+     "lyk_top rect 20/0 2.5,0 4,4",
+     "lyk_top text 20/0 3,3 \"u\""
+    ]
+   }
+  },
+  {
+   "id": "flatten/n07-copies-carry-no-net",
+   "title": "a copy cut to nothing is not E8-6",
+   "file": "n07-copies-carry-no-net.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "negatives-and-readback",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.3",
+    "9.4.5",
+    "8.3.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top"
+    ]
+   }
+  },
+  {
+   "id": "flatten/o01-flattened-and-referenced",
+   "title": "a structure used both ways is written once, unchanged",
+   "file": "o01-flattened-and-referenced.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "output-set",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.6",
+    "5.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 20/0 0,0 4,4",
+     "lyk_top rect 20/0 1,0 4,4",
+     "lyk_top rect 20/0 10,0 14,4",
+     "lyk_top sref lyk_leaf 20,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/o02-no-name-clash-with-a-flattened-structure",
+   "title": "a flattened structure takes no part in the name clash check",
+   "file": "o02-no-name-clash-with-a-flattened-structure.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "output-set",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_same",
+     "lyk_same rect 20/0 0,0 2,2",
+     "lyk_top rect 20/0 0,0 1,1",
+     "lyk_top sref lyk_same 10,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/o03-two-flattened-structures-of-one-name",
+   "title": "two flattened structures may share a name",
+   "file": "o03-two-flattened-structures-of-one-name.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "output-set",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 0,0 1,1",
+     "lyk_top rect 20/0 10,0 12,2"
+    ]
+   }
+  },
+  {
+   "id": "flatten/p01-pin-shapes-copied-labels-not",
+   "title": "pin shapes and text() labels are copied, pin labels are not",
+   "file": "p01-pin-shapes-copied-labels-not.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.3",
+    "9.4.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_pair",
+     "lyk_top sref lyk_pair 0,0",
+     "lyk_pair rect 20/0 0,0 4,4",
+     "lyk_pair rect 20/0 10,0 14,4",
+     "lyk_pair rect 21/0 1,1 3,3",
+     "lyk_pair rect 21/0 11,1 13,3",
+     "lyk_pair rect 22/0 0,0 4,4",
+     "lyk_pair rect 22/0 10,0 14,4",
+     "lyk_pair text 20/0 2,2 \"v12\"",
+     "lyk_pair text 20/0 12,2 \"v12\"",
+     "lyk_pair text 22/0 12,2 \"a\""
+    ]
+   },
+   "ruling": "G3 supplement (flatten and pins), author 2026-12-08"
+  },
+  {
+   "id": "flatten/p02-referenced-child-keeps-its-label",
+   "title": "the same child placed by reference still has its pin label",
+   "file": "p02-referenced-child-keeps-its-label.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 22/0 0,0 4,4",
+     "lyk_leaf text 22/0 2,2 \"top\"",
+     "lyk_top rect 22/0 0,0 4,4",
+     "lyk_top sref lyk_leaf 10,0"
+    ]
+   },
+   "ruling": "G3 supplement (flatten and pins), author 2026-12-08"
+  },
+  {
+   "id": "flatten/p03-text-equal-to-the-pin-label",
+   "title": "a text() equal to the pin label is copied: the source decides, not the content",
+   "file": "p03-text-equal-to-the-pin-label.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 22/0 0,0 2,2",
+     "lyk_top text 22/0 1,1 \"a\""
+    ]
+   },
+   "ruling": "G3 supplement (flatten and pins), author 2026-12-08"
+  },
+  {
+   "id": "flatten/p04-label-only-and-shape-only-pins",
+   "title": "a label-only pin leaves nothing, a shape-only pin leaves its shape",
+   "file": "p04-label-only-and-shape-only-pins.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "13.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 22/0 0,0 2,2"
+    ]
+   },
+   "ruling": "G3 supplement (flatten and pins), author 2026-12-08"
+  },
+  {
+   "id": "flatten/p05-custom-render-pin",
+   "title": "marker shapes are copied; no text made while render_pin runs is",
+   "file": "p05-custom-render-pin.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.8",
+    "13.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_leaf",
+     "lyk_leaf rect 22/0 0,0 2,2",
+     "lyk_leaf rect 22/16 0,0 2,2",
+     "lyk_leaf text 22/5 1,1 \"a\"",
+     "lyk_leaf text 22/0 1,1 \"rec\" presentation=5",
+     "lyk_leaf text 22/6 1,1 \"other\"",
+     "lyk_top rect 22/0 0,0 2,2",
+     "lyk_top rect 22/16 0,0 2,2",
+     "lyk_top sref lyk_leaf 10,0"
+    ]
+   },
+   "ruling": "G3 supplement (flatten and pins), author 2026-12-08"
+  },
+  {
+   "id": "flatten/p06-reference-placed-by-render-pin",
+   "title": "a structure reference made by render_pin is not a text and is copied",
+   "file": "p06-reference-placed-by-render-pin.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_dot",
+     "lyk_dot rect 20/0 0,0 1,1",
+     "lyk_top sref lyk_dot 13,4"
+    ]
+   },
+   "ruling": "detail confirmed by the lead 2026-12-08"
+  },
+  {
+   "id": "flatten/p07-flatten-while-rendering-a-pin",
+   "title": "copies made while render_pin runs are pin output, so a later flatten drops texts",
+   "file": "p07-flatten-while-rendering-a-pin.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_mid",
+     "lyk_mid rect 20/0 0,0 1,1",
+     "lyk_mid text 20/0 0.5,0.5 \"g\"",
+     "lyk_mid rect 22/0 0,0 2,2",
+     "lyk_top rect 20/0 0,0 1,1",
+     "lyk_top rect 22/0 0,0 2,2",
+     "lyk_top sref lyk_mid 10,0"
+    ]
+   },
+   "ruling": "detail confirmed by the lead 2026-12-08"
+  },
+  {
+   "id": "flatten/p08-copied-pin-shape-cut-away",
+   "title": "a copied pin shape may be cut to nothing",
+   "file": "p08-copied-pin-shape-cut-away.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "pins",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.5"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top"
+    ]
+   },
+   "ruling": "G3 supplement (flatten and pins), author 2026-12-08"
+  },
+  {
+   "id": "flatten/r01-one-level-only",
+   "title": "a sub-reference stays a reference with the composed transform",
+   "file": "r01-one-level-only.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.6"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 99,5 angle=90",
+     "lyk_top rect 22/0 99,0 100,1"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r02-mirrored-composition",
+   "title": "reflection and angle compose by the GDS rules",
+   "file": "r02-mirrored-composition.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 10,22 reflect",
+     "lyk_top sref lyk_gg 13,20 angle=90",
+     "lyk_top sref lyk_gg 15,24 reflect angle=90"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r03-rotation-composition",
+   "title": "rotations add",
+   "file": "r03-rotation-composition.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 0,1 angle=270"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r04-array-steps-turned",
+   "title": "an array stays an array; its origin and steps are turned",
+   "file": "r04-array-steps-turned.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "8.1.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top aref lyk_gg cols=3 rows=2 angle=90 98,1 98,16 90,1",
+     "lyk_top aref lyk_gg cols=3 rows=2 reflect 1,98 16,98 1,90"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r05-negative-does-not-reach-the-sub-reference",
+   "title": "the cell's negative cuts copies, not what a copied reference contains",
+   "file": "r05-negative-does-not-reach-the-sub-reference.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "8.3.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 4,4",
+     "lyk_top sref lyk_gg 0,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r06-reference-record-fields",
+   "title": "elflags and plex are kept, properties are not",
+   "file": "r06-reference-record-fields.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.3"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_mid, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_mid sref lyk_gg 0,0 elflags=1 plex=9 prop=3:q",
+     "lyk_top sref lyk_gg 10,0 elflags=1 plex=9",
+     "lyk_top sref lyk_mid 20,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r07-magnified-sub-reference",
+   "title": "a magnified sub-reference keeps its mag",
+   "file": "r07-magnified-sub-reference.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.4"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 0,10 mag=2 angle=90"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r08-sub-reference-at-45-degrees",
+   "title": "a 45 degree sub-reference composes to 135",
+   "file": "r08-sub-reference-at-45-degrees.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 0,0 angle=135"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r09-composed-angle-not-representable",
+   "title": "90 + 2**-60 degrees is not a REAL8",
+   "file": "r09-composed-angle-not-representable.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "10.3.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E10-3"
+   }
+  },
+  {
+   "id": "flatten/r10-absolute-bits-two-levels-down",
+   "title": "only the structure's own references are checked",
+   "file": "r10-absolute-bits-two-levels-down.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_mid, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_mid sref lyk_gg 0,0 abs_mag",
+     "lyk_top sref lyk_mid 0,0"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r11-external-sub-reference",
+   "title": "a reference to an external structure is copied",
+   "file": "r11-external-sub-reference.lyk",
+   "extra_files": [
+    "support/ext_leaf.gds"
+   ],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.4",
+    "9.4.2",
+    "12.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, ext_leaf",
+     "ext_leaf rect 1/0 0.003,0.002 0.017,0.008",
+     "lyk_top sref ext_leaf 0,20 angle=90"
+    ]
+   }
+  },
+  {
+   "id": "flatten/r12-composed-angle-reduced",
+   "title": "a sum of 360 or more is reduced",
+   "file": "r12-composed-angle-reduced.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 0,1",
+     "lyk_top sref lyk_gg 0,2 angle=270",
+     "lyk_top sref lyk_gg 0,3 angle=180",
+     "lyk_top sref lyk_gg 0,4"
+    ]
+   },
+   "ruling": "composed angle reduced to [0, 360) before the REAL8 check, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/r13-mirrored-angle-reduced",
+   "title": "a negative result of a mirrored flatten is reduced",
+   "file": "r13-mirrored-angle-reduced.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 0,-1 reflect angle=270",
+     "lyk_top sref lyk_gg 0,-2 reflect angle=180",
+     "lyk_top sref lyk_gg 0,-3 reflect angle=90",
+     "lyk_top sref lyk_gg 0,-4 angle=270"
+    ]
+   },
+   "ruling": "composed angle reduced to [0, 360) before the REAL8 check, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/r14-reduced-before-the-real8-check",
+   "title": "360 + 2**-48 is no REAL8, its reduced value 2**-48 is",
+   "file": "r14-reduced-before-the-real8-check.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "10.3.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 0,0 angle=1/281474976710656"
+    ]
+   },
+   "ruling": "composed angle reduced to [0, 360) before the REAL8 check, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/r15-reduced-value-not-representable",
+   "title": "-2**-60 is a REAL8, its reduced value 360 - 2**-60 is not",
+   "file": "r15-reduced-value-not-representable.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "10.3.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E10-3"
+   },
+   "ruling": "composed angle reduced to [0, 360) before the REAL8 check, lead 2026-12-08"
+  },
+  {
+   "id": "flatten/r16-reduced-under-the-identity",
+   "title": "an identity flatten reduces the angle as well",
+   "file": "r16-reduced-under-the-identity.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top, lyk_gg",
+     "lyk_gg rect 20/0 0,0 2,1",
+     "lyk_top sref lyk_gg 1,0 angle=270",
+     "lyk_top sref lyk_gg 2,0 angle=90",
+     "lyk_top aref lyk_gg cols=2 rows=1 angle=270 0,10 10,10 0,15",
+     "lyk_top sref lyk_gg 1,100 angle=270",
+     "lyk_top sref lyk_gg 2,100 angle=90",
+     "lyk_top aref lyk_gg cols=2 rows=1 angle=270 0,110 10,110 0,115"
+    ]
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/r17-identity-reduction-not-representable",
+   "title": "under the identity -2**-60 becomes 360 - 2**-60, which is no REAL8",
+   "file": "r17-identity-reduction-not-representable.lyk",
+   "extra_files": [],
+   "group": "negative-errors",
+   "category": "sub-references",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "10.3.8"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "error",
+    "code": "E10-3"
+   },
+   "ruling": "lead 2026-12-08, written into the spec by PR #62"
+  },
+  {
+   "id": "flatten/s01-outline-not-copied",
+   "title": "flattening discards the child bbox and recomputes bounds from the copies",
+   "file": "s01-outline-not-copied.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "special-layers-and-bbox",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "9.4.1",
+    "8.5.1",
+    "8.5.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 2
+   },
+   "expect": {
+    "result": "success"
+   }
+  },
+  {
+   "id": "flatten/s02-outline-not-written",
+   "title": "explicit bounds add no physical outline after flattening",
+   "file": "s02-outline-not-written.lyk",
+   "extra_files": [],
+   "group": "core-eval",
+   "category": "special-layers-and-bbox",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2",
+    "8.5.1"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 5,0 9,2"
+    ]
+   }
+  },
+  {
+   "id": "flatten/s03-other-special-layers-copied",
+   "title": "a blockage layer is copied",
+   "file": "s03-other-special-layers-copied.lyk",
+   "extra_files": [
+    "testlib.lyk"
+   ],
+   "group": "core-eval",
+   "category": "special-layers-and-bbox",
+   "disposition": "written",
+   "kind": "spec-case",
+   "clauses": [
+    "9.4.2"
+   ],
+   "role": "interpreter",
+   "language": "laylark_0_2",
+   "scale": {
+    "assertions": 1
+   },
+   "expect": {
+    "result": "success",
+    "gds": [
+     "structures lyk_top",
+     "lyk_top rect 20/0 10,0 11,1"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+from __future__ import laylark_0_2
+# title: array arguments is rejected
+# expect: error E8-10
+# clauses: 9.4.4
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box((0, 0), (0.01, 0.01)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), flatten=True, cols=2, rows=1, col_step=(1, 0), row_step=(0, 1))  # <- error
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

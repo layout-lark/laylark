@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+# Assertion helpers for converted upstream tests.  Laylark has no try/except, so a failed
+# check stops the run with fail() (E2-9).  `at` names the upstream line and is diagnostic only.
+
+def assert_eq(x, y, at=None):
+    if x != y:
+        fail("assert_eq failed", at, "got", repr(x), "want", repr(y))
+
+def assert_ne(x, y, at=None):
+    if x == y:
+        fail("assert_ne failed", at, "both are", repr(x))
+
+def assert_true(cond, msg="assertion failed", at=None):
+    if not cond:
+        fail("assert_true failed", at, msg)
+
+def assert_lt(x, y, at=None):
+    if not (x < y):
+        fail("assert_lt failed", at, repr(x), "is not less than", repr(y))
+
+def assert_contains(x, y, at=None):
+    if y not in x:
+        fail("assert_contains failed", at, repr(x), "does not contain", repr(y))
+
+def assert_fail(msg, at=None):
+    fail("assert_fail reached", at, msg)
+
+def skip_check(*args, **kwargs):
+    # Used in split negative cases: evaluate the arguments of an unrelated assertion
+    # (they may mutate state) without checking them.
+    pass

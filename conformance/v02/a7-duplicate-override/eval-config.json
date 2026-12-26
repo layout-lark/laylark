@@ -1,0 +1,29 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": ".."
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "basic.lyk",
+  "load_overrides": [
+    {
+      "caller_root": "app",
+      "from_path": "./unused.lyk",
+      "from_symbol": "X",
+      "to_root": "app",
+      "to_path": "basic.lyk",
+      "to_symbol": "A"
+    },
+    {
+      "caller_root": "app",
+      "from_path": "sub/../unused.lyk",
+      "from_symbol": "X",
+      "to_root": "app",
+      "to_path": "basic.lyk",
+      "to_symbol": "A"
+    }
+  ]
+}

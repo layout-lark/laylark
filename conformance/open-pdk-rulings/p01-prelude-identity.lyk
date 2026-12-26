@@ -1,0 +1,7 @@
+from __future__ import laylark_0_2
+# title: identity of the Laylark 0.2 prelude
+# expect: prelude-md5 7095291bba5ab78d7a3f0021c7bbeb1b
+# clauses: I.4.1, R2 item 1
+# ruling: 0.2 prelude, Appendix I.4.1
+
+# Not executed: the runner hashes the prelude the implementation provides.

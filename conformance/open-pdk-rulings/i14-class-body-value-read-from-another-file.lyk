@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# title: a class body reads the final derived value of a loaded class
+# expect: success
+# clauses: 3.7.1, 3.7.4
+# ruling: R5-4, author 2026-12-08
+# files: support/lyk_rules.lyk
+load("./testlib.lyk", "assert_eq")
+
+load("./support/lyk_rules.lyk", "lyk_Rules")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+class lyk_Cell:
+    margin = lyk_Rules.m1_half + 1
+
+    def lyk_Cell(self):
+        if self.margin != 2.5:
+            fail("not the final value", self.margin)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    assert_eq(lyk_Rules.m1_half, 1.5)
+    assert_eq(lyk_Cell.margin, 2.5)
+    place(TOP())

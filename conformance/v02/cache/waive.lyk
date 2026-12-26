@@ -1,0 +1,16 @@
+from __future__ import laylark_0_2
+class Process(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(tech=BaseTech, name="unit")
+def Unit():
+    assert_count(sel.own(layer(1, 0)), 1, name="missing")
+    waiver("local", target="./waive.lyk:Unit:missing")
+    waiver("external", target="@audit/rules.lyk:Audit:missing")
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(Unit())
+    place(Unit(), x=1)
+@entry(tech=Process, dbu=nm, grid=nm)
+def main():
+    place(TOP())

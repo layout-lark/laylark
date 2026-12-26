@@ -1,0 +1,1440 @@
+{
+  "suite_version": "2026.12-r1",
+  "cohort": "new",
+  "migration": "added",
+  "cases": [
+    {
+      "id": "v02/a6-old-marker",
+      "group": "negative-errors",
+      "clauses": [
+        "1.5.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "old.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E1-1",
+        "file": "old.lyk",
+        "root": "workspace",
+        "line": 1
+      }
+    },
+    {
+      "id": "v02/a6-old-import",
+      "group": "negative-errors",
+      "clauses": [
+        "1.5.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "old-import.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E1-1",
+        "file": "old.lyk",
+        "root": "workspace",
+        "line": 1
+      }
+    },
+    {
+      "id": "v02/deferred-load",
+      "group": "negative-errors",
+      "clauses": [
+        "4.3.1",
+        "20.2.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "deferred-load.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E2-1",
+        "file": "deferred-load.lyk",
+        "root": "workspace",
+        "line": 2
+      }
+    },
+    {
+      "id": "v02/invalid-load",
+      "group": "negative-errors",
+      "clauses": [
+        "4.3.1",
+        "20.2.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "invalid-load.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E4-1"
+      }
+    },
+    {
+      "id": "v02/a7-unmounted",
+      "group": "negative-errors",
+      "clauses": [
+        "4.3.1",
+        "20.2.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "a7-unmounted.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E4-9"
+      }
+    },
+    {
+      "id": "v02/private-name",
+      "group": "negative-errors",
+      "clauses": [
+        "4.3.1",
+        "20.2.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "private-name.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E4-2"
+      }
+    },
+    {
+      "id": "v02/private-file",
+      "group": "negative-errors",
+      "clauses": [
+        "4.3.1",
+        "20.2.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "private-file.lyk",
+      "config": "private-file/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-2"
+      }
+    },
+    {
+      "id": "v02/private-local",
+      "group": "core-eval",
+      "clauses": [
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "private-local.lyk",
+      "expect": {
+        "result": "success"
+      }
+    },
+    {
+      "id": "v02/a7-duplicate-key",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-duplicate-key/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/roots/app/path"
+        }
+      }
+    },
+    {
+      "id": "v02/a7-unknown-mount",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-unknown-mount/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/roots/app/mounts/unused"
+        }
+      }
+    },
+    {
+      "id": "v02/a7-duplicate-pattern",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-duplicate-pattern/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/roots/app/gds_names/1/pattern"
+        }
+      }
+    },
+    {
+      "id": "v02/a7-bad-template",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-bad-template/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E11-5",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/roots/app/gds_names/0/template"
+        }
+      }
+    },
+    {
+      "id": "v02/a7-unused-override",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-unused-override/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/load_overrides/0/to_path"
+        }
+      }
+    },
+    {
+      "id": "v02/a7-removed-setting",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-removed-setting/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/package_map"
+        }
+      }
+    },
+    {
+      "id": "v02/a1-initial",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2
+      },
+      "file": "cache/main.lyk",
+      "config": "a1-initial/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top, unit_1_2_1",
+          "top sref unit_1_2_1 0,0",
+          "top sref unit_1_2_1 1,0"
+        ]
+      },
+      "cache": {
+        "hits": 1
+      }
+    },
+    {
+      "id": "v02/a1-symbol",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2
+      },
+      "file": "cache/main.lyk",
+      "config": "a1-symbol/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top, unit_1_2_3",
+          "top sref unit_1_2_3 0,0",
+          "top sref unit_1_2_3 1,0"
+        ]
+      },
+      "cache": {
+        "hits": 1,
+        "invalidate": "a1-initial/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/a1-slots",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2
+      },
+      "file": "cache/main.lyk",
+      "config": "a1-slots/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top, unit_2_1_1",
+          "top sref unit_2_1_1 0,0",
+          "top sref unit_2_1_1 1,0"
+        ]
+      },
+      "cache": {
+        "hits": 1,
+        "invalidate": "a1-initial/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/r2-1-audit-left",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "16.2.4",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2,
+        "waivers_per_unit": 2
+      },
+      "file": "cache/waive.lyk",
+      "config": "r2-1-audit-left/eval-config.json",
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/evidence/generations/1/waivers/0/resolved_target/root": "app",
+          "/evidence/generations/1/waivers/0/resolved_target/file": "waive.lyk",
+          "/evidence/generations/1/waivers/0/resolved_target/cell": "Unit",
+          "/evidence/generations/1/waivers/1/resolved_target/root": "left",
+          "/evidence/generations/1/waivers/1/resolved_target/file": "rules.lyk",
+          "/evidence/generations/1/waivers/1/resolved_target/cell": "Audit",
+          "/evidence/generations/2/waivers/0/resolved_target/root": "app",
+          "/evidence/generations/2/waivers/0/resolved_target/file": "waive.lyk",
+          "/evidence/generations/2/waivers/0/resolved_target/cell": "Unit",
+          "/evidence/generations/2/waivers/1/resolved_target/root": "left",
+          "/evidence/generations/2/waivers/1/resolved_target/file": "rules.lyk",
+          "/evidence/generations/2/waivers/1/resolved_target/cell": "Audit",
+          "/checks/0/tops/0/summary/state_counts/waived": 2,
+          "/evidence/generations/1/waivers/0/resolved_target/assert_name": "missing",
+          "/evidence/generations/1/waivers/1/resolved_target/assert_name": "missing",
+          "/evidence/generations/2/waivers/0/resolved_target/assert_name": "missing",
+          "/evidence/generations/2/waivers/1/resolved_target/assert_name": "missing"
+        }
+      },
+      "cache": {
+        "hits": 1
+      }
+    },
+    {
+      "id": "v02/r2-1-audit-right",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "16.2.4",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2,
+        "waivers_per_unit": 2
+      },
+      "file": "cache/waive.lyk",
+      "config": "r2-1-audit-right/eval-config.json",
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/evidence/generations/1/waivers/0/resolved_target/root": "app",
+          "/evidence/generations/1/waivers/0/resolved_target/file": "waive.lyk",
+          "/evidence/generations/1/waivers/0/resolved_target/cell": "Unit",
+          "/evidence/generations/1/waivers/1/resolved_target/root": "right",
+          "/evidence/generations/1/waivers/1/resolved_target/file": "rules.lyk",
+          "/evidence/generations/1/waivers/1/resolved_target/cell": "Audit",
+          "/evidence/generations/2/waivers/0/resolved_target/root": "app",
+          "/evidence/generations/2/waivers/0/resolved_target/file": "waive.lyk",
+          "/evidence/generations/2/waivers/0/resolved_target/cell": "Unit",
+          "/evidence/generations/2/waivers/1/resolved_target/root": "right",
+          "/evidence/generations/2/waivers/1/resolved_target/file": "rules.lyk",
+          "/evidence/generations/2/waivers/1/resolved_target/cell": "Audit",
+          "/checks/0/tops/0/summary/state_counts/waived": 2,
+          "/evidence/generations/1/waivers/0/resolved_target/assert_name": "missing",
+          "/evidence/generations/1/waivers/1/resolved_target/assert_name": "missing",
+          "/evidence/generations/2/waivers/0/resolved_target/assert_name": "missing",
+          "/evidence/generations/2/waivers/1/resolved_target/assert_name": "missing"
+        }
+      },
+      "cache": {
+        "hits": 1,
+        "invalidate": "r2-1-audit-left/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/r2-1-audit-removed",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "16.2.4",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2,
+        "waivers_per_unit": 2
+      },
+      "file": "cache/waive.lyk",
+      "config": "r2-1-audit-removed/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-9"
+      },
+      "cache": {
+        "invalidate": "r2-1-audit-left/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/r2-1-audit-override",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "16.2.4",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2,
+        "waivers_per_unit": 2
+      },
+      "file": "cache/waive.lyk",
+      "config": "r2-1-audit-override/eval-config.json",
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/evidence/generations/1/waivers/0/resolved_target/root": "app",
+          "/evidence/generations/1/waivers/0/resolved_target/file": "waive.lyk",
+          "/evidence/generations/1/waivers/0/resolved_target/cell": "Unit",
+          "/evidence/generations/1/waivers/1/resolved_target/root": "left",
+          "/evidence/generations/1/waivers/1/resolved_target/file": "other.lyk",
+          "/evidence/generations/1/waivers/1/resolved_target/cell": "Redirected",
+          "/evidence/generations/2/waivers/0/resolved_target/root": "app",
+          "/evidence/generations/2/waivers/0/resolved_target/file": "waive.lyk",
+          "/evidence/generations/2/waivers/0/resolved_target/cell": "Unit",
+          "/evidence/generations/2/waivers/1/resolved_target/root": "left",
+          "/evidence/generations/2/waivers/1/resolved_target/file": "other.lyk",
+          "/evidence/generations/2/waivers/1/resolved_target/cell": "Redirected",
+          "/checks/0/tops/0/summary/state_counts/waived": 2,
+          "/evidence/generations/1/waivers/0/resolved_target/assert_name": "missing",
+          "/evidence/generations/1/waivers/1/resolved_target/assert_name": "missing",
+          "/evidence/generations/2/waivers/0/resolved_target/assert_name": "missing",
+          "/evidence/generations/2/waivers/1/resolved_target/assert_name": "missing"
+        }
+      },
+      "cache": {
+        "hits": 1,
+        "invalidate": "r2-1-audit-left/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/a4-at-name",
+      "group": "negative-errors",
+      "clauses": [
+        "16.2.4"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "at-name.lyk",
+      "expect": {
+        "result": "error",
+        "code": "E16-2"
+      }
+    },
+    {
+      "id": "v02/a3-plain-initial",
+      "group": "core-eval",
+      "clauses": [
+        "11.1.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "h2/main.lyk",
+      "config": "a3-plain-initial/eval-config.json",
+      "h2": {
+        "text": "cell(\"cells/match.lyk\", \"MATCH\")(kind=\"nmos\", w=3, l=num(0.5), nf=2, rows=[\"ABBA\", \"BAAB\"], dummy=1, gates=\"split\")",
+        "md5": "f3f1ae471e9ab0efab0c34b55b0c3ac8"
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/cell_source": {
+            "root": "analog_lib",
+            "file": "cells/match.lyk",
+            "cell": "MATCH"
+          },
+          "/manifest/generations/0/final_strname/utf8": "match_f3f1ae471e9a"
+        },
+        "gds": [
+          "structures match_f3f1ae471e9a"
+        ]
+      }
+    },
+    {
+      "id": "v02/a3-plain-new",
+      "group": "core-eval",
+      "clauses": [
+        "11.1.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "h2/main.lyk",
+      "config": "a3-plain-new/eval-config.json",
+      "h2": {
+        "text": "cell(\"cells/match.lyk\", \"MATCH\")(kind=\"nmos\", w=3, l=num(0.5), nf=2, rows=[\"ABBA\", \"BAAB\"], dummy=1, gates=\"split\")",
+        "md5": "f3f1ae471e9ab0efab0c34b55b0c3ac8"
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/cell_source": {
+            "root": "renamed",
+            "file": "cells/match.lyk",
+            "cell": "MATCH"
+          },
+          "/manifest/generations/0/final_strname/utf8": "match_f3f1ae471e9a"
+        },
+        "gds": [
+          "structures match_f3f1ae471e9a"
+        ]
+      }
+    },
+    {
+      "id": "v02/a3-plain-display",
+      "group": "core-eval",
+      "clauses": [
+        "11.1.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "h2/main.lyk",
+      "config": "a3-plain-display/eval-config.json",
+      "h2": {
+        "text": "cell(\"cells/match.lyk\", \"MATCH\")(kind=\"nmos\", w=3, l=num(0.5), nf=2, rows=[\"ABBA\", \"BAAB\"], dummy=1, gates=\"split\")",
+        "md5": "f3f1ae471e9ab0efab0c34b55b0c3ac8"
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/cell_source": {
+            "root": "analog_lib",
+            "file": "cells/match.lyk",
+            "cell": "MATCH"
+          },
+          "/manifest/generations/0/final_strname/utf8": "match_f3f1ae471e9a"
+        },
+        "gds": [
+          "structures match_f3f1ae471e9a"
+        ]
+      }
+    },
+    {
+      "id": "v02/a3-typed-initial",
+      "group": "core-eval",
+      "clauses": [
+        "11.1.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "h2/main.lyk",
+      "config": "a3-typed-initial/eval-config.json",
+      "h2": {
+        "text": "cell(\"cells/match.lyk\", \"MATCH\")(kind=\"nmos\", w=num(3), l=num(0.5), nf=2, rows=list[str]([\"ABBA\", \"BAAB\"]), dummy=1, gates=\"split\")",
+        "md5": "bcbb42744e7e170c42fe67c690a548c3"
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/cell_source": {
+            "root": "analog_lib",
+            "file": "cells/match.lyk",
+            "cell": "MATCH"
+          },
+          "/manifest/generations/0/final_strname/utf8": "match_bcbb42744e7e"
+        },
+        "gds": [
+          "structures match_bcbb42744e7e"
+        ]
+      }
+    },
+    {
+      "id": "v02/a3-typed-new",
+      "group": "core-eval",
+      "clauses": [
+        "11.1.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "h2/main.lyk",
+      "config": "a3-typed-new/eval-config.json",
+      "h2": {
+        "text": "cell(\"cells/match.lyk\", \"MATCH\")(kind=\"nmos\", w=num(3), l=num(0.5), nf=2, rows=list[str]([\"ABBA\", \"BAAB\"]), dummy=1, gates=\"split\")",
+        "md5": "bcbb42744e7e170c42fe67c690a548c3"
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/cell_source": {
+            "root": "renamed",
+            "file": "cells/match.lyk",
+            "cell": "MATCH"
+          },
+          "/manifest/generations/0/final_strname/utf8": "match_bcbb42744e7e"
+        },
+        "gds": [
+          "structures match_bcbb42744e7e"
+        ]
+      }
+    },
+    {
+      "id": "v02/a3-typed-display",
+      "group": "core-eval",
+      "clauses": [
+        "11.1.2"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "h2/main.lyk",
+      "config": "a3-typed-display/eval-config.json",
+      "h2": {
+        "text": "cell(\"cells/match.lyk\", \"MATCH\")(kind=\"nmos\", w=num(3), l=num(0.5), nf=2, rows=list[str]([\"ABBA\", \"BAAB\"]), dummy=1, gates=\"split\")",
+        "md5": "bcbb42744e7e170c42fe67c690a548c3"
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/cell_source": {
+            "root": "analog_lib",
+            "file": "cells/match.lyk",
+            "cell": "MATCH"
+          },
+          "/manifest/generations/0/final_strname/utf8": "match_bcbb42744e7e"
+        },
+        "gds": [
+          "structures match_bcbb42744e7e"
+        ]
+      }
+    },
+    {
+      "id": "v02/a5-dual",
+      "group": "tech",
+      "clauses": [
+        "18.4.3",
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "idle-tech.lyk",
+      "config": "a5-dual/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E18-4"
+      }
+    },
+    {
+      "id": "v02/a5-unify",
+      "group": "tech",
+      "clauses": [
+        "18.4.3",
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "idle-tech.lyk",
+      "config": "a5-unify/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top"
+        ]
+      }
+    },
+    {
+      "id": "v02/a5-abstract",
+      "group": "tech",
+      "clauses": [
+        "18.4.3",
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "use-tech.lyk",
+      "config": "a5-abstract/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E18-12"
+      }
+    },
+    {
+      "id": "v02/a5-concrete",
+      "group": "tech",
+      "clauses": [
+        "18.4.3",
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "use-tech.lyk",
+      "config": "a5-concrete/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures amp"
+        ]
+      }
+    },
+    {
+      "id": "v02/a5-wrong-concrete",
+      "group": "tech",
+      "clauses": [
+        "18.4.3",
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "use-tech.lyk",
+      "config": "a5-wrong-concrete/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E18-4"
+      }
+    },
+    {
+      "id": "v02/a5-idle-concrete",
+      "group": "tech",
+      "clauses": [
+        "18.4.3",
+        "4.3.1"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "idle-tech.lyk",
+      "config": "a5-idle-concrete/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top"
+        ]
+      }
+    },
+    {
+      "id": "v02/dual-incompatible",
+      "group": "tech",
+      "clauses": [
+        "4.2",
+        "18.4.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "e2e/main.lyk",
+      "config": "dual-incompatible/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E18-4"
+      }
+    },
+    {
+      "id": "v02/dual-assembled",
+      "group": "core-eval",
+      "clauses": [
+        "4.2",
+        "4.3.1",
+        "11.1.3",
+        "14.1.3",
+        "18.4.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "roots": 7,
+        "masters": 6
+      },
+      "file": "e2e/main.lyk",
+      "config": "dual-assembled/eval-config.json",
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/evidence/netlist_snapshots/0/section": null,
+          "/manifest/master_count": 6,
+          "/evidence/lenient_netlist_rounding": null,
+          "/manifest/generations/0/effective_gds_names": [
+            {
+              "pattern": "*",
+              "template": "fallback"
+            },
+            {
+              "pattern": "top",
+              "template": "chip"
+            }
+          ]
+        },
+        "gds": [
+          "structures chip, pkg_a_amp, pkg_b_amp, explicit, util_v1_leaf, util_v2_leaf",
+          "chip sref pkg_a_amp 0,0",
+          "chip sref pkg_b_amp 4,0",
+          "chip sref explicit 8,0",
+          "pkg_a_amp sref util_v1_leaf 0,0",
+          "pkg_b_amp sref util_v2_leaf 0,0",
+          "explicit sref util_v1_leaf 0,0",
+          "util_v1_leaf rect 1/0 0,0 1,1",
+          "util_v2_leaf rect 1/0 0,0 2,1"
+        ]
+      }
+    },
+    {
+      "id": "v02/netlist-source-shape",
+      "group": "negative-errors",
+      "clauses": [
+        "14.1.3",
+        "5.1"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "bad-declaration.lyk",
+      "config": "netlist-source-shape/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E5-4"
+      }
+    },
+    {
+      "id": "v02/netlist-map-invalid",
+      "group": "negative-errors",
+      "clauses": [
+        "14.1.3",
+        "14.2.1"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "netlist-map-invalid/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E14-1",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "netlist_map",
+          "/evaluation/diagnostics/0/execution_context/step": 6,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/netlist_map/extra/invalid"
+        }
+      }
+    },
+    {
+      "id": "v02/single-bound",
+      "group": "netlist",
+      "clauses": [
+        "5.7.1",
+        "5.7.2",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "single/unit.lyk",
+      "config": "single-bound/eval-config.json",
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/evidence/bound_tech_impl/source": "run_config",
+          "/checks/0/tops/0/summary/state_counts/satisfied": 1,
+          "/evidence/logical_roots/0/top_netlist_binding/subckt": "pair"
+        }
+      }
+    },
+    {
+      "id": "v02/single-malformed",
+      "group": "netlist",
+      "clauses": [
+        "5.7.1",
+        "5.7.2",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "single/unit.lyk",
+      "config": "single-malformed/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/single_cell/netlist_binding/subckt"
+        }
+      }
+    },
+    {
+      "id": "v02/single-unknown",
+      "group": "netlist",
+      "clauses": [
+        "5.7.1",
+        "5.7.2",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "single/unit.lyk",
+      "config": "single-unknown/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E14-4"
+      }
+    },
+    {
+      "id": "v02/single-body-first",
+      "group": "netlist",
+      "clauses": [
+        "5.7.1",
+        "5.7.2",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "single/unit.lyk",
+      "config": "single-body-first/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E2-9"
+      }
+    },
+    {
+      "id": "v02/cache-names",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "19.6.3"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2
+      },
+      "file": "cache/main.lyk",
+      "config": "cache-names/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top, new_unit_1_2_1",
+          "top sref new_unit_1_2_1 0,0",
+          "top sref new_unit_1_2_1 1,0"
+        ]
+      },
+      "cache": {
+        "hits": 1,
+        "invalidate": "a1-initial/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/cache-netlist-1",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "14.1.3",
+        "19.6.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2
+      },
+      "file": "cache/net.lyk",
+      "config": "cache-netlist-1/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top, unit_1",
+          "top sref unit_1 0,0",
+          "top sref unit_1 1,0"
+        ]
+      },
+      "cache": {
+        "hits": 1
+      }
+    },
+    {
+      "id": "v02/cache-netlist-2",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "14.1.3",
+        "19.6.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "unit_calls": 2
+      },
+      "file": "cache/net.lyk",
+      "config": "cache-netlist-2/eval-config.json",
+      "expect": {
+        "result": "success",
+        "gds": [
+          "structures top, unit_2",
+          "top sref unit_2 0,0",
+          "top sref unit_2 1,0"
+        ]
+      },
+      "cache": {
+        "hits": 1,
+        "invalidate": "cache-netlist-1/eval-config.json"
+      }
+    },
+    {
+      "id": "v02/netlist-dedup",
+      "group": "netlist",
+      "clauses": [
+        "14.6.1",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "authorized_roots": 2
+      },
+      "file": "single/unit.lyk",
+      "config": "netlist-dedup/eval-config.json",
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/evidence/bound_tech_impl/source": "run_config",
+          "/checks/0/tops/0/summary/state_counts/satisfied": 1,
+          "/evidence/logical_roots/0/top_netlist_binding/subckt": "pair",
+          "/evidence/netlist_snapshots/0/root_file_root_index": 0
+        }
+      }
+    },
+    {
+      "id": "v02/netlist-escape",
+      "group": "netlist",
+      "clauses": [
+        "14.6.1",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "authorized_roots": 1
+      },
+      "file": "single/unit.lyk",
+      "config": "netlist-escape/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E14-1"
+      }
+    },
+    {
+      "id": "v02/netlist-ambiguous",
+      "group": "netlist",
+      "clauses": [
+        "14.6.1",
+        "14.1.3"
+      ],
+      "role": "full",
+      "language": "laylark_0_2",
+      "scale": {
+        "authorized_roots": 2
+      },
+      "file": "single/unit.lyk",
+      "config": "netlist-ambiguous/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E14-1"
+      }
+    },
+    {
+      "id": "v02/a7-duplicate-override",
+      "group": "negative-errors",
+      "clauses": [
+        "4.2",
+        "11.1.3",
+        "E.5"
+      ],
+      "role": "interpreter",
+      "language": "laylark_0_2",
+      "scale": {
+        "entry_requests": 1
+      },
+      "file": "basic.lyk",
+      "config": "a7-duplicate-override/eval-config.json",
+      "expect": {
+        "result": "error",
+        "code": "E4-10",
+        "fields": {
+          "/evaluation/diagnostics/0/execution_context/kind": "config_precheck",
+          "/evaluation/diagnostics/0/execution_context/stage": "assembly",
+          "/evaluation/diagnostics/0/execution_context/step": 1,
+          "/evaluation/diagnostics/0/execution_context/json_pointer": "/load_overrides/1"
+        }
+      }
+    },
+    {
+      "id": "v02/form4-hit",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "16.2.4",
+        "16.6.2",
+        "19.4.1"
+      ],
+      "file": "cache/use-waiver.lyk",
+      "config": "form4-hit/eval-config.json",
+      "language": "laylark_0_2",
+      "role": "interpreter",
+      "scale": {
+        "wrapper_calls": 2,
+        "assertions": 2,
+        "waivers": 2
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/checks/0/tops/0/summary/state_counts": {
+            "satisfied": 0,
+            "unchecked": 0,
+            "violation": 0,
+            "waived": 2
+          },
+          "/evidence/generations/1/waivers/0/resolved_target": {
+            "root": "left",
+            "file": "rules.lyk",
+            "cell": "Audit",
+            "assert_name": "missing"
+          },
+          "/evidence/generations/3/waivers/0/resolved_target": {
+            "root": "left",
+            "file": "rules.lyk",
+            "cell": "Audit",
+            "assert_name": "missing"
+          },
+          "/checks/0/tops/0/waivers/0/hit_count": 1,
+          "/checks/0/tops/0/waivers/0/suppressed_count": 1,
+          "/checks/0/tops/0/waivers/1/hit_count": 1,
+          "/checks/0/tops/0/waivers/1/suppressed_count": 1
+        }
+      },
+      "cache": {
+        "hits": 1
+      }
+    },
+    {
+      "id": "v02/waiver-cell-key",
+      "group": "cache-incremental",
+      "clauses": [
+        "5.4.2",
+        "16.2.4",
+        "16.6.2",
+        "19.4.1"
+      ],
+      "file": "cache/use-waiver.lyk",
+      "config": "waiver-cell-key/eval-config.json",
+      "language": "laylark_0_2",
+      "role": "interpreter",
+      "scale": {
+        "wrapper_calls": 2,
+        "assertions": 2,
+        "waivers": 2
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/checks/0/tops/0/summary/state_counts": {
+            "satisfied": 0,
+            "unchecked": 0,
+            "violation": 2,
+            "waived": 0
+          },
+          "/evidence/generations/1/waivers/0/resolved_target": {
+            "root": "right",
+            "file": "rules.lyk",
+            "cell": "Audit",
+            "assert_name": "missing"
+          },
+          "/evidence/generations/3/waivers/0/resolved_target": {
+            "root": "right",
+            "file": "rules.lyk",
+            "cell": "Audit",
+            "assert_name": "missing"
+          },
+          "/checks/0/tops/0/waivers/0/hit_count": 0,
+          "/checks/0/tops/0/waivers/0/suppressed_count": 0,
+          "/checks/0/tops/0/waivers/1/hit_count": 0,
+          "/checks/0/tops/0/waivers/1/suppressed_count": 0
+        }
+      },
+      "cache": {
+        "hits": 1,
+        "waiver_change": {
+          "root": "app",
+          "slot": "audit",
+          "previous": "left",
+          "structure": "wrapper"
+        }
+      }
+    },
+    {
+      "id": "v02/file-precedence",
+      "group": "core-eval",
+      "clauses": [
+        "4.3.1",
+        "4.5.3"
+      ],
+      "file": "cache/precedence.lyk",
+      "config": "file-precedence/eval-config.json",
+      "language": "laylark_0_2",
+      "role": "interpreter",
+      "scale": {
+        "callers": 2,
+        "overrides": 2
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/manifest/generations/0/final_strname/utf8": "chosen_3_1"
+        }
+      }
+    },
+    {
+      "id": "v02/offline-limit",
+      "group": "netlist",
+      "clauses": [
+        "17.3.1",
+        "E.5"
+      ],
+      "file": "offline/distinct.lyk",
+      "config": "offline/limited.json",
+      "language": "laylark_0_2",
+      "role": "full",
+      "scale": {
+        "roots": 2,
+        "max_occurrences": 1
+      },
+      "expect": {
+        "result": "success",
+        "fields": {
+          "/checks/0/completed": false,
+          "/checks/0/tops/0/completed": true,
+          "/checks/0/tops/0/summary/state_counts/satisfied": 1,
+          "/checks/0/tops/1/completed": false,
+          "/checks/0/tops/1/diagnostics/0/code": "resource_abort",
+          "/checks/0/tops/1/summary/expected_instances": "unknown"
+        }
+      }
+    },
+    {
+      "id": "v02/events-before-failure",
+      "group": "negative-errors",
+      "clauses": [
+        "17.2.7",
+        "19.1.3",
+        "19.6.2"
+      ],
+      "file": "events.lyk",
+      "config": "./events.json",
+      "language": "laylark_0_2",
+      "role": "interpreter",
+      "scale": {
+        "events": 2
+      },
+      "expect": {
+        "result": "error",
+        "code": "E2-1",
+        "root": "app",
+        "file": "events.lyk",
+        "line": 4,
+        "events": [
+          {
+            "print": "42"
+          },
+          {
+            "warning": {
+              "code": "warning:int-from-num",
+              "kind": "warning",
+              "value": "1",
+              "context": "module_load",
+              "stack": [
+                "app/events.lyk"
+              ],
+              "file": "app/events.lyk",
+              "line": 3,
+              "column": 5
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

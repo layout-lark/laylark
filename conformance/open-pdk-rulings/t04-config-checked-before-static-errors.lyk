@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: a bad configuration is reported before a static error of the source
+# expect: error E5-4
+# clauses: 5.7.1
+# cell: TOP tech=lyk_Tech dbu=0 grid=0.005
+# where: unspecified
+# ruling: P-50 item 3 (spec PR 47), lead session ruling 2026-12-07
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+DBU = 1
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass

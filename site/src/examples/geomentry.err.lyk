@@ -1,0 +1,9 @@
+from __future__ import laylark_0_2
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(box((0, 0), (1, 1)), layer=layer(31, 0))

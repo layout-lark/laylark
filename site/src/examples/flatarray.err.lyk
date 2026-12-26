@@ -1,0 +1,20 @@
+from __future__ import laylark_0_2
+
+M1 = layer(31, 0)
+
+class Demo(BaseTech):
+    dbu = 5 * nm
+    grid = 5 * nm
+
+@cell(name="via", tech=BaseTech)
+def VIA():
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="strap", tech=BaseTech)
+def STRAP():
+    place(VIA(), cols=4, rows=1, col_step=(1.5, 0), row_step=(0, 1),
+          flatten=True)
+
+@entry(tech=Demo, dbu=Demo.dbu, grid=Demo.grid)
+def main():
+    place(STRAP())

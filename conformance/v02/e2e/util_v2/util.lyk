@@ -1,0 +1,4 @@
+from __future__ import laylark_0_2
+@cell(tech=BaseTech, name="leaf")
+def Leaf():
+    place(box((0, 0), (2, 1)), layer=layer(1, 0))

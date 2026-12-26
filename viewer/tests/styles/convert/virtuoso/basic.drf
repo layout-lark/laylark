@@ -1,0 +1,53 @@
+; Hand-written sample for the converter tests. Not taken from any PDK.
+drDefineDisplay(
+;( DisplayName )
+ ( display )
+ ( psb )
+)
+drDefineColor(
+;( DisplayName ColorsName Red Green Blue Blink )
+ ( display red    255   0   0 )
+ ( display blue     0   0 255 )
+ ( display green    0 204   0 )
+ ( display white  255 255 255 )
+ ( display flash  255 255   0 t )
+ ( display Blue     0   0 128 )        ; differs from blue only in case
+ ( psb     red    128   0   0 )
+)
+drDefineStipple(
+;( DisplayName StippleName Bitmap )
+ ( display dots ( (1 0 0 0)
+                  (0 0 0 0)
+                  (0 0 1 0)
+                  (0 0 0 0) ) )
+ ( display x    ( (1 0 0 1)
+                  (0 1 1 0)
+                  (0 1 1 0)
+                  (1 0 0 1) ) )
+ ( display wide ( (1 1 0 0 0 0)
+                  (0 0 0 0 0 0) ) )    ; 6 wide, 2 high
+)
+drDefineLineStyle(
+;( DisplayName LineStyle Size Pattern )
+ ( display solid  1 (1 1 1) )
+ ( display dashed 1 (1 1 1 1 0 0) )
+ ( display thick  3 (1 1 1) )
+)
+/* One packet per fill style, plus undefined names and a case pair. */
+drDefinePacket(
+;( DisplayName PacketName Stipple LineStyle Fill Outline [FillStyle] )
+ ( display m1    dots  solid  blue  blue  outlineStipple )
+ ( display m1pin blank thick  red   red   outline )
+ ( display v1    X     solid  white white X )
+ ( display od    solid solid  green green solid )
+ ( display po    wide  dashed red   blue  stipple )
+ ( display nw    dots  dashed flash flash outlineStipple )
+ ( display bad   hatch dotted purple blue outlineStipple )
+ ( display xcase x     solid  Blue  Blue  outlineStipple )
+ ( display xst   X     solid  red   red   stipple )
+ ( psb     m1    solid solid  red   red   solid )
+)
+drDefinePacketAlias(
+;( DisplayName PacketName AliasName )
+ ( display m1 metal1 )
+)

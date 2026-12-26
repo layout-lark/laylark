@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: arg_hash cannot build an explicit name in a cell
+# expect: error E11-8
+# clauses: 11.1.2
+# ruling: R2-6, author 2026-12-08
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(tech=BaseTech, name="x_{arg_hash()}")
+def X():
+    pass
+
+@cell(tech=BaseTech, name="y")
+def Y():
+    place(X(name="x_" + arg_hash()))  # <- error
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(Y())

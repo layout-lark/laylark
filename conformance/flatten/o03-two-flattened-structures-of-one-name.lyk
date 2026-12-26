@@ -1,0 +1,30 @@
+from __future__ import laylark_0_2
+# title: two flattened structures may share a name
+# expect: success
+# clauses: 9.4.6
+# gds: structures lyk_top
+# gds: lyk_top rect 20/0 0,0 1,1
+# gds: lyk_top rect 20/0 10,0 12,2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+M1 = layer(20, 0)
+
+@cell(name="lyk_same", tech=BaseTech)
+def A():
+    place(box((0, 0), (1, 1)), layer=M1)
+
+@cell(name="lyk_same", tech=BaseTech)
+def B():
+    place(box((0, 0), (2, 2)), layer=M1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(A(), flatten=True)
+    place(B(), x=10, flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

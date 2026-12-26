@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: grid five times dbu, both readable in the entry and a cell
+# expect: success
+# clauses: 5.6.2, 3.1.9
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    assert_eq(DBU, 1 * nm)
+    assert_eq(GRID, 5 * nm)
+    assert_eq(GRID / DBU, 5)
+
+@entry(tech=lyk_Tech, dbu=1 * nm, grid=5 * nm)
+def lyk_entry():
+    assert_eq(DBU, 0.001)
+    assert_eq(GRID, 0.005)
+    place(TOP())

@@ -1,0 +1,71 @@
+from __future__ import laylark_0_2
+# Modified for Laylark from google/starlark-go@d911e04 starlark/testdata/control.star lines 1-64 (see ORIGIN.md)
+load("./testlib.lyk", "assert_eq", "assert_true", "assert_fail")
+# Tests of Starlark control flow
+
+
+
+def controlflow():
+  # elif
+  x = 0
+  if True:
+    x=1
+  elif False:
+    assert_fail("else of true", at="L11")
+  else:
+    assert_fail("else of else of true", at="L13")
+  assert_true(x, at="L14")
+
+  x = 0
+  if False:
+    assert_fail("then of false", at="L18")
+  elif True:
+    x = 1
+  else:
+    assert_fail("else of true", at="L22")
+  assert_true(x, at="L23")
+
+  x = 0
+  if False:
+    assert_fail("then of false", at="L27")
+  elif False:
+    assert_fail("then of false", at="L29")
+  else:
+    x = 1
+  assert_true(x, at="L32")
+controlflow()
+
+def loops():
+  y = ""
+  for x in [1, 2, 3, 4, 5]:
+    if x == 2:
+      continue
+    if x == 4:
+      break
+    y = y + str(x)
+  return y
+assert_eq(loops(), "13", at="L44")
+
+# return
+g = 123
+def f(x):
+  for g in (1, 2, 3):
+    if g == x:
+      return g
+assert_eq(f(2), 2, at="L52")
+assert_eq(f(4), None, at="L53") # falling off end => return None
+assert_eq(g, 123, at="L54") # unchanged by local use of g in function
+
+# infinite sequences
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_top", tech=BaseTech)
+def lyk_top():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(lyk_top())

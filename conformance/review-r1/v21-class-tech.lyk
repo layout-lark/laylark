@@ -1,0 +1,21 @@
+from __future__ import laylark_0_2
+# title: a class cell cannot explicitly supply tech
+# expect: error E18-7
+# clauses: REVIEW-R1 4.3
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+class Child(Process):
+    @cell(tech=BaseTech)  # <- error
+    def GEN(self):
+        pass
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

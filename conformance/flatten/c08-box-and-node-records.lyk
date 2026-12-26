@@ -1,0 +1,24 @@
+from __future__ import laylark_0_2
+# title: BOX and NODE records are copied as BOX and NODE
+# expect: success
+# clauses: 9.4.1, 9.4.2, 6.4.3
+# gds: structures lyk_top
+# gds: lyk_top box 23/1 elflags=2 10,0 10,2 9,2 9,0 10,0
+# gds: lyk_top node 24/3 10,0 8,1
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.001
+
+@cell(name="lyk_leaf", tech=BaseTech)
+def LEAF():
+    place(box_rec([(0, 0), (2, 0), (2, 1), (0, 1), (0, 0)], elflags=2), layer=layer(23, 1))
+    place(node_rec([(0, 0), (1, 2)]), layer=layer(24, 3))
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    place(LEAF(), x=10, y=0, orient="R90", flatten=True)
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.001)
+def lyk_entry():
+    place(TOP())

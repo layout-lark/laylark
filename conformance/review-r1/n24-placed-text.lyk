@@ -1,0 +1,29 @@
+from __future__ import laylark_0_2
+# title: placement position and text readback preserve numeric kind
+# expect: success
+# clauses: 8.1.7, 9.3, REVIEW-R1 9.5
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="child", tech=BaseTech)
+def CHILD():
+    place(text((1, 2), "probe"), layer=layer(1, 0))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    s = CHILD()
+    p = place(s, x=3, y=4)
+    assert_eq(p.pos, (3, 4))
+    assert_eq([type(x) for x in (p.x, p.y) + p.pos], ["num"] * 4)
+    for owner, expected in [(s, (1, 2)), (p, (4, 6))]:
+        point, value = owner.texts(layer(1, 0))[0]
+        assert_eq(point, expected)
+        assert_eq(value, "probe")
+        assert_eq([type(x) for x in point], ["num", "num"])
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

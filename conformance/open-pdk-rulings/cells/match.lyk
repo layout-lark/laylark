@@ -1,0 +1,6 @@
+from __future__ import laylark_0_2
+# The example of 11.1.2.
+
+@cell(tech=BaseTech, name="match_{arg_hash()}")
+def MATCH(kind, w, l, nf, rows, dummy=1, gates="split"):
+    pass

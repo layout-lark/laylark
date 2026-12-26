@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: a discrete operand must be int: pop
+# expect: error E2-2
+# clauses: 2.2.1, 2.4.1, REVIEW-R1 3.2
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    xs = [10, 20, 30, 40]
+    value = xs.pop(0.0)  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

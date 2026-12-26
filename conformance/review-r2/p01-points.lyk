@@ -1,0 +1,28 @@
+from __future__ import laylark_0_2
+# title: zero-width path and polygon expose ordered immutable num pairs
+# expect: success
+# clauses: 6.2.5, 6.5.1, R8-1
+load("./testlib.lyk", "assert_eq")
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    vertices = [(0, 0), (3, 0), (3, 2)]
+    line = path(vertices, width=0)
+    shape = polygon(vertices)
+    vertices[0] = (1, 1)
+    for s in [line, shape]:
+        assert_eq(s.points, ((0, 0), (3, 0), (3, 2)))
+        assert_eq(type(s.points), "tuple")
+        for p in s.points:
+            assert_eq(type(p), "tuple")
+            assert_eq([type(x) for x in p], ["num", "num"])
+    assert_eq(line.bbox(), None)
+    assert_eq(region(line), region())
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

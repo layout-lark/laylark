@@ -1,0 +1,26 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+B = box((0, 0), (2, 2))
+
+class DefClass(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    @cell(name="via", check_flatten=True)
+    def VIA(self):
+        place(B, layer=M)
+        assert_count(sel.self_pins(), 1, name="A")
+
+class Process(DefClass):
+    pass
+
+@cell(tech=BaseTech, name="top")
+def TOP():
+    place(Process.VIA())
+    assert_keepout(M, B, "global", name="visible")
+    waiver("definition", target="DefClass.VIA:A")
+    waiver("receiver", target="Process.VIA:A")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

@@ -1,0 +1,27 @@
+from __future__ import laylark_0_2
+
+M = layer(1, 0)
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="leaf", tech=BaseTech)
+def LEAF():
+    assert_count(sel.self_pins(), 0, name="inner")
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(LEAF())
+    place(box((0, 0), (4, 2)), layer=M)
+    place(pin("ZZ", layer=M, label_pos=(1, 1)))
+    place(pin("AA", layer=M, label_pos=(3, 1)))
+    assert_count(sel.self_pins(), 2, name="before")
+    if False:
+        assert_count(sel.self_pins(), 0, name="dead")
+    assert_connected(sel.self_pins(), name="bad")  # <- error
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

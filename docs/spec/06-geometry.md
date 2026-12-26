@@ -1,288 +1,298 @@
-# 第 6 章　几何值与区域
+# Chapter 6 Geometry Values and Regions
 
-本章规定 Laylark 的精确二维几何值体系，包括基本图形、GDS 记录级构造、正则闭集区域、规范轮廓、布尔运算、正交姿态与坐标变换、按正方形的扩缩、填洞、点集查询、精确欧氏距离测量、与切法无关的拆分与网格候选位置、基本图形直接调用的区域方法，以及区域写出到 GDS 多边形的不变式。所有坐标与尺寸均为单位约定为 μm 的精确有理数，面积单位约定为 μm²（第 2 章 2.2 节）。
+This chapter specifies Laylark's exact two-dimensional geometry value system, including basic shapes, GDS record-level shapes, regular closed-set regions, canonical contours, Boolean operations, orthogonal orientations and coordinate transformations, rectangular sizing, hole filling, point-set queries, exact Euclidean distance measurements, decomposition independent of polygon slicing, grid candidate sites, region methods directly callable on basic shapes, and invariants for writing regions out to GDS polygons. All coordinates and dimensions are exact rational numbers in micrometers (μm) by convention, and areas are in square micrometers (μm²) by convention (Chapter 2, Section 2.2).
 
-## 6.1 坐标平面与几何值模型
+## 6.1 Coordinate Plane and Geometry Value Model
 
-6.1.1 Laylark 中可书写的几何顶点、参数与查询坐标均取自精确有理坐标对 `(x, y)` $\in \mathbb{Q}^2$（单位约定为 μm），而各几何值所代表的二维图形点集及其内部、闭包、补集与连通分量等拓扑概念均定义在**实平面 $\mathbb{R}^2$** 中（6.3 节）。几何值仅作为计算值存在时**不要求**落在网格 `GRID` 上；网格判定仅在放置与 cell 结束时进行（第 8 章 8.2 节）。
+6.1.1 All geometry vertices, parameters, and query coordinates that can be written in Laylark are exact rational coordinate pairs `(x, y)` $\in \mathbb{Q}^2$ (in μm by convention), whereas the two-dimensional point sets represented by geometry values—together with topological concepts such as interior, closure, complement, and connected components—are defined in the **real plane $\mathbb{R}^2$** (Section 6.3). Geometry values **need not** lie on the `GRID` while existing solely as computed values; grid checks are performed only at placement time and at cell completion (Chapter 8, Section 8.2).
 
-6.1.2 几何值一律不可变，不携带层编号，也不携带网络、引脚或器件等电气声明；层与声明均在放置时附加（第 8、13 章）。
+6.1.2 Geometry values are strictly immutable. They carry no layer number and carry no electrical declarations such as nets, pins, or devices; layers and declarations are attached at placement time (Chapters 8 and 13).
 
-6.1.3 几何值分为两大类，并设预声明内置抽象父类型 **`Shape`**：
+6.1.3 Geometry values are divided into two major categories, with a predeclared built-in abstract supertype **`Shape`**:
 
-- **标准图形与区域（内置父类型 `Shape`）**：包含四种基本图形——矩形（`Box`）、多边形（`Polygon`）、路径（`Path`）、文字（`Text`）——以及区域（`Region`，表示实平面 $\mathbb{R}^2$ 上的二维正则闭点集，6.3 节）。五种类型共同构成内置抽象父类型 `Shape`（统一支持刚体变换 `moved`、`oriented`、`to_local` 与外框查询 `bbox()`，均可作为 `anchor(name, target)` 的目标，第 13 章 13.6.2；类型标注 `: Shape` 或 `list[Shape]` 匹配这五种值之一；`Shape` 本身不能调用构造，用户 `class` 亦不得继承 `Shape` 或任何内置几何类型，`E2-2`）；
-- **记录级几何构造（内置类型 `RecordShape`，不属于 `Shape`）**：用于逐元素无损表达 GDS 全部记录字段的五类构造（`boundary_rec`、`box_rec`、`node_rec`、`path_rec`、`text_rec`，6.2.7，`type()` 均为 `"record_shape"`）。
+- **Standard shapes and regions (built-in supertype `Shape`)**: comprises the four basic shapes—rectangle (`Box`), polygon (`Polygon`), path (`Path`), and text (`Text`)—together with region (`Region`, representing a two-dimensional regular closed point set in the real plane $\mathbb{R}^2$, Section 6.3). These five types together form the built-in abstract supertype `Shape` (uniformly supporting the rigid transformations `moved`, `oriented`, and `to_local` as well as the bounding-box query `bbox()`, and all usable as the target of `anchor(name, target)`, Chapter 13, 13.6.2; a type annotation `: Shape` or `list[Shape]` matches any of these five kinds of values; `Shape` itself cannot be called as a constructor, nor may a user `class` inherit from `Shape` or any built-in geometry type, `E2-2`);
+- **Record-level geometry constructs (built-in type `RecordShape`, not a subtype of `Shape`)**: five constructs for losslessly expressing every GDS record field element by element (`boundary_rec`, `box_rec`, `node_rec`, `path_rec`, `text_rec`, 6.2.7, all with `type()` equal to `"record_shape"`).
 
-6.1.4 基本图形在未被本 cell 负片切割时，放置后按原 GDS 元素类型与构造字段写出（第 8 章 8.3 节）。对基本图形施加 6.4.2–6.4.4 的**刚体变换**（`moved`、`oriented`、`to_local`）保持其原生基本图形类型与字段，不提前转为 `Region`；对基本图形施加区域运算（布尔运算 `|`/`&`/`-`、`grow`/`shrink` 或显式转区域）或执行**面积几何回读**，产物均为 `Region`（文字回读返回位置与字符串的列表，见第 0 章 0.6.21 与第 9 章）；唯一的例外是非退化 `Box` 的 `grow`/`shrink`，结果仍是 `Box`（6.4.5）。
+6.1.4 When a basic shape is not clipped by a negative layer in the current cell, placing it writes out its original GDS element type and construction fields (Chapter 8, Section 8.3). Applying the **rigid transformations** of 6.4.2–6.4.4 (`moved`, `oriented`, `to_local`) to a basic shape preserves its native basic-shape type and fields rather than converting it eagerly to a `Region`. Applying region operations (Boolean operations `|`/`&`/`-`, `grow`/`shrink`, or explicit conversion to a region) to a basic shape, or performing **area geometry readback**, always produces a `Region` (text readback returns a list of positions and strings; see Chapter 0, 0.6.21 and Chapter 9); the sole exception is `grow`/`shrink` on a non-degenerate `Box`, whose result remains a `Box` (6.4.5).
 
-## 6.2 基本图形与记录级构造
+## 6.2 Basic Shapes and Record-Level Shapes
 
-6.2.1 **矩形（`box`）**：由对角两点 `p0 = (x0, y0)` 与 `p1 = (x1, y1)`（坐标分量接受 `int` 或 `num`，构造时统一单向提升并存储为 `num`）构造轴对齐闭矩形（内置类型 `Box`，`type()` 为 `"box"`），规范化为 `xmin = min(x0, x1)`、`xmax = max(x0, x1)`、`ymin = min(y0, y1)`、`ymax = max(y0, y1)`，并提供下列 11 个只读属性（所有标量属性运行时类型**恒为 `num`**，即使分母为 1 或值为 `0`；所有坐标对属性恒为 **`(num, num)`**；几何值与结构的 `bbox()` 返回的 `Box` 具备相同属性，6.5.1、第 8 章 8.5.1）：
+6.2.1 **Rectangle (`box`)**: constructed from two opposite corners `p0 = (x0, y0)` and `p1 = (x1, y1)` (coordinate components accept `int` or `num` and are uniformly promoted one-way and stored as `num` upon construction) as an axis-aligned closed rectangle (built-in type `Box`, `type()` equal to `"box"`), normalized to `xmin = min(x0, x1)`, `xmax = max(x0, x1)`, `ymin = min(y0, y1)`, `ymax = max(y0, y1)`, and providing the following 11 read-only attributes (the runtime type of every scalar attribute is **always `num`**, even when its denominator is 1 or its value is `0`; the runtime type of every coordinate-pair attribute is **always `(num, num)`**; the `Box` returned by `bbox()` on a geometry value or a structure provides the exact same attributes, 6.5.1 and Chapter 8, 8.5.1):
 
-- 边界坐标：`.x0 == xmin`、`.y0 == ymin`、`.x1 == xmax`、`.y1 == ymax`；
-- 对角顶点：`.lower_left == (xmin, ymin)`、`.upper_right == (xmax, ymax)`；
-- 尺寸与中心：`.width == xmax - xmin`、`.height == ymax - ymin`、`.cx == (xmin + xmax) / 2`、`.cy == (ymin + ymax) / 2`、`.center == ((xmin + xmax) / 2, (ymin + ymax) / 2)`。
+- Boundary coordinates: `.x0 == xmin`, `.y0 == ymin`, `.x1 == xmax`, `.y1 == ymax`;
+- Opposite corner vertices: `.lower_left == (xmin, ymin)`, `.upper_right == (xmax, ymax)`;
+- Dimensions and center: `.width == xmax - xmin`, `.height == ymax - ymin`, `.cx == (xmin + xmax) / 2`, `.cy == (ymin + ymax) / 2`, `.center == ((xmin + xmax) / 2, (ymin + ymax) / 2)`.
 
-若 `xmin == xmax` 或 `ymin == ymax`（零面积退化矩形），构造允许（用于表达 GDS 零面积元素或空结果；在布尔上下文中仍为真，2.1.5），直接放置且未遇同层负片时按 4 顶点闭合 `BOUNDARY`（5 点）原样写出，转为区域时为空区域 `∅`（非退化矩形转为区域时得到单外轮廓逆时针环 `[(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]`）。例如 `b = box((2, 4), (8, 14))` 的 `b.width == 6`、`b.height == 10`、`b.center == (5, 9)`。
+If `xmin == xmax` or `ymin == ymax` (a zero-area degenerate rectangle), construction is permitted (to express zero-area GDS elements or empty results; it remains truthy in a Boolean context, 2.1.5). When placed directly without encountering a same-layer negative layer, it is written out verbatim as a 4-vertex closed `BOUNDARY` (5 points); when converted to a region, it becomes the empty region `∅` (a non-degenerate rectangle converted to a region yields a single counterclockwise outer contour ring `[(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]`). For example, `b = box((2, 4), (8, 14))` has `b.width == 6`, `b.height == 10`, and `b.center == (5, 9)`.
 
-6.2.2 **多边形（`polygon`）**：由有序顶点序列 `pts` 构造开放顶点序列的多边形：若输入满足 `len(pts) >= 1` 且尾顶点等于首顶点（`pts[-1] == pts[0]`），构造时剥去末尾这一个闭合哨兵点；剥去单个闭合哨兵后，剩余顶点数必须 $\ge 3$，否则报 `E6-3`（因此三点显式闭合退化输入如 `[(0, 0), (1, 0), (0, 0)]` 剥去尾点后仅余 2 点，在构造阶段即报 `E6-3`）。`Polygon` 保留剥去闭合哨兵后的原始顶点序列（含起点、绕向、中间重复顶点与边上的共线顶点）：
+6.2.2 **Polygon (`polygon`)**: constructs an open-vertex-sequence polygon from an ordered vertex sequence `pts`: if the input satisfies `len(pts) >= 1` and its trailing vertex equals its first vertex (`pts[-1] == pts[0]`), construction strips that single trailing closing sentinel point; after stripping at most one closing sentinel, at least 3 vertices must remain ($\ge 3$), otherwise `E6-3` must be reported (thus a 3-point explicitly closed degenerate input such as `[(0, 0), (1, 0), (0, 0)]` leaves only 2 points after stripping the trailing point and reports `E6-3` at construction time). `Polygon` retains the original vertex sequence after stripping that single closing sentinel (including the starting vertex, winding direction, intermediate duplicate vertices, and collinear vertices along edges):
 
-- 直接原样写出为 GDS `BOUNDARY` 时，在序列末尾追加首顶点，闭合后至少 4 点（与第 10 章 10.3.1 对齐）；
-- **只读折点属性 `.points`**：`poly.points` 返回上述仅在构造时剥去至多一个末尾闭合哨兵后的不可变有序顶点元组 `tuple[tuple[num, num], ...]`，原样保留其余全部重复顶点（含剥去一个哨兵后仍与首点重合的末点）、边上共线顶点、原始起点与顺/逆时针绕向，每个顶点坐标分量运行时类型恒为 **`num`**（即使构造时传入 `int` 列表，读回亦为不可变 `(num, num)` 元组，调用方后续原地修改原输入列表不影响 `poly.points`；后续刚体变换 6.4.2–6.4.4 及放置锚点变换 13.6.2 只做逐点坐标映射，**变换后绝不再次剥离尾点**）；
-- 3 点及以上全部共线的零面积退化 `Polygon` 允许构造，同层无负片且闭合点数不超过 8191 点时原样写出为闭合 `BOUNDARY`（至少 4 点；闭合点数超过 8191 点时因零面积元素须按逐元素比较、不可静默转为空区域丢弃，写出报 `E10-2`，见第 10 章 10.3.2），转为 `Region` 时按 6.2.3 绕数恒为 `0` 得到空区域 `∅`；
-- 由于保留原始顶点，一条边上若存在不在网格上的共线顶点，放置该 `Polygon` 时按第 8 章 8.2.2 报错；若先将其转为 `Region`，规范轮廓会去除该共线顶点，再放置即可成功；
-- 若需逐点控制含闭合尾点的单条 GDS `BOUNDARY` 原始 `XY`（4..8191 点），应使用 `boundary_rec`（6.2.7）。
+- When written out directly and verbatim as a GDS `BOUNDARY`, the first vertex is appended to the end of the sequence so the closed sequence has at least 4 points (aligned with Chapter 10, 10.3.1);
+- **Read-only vertex attribute `.points`**: `poly.points` returns the immutable ordered vertex tuple `tuple[tuple[num, num], ...]` obtained after stripping at most one trailing closing sentinel at construction time, preserving verbatim all remaining duplicate vertices (including a trailing vertex that still coincides with the first point after one sentinel was stripped), collinear vertices along edges, the original starting vertex, and clockwise/counterclockwise winding. Every vertex coordinate component always has runtime type **`num`** (even if a list of `int` was passed at construction, reading `.points` returns an immutable tuple of `(num, num)`, and subsequent in-place mutation of the caller's input list does not affect `poly.points`; subsequent rigid transformations in 6.4.2–6.4.4 and placement anchor transformations in 13.6.2 perform point-by-point coordinate mapping only and **must never strip a trailing vertex a second time after transformation**);
+- A zero-area degenerate `Polygon` with 3 or more all-collinear points may be constructed; when there is no negative layer on the same layer and the closed point count does not exceed 8191 points, it is written out verbatim as a closed `BOUNDARY` (at least 4 points; if the closed point count exceeds 8191, because zero-area elements are compared element by element and must not be silently converted to an empty region and discarded, output reports `E10-2`, see Chapter 10, 10.3.2); when converted to a `Region`, its winding number under 6.2.3 is identically `0`, yielding the empty region `∅`;
+- Because original vertices are retained, if an off-grid collinear vertex lies along an edge, placing that `Polygon` reports an error under Chapter 8, 8.2.2; if it is first converted to a `Region`, canonicalization removes that collinear vertex and subsequent placement succeeds;
+- When point-by-point control over the raw `XY` record (4..8191 points, including the closing trailing point) of a single GDS `BOUNDARY` is required, `boundary_rec` must be used (6.2.7).
 
-6.2.3 **自相交多边形的环绕数定义**：对闭合多边形的有向边界曲线，计算实平面 $\mathbb{R}^2$ 上所有非边界点处的环绕数（winding number）：
+6.2.3 **Winding-Number Definition of Self-Intersecting Polygons**: For the directed boundary curve of a closed polygon, compute the winding number at every non-boundary point in the real plane $\mathbb{R}^2$:
 
-- **充要判据**：当且仅当所有非边界点的环绕数全部属于 `{0, +1}`，或全部属于 `{0, −1}` 时，该多边形**不算**自相交，转为区域时按环绕数非零点的闭包（正则化）读成区域（全部顶点共线、各处环绕数恒为 `0` 的零面积退化多边形转为空区域 `∅`）；
-- 否则——即同时存在正环绕数与负环绕数的非边界点（如蝴蝶结），或存在环绕数绝对值 $\ge 2$ 的非边界点（如五角星中心环绕数为 2）——该多边形判为**自相交多边形**。
+- **Necessary and sufficient criterion**: a polygon is **not** considered self-intersecting if and only if the winding numbers of all non-boundary points belong entirely to `{0, +1}` or belong entirely to `{0, −1}`; when converted to a region, it is read as the closure of the points with nonzero winding number (regularized) (a zero-area degenerate polygon whose vertices are all collinear has winding number identically `0` everywhere and converts to the empty region `∅`);
+- Otherwise—that is, if non-boundary points with positive winding number and non-boundary points with negative winding number coexist (such as a bow-tie), or if there exists any non-boundary point whose winding number has absolute value $\ge 2$ (such as the center of a pentagram, which has winding number 2)—the polygon is classified as a **self-intersecting polygon**.
 
-一条仅在孤立顶点处自接触的多边形是否算自相交完全由上述全局环绕数充要条件决定：两块同向正方形角接时绕数均为 `+1`（不算自相交，可正常转区域），带洞区域经正反重合桥边写出的弱简单多边形桥边正反抵消、绕数一致（不算自相交）；反之，轮廓 `[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (0, -1), (-1, -1), (-1, 0)]` 虽仅在原点角接，但右上块绕数为 `+1`、左下块绕数为 `-1`，同时存在正负环绕数，按充要条件判为自相交，转为区域报 `E6-1`。自相交多边形可以构造并在同层无负片时原样写出为 GDS `BOUNDARY`；将其转为区域或参与区域布尔运算均为基本错误（`E6-1`），以避免标准为其选定非零或奇偶填充规则。面积回读碰到自相交多边形另报 `E9-2`（第 9 章 9.3.5），不报本章 `E6-1`。
+Whether a polygon that touches itself only at isolated vertices counts as self-intersecting is determined solely by this global winding-number necessary and sufficient condition: two identically wound squares touching corner-to-corner both have winding number `+1` (not self-intersecting, convertible to a region), and a weakly simple polygon written out from a holed region via forward-and-reverse coincident bridge edges has canceling bridge edges and uniform winding numbers (not self-intersecting); conversely, the contour `[(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (0, -1), (-1, -1), (-1, 0)]`, although touching only at the origin corner, has winding number `+1` in the upper-right square and `-1` in the lower-left square, so positive and negative winding numbers coexist—by the criterion it is self-intersecting and reports `E6-1` upon conversion to a region. A self-intersecting polygon may be constructed and written out verbatim as a GDS `BOUNDARY` when there is no same-layer negative layer; converting it to a region or using it in region Boolean operations is a basic error (`E6-1`), avoiding any arbitrary choice between nonzero and even-odd fill rules in the specification. Area readback encountering a self-intersecting polygon reports `E9-2` instead (Chapter 9, 9.3.5), not `E6-1` of this chapter.
 
-6.2.4 **路径（`path`）**：正式签名为 `path(pts, width, pathtype=0, bgnext=0, endext=0)`，由中心线顶点序列 `pts`（至少 2 点，否则报 `E6-3`；顶点坐标分量接受 `int` 或 `num` 并存为 `num`）、非负宽度 `width`（`int` 或 `num` 并存为 `num`，`width >= 0`，负数报 `E6-3`；GDS 带符号/可省略 `WIDTH` 见记录级 `path_rec` 6.2.7）、端头类型 `pathtype ∈ {0, 1, 2, 4}`（须为离散整数 **`int`**，传入 `num` 报 `E2-2`；**缺省为 `0`**，即平端，与 GDSII Release 6.0 缺省值及第 10 章 10.4.5 一致；其余 `int` 取值报 `E6-3`），以及 `pathtype == 4` 时的两端延伸 `bgnext`、`endext`（`int` 或 `num` 并存为 `num`，均缺省为 `0`；`pathtype != 4` 时传入非零 `bgnext`/`endext` 报 `E6-3`）构造。四种端头类型的几何含义及方端路径的有效起止延伸 $(e_b, e_e)$ 遵循 GDSII Release 6.0：
+6.2.4 **Path (`path`)**: the formal signature is `path(pts, width, pathtype=0, bgnext=0, endext=0)`, constructed from a centerline vertex sequence `pts` (at least 2 points, otherwise `E6-3`; vertex coordinate components accept `int` or `num` and are stored as `num`), a non-negative width `width` (`int` or `num`, stored as `num`, `width >= 0`, negative values report `E6-3`; for signed or omitted GDS `WIDTH`, see record-level `path_rec` in 6.2.7), an end style `pathtype ∈ {0, 1, 2, 4}` (must be a discrete integer **`int`**, passing `num` reports `E2-2`; **defaults to `0`**, i.e. flush ends, consistent with the GDSII Release 6.0 default and Chapter 10, 10.4.5; any other `int` value reports `E6-3`), and, when `pathtype == 4`, end extensions `bgnext` and `endext` (`int` or `num`, stored as `num`, both defaulting to `0`; passing nonzero `bgnext`/`endext` when `pathtype != 4` reports `E6-3`). The geometric meaning of the four end styles and the effective begin/end extensions $(e_b, e_e)$ for square-ended paths follow GDSII Release 6.0:
 
-- `pathtype == 0`：平端（flush），有效起止延伸 $(e_b, e_e) = (0, 0)$；
-- `pathtype == 1`：圆端（round），两端及拐角以半径 `width / 2` 的圆盘扫掠成形，轮廓非直边有理多边形，不能转为区域（属于看不透的内容）；
-- `pathtype == 2`：半宽方端，有效起止延伸 $(e_b, e_e) = (\text{width} / 2, \text{width} / 2)$；
-- `pathtype == 4`：自定义方端，有效起止延伸 $(e_b, e_e) = (\text{bgnext}, \text{endext})$（起端沿首段切向反向延伸 `bgnext`、止端沿末段切向正向延伸 `endext`，可为负数）。
+- `pathtype == 0`: flush ends, with effective begin/end extensions $(e_b, e_e) = (0, 0)$;
+- `pathtype == 1`: round ends, shaped by sweeping a disk of radius `width / 2` along both ends and corners; its outline is not a straight-edged rational polygon and cannot be converted to a region (it is opaque content);
+- `pathtype == 2`: half-width square ends, with effective begin/end extensions $(e_b, e_e) = (\text{width} / 2, \text{width} / 2)$;
+- `pathtype == 4`: custom square ends, with effective begin/end extensions $(e_b, e_e) = (\text{bgnext}, \text{endext})$ (extending backward along the initial segment's tangent by `bgnext` at the start and forward along the final segment's tangent by `endext` at the end; negative values are permitted).
 
-**只读中心线折点属性 `.points`**：任意 `Path` 值（含 `width=0` 的零宽中心线骨架）提供只读不可变属性 `p.points -> tuple[tuple[num, num], ...]`，严格按原构造点序逐个返回每个中心线顶点坐标对 `(num, num)`，**原样保留首、中、末连续重合点及闭合末点（`pts[-1] == pts[0]`）**，不做去重或共线合并（6.2.5 中的连续重复点去重与同向共线合并仅用于内部 P1–P7 路径分类、区域化与外框计算，不改变 `.points` 或原生 GDS `PATH` 写出；构造时已提升并复制为不可变元组，调用方后续修改原输入列表不影响 `p.points`）。`Box`、`Text`、`Region` 与 `RecordShape` 不设 `.points` 属性（读取报 `E2-11`）。零宽 `Path`（6.2.5 类别 P3）保持空区域 `region(p) == region()` 与 `p.bbox() is None` 不变（不可作 `pin.shape`，第 13 章 `E13-2`），但可作为 `anchor(name, path(pts, width=0))` 目标跨层级传递骨架并在父级经 `ref.anchors[name].points` 读取变换后的折点。
+**Read-only centerline vertex attribute `.points`**: every `Path` value (including a zero-width centerline skeleton with `width=0`) provides the read-only immutable attribute `p.points -> tuple[tuple[num, num], ...]`, returning each centerline vertex coordinate pair `(num, num)` strictly in its original construction order, **retaining verbatim all leading, intermediate, and trailing consecutive coincident points as well as any closing trailing point (`pts[-1] == pts[0]`)**, without deduplication or collinear merging (the consecutive-duplicate removal and codirectional-collinear merging in 6.2.5 are used solely for internal P1–P7 path classification, regionalization, and bounding-box computation, and do not alter `.points` or native GDS `PATH` output; coordinates are promoted and copied into an immutable tuple at construction time, so subsequent mutation of the caller's input list does not affect `p.points`). `Box`, `Text`, `Region`, and `RecordShape` do not have a `.points` attribute (accessing it reports `E2-11`). A zero-width `Path` (category P3 in 6.2.5) retains its empty region `region(p) == region()` and `p.bbox() is None` (and cannot serve as `pin.shape`, Chapter 13 `E13-2`), yet may serve as the target of `anchor(name, path(pts, width=0))` to pass a skeleton across hierarchy levels and read back the transformed vertices in a parent cell via `ref.anchors[name].points`.
 
-6.2.5 **路径统一分类表（区域化、负片、原生写出与外框共用）**：任意 `Path` 或 `path_rec`（省略的 `width`/`pathtype`/`bgnext`/`endext` 按 0 计；原始 `pts` 在原生写出为 GDS `PATH` 时始终保持不变）必须严格按下列 **P1 → P7 优先次序**归入唯一类别（命中首项即止），区域化、负片裁剪与放负片层（第 8 章 8.3.5–8.3.6）、原生写出及外框计算（第 8 章 8.5.1–8.5.3）四处统一使用本分类：
+6.2.5 **Unified Path Classification Table (Shared by Regionalization, Negative Layers, Native Output, and Bounding Boxes)**: Any `Path` or `path_rec` (with omitted `width`/`pathtype`/`bgnext`/`endext` treated as 0; original `pts` always remain unchanged when written out natively as a GDS `PATH`) must be classified into a unique category strictly in the following **P1 → P7 priority order** (stopping at the first match). Regionalization, negative-layer clipping and placement onto negative layers (Chapter 8, 8.3.5–8.3.6), native GDS output, and bounding-box computation (Chapter 8, 8.5.1–8.5.3) all uniformly use this classification:
 
-| 类别 | 判定条件（依次优先判定） | 转区域 / 放 `.neg` 层 | 遇同层负片（8.3.6） | 外框精确贡献（8.5.1–8.5.2，统一向外取整到网格 `GRID`） |
+| Category | Condition (evaluated in priority order) | Convert to `Region` / place on `.neg` | Encountering same-layer negative layer (8.3.6) | Exact bounding-box contribution (8.5.1–8.5.2, uniformly rounded outward to `GRID`) |
 | --- | --- | --- | --- | --- |
-| **P1（绝对负宽）** | `path_rec` 且 `width < 0`（不受父 `MAG` 缩放） | 报 `E6-2` / `E8-7` | 本 cell 放置过该层负片即报 `E8-4`（与负片是否为空无关）；否则原样写出 | 无确定轮廓，计入外框时报 `E8-9` |
-| **P2（非负宽圆端）** | `pathtype == 1` 且 `width >= 0`（含单段与多段） | 报 `E6-2` / `E8-7` | 本 cell 放置过该层负片即报 `E8-4`（与负片是否为空无关）；否则原样写出 | 若全部点重合且 `width == 0` 贡献为空；否则按折线与半径 $h = \text{width}/2$ 圆盘之 Minkowski 和取精确外框 $(\min_i x_i - h,\, \min_i y_i - h,\, \max_i x_i + h,\, \max_i y_i + h)$ 并向外取整到网格 `GRID` |
-| **P3（方端零宽或去重无段）** | `pathtype ∈ {0, 2, 4}`、`width >= 0`，且 `width == 0` 或去除连续重复点后仅余 1 点 | 返回空区域 `∅`（放 `.neg` 合法，贡献为空） | 不内部相交，保留原始 `pts` 原样写出为 `PATH` | 贡献为空（不撑大外框，不报 `E8-9`） |
-| **P4（方端单段负延伸耗尽）** | 对非 P1–P3 路径合并相邻同向共线线段（叉积为 `0` 且点积 $> 0$，仅用于计算、不改原生 `XY`）后设得 $s_1, \dots, s_m$（$m \ge 1$），求得 6.2.4 有效延伸 $(e_b, e_e)$；当 $m = 1$ 且 $e_b + e_e < 0$ 且 $(e_b + e_e)^2 \ge \Delta x^2 + \Delta y^2$（精确有理比较，含轴向与斜向） | 返回空区域 `∅`（放 `.neg` 合法，贡献为空） | 不内部相交，保留原始字段原样写出为 `PATH` | 贡献为空（不撑大外框，不报 `E8-9`） |
-| **P5（方端可精确区域化）** | 合并同向共线后，每段均轴对齐（水平或竖直，任意 $m \ge 1$），或 $m = 1$ 非轴对齐且 $s = \Delta x^2 + \Delta y^2$ 为有理数平方（$L = \sqrt{s} \in \mathbb{Q}$） | 轴对齐每段按起止有效延伸 $(e_{i,0}, e_{i,1})$（首端 $e_b$、末段尾端 $e_e$、内部拐角两端 $h$；单段切向长 $\le 0$ 贡献空）求矩形正则并；勾股单段求精确斜矩形，返回 `Region`（可放 `.neg`） | 普通 `path` 与 $N_{\text{neg}}$ 内部相交时裁剪输出 `BOUNDARY`，`path_rec` 内部相交报 `E8-4`；不内部相交均原样写出 | 按对应精确外接矩形（空区域贡献为空）向外取整到网格 `GRID` |
-| **P6（方端单段无理斜向）** | 合并同向共线后 $m = 1$、非轴对齐、$\sqrt{s} \notin \mathbb{Q}$ 且未耗尽（非 P4） | 报 `E6-2` / `E8-7` | 基于二次根式精确分离轴判真实轮廓与 $N_{\text{neg}}$ 是否内部相交：相交报 `E8-5`，否则原样写出 | 四角点每坐标呈精确代数形式 $c = r + v / \sqrt{s}$，经精确有理符号比较（令 $t = k \cdot \text{GRID} - r$，同号比较 $v^2$ 与 $t^2 s$）求四角上下网格界并取包络，向外取整到网格 `GRID`（每侧外扩不足一个 `GRID`） |
-| **P7（方端多段非轴向）** | 合并同向共线后 $m \ge 2$ 且至少一段非轴对齐（拐角未定型） | 报 `E6-2` / `E8-7` | 本 cell 放置过该层负片即报 `E8-4`（与负片是否为空无关）；否则原样写出 | 拐角轮廓未定义，计入外框时报 `E8-9` |
+| **P1 (negative absolute width)** | `path_rec` with `width < 0` (unscaled by parent `MAG`) | Reports `E6-2` / `E8-7` | Reports `E8-4` if any negative layer on this layer was placed in the current cell (regardless of whether the negative region is empty); otherwise written out verbatim | No well-defined outline; reports `E8-9` when included in a bounding box |
+| **P2 (non-negative round-ended)** | `pathtype == 1` and `width >= 0` (single- or multi-segment) | Reports `E6-2` / `E8-7` | Reports `E8-4` if any negative layer on this layer was placed in the current cell (regardless of whether the negative region is empty); otherwise written out verbatim | Empty contribution if all points coincide and `width == 0`; otherwise take the exact bounding box $(\min_i x_i - h,\, \min_i y_i - h,\, \max_i x_i + h,\, \max_i y_i + h)$ of the Minkowski sum of the polyline with a disk of radius $h = \text{width}/2$, rounded outward to `GRID` |
+| **P3 (square-ended zero-width or degenerate single-point)** | `pathtype ∈ {0, 2, 4}`, `width >= 0`, and either `width == 0` or only 1 point remains after removing consecutive duplicate points | Returns empty region `∅` (legal on `.neg`, empty contribution) | Does not intersect in interior; written out verbatim as `PATH` retaining original `pts` | Empty contribution (does not expand bounding box; does not report `E8-9`) |
+| **P4 (square-ended single-segment exhausted by negative extensions)** | For a non-P1–P3 path, after merging adjacent codirectional collinear segments (cross product `0` and dot product $> 0$, for computation only without altering native `XY`) into $s_1, \dots, s_m$ ($m \ge 1$) and obtaining effective extensions $(e_b, e_e)$ per 6.2.4: $m = 1$, $e_b + e_e < 0$, and $(e_b + e_e)^2 \ge \Delta x^2 + \Delta y^2$ (exact rational comparison, both axis-aligned and diagonal) | Returns empty region `∅` (legal on `.neg`, empty contribution) | Does not intersect in interior; written out verbatim as `PATH` retaining original fields | Empty contribution (does not expand bounding box; does not report `E8-9`) |
+| **P5 (square-ended exactly regionalizable)** | After merging codirectional collinear segments, either every segment is axis-aligned (horizontal or vertical, any $m \ge 1$), or $m = 1$ is non-axis-aligned and $s = \Delta x^2 + \Delta y^2$ is the square of a rational number ($L = \sqrt{s} \in \mathbb{Q}$) | For axis-aligned paths, take the regularized union of per-segment rectangles using effective segment end extensions $(e_{i,0}, e_{i,1})$ ($e_b$ at start, $e_e$ at end of last segment, $h$ at both sides of internal bends; segments with tangential length $\le 0$ contribute nothing); for a Pythagorean single segment, compute the exact tilted rectangle, returning `Region` (legal on `.neg`) | When intersecting $N_{\text{neg}}$ in interior, ordinary `path` is clipped and output as `BOUNDARY`, whereas `path_rec` reports `E8-4`; when not intersecting in interior, both are written out verbatim | Exact bounding rectangle (empty contribution if region is empty), rounded outward to `GRID` |
+| **P6 (square-ended single-segment irrational diagonal)** | After merging codirectional collinear segments, $m = 1$, non-axis-aligned, $\sqrt{s} \notin \mathbb{Q}$, and not exhausted (not P4) | Reports `E6-2` / `E8-7` | Uses exact quadratic-radical separating axes to test interior intersection between true outline and $N_{\text{neg}}$: reports `E8-5` if intersecting, otherwise written out verbatim | Each coordinate of the four corners has exact algebraic form $c = r + v / \sqrt{s}$; compute upper and lower grid bounds of the four corners via exact rational sign comparison (setting $t = k \cdot \text{GRID} - r$ and comparing $v^2$ against $t^2 s$ when of the same sign), take their envelope, and round outward to `GRID` (expanding by strictly less than one `GRID` per side) |
+| **P7 (square-ended multi-segment non-axis-aligned)** | After merging codirectional collinear segments, $m \ge 2$ and at least one segment is non-axis-aligned (corner miter undefined) | Reports `E6-2` / `E8-7` | Reports `E8-4` if any negative layer on this layer was placed in the current cell (regardless of whether the negative region is empty); otherwise written out verbatim | Corner outline undefined; reports `E8-9` when included in a bounding box |
 
-6.2.6 **文字（`text`）**：`text(pos, string)` 由位置点 `pos = (x, y)`（即文字的注册点）与字符串 `string` 构造。显式传入的 `string` 不得含 NUL 字符，按 UTF-8 编码并偶数填充后不得超过单条 GDS 记录载荷上限 `65530` 字节（第 10 章 10.4.3）；违反任一项在构造处报 `E6-6`，诊断须分别说明是含非法字符还是超长，超长时给出实际字节长度（写出阶段才发现的 GDS 字符串字段错误仍报 `E10-6`）。文字没有面积，不是区域，不能转为区域或参与区域布尔运算、面积查询与测量（报 `E6-4`）。文字放置后是所在层上的普通标签：同 cell 同编号负片的内部覆盖其注册点时，该标签在 cell 结束时被删除（第 8 章 8.3.6）。
+6.2.6 **Text (`text`)**: `text(pos, string, *, height=None, angle=None, align=None, reflect=False)` is constructed from a position point `pos = (x, y)` (the registration point of the text), a string `string`, and four optional keyword-only parameters (`pos` and `string` may be passed positionally or by keyword; passing more than 2 positional arguments reports `E3-8`):
 
-6.2.7 **GDS 记录级构造（与第 10 章共用）**：为逐元素无损表达 GDSII Release 6.0 支持表（第 10 章 10.6 节）内的全部图形与文字元素字段，语言提供五个记录级构造函数（与第 10 章 10.3 节字段一一对应）：
+- **`string`**: an explicitly passed `string` must be of type `string` (otherwise `E2-2`), must not contain NUL characters, and after UTF-8 encoding and even-byte padding must not exceed the single-GDS-record payload limit of `65530` bytes (Chapter 10, 10.4.3); violating either constraint reports `E6-6` at construction time, and the diagnostic must distinguish between illegal characters and excessive length, reporting the actual byte length when overlong (GDS string-field errors discovered only at output time still report `E10-6`);
+- **`height`**: `None` or a positive exact rational number (accepts `int` or `num`, promoted and stored as `num`, in μm; non-numeric values or `bool` report `E2-2`); `height <= 0` reports `E6-3`, values not exactly representable as a normalized GDS `REAL8` report `E6-6`, and non-`None` values are written out as GDS `MAG`;
+- **`angle`**: `None` or an exact rational number (accepts `int` or `num`, in degrees; non-numeric values or `bool` report `E2-2`), normalized at construction time via $\theta \bmod 360 \in [0, 360)$—if the normalized result cannot be represented exactly as a normalized GDS `REAL8`, `E6-6` is reported; **when the normalized result is `0`, it is uniformly canonicalized to `None`** (so no redundant `ANGLE 0.0` record is written), and when nonzero it is stored as `num` and written out as GDS `ANGLE`;
+- **`align`**: `None` or one of the 9-point alignment enumeration strings (non-`string` reports `E2-2`; strings outside the 9 values below report `E6-3`), mapped to GDS `PRESENTATION` via `(vertical_bits << 2) | horizontal_bits` (with font bits fixed to Font 0): `"tl" -> 0x0000`, `"tc" -> 0x0001`, `"tr" -> 0x0002`, `"ml" -> 0x0004`, `"mc" -> 0x0005`, `"mr" -> 0x0006`, `"bl" -> 0x0008`, `"bc" -> 0x0009`, `"br" -> 0x000a`;
+- **`reflect`**: `bool` (default `False`; passing `None` is equivalent to `False`, any other non-`bool` reports `E2-2`); when `True`, sets the GDS `STRANS` reflection bit `0x8000` (a `STRANS` record is written whenever `reflect == True`, `height is not None`, or `angle is not None`);
+- **Byte-for-byte default compatibility**: when all four optional parameters are in their default state (`height=None`, `angle=None` or `0`, `align=None`, `reflect=False`, called an ordinary unstyled `Text`), the emitted GDS `TEXT` element omits all `PRESENTATION`, `STRANS`, `MAG`, and `ANGLE` records.
 
-- `boundary_rec(pts, elflags=None, plex=None, props=None)`：`pts` 为显式闭合 `XY` 顶点序列（`4 <= len(pts) <= 8191` 且 `pts[0] == pts[-1]`，否则报 `E6-6`），原样保留起点、绕向、重复点与共线点；
-- `box_rec(pts, elflags=None, plex=None, props=None)`：构造 GDS `BOX` 元素（`len(pts) == 5` 且 `pts[0] == pts[-1]`，四条边依次交替为水平与竖直且长度均非零，即按边依次走的正面积轴对齐矩形，否则报 `E6-6`）；`BOX` 在 0.1 中**仅透传**——不转为区域（报 `E6-4`）、不进入面积回读、不受同层负片影响且不可放置到 `.neg` 层（报 `E8-7`），原样写出为 GDS `BOX`（与第 8 章 8.3.5–8.3.6 同步）；
-- `node_rec(pts, elflags=None, plex=None, props=None)`：构造 GDS `NODE` 元素（`1 <= len(pts) <= 50`，否则报 `E6-6`），仅透传、原样写出，不参与区域运算（`E6-4`）、回读、负片、外框与检查；
-- `path_rec(pts, width=None, pathtype=None, bgnext=None, endext=None, elflags=None, plex=None, props=None)`：`2 <= len(pts) <= 8191`（否则报 `E6-6`）；`width` 可省略（几何缺省视为 `0`，原样写出时保留省略），且允许为**有符号**精确有理数（对应 32 位有符号 GDS `WIDTH`，负值表示不受父引用 `MAG` 缩放的绝对宽度，原样写出保留负值，归入 6.2.5 类别 P1）；`pathtype` 可省略（默认 `0`，否则限于 `{0, 1, 2, 4}`）；`bgnext`/`endext` 仅可在 `pathtype == 4` 时提供；
-- `text_rec(pos, string, presentation=None, pathtype=None, width=None, reflect=False, abs_mag=False, abs_angle=False, mag=None, angle=None, elflags=None, plex=None, props=None)`：`string` 可为 `string`（UTF-8 无 NUL 字节）或原始 `bytes`（排除不可逆的非空偶长尾零字节串，见第 10 章 10.4.3；上限为单条 GDS 记录载荷 `65530` 字节）；`pathtype` 可省略，否则限于 `{0, 1, 2, 4}`；显式支持全部三个 `STRANS` 位掩码（`reflect` 对应 `0x8000`、`abs_mag` 对应 `0x0004`、`abs_angle` 对应 `0x0002`，第 10 章 10.6.2）；`presentation` 须符合 `0x003F` 有效位掩码（保留位 `0xFFC0` 须为 0）；`mag`（$> 0$）与 `angle` 须为正规 `REAL8` 可精确表示的有理数（第 10 章 10.3.8）；`width` 可省略且允许负绝对宽度。
+Text has no area, is not a region, and cannot be converted to a region or participate in region Boolean operations, area queries, or distance measurements (reporting `E6-4`). Once placed, text is an ordinary label on its layer: if the interior of a negative layer with the same layer number in the same cell covers its registration point, the label is deleted at cell completion (Chapter 8, 8.3.6).
 
-上述五个记录级构造的 `elflags` 须符合有效位掩码 `0x0003`（`0x0001` 模板数据、`0x0002` 外部数据，保留位 `0xFFFC` 须为 0，第 10 章 10.6.2）；`props` 参数均为 `(attr, val)` 有序序列，须在构造时校验：`attr` 为 16 位无符号整数 `0..65535` 且**同一元素内属性号不得重复**，`val` 为无 NUL 的 `string` 或合法原始 `bytes`（遵循第 10 章 10.4.3 的尾零可逆规则），单条 `PROPVALUE` 偶数填充后不超过单条 GDS 记录载荷上限 `65530` 字节（按第 10 章 10.6.3 放宽至记录本身上限，不设 128/512 字节元素总量限制），违反任一项报 `E6-6`。若记录级图形在构造时已携带 `props`，则对其调用 `place(..., props=...)` 时不得再次传入 `props`（第 8 章 8.1.2、`E8-10`）。记录级构造的字段类型不对（例如 `pts` 不是点序列、`elflags` 不是整数）报 `E2-2`，类型对而取值非法报 `E6-6`。
+6.2.7 **GDS Record-Level Shapes (Shared with Chapter 10)**: To express losslessly, element by element, every shape and text element field within the GDSII Release 6.0 support table (Chapter 10, Section 10.6), the language provides five record-level constructors (corresponding one-to-one with the fields in Chapter 10, Section 10.3):
 
-6.2.8 **基本图形与记录级构造的字符级规范文字写法（`str` 与 `repr`）**：基本图形与记录级构造在程序内调用 `str(g)` 或 `repr(g)` 时，二者返回完全相同的字符级模板字符串；其中所有坐标与数值按第 2 章 2.3.2 格式化（写得尽输出最短定点十进制，写不尽输出最简分数 `p/q`），`string`、`bytes` 与 `props` 列表均按第 2 章 2.3.4 的 `repr()` 逐字符规则格式化；`props` 不论构造时以元组还是列表传入，一律写成列表形式，例如 `props=[(1, "a")]`：
+- `boundary_rec(pts, elflags=None, plex=None, props=None)`: `pts` is an explicitly closed `XY` vertex sequence (`4 <= len(pts) <= 8191` and `pts[0] == pts[-1]`, otherwise `E6-6`), preserving verbatim the starting point, winding direction, duplicate points, and collinear points;
+- `box_rec(pts, elflags=None, plex=None, props=None)`: constructs a GDS `BOX` element (`len(pts) == 5` and `pts[0] == pts[-1]`, with the four edges alternating between horizontal and vertical and all having nonzero length—that is, a positive-area axis-aligned rectangle traversed sequentially along its edges—otherwise `E6-6`); `BOX` is **pass-through only** in 0.2—it cannot be converted to a region (reports `E6-4`), does not enter area readback, is unaffected by same-layer negative layers, cannot be placed onto a `.neg` layer (reports `E8-7`), and is written out verbatim as a GDS `BOX` (synchronized with Chapter 8, 8.3.5–8.3.6);
+- `node_rec(pts, elflags=None, plex=None, props=None)`: constructs a GDS `NODE` element (`1 <= len(pts) <= 50`, otherwise `E6-6`), pass-through only and written out verbatim, not participating in region operations (`E6-4`), readback, negative layers, bounding boxes, or checking;
+- `path_rec(pts, width=None, pathtype=None, bgnext=None, endext=None, elflags=None, plex=None, props=None)`: `2 <= len(pts) <= 8191` (otherwise `E6-6`); `width` may be omitted (treated geometrically as `0` by default, while preserving omission on verbatim output) and may be a **signed** exact rational number (corresponding to 32-bit signed GDS `WIDTH`, where negative values denote an absolute width unscaled by parent reference `MAG`, preserved as negative on verbatim output and classified into category P1 of 6.2.5); `pathtype` may be omitted (default `0`, otherwise restricted to `{0, 1, 2, 4}`); `bgnext`/`endext` may be provided only when `pathtype == 4`;
+- `text_rec(pos, string, presentation=None, pathtype=None, width=None, reflect=False, abs_mag=False, abs_angle=False, mag=None, angle=None, elflags=None, plex=None, props=None)`: `string` may be a `string` (UTF-8 without NUL bytes) or raw `bytes` (excluding non-reversible non-empty even-length trailing-zero byte strings; see Chapter 10, 10.4.3; upper limit is the single-GDS-record payload limit of `65530` bytes); `pathtype` may be omitted, otherwise restricted to `{0, 1, 2, 4}`; explicitly supports all three `STRANS` bitmasks (`reflect` for `0x8000`, `abs_mag` for `0x0004`, `abs_angle` for `0x0002`, Chapter 10, 10.6.2); `presentation` must conform to the valid bitmask `0x003F` (reserved bits `0xFFC0` must be 0); `mag` ($> 0$) and `angle` must be rational numbers exactly representable as normalized `REAL8` (Chapter 10, 10.3.8); `width` may be omitted and permits negative absolute widths.
 
-- `Box`：`box((xmin, ymin), (xmax, ymax))`；
-- `Polygon`：`polygon([(x0, y0), (x1, y1), ...])`（按内部保留的去哨兵顶点顺序；若内部顶点序列的末点等于首点，打印出的构造参数列表必须在末尾再补一个闭合哨兵点（与首点相同），以抵消 6.2.2 构造器剥去一个尾哨兵的行为，确保 `polygon(...)` 读回后与原值按第 2 章 2.5.4 构造字段相等，且无负片时写出的 GDS `XY` 序列完全相同）；
-- `Path`：`path([(x0, y0), ...], width=w, pathtype=t)`（仅当 `pathtype == 4` 时追加 `, bgnext=b, endext=e`）；
-- `Text`：`text((x, y), <repr(string)>)`；
-- `boundary_rec`：`boundary_rec([(x0, y0), ...][, elflags=<e>][, plex=<p>][, props=<repr(props)>])`；
-- `box_rec`：`box_rec([(x0, y0), ...][, elflags=<e>][, plex=<p>][, props=<repr(props)>])`；
-- `node_rec`：`node_rec([(x0, y0), ...][, elflags=<e>][, plex=<p>][, props=<repr(props)>])`；
-- `path_rec`：`path_rec([(x0, y0), ...][, width=<w>][, pathtype=<t>][, bgnext=<b>][, endext=<e>][, elflags=<ef>][, plex=<p>][, props=<repr(props)>])`；
-- `text_rec`：`text_rec((x, y), <repr(string)>[, presentation=<pr>][, pathtype=<t>][, width=<w>][, reflect=True][, abs_mag=True][, abs_angle=True][, mag=<m>][, angle=<a>][, elflags=<ef>][, plex=<p>][, props=<repr(props)>])`（两个必需位置参数 `pos`、`string` 恒在前，随后严格按上述次序仅输出非 `None` 且非 `False` 的可选关键字字段）。
+For all five record-level constructors above, `elflags` must conform to the valid bitmask `0x0003` (`0x0001` template data, `0x0002` external data; reserved bits `0xFFFC` must be 0, Chapter 10, 10.6.2); `props` is an ordered sequence of `(attr, val)` pairs validated at construction time: `attr` must be a 16-bit unsigned integer `0..65535` and **property attribute numbers must not repeat within the same element**, `val` must be a NUL-free `string` or valid raw `bytes` (following the trailing-zero reversibility rule of Chapter 10, 10.4.3), and each `PROPVALUE` after even-byte padding must not exceed the single-GDS-record payload limit of `65530` bytes (relaxed per Chapter 10, 10.6.3 to the record limit itself without imposing 128/512-byte per-element total limits); violating any of these reports `E6-6`. If a record-level shape already carries `props` at construction time, `place(..., props=...)` must not pass `props` again on it (Chapter 8, 8.1.2, `E8-10`). Wrong field types in record-level constructors (for example, `pts` not being a point sequence or `elflags` not being an integer) report `E2-2`; valid types with illegal values report `E6-6`.
 
-示例：基本图形构造与规范文字写法（一律使用纯数，单位约定 μm）：
+6.2.8 **Character-Level Canonical Textual Representation (`str` and `repr`) of Basic Shapes and Record-Level Shapes**: When `str(g)` or `repr(g)` is called on a basic shape or record-level shape inside a program, both return the exact same character-level template string, in which all coordinates and numeric values are formatted per Chapter 2, 2.3.2 (terminating decimals as shortest fixed-point decimal; non-terminating rationals as reduced fraction `p/q`), and `string`, `bytes`, and `props` lists are formatted per the character-by-character `repr()` rules of Chapter 2, 2.3.4; `props` is always formatted as a list regardless of whether a tuple or list was passed at construction, e.g. `props=[(1, "a")]`:
+
+- `Box`: `box((xmin, ymin), (xmax, ymax))`;
+- `Polygon`: `polygon([(x0, y0), (x1, y1), ...])` (in the internally retained sentinel-stripped vertex order; if the last point of the internal vertex sequence equals the first point, the printed constructor argument list must append one extra closing sentinel point equal to the first point at the end, offsetting the single trailing-sentinel stripping performed by the `polygon(...)` constructor in 6.2.2 so that evaluating the printed expression yields a value equal to the original by construction fields under Chapter 2, 2.5.4 and produces the identical GDS `XY` sequence in the absence of negative layers);
+- `Path`: `path([(x0, y0), ...], width=w, pathtype=t)` (appending `, bgnext=b, endext=e` only when `pathtype == 4`);
+- `Text`: `text((x, y), <repr(string)>[, height=<h>][, angle=<a>][, align="<al>"][, reflect=True])` (emitting only non-default fields in this fixed order; when `angle` normalizes to `0` it is stored as `None`, so `angle=0` is not emitted);
+- `boundary_rec`: `boundary_rec([(x0, y0), ...][, elflags=<e>][, plex=<p>][, props=<repr(props)>])`;
+- `box_rec`: `box_rec([(x0, y0), ...][, elflags=<e>][, plex=<p>][, props=<repr(props)>])`;
+- `node_rec`: `node_rec([(x0, y0), ...][, elflags=<e>][, plex=<p>][, props=<repr(props)>])`;
+- `path_rec`: `path_rec([(x0, y0), ...][, width=<w>][, pathtype=<t>][, bgnext=<b>][, endext=<e>][, elflags=<ef>][, plex=<p>][, props=<repr(props)>])`;
+- `text_rec`: `text_rec((x, y), <repr(string)>[, presentation=<pr>][, pathtype=<t>][, width=<w>][, reflect=True][, abs_mag=True][, abs_angle=True][, mag=<m>][, angle=<a>][, elflags=<ef>][, plex=<p>][, props=<repr(props)>])` (the two required positional arguments `pos` and `string` always come first, followed strictly in the order above by only those optional keyword fields that are neither `None` nor `False`).
+
+Example: Basic shape construction and canonical textual representations (always using pure numbers, in μm by convention):
 
 ```python
-b = box((0, 0), (10, 4))                         # 10 μm × 4 μm 矩形
-b_same = box((0, 0), (10 * um, 4 * um))          # 与 b 相同
-tri = polygon([(0, 0), (3, 0), (0, 2)])          # 保留构造顶点序列
+b = box((0, 0), (10, 4))                         # 10 μm × 4 μm rectangle
+b_same = box((0, 0), (10 * um, 4 * um))          # equal to b
+tri = polygon([(0, 0), (3, 0), (0, 2)])          # retains construction vertex sequence
 wire = path([(0, 0), (5, 0)], width=0.2, pathtype=2)
 lbl = text((1, 1), "INP")
 # str(b) == "box((0, 0), (10, 4))"
 # str(wire) == "path([(0, 0), (5, 0)], width=0.2, pathtype=2)"
 
 A, B, C = (0, 0), (1, 0), (0, 1)
-p_dup = polygon([A, B, C, A, A])                 # 按 6.2.2 仅在构造时剥去一个闭合哨兵，内部保留 [A, B, C, A]
-# p_dup.points == ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, 0.0))  # 4 点且坐标分量恒为 num
-# p_dup.moved(10, 0).points == ((10.0, 0.0), (11.0, 0.0), (10.0, 1.0), (10.0, 0.0))  # 变换后仍为 4 点，绝不二次剥离
+p_dup = polygon([A, B, C, A, A])                 # per 6.2.2 strips only one closing sentinel at construction, retaining [A, B, C, A] internally
+# p_dup.points == ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, 0.0))  # 4 points with coordinate components always of type num
+# p_dup.moved(10, 0).points == ((10.0, 0.0), (11.0, 0.0), (10.0, 1.0), (10.0, 0.0))  # still 4 points after transformation, never stripped a second time
 # repr(p_dup) == "polygon([(0, 0), (1, 0), (0, 1), (0, 0), (0, 0)])"
-# 读回后再剥去一个哨兵，内部仍为 [A, B, C, A]，与 p_dup 按 2.5.4 相等且写出 XY 均为 5 点
+# reading back strips one sentinel again, leaving [A, B, C, A] internally, equal to p_dup per 2.5.4 and writing 5 XY points
 p_spine = path([(0, 0), (0, 0), (2, 0), (0, 0)], width=0)
-# p_spine.points == ((0.0, 0.0), (0.0, 0.0), (2.0, 0.0), (0.0, 0.0))  # 原序逐点保留连续重合与闭合末点
+# p_spine.points == ((0.0, 0.0), (0.0, 0.0), (2.0, 0.0), (0.0, 0.0))  # retains consecutive duplicates and closing trailing point in original order
 ```
 
-## 6.3 区域、正则闭集与规范轮廓
+## 6.3 Regions, Regular Closed Sets, and Canonical Contours
 
-6.3.1 **正则闭集模型**：每个区域值代表实平面 $\mathbb{R}^2$ 上由有限个有理顶点闭合多边形之并经正则化操作 $\operatorname{reg}(S) = \operatorname{cl}(\operatorname{int}(S))$ 得到的正则闭集（即其内部的闭包）。区域的边界点属于区域；所有零面积退化部分（孤立点、一维悬边、内部零宽缝隙）在正则化后自动消去。空集 `∅` 是唯一的空区域。
+6.3.1 **Regular Closed-Set Model**: Each region value represents a regular closed set in the real plane $\mathbb{R}^2$ obtained by taking the union of finitely many closed polygons with rational vertices and applying the regularization operator $\operatorname{reg}(S) = \operatorname{cl}(\operatorname{int}(S))$ (the closure of its interior). Boundary points of a region belong to the region; all zero-area degenerate features (isolated points, one-dimensional dangling edges, and internal zero-width slits) vanish automatically under regularization. The empty set `∅` is the unique empty region.
 
-6.3.2 **点集相等与构造无关性**：两个区域 `r1` 与 `r2` 相等（`r1 == r2`）当且仅当它们表示相同的正则闭点集。区域不记忆自己由哪些基本图形或何种布尔运算次序产生；标准**不提供**“列出组成区域的内部多边形列表”之类的与切分方式相关的接口。
+6.3.2 **Point-Set Equality and Construction Independence**: Two regions `r1` and `r2` are equal (`r1 == r2`) if and only if they represent the exact same regular closed point set. A region retains no memory of which basic shapes or sequence of Boolean operations produced it; the specification **does not provide** any decomposition-dependent interface such as "listing the internal polygons comprising a region".
 
-6.3.3 **几何连通块定义**：设区域 $R$ 的拓扑内部 $\operatorname{int}(R)$ 分解为互不相交的非空开连通分量 $U_1, \dots, U_k$，则每个**几何连通块**定义为闭包 $C_i = \operatorname{cl}(U_i)$。由定义直接推出：
+6.3.3 **Definition of Geometric Connected Components**: Let the topological interior $\operatorname{int}(R)$ of a region $R$ decompose into pairwise disjoint non-empty open connected components $U_1, \dots, U_k$; then each **geometric connected component** is defined as the closure $C_i = \operatorname{cl}(U_i)$. It follows directly from this definition that:
 
-- 共享正长度公共边段的两块区域，其并的内部跨公共边连通，合并为**一个**几何连通块；
-- 仅在有限个孤立顶点（角点）处相接的两块区域，其并的内部在角点处不连通，仍为**两个**几何连通块。
+- Two regions sharing a common boundary segment of positive length have an interior union that is connected across that shared edge, merging into **one** geometric connected component;
+- Two regions touching only at finitely many isolated vertices (corners) have an interior union that is disconnected at those corners, remaining **two** geometric connected components.
 
-6.3.4 **规范轮廓（按几何连通块定义）**：对区域 $R$ 的每个几何连通块 $C$，其规范轮廓组 `(outer, holes)` 唯一定义如下：
+6.3.4 **Canonical Contours (Defined per Geometric Connected Component)**: For each geometric connected component $C$ of a region $R$, its canonical contour group `(outer, holes)` is uniquely defined as follows:
 
-1. **空地与洞**：$C$ 的**空地**是 $C$ 内部的补集 $E = \mathbb{R}^2 \setminus \operatorname{int}(C)$，它是闭集，含 $C$ 的边界。$E$ 恰有一个无界连通分量和有限个（$m \ge 0$）有界连通分量；每个有界连通分量是 $C$ 的一个**洞**。无界分量的边界构成 $C$ 唯一的**外轮廓** `outer`，每个洞的边界各自构成一条**洞轮廓** `hole`。$E$ 是闭集，两块空地只在一点相接也属于同一个连通分量。因此图形与空地的连通口径互为对偶：图形按点接触不连通（6.3.3），空地按点接触连通；洞就是与外部空地没有连通的空地。由此：
-   - 连通块自身在一点相碰（例如两端尖角相碰的 C 形）围出的区域经这一点与外部空地相连，不是洞，它的边界属于外轮廓；
-   - 洞的顶点碰到外轮廓时，这块空地经该点与外部相连，不是洞，它的边界同样属于外轮廓；
-   - 两个洞在一点角接时属于同一个洞，边界合成一条洞轮廓。
-2. **环的走法与自接触**：轮廓沿 $E$ 各连通分量的边界走，区域内部始终位于有向边的左侧。在多条边界边交汇的顶点处（连通块在该点自接触），按**内侧配对规则**连接：一条入边接上从该入边反方向射线起**顺时针**扫过区域内部扇区遇到的第一条出边，即每次只绕过该点处的一个图形尖角，不跨到另一个尖角。按此规则，每条环恰好是 $E$ 的一个连通分量的边界；同一条环可以多次经过同一个自接触点，该点在顶点序列中出现相应次数，这样的环是弱简单多边形（第 0 章 0.6.27）。例：两端尖角在点 $p$ 相碰的 C 形只有一条外轮廓，它沿外侧走到 $p$，绕进围出的区域走一圈，回到 $p$ 再沿外侧走完，$p$ 在序列中出现两次。T 形接触同样按此处理：自接触点在某一次经过时恰好共线（例如图形的一个尖角顶在自身另一部分的直边上），这次经过仍是一次出现，该点在轮廓中出现的次数等于环经过它的次数。
-3. **方向**：外轮廓的有向鞋带面积 $> 0$（逆时针），每条洞轮廓的有向鞋带面积 $< 0$（顺时针）。外轮廓经自接触点绕进的那一段沿顺时针走，这是第 2 项的直接结果。
-4. **顶点简化**：去除所有连续重复顶点与共线中间顶点（相邻有向边叉积为 `0` 且方向同向）。在序列中不相邻的重复顶点（自接触点）保留；去除共线中间顶点不适用于自接触点，自接触点的每次出现即使在该次经过时共线也保留（第 2 项）。
-5. **起点规范化**：将每条轮廓的顶点序列循环移位，使其首个顶点为该环上字典序最小的顶点（先比较 $x$ 坐标，再比较 $y$ 坐标）。该顶点在环上出现多次时，在这几种移位中取整个顶点序列字典序最小的一种。
-6. **洞排序**：同一连通块内的全部洞轮廓按各自规范顶点序列的字典序升序排列。
+1. **Exterior void and holes**: The **void** of $C$ is the complement of the interior of $C$, $E = \mathbb{R}^2 \setminus \operatorname{int}(C)$, which is a closed set containing the boundary of $C$. $E$ has exactly one unbounded connected component and finitely many ($m \ge 0$) bounded connected components; each bounded connected component is a **hole** of $C$. The boundary of the unbounded component forms the unique **outer contour** `outer` of $C$, and the boundary of each hole forms one **hole contour** `hole`. Because $E$ is closed, two void regions touching at even a single point belong to the same connected component of $E$. Thus connectivity for solid shapes and connectivity for void are mutually dual: shapes are disconnected across point contacts (6.3.3), whereas void is connected across point contacts; a hole is precisely a void region disconnected from the exterior void. Consequently:
+   - An area enclosed when a connected component touches itself at a single point (such as a C-shape whose two sharp tips touch) is connected to the exterior void through that point; it is not a hole, and its boundary belongs to the outer contour;
+   - When a vertex of a hole touches the outer contour, that void area connects to the exterior through that point; it is not a hole, and its boundary likewise belongs to the outer contour;
+   - When two holes touch corner-to-corner at a single point, they belong to the same hole, and their boundaries merge into a single hole contour.
+2. **Ring traversal and self-contact**: Contours trace the boundary of each connected component of $E$ so that the interior of the region always lies to the left of each directed edge. At a vertex where multiple boundary edges meet (a self-contact point of the connected component), edges are paired by the **interior pairing rule**: an incoming edge connects to the first outgoing edge encountered when sweeping **clockwise** from the reverse ray of that incoming edge across the interior sector of the region—that is, each pass turns around a single solid corner at that point without crossing over to another corner. Under this rule, each ring is the exact boundary of one connected component of $E$; a single ring may pass through the same self-contact point multiple times, with that point appearing the corresponding number of times in the vertex sequence, forming a weakly simple polygon (Chapter 0, 0.6.27). For example, a C-shape whose tips meet at point $p$ has a single outer contour that walks along the outside to $p$, loops around the enclosed pocket, returns to $p$, and finishes walking the outside, so $p$ appears twice in the sequence. A T-junction self-contact is handled identically: if a pass through a self-contact point happens to be collinear (for example, a sharp corner of the shape touching the straight edge of another part of itself), that pass still counts as an occurrence, and the number of times the point appears in the contour equals the number of times the ring passes through it.
+3. **Orientation**: The signed shoelace area of the outer contour is $> 0$ (counterclockwise), and the signed shoelace area of every hole contour is $< 0$ (clockwise). Any pocket of the outer contour entered via a self-contact point is traversed clockwise as a direct consequence of item 2.
+4. **Vertex simplification**: Remove all consecutive duplicate vertices and collinear intermediate vertices (where adjacent directed edges have cross product `0` and point in the same direction). Non-adjacent duplicate vertices in the sequence (self-contact points) are retained; collinear intermediate-vertex removal does not apply to self-contact points, so every occurrence of a self-contact point is retained even if collinear on that pass (item 2).
+5. **Starting-vertex canonicalization**: Cyclically shift each contour's vertex sequence so that its first vertex is the lexicographically smallest vertex on that ring (comparing $x$ first, then $y$). If that vertex appears multiple times on the ring, pick among those cyclic shifts the one that minimizes the entire vertex sequence lexicographically.
+6. **Hole ordering**: Sort all hole contours within the same connected component in ascending lexicographical order of their canonical vertex sequences.
 
-**点接触**：只在孤立点处相接的图形不合并为一个连通块，也不因这一点而相连（6.3.3）；空地则经孤立点相连（第 1 项）。几个连通块角对角相接、合围出的区域，对每个连通块而言都落在该块空地的无界分量内，不是其中任何一个连通块的洞；一个连通块自身在一点相碰围出的区域同样不是洞。填洞（6.4.7）都不填它们。连通提取、违例单元的拆分与豁免命中按同一规则处理（第 15 章；第 16 章 16.4.1、16.6.2）。
+**Point contact**: Shapes touching only at isolated points do not merge into a single connected component and are not connected through such points (6.3.3); void, by contrast, is connected through isolated points (item 1). When several connected components touch corner-to-corner and surround an area, for each component that area lies in the unbounded component of its void and is not a hole of any of those components; likewise, an area surrounded when a single connected component touches itself at a single point is not a hole. Hole filling (6.4.7) fills neither. Connectivity extraction, violation unit splitting, and waiver matching follow this exact same rule (Chapter 15; Chapter 16, 16.4.1 and 16.6.2).
 
-注：这与 Calibre 默认设置下的行为一致：角对角的两块不合并、不连通，找洞时找不到这样的洞。KLayout 默认把角对角相接的图形合并并视为连通；用 KLayout 交叉检查 Laylark 的结果时，须打开 `min_coherence`，两者才一致。连通块自身在一点相碰的 C 形按同一对偶处理。
+Note: This matches Calibre's default behavior: two corner-touching shapes neither merge nor connect, and hole-finding does not treat such enclosed pockets as holes. KLayout by default merges corner-touching shapes and treats them as connected; when cross-checking Laylark results in KLayout, `min_coherence` must be enabled so that both agree. A C-shape touching itself at a single point follows the same duality.
 
-6.3.5 **连通块规范排序**：区域 $R$ 的全部几何连通块按下列复合键升序排列：
+6.3.5 **Canonical Ordering of Connected Components**: All geometric connected components of a region $R$ are sorted in ascending order by the following composite key:
 
-1. 首先按连通块外框四元组 `(xmin, ymin, xmax, ymax)` 的字典序；
-2. 外框相同时，按其规范外轮廓顶点序列的字典序；
-3. 外轮廓相同时（如仅洞不同），按其规范洞轮廓序列元组的字典序。
+1. First, by lexicographical order of the component's bounding-box 4-tuple `(xmin, ymin, xmax, ymax)`;
+2. When bounding boxes are equal, by lexicographical order of its canonical outer contour vertex sequence;
+3. When outer contours are equal (e.g. differing only in holes), by lexicographical order of its tuple of canonical hole contour sequences.
 
-6.3.6 由 6.3.3–6.3.5 可知，区域的规范形式（按 6.3.5 排序的各连通块规范轮廓组之元组）完全且唯一地由区域的正则闭点集决定：两区域相等当且仅当其规范形式逐顶点完全相同。
+6.3.6 By 6.3.3–6.3.5, the canonical form of a region (the tuple of canonical contour groups of its connected components ordered per 6.3.5) is completely and uniquely determined by the region's regular closed point set: two regions are equal if and only if their canonical forms match vertex for vertex.
 
-6.3.7 **区域的规范文字写法（`str` 与 `repr`）**：对区域 `r` 调用 `str(r)` 或 `repr(r)` 均返回由其唯一规范形式（6.3.4–6.3.6）决定的固定字符串，格式为 `region([...])`：
+6.3.7 **Canonical Textual Representation (`str` and `repr`) of Regions**: Calling `str(r)` or `repr(r)` on a region `r` returns a fixed string uniquely determined by its canonical form (6.3.4–6.3.6), formatted as `region([...])`:
 
-- 空区域：`region([])`；
-- 非空区域：`region([([(x0, y0), ...], [[(hx0, hy0), ...], ...]), ...])`，外层列表按 6.3.5 的连通块规范顺序排列，每项为 `(外轮廓顶点列表, 洞轮廓顶点列表的列表)`，所有坐标按第 2 章 2.3.2 格式化（写不尽的有理数输出最简分数 `p/q`）。
+- Empty region: `region([])`;
+- Non-empty region: `region([([(x0, y0), ...], [[(hx0, hy0), ...], ...]), ...])`, where the outer list follows the canonical connected-component order of 6.3.5, each element is `(outer_contour_vertices, list_of_hole_contour_vertices)`, and all coordinates are formatted per Chapter 2, 2.3.2 (non-terminating rationals emitted as reduced fractions `p/q`).
 
-由于规范形式仅由点集唯一决定，任意两个点集相等的区域在所有合规实现上必定产出逐字符一致的 `str()` / `repr()`。
+Because the canonical form is uniquely determined by the point set alone, any two point-set-equal regions are guaranteed to produce character-for-character identical `str()` / `repr()` strings across all conforming implementations.
 
-**由轮廓组重建区域**：`region(components)` 接受上述写法中的列表。对每一项 `(outer, holes)`，把外轮廓与各洞轮廓合在一起，先按 6.2.3 做绕数检查（不合充要判据报 `E6-1`，不足 3 点的环报 `E6-3`），再按非零规则填充；各项的结果求并。不单独检查洞轮廓的绕向，例如洞轮廓与外轮廓同向时洞内绕数为 2，按 6.2.3 报 `E6-1`。
+**Reconstructing a region from contour groups**: `region(components)` accepts a list in the format above. For each item `(outer, holes)`, it combines the outer contour and all hole contours, first performs the winding-number check of 6.2.3 (reporting `E6-1` if the criterion fails, or `E6-3` if any ring has fewer than 3 points), and then fills according to the nonzero rule; the results across all items are unioned. Hole contour winding direction is not checked separately—for instance, if a hole contour winds in the same direction as its outer contour, the winding number inside the hole is 2, which reports `E6-1` under 6.2.3.
 
-示例：两相邻矩形合并为区域的规范文字写法：
+Example: Canonical textual representation of two adjacent rectangles merged into a region:
 
 ```python
 r = box((0, 0), (1, 2)) | box((1, 0), (2, 2))
 # str(r) == "region([([(0, 0), (2, 0), (2, 2), (0, 2)], [])])"
 ```
 
-## 6.4 区域运算、变换与扩缩
+## 6.4 Region Operations, Transformations, and Sizing
 
-6.4.1 **布尔运算**：对任意两个区域（或可转为精确有理区域的基本图形）`a`、`b`，提供下列二元正则集合运算，结果恒为有理顶点的 `Region`：
+6.4.1 **Boolean Operations**: For any two regions (or basic shapes convertible to exact rational regions) `a` and `b`, the following binary regularized set operations are provided, always yielding a `Region` with rational vertices:
 
-- 并（或）：`a | b` $= \operatorname{reg}(a \cup b)$；
-- 交（与）：`a & b` $= \operatorname{reg}(a \cap b)$；
-- 差：`a - b` $= \operatorname{reg}(a \setminus b)$。
+- Union (OR): `a | b` $= \operatorname{reg}(a \cup b)$;
+- Intersection (AND): `a & b` $= \operatorname{reg}(a \cap b)$;
+- Difference: `a - b` $= \operatorname{reg}(a \setminus b)$.
 
-6.4.2 **平移（`moved(dx, dy)`）**：将几何值中每个点 $(x, y)$ 精确映射为 $(x + dx, y + dy)$，其中 `dx`、`dy` 为精确有理数（单位 μm）。`moved` 是**保型刚体变换**：对 `Box`、`Polygon`、`Path`、`Text` 及全部记录级构造（`boundary_rec`、`box_rec`、`node_rec`、`path_rec`、`text_rec`）均**逐字段保留原类型、顶点顺序与全部构造/记录字段**（包括 `text_rec` 的原始 `angle` 及其缺省/负值表示，绝不对角度取模，不提前转换为 `Region`；例如将 `GRID = 1` 下宽为 1 的水平 `Path` 平移 `(2, 0)` 后仍是 `Path`，放置时按原生字段检查网格）；对 `Region` 则平移后保持正则闭集并重新按 6.3.5 规范化。
+6.4.2 **Translation (`moved(dx, dy)`)**: Maps every point $(x, y)$ in a geometry value exactly to $(x + dx, y + dy)$, where `dx` and `dy` are exact rational numbers (in μm). `moved` is a **type-preserving rigid transformation**: on `Box`, `Polygon`, `Path`, `Text`, and all record-level shapes (`boundary_rec`, `box_rec`, `node_rec`, `path_rec`, `text_rec`), it **preserves the original type, vertex order, and all construction/record fields field by field** (including the original `angle` of `text_rec` and its omitted/negative representation, never taking angles modulo 360 and never converting eagerly to `Region`; for example, translating a horizontal `Path` of width 1 by `(2, 0)` under `GRID = 1` remains a `Path`, checked against the grid by its native fields upon placement); on `Region`, translation preserves the regular closed set and re-canonicalizes per 6.3.5.
 
-6.4.3 **8 种正交姿态（`oriented(orient)`）**：姿态名遵循 GDS 变换约定——先按是否以 `M` 开头决定是否关于 $x$ 轴镜像 $(x, y) \mapsto (x, -y)$，再逆时针旋转 $90^\circ \times k$（即重复应用 $(x, y) \mapsto (-y, x)$ 共 $k$ 次）。8 种合法姿态名及其精确坐标映射如下（传入其他字符串报 `E6-3`）：
+6.4.3 **Eight Orthogonal Orientations (`oriented(orient)`)**: Orientation names follow the GDS transformation convention—first optionally reflecting across the $x$-axis via $(x, y) \mapsto (x, -y)$ according to whether the name starts with `M`, and then rotating counterclockwise by $90^\circ \times k$ (i.e. applying $(x, y) \mapsto (-y, x)$ $k$ times). The 8 valid orientation names and their exact coordinate mappings are as follows (passing any other string reports `E6-3`):
 
-| 姿态名 | 镜像（关于 $x$ 轴） | 逆时针旋转 | 坐标变换 $(x, y) \mapsto$ | 逆姿态 |
+| Orientation | Reflection (across $x$-axis) | Counterclockwise rotation | Coordinate mapping $(x, y) \mapsto$ | Inverse orientation |
 | --- | --- | --- | --- | --- |
-| `R0` | 否 | $0^\circ$ | $(x, y)$ | `R0` |
-| `R90` | 否 | $90^\circ$ | $(-y, x)$ | `R270` |
-| `R180` | 否 | $180^\circ$ | $(-x, -y)$ | `R180` |
-| `R270` | 否 | $270^\circ$ | $(y, -x)$ | `R90` |
-| `MX` | 是 | $0^\circ$ | $(x, -y)$ | `MX` |
-| `MXR90` | 是 | $90^\circ$ | $(y, x)$ | `MXR90` |
-| `MY` | 是 | $180^\circ$ | $(-x, y)$ | `MY` |
-| `MYR90` | 是 | $270^\circ$ | $(-y, -x)$ | `MYR90` |
+| `R0` | No | $0^\circ$ | $(x, y)$ | `R0` |
+| `R90` | No | $90^\circ$ | $(-y, x)$ | `R270` |
+| `R180` | No | $180^\circ$ | $(-x, -y)$ | `R180` |
+| `R270` | No | $270^\circ$ | $(y, -x)$ | `R90` |
+| `MX` | Yes | $0^\circ$ | $(x, -y)$ | `MX` |
+| `MXR90` | Yes | $90^\circ$ | $(y, x)$ | `MXR90` |
+| `MY` | Yes | $180^\circ$ | $(-x, y)$ | `MY` |
+| `MYR90` | Yes | $270^\circ$ | $(-y, -x)$ | `MYR90` |
 
-`oriented` 同样是**保型刚体变换**：
+`oriented` is likewise a **type-preserving rigid transformation**:
 
-- 对 `Box`：对四角点变换后重新规范化为 `Box`；
-- 对 `Polygon`、`Path`、`Text` 及 `boundary_rec`、`box_rec`、`node_rec`、`path_rec`：逐顶点/位置精确变换，保留原类型、顶点顺序及全部构造/记录字段（`width`、`pathtype`、`bgnext`、`endext`、`elflags`、`plex`、`props`；`Polygon.points` 与 `Path.points` 中的每个顶点同步按该刚体变换做 1:1 精确映射，仍为 `(num, num)` 元组，且**变换后绝不再次剥离 `Polygon.points` 尾点**）；
-- 对 `text_rec`：
-  - 当 `orient == "R0"`（恒等姿态）时，**逐字段原样保留** `text_rec` 的位置、`reflect`、`abs_mag`、`abs_angle`、`mag`、`angle`（包括负角度如 `-45`、极小正规 `REAL8` 如 `-2 ** -100` 及缺省省略状态）与其余全部记录字段，**绝不**对 `angle` 执行取模或重编码；
-  - 当 `orient != "R0"`（非恒等正交姿态 $O = R(\theta_O) M_x^{m_O} \neq I$）时，位置点按 $O$ 变换，且仅在此时按 $T_{\text{eff}} = O \circ T_{\text{text}}$ 计算新变换字段：若 `abs_angle == True`，保留 `abs_angle = True` 与原 `angle` 不变，更新 `reflect` 为 $m_O \oplus m_T$；若 `abs_angle == False`，令 $\theta_T = 0$（若 `angle is None`）或 `angle`，有效镜像为 $m_{\text{eff}} = m_O \oplus m_T$、规范有效角度代表值为 $\theta_{\text{eff}} = (\theta_O + (-1)^{m_O}\theta_T) \bmod 360 \in [0, 360)$（若该规范代表值不可精确表示为正规 `REAL8`，报 `E6-6`），新角度一律显式存为 `angle`：原先省略 `angle`、变换后为 0 时也存 `0`；其余字段（`mag`、`abs_mag`、`presentation`、`pathtype`、`width`、`elflags`、`plex`、`props`）原样保留；
-- 对 `Region`：变换后（镜像姿态翻转环绕向）重新按 6.3.4–6.3.5 规范化。
+- On `Box`: transforms the four corners and re-normalizes into a `Box`;
+- On `Polygon`, `Path`, and `boundary_rec`, `box_rec`, `node_rec`, `path_rec`: transforms vertices point by point exactly, preserving the original type, vertex order, and all construction/record fields (`width`, `pathtype`, `bgnext`, `endext`, `elflags`, `plex`, `props`; every vertex in `Polygon.points` and `Path.points` is mapped 1-to-1 by the exact rigid transformation as a `(num, num)` tuple, and **the trailing vertex of `Polygon.points` must never be stripped again after transformation**);
+- On `Text`: transforms the position point exactly by $O$, preserving `height` and `align` verbatim; when the `Text` is an ordinary unstyled text (`height is None`, `angle is None`, `align is None`, and `reflect == False`) or when `orient == "R0"`, `angle = None` and `reflect = False` remain unchanged; when the `Text` carries any non-default style field and `orient != "R0"` ($O = R(\theta_O) M_x^{m_O} \neq I$), composes in the dihedral group to update `reflect` to $m_O \oplus m_T$ and update the effective angle to $\theta_{\text{eff}} = (\theta_O + (-1)^{m_O}\theta_T) \bmod 360 \in [0, 360)$ (taking $\theta_T = 0$ when `angle is None`), **and uniformly canonicalizes back to `angle = None` whenever $\theta_{\text{eff}} == 0$** (thereby guaranteeing that `t.oriented("R90").to_local(0, 0, "R90") == t` and `t.oriented("MX").oriented("MX") == t` always hold with identical `repr`);
+- On `text_rec`:
+  - When `orient == "R0"` (identity orientation), **preserves field by field** the position, `reflect`, `abs_mag`, `abs_angle`, `mag`, `angle` (including negative angles such as `-45`, tiny normalized `REAL8` values such as `-2 ** -100`, and omitted default states), and all remaining record fields of `text_rec`, **never** taking `angle` modulo 360 or re-encoding it;
+  - When `orient != "R0"` (non-identity orthogonal orientation $O = R(\theta_O) M_x^{m_O} \neq I$), transforms the position point by $O$, and only in this case computes new transformation fields via $T_{\text{eff}} = O \circ T_{\text{text}}$: if `abs_angle == True`, retains `abs_angle = True` and the original `angle` unchanged while updating `reflect` to $m_O \oplus m_T$; if `abs_angle == False`, sets $\theta_T = 0$ (if `angle is None`) or `angle`, sets effective reflection to $m_{\text{eff}} = m_O \oplus m_T$, and sets the canonical effective angle representative to $\theta_{\text{eff}} = (\theta_O + (-1)^{m_O}\theta_T) \bmod 360 \in [0, 360)$ (reporting `E6-6` if this canonical representative is not exactly representable as a normalized `REAL8`), storing the new angle explicitly in `angle` (storing `0` even if `angle` was previously omitted and transforms to 0); all remaining fields (`mag`, `abs_mag`, `presentation`, `pathtype`, `width`, `elflags`, `plex`, `props`) are preserved verbatim;
+- On `Region`: transforms (with reflective orientations reversing ring winding) and re-canonicalizes per 6.3.4–6.3.5.
 
-6.4.4 **按放置逆变换换坐标（`to_local(x, y, orient="R0")`）**：设某子结构放置在父坐标系位置 $(x, y)$、正交姿态为 `orient`，其从子坐标 $p$ 到父坐标 $q$ 的正变换为 $q = O(p) + (x, y)$；则 `g.to_local(x, y, orient)` 等价于 `g.moved(-x, -y).oriented(O_inv)`，将父坐标系中的几何值 `g` 按精确逆变换 $p = O^{-1}(q - (x, y))$ 换算到该子结构的局部坐标系（其中 $O^{-1}$ 为 6.4.3 表中的逆姿态），并遵循 6.4.2–6.4.3 相同的保型规则。
+6.4.4 **Coordinate Change via Inverse Placement Transformation (`to_local(x, y, orient="R0")`)**: Suppose a child structure is placed at parent coordinates $(x, y)$ with orthogonal orientation `orient`, so its forward transformation from child coordinates $p$ to parent coordinates $q$ is $q = O(p) + (x, y)$; then `g.to_local(x, y, orient)` is equivalent to `g.moved(-x, -y).oriented(O_inv)`, transforming a geometry value `g` from the parent coordinate system into the child structure's local coordinate system via the exact inverse transformation $p = O^{-1}(q - (x, y))$ (where $O^{-1}$ is the inverse orientation from the table in 6.4.3), following the same type-preserving rules as 6.4.2–6.4.3.
 
-6.4.5 **按矩形的扩缩（`grow(dx, dy=None)`、`shrink(dx, dy=None)`）**：扩缩参数 `dx`、`dy` 都必须为非负精确有理数（为负报 `E6-5`）；`dy` 省略与显式传 `None` 相同，都等于 `dx`，此时与按边长 $2\,dx$ 的正方形扩缩相同。当 `dx == 0` 且 `dy == 0`，或区域为空时，返回原区域。令 $Q_{dx,dy} = [-dx, dx] \times [-dy, dy]$ 为中心在原点、宽 $2\,dx$、高 $2\,dy$ 的轴对齐闭矩形：
+6.4.5 **Rectangular Sizing (`grow(dx, dy=None)`, `shrink(dx, dy=None)`)**: Both sizing parameters `dx` and `dy` must be non-negative exact rational numbers (negative values report `E6-5`); omitting `dy` is identical to passing `None` explicitly, setting `dy` equal to `dx`, which coincides with sizing by a square of side length $2\,dx$. When `dx == 0` and `dy == 0`, or when the region is empty, the original region is returned. Let $Q_{dx,dy} = [-dx, dx] \times [-dy, dy]$ be the axis-aligned closed rectangle centered at the origin with width $2\,dx$ and height $2\,dy$:
 
-- **扩 `r.grow(dx, dy=None)`**：定义为 $r$ 与 $Q_{dx,dy}$ 的 Minkowski 和并正则化，$\operatorname{reg}(r \oplus Q_{dx,dy})$（等价于 $r$ 与 $r$ 每条规范边同 $Q_{dx,dy}$ 的 Minkowski 和之并）；角点保持矩形，所有输出顶点均为精确有理数；
-- **缩 `r.shrink(dx, dy=None)`**：定义为先对补集按同一矩形扩、再取补并正则化，$\operatorname{reg}(\mathbb{R}^2 \setminus ((\mathbb{R}^2 \setminus r) \oplus Q_{dx,dy}))$（等价于 $r$ 减去 $r$ 每条规范边同 $Q_{dx,dy}$ 的 Minkowski 和）；x 方向宽度 $\le 2\,dx$ 或 y 方向高度 $\le 2\,dy$ 的部分收缩后消失，洞扩大。
+- **Grow `r.grow(dx, dy=None)`**: defined as the regularized Minkowski sum of $r$ with $Q_{dx,dy}$, $\operatorname{reg}(r \oplus Q_{dx,dy})$ (equivalent to the union of $r$ with the Minkowski sums of every canonical edge of $r$ with $Q_{dx,dy}$); corners remain rectangular and all output vertices are exact rational numbers;
+- **Shrink `r.shrink(dx, dy=None)`**: defined by growing the complement by the same rectangle and taking the regularized complement, $\operatorname{reg}(\mathbb{R}^2 \setminus ((\mathbb{R}^2 \setminus r) \oplus Q_{dx,dy}))$ (equivalent to subtracting from $r$ the Minkowski sums of every canonical edge of $r$ with $Q_{dx,dy}$); features with $x$-width $\le 2\,dx$ or $y$-height $\le 2\,dy$ vanish after shrinking, and holes expand.
 
-`Polygon`、`Path`、`Region` 扩缩的结果都是 `Region`，例如 `polygon([(0, 0), (4, 0), (0, 2)]).grow(1)` 是 `Region`。
+Sizing a `Polygon`, `Path`, or `Region` always yields a `Region`; for example, `polygon([(0, 0), (4, 0), (0, 2)]).grow(1)` is a `Region`.
 
-**`Box` 保型**：在非退化的 `Box`（宽、高都大于 0）上调用，结果仍是 `Box`，点集与先转区域再扩缩相同，与 `moved` 的保型一致（6.4.2）：`b.grow(dx, dy)` 得 `box((b.x0 - dx, b.y0 - dy), (b.x1 + dx, b.y1 + dy))`，`b.shrink(dx, dy)` 得 `box((b.x0 + dx, b.y0 + dy), (b.x1 - dx, b.y1 - dy))`；`dx`、`dy` 都为 0 时返回原 `Box`。下列两种情形报 `E6-8`：
+**Type preservation on `Box`**: When called on a non-degenerate `Box` (both width and height strictly greater than 0), the result remains a `Box` whose point set equals that obtained by converting to a region first and then sizing, consistent with type preservation in `moved` (6.4.2): `b.grow(dx, dy)` yields `box((b.x0 - dx, b.y0 - dy), (b.x1 + dx, b.y1 + dy))`, and `b.shrink(dx, dy)` yields `box((b.x0 + dx, b.y0 + dy), (b.x1 - dx, b.y1 - dy))`; when both `dx` and `dy` are 0, the original `Box` is returned. The following two cases report `E6-8`:
 
-- `shrink` 后宽或高不大于 0，即 `b.width <= 2 * dx` 或 `b.height <= 2 * dy`（缩没了）；
-- 对零面积的 `Box`（6.2.1）调用 `grow` 或 `shrink`，不论 `dx`、`dy` 取值。按矩形算会得到有面积的矩形，按区域算却是空集，两种读法不一致。
+- After `shrink`, width or height is not strictly positive, i.e. `b.width <= 2 * dx` or `b.height <= 2 * dy` (shrunk to nothing);
+- Calling `grow` or `shrink` on a zero-area `Box` (6.2.1), regardless of the values of `dx` and `dy`—rectangle arithmetic would produce a positive-area rectangle whereas region semantics would produce the empty set, so the two readings disagree.
 
-允许缩没的地方先显式转为区域，写 `region(b).shrink(dx, dy)`，得到可能为空的 `Region`；零面积 `Box` 先转区域得空区域，扩缩后仍为空区域。语言不另设 `Box.enlarged`、`Box.hull` 之类的方法。例如 `box((0, 0), (4, 2)).grow(1, 0) == box((-1, 0), (5, 2))`，`box((0, 0), (4, 2)).shrink(1, 0) == box((1, 0), (3, 2))`；`box((0, 0), (4, 2)).shrink(2, 0)` 报 `E6-8`，`region(box((0, 0), (4, 2))).shrink(2, 0)` 是空区域。
+Where shrinking to empty is intended, convert explicitly to a region first by writing `region(b).shrink(dx, dy)`, yielding a possibly empty `Region`; converting a zero-area `Box` to a region first yields the empty region, which remains empty after sizing. The language does not define separate methods such as `Box.enlarged` or `Box.hull`. For example, `box((0, 0), (4, 2)).grow(1, 0) == box((-1, 0), (5, 2))` and `box((0, 0), (4, 2)).shrink(1, 0) == box((1, 0), (3, 2))`; `box((0, 0), (4, 2)).shrink(2, 0)` reports `E6-8`, whereas `region(box((0, 0), (4, 2))).shrink(2, 0)` is the empty region.
 
-错误次序：先把几何值转为区域（不能转的照旧报 `E6-1`、`E6-2`、`E6-4`），再检查 `dx`、`dy`（`E6-5`）。`Box` 不转区域，按同一思路先查几何值本身再查参数：先判零面积（`E6-8`），再检查 `dx`、`dy`（`E6-5`），最后判 `shrink` 是否缩没（`E6-8`）。
+Error ordering: first convert the geometry value to a region (reporting `E6-1`, `E6-2`, or `E6-4` as usual when not convertible), then validate `dx` and `dy` (`E6-5`). `Box` does not convert to a region, following the same principle of checking the receiver before parameters: first check for zero area (`E6-8`), then validate `dx` and `dy` (`E6-5`), and finally check whether `shrink` collapses the box (`E6-8`).
 
-注：在非轴对齐斜边上，按矩形扩 $(dx, dy)$ 使单位法向为 $(n_x, n_y)$ 的边沿法向移动 $dx\,|n_x| + dy\,|n_y|$（`dx == dy == d` 时为 $d(|n_x| + |n_y|)$，在 **45° 边**上为 $\sqrt{2}\,d$），与按半径 $d$ 欧氏圆盘扩缩的结果不同；此差别列入第 21 章差别清单。
+Note: Along a non-axis-aligned oblique edge with unit normal $(n_x, n_y)$, rectangular growth by $(dx, dy)$ shifts the edge along its normal by $dx\,|n_x| + dy\,|n_y|$ ($d(|n_x| + |n_y|)$ when `dx == dy == d`, which is $\sqrt{2}\,d$ on a **45° edge**), differing from sizing by a Euclidean disk of radius $d$; this difference is listed in Chapter 21.
 
-6.4.6 **无理结果运算与三角函数**：Laylark **不提供**三角函数（`sin`、`cos`、`tan` 等）。在 0.1 中，标准对开方提供带显式网格取整的内置函数：
+6.4.6 **Irrational-Result Operations and Trigonometric Functions**: Laylark **does not provide** trigonometric functions (`sin`, `cos`, `tan`, etc.). In 0.2, the specification provides built-in square-root functions with explicit grid rounding:
 
-- `sqrt_floor(x, grid=1)` 与 `sqrt_ceil(x, grid=1)`：要求 `x` 与 `grid` 为 `int` 或 `num`（否则报 `E2-2`），且 `x >= 0`、`grid > 0`（否则报 `E2-3`），通过精确有理平方比较分别返回满足 $k \cdot \text{grid} \le \sqrt{x} < (k + 1) \cdot \text{grid}$ 与 $(k - 1) \cdot \text{grid} < \sqrt{x} \le k \cdot \text{grid}$ 的唯一网格点 $k \cdot \text{grid}$（`x == 0` 均返回 `0`）。返回类型与第 2 章 2.2.8 `floor`/`ceil`/`round`/`trunc` 一致：**省略 `grid`（单参调用）时返回 `int`，显式给出 `grid`（含第 2 位置实参或 `grid=...`，即使 `grid=1`）时返回 `num`**。
+- `sqrt_floor(x, grid=1)` and `sqrt_ceil(x, grid=1)`: require `x` and `grid` to be `int` or `num` (otherwise `E2-2`) with `x >= 0` and `grid > 0` (otherwise `E2-3`), and use exact rational square comparisons to return the unique grid point $k \cdot \text{grid}$ satisfying $k \cdot \text{grid} \le \sqrt{x} < (k + 1) \cdot \text{grid}$ and $(k - 1) \cdot \text{grid} < \sqrt{x} \le k \cdot \text{grid}$, respectively (both return `0` when `x == 0`). Return types match `floor`/`ceil`/`round`/`trunc` in Chapter 2, 2.2.8: **omitting `grid` (single-argument call) returns `int`; explicitly supplying `grid` (whether as a second positional argument or `grid=...`, even when `grid=1`) returns `num`**.
 
-按欧氏圆盘距离的扩缩与将含无理轮廓的斜向路径离散化为有理区域的函数在 0.1 中**不提供**（留待后续版本；路径分类与全图形统一向外取整的外框规则见 6.2.5 与第 8 章 8.5 节）。
+Sizing by Euclidean disk distance and discretizing diagonal paths with irrational outlines into rational regions are **not provided** in 0.2 (reserved for future versions; see 6.2.5 and Chapter 8, Section 8.5 for path classification and uniform outward-rounded bounding-box rules).
 
-6.4.7 **填洞（`r.fill_holes()`）**：区域方法 `r.fill_holes()` 填充 `r` 的全部封闭孔洞并返回新的 `Region`：对 `r` 的每个几何连通块（6.3.3），取该连通块与它的全部洞（6.3.4 第 1 项）之并，即平面去掉该块空地无界分量的内部，结果为这些区域的正则并；空区域返回空区域。由定义直接推出：
+6.4.7 **Hole Filling (`r.fill_holes()`)**: The region method `r.fill_holes()` fills all enclosed holes of `r` and returns a new `Region`: for each geometric connected component of `r` (6.3.3), it takes the union of that connected component with all of its holes (6.3.4, item 1)—equivalently, the plane minus the interior of the unbounded component of that component's void—and returns the regularized union of these sets; an empty region returns the empty region. It follows directly from this definition that:
 
-- 落在某个洞内的其他连通块随该洞一并被填入结果；
-- 有缺口的环不构成洞（其中央与外部连通），填洞后不变；
-- 仅在孤立点处相接的几个连通块即使合围出一块区域，该区域也不是其中任何一个连通块的洞，不被填上；一个连通块自身在一点相碰（C 形）围出的区域同样不被填上（6.3.4“点接触”及其注：与 Calibre 默认行为一致，KLayout 交叉检查须打开 `min_coherence`）。
+- Other connected components lying inside a hole are absorbed into the result along with that hole;
+- A broken ring with a gap does not form a hole (its center is connected to the exterior) and remains unchanged under `fill_holes()`;
+- Several connected components touching only at isolated points, even if they surround a pocket, do not make that pocket a hole of any component, so it is not filled; an area enclosed when a single connected component touches itself at a single point (a C-shape) is likewise not filled (see "Point contact" and its Note in 6.3.4: consistent with Calibre's default behavior, whereas cross-checking in KLayout requires enabling `min_coherence`).
 
-结果是普通区域值，可继续求交、求并或求差，例如 `ring.fill_holes() & window` 得到填洞后落在窗口 `window` 内的部分（`ring`、`window` 均为 `Region`）。`fill_holes` 只计算几何值，不放置任何图形。第 16 章的选择条件与断言引用本条定义。
+The result is an ordinary region value that can participate in further intersections, unions, or differences—for example, `ring.fill_holes() & window` yields the portion of the hole-filled ring falling inside `window` (both `ring` and `window` being `Region` values). `fill_holes` computes a geometry value only and places no shapes. Selections and assertions in Chapter 16 reference this definition.
 
-## 6.5 点集查询与精确欧氏距离测量
+## 6.5 Point-Set Queries and Exact Euclidean Distance Measurement
 
-6.5.1 区域提供下列仅依赖于点集（与构造历史和切分无关）的基础查询：
+6.5.1 Regions provide the following fundamental queries depending solely on the point set (independent of construction history and polygon slicing):
 
-- `r.is_empty()`：区域为空集 `∅` 时返回 `True`，否则返回 `False`；
-- `r.area()`：返回精确有理面积（单位 μm²，运行时类型**恒为 `num`**），按有向鞋带公式计算为 $\text{area} = \frac{1}{2} \sum_{e} (x_i y_{i+1} - x_{i+1} y_i)$（遍历该区域全部规范外轮廓与规范洞轮廓的有向边 $e = ((x_i, y_i), (x_{i+1}, y_{i+1}))$，全部有向边的叉积和仅折半一次，外轮廓贡献为正、洞轮廓贡献为负）；空区域返回 `num(0)`；
-- `r.bbox()`：几何值自身的 `bbox()` 查询返回精确有理坐标的 **`Box` 几何值** `box((xmin, ymin), (xmax, ymax))`（具备 6.2.1 的全部只读字段 `.x0`/`.y0`/`.x1`/`.y1`/`.lower_left`/`.upper_right`/`.width`/`.height`/`.cx`/`.cy`/`.center`，且可直接传入 `place(...)` 或参与布尔/平移等几何运算；对非空区域为所有规范外轮廓顶点的精确极值，**不**按网格取整，以保持纯几何计算精度且与 `DBU`、`GRID` 无关；空区域返回 `None`）；仅当几何值的精确外框含无理坐标、无法表示为精确有理数时（即 6.2.5 路径分类表中的类别 P6：未耗尽的单段斜向无理长路径），才按 6.2.5 的精确根式比较向外取整到网格 `GRID` 后构造 `Box`，因此在模块加载阶段对这类路径求 `bbox()` 报 `E3-11`（第 3 章 3.1.9）（结构外框一律向外取整到网格 `GRID` 并返回 `Box` 的规则见第 8 章 8.5 节）。基本图形自身的 `bbox()` 保留本条语义，不经转区域：例如零宽矩形的 `bbox()` 返回该矩形本身，而它转为区域后（空区域）的 `bbox()` 返回 `None`（6.6.4）。各类基本图形与记录级构造的 `bbox()` 取法如下：`Text` 与 `text_rec` 返回位置处的零面积 `Box`；`Polygon`、`boundary_rec`、`box_rec` 与 `node_rec` 取全部顶点坐标的极值，零宽尖刺也计入（结构外框的取法不同，见第 8 章 8.5.2）；路径按 6.2.5 分类，P3、P4 返回 `None`，P1、P7 报 `E6-2`，其余类别取 6.2.5 外框一栏的精确外框（贡献为空时返回 `None`），只有 P6 如上向外取整。
+- `r.is_empty()`: returns `True` if the region is the empty set `∅`, and `False` otherwise;
+- `r.area()`: returns the exact rational area (in μm², runtime type **always `num`**), computed via the signed shoelace formula $\text{area} = \frac{1}{2} \sum_{e} (x_i y_{i+1} - x_{i+1} y_i)$ (summing over all directed edges $e = ((x_i, y_i), (x_{i+1}, y_{i+1}))$ of all canonical outer contours and canonical hole contours of the region, halving the total cross-product sum once, with outer contours contributing positively and hole contours contributing negatively); an empty region returns `num(0)`;
+- `r.bbox()`: a geometry value's own `bbox()` query returns a **`Box` geometry value** with exact rational coordinates, `box((xmin, ymin), (xmax, ymax))` (equipped with all read-only attributes `.x0`/`.y0`/`.x1`/`.y1`/`.lower_left`/`.upper_right`/`.width`/`.height`/`.cx`/`.cy`/`.center` from 6.2.1, directly passable to `place(...)` or usable in Boolean/translation geometry operations; for a non-empty region it is the exact extrema over all canonical outer-contour vertices, **without** grid rounding, preserving pure geometric precision independent of `DBU` and `GRID`; an empty region returns `None`); only when a geometry value's exact bounding box has irrational coordinates that cannot be represented as exact rationals (namely category P6 in the path classification table of 6.2.5: an unexhausted single-segment diagonal path of irrational length) does it round outward to `GRID` via the exact radical comparison of 6.2.5 before constructing the `Box`, so calling `bbox()` on such a path during the module loading phase reports `E3-11` (Chapter 3, 3.1.9) (for structure bounding boxes, which always round outward to `GRID` and return a `Box`, see Chapter 8, Section 8.5). A basic shape's own `bbox()` preserves this native semantics without converting to a region: for instance, `bbox()` on a zero-width rectangle returns that rectangle itself, whereas `bbox()` after converting it to a region (empty region) returns `None` (6.6.4). For each basic shape and record-level shape, `bbox()` is computed as follows: `Text` and `text_rec` return a zero-area `Box` at their position; `Polygon`, `boundary_rec`, `box_rec`, and `node_rec` take the coordinate extrema over all vertices, including zero-width spikes (structure bounding boxes differ; see Chapter 8, 8.5.2); paths follow the 6.2.5 classification: P3 and P4 return `None`, P1 and P7 report `E6-2`, and the remaining categories take the exact bounding box from the bounding-box column of 6.2.5 (returning `None` when the contribution is empty), with only P6 rounding outward to `GRID` as above.
 
-示例：几何值 `bbox()` 返回精确有理 `Box`，不随网格取整（假设 `GRID = 1`）：
+Example: Geometry value `bbox()` returns an exact rational `Box` without grid rounding (assuming `GRID = 1`):
 
 ```python
 r = box((1 / 2, 1 / 2), (3 / 2, 3 / 2)) | box((1 / 2, 1 / 2), (3 / 2, 3 / 2))
-# r.bbox() == box((1 / 2, 1 / 2), (3 / 2, 3 / 2))（精确有理 Box，不向外取整为 box((0, 0), (2, 2))）
+# r.bbox() == box((1 / 2, 1 / 2), (3 / 2, 3 / 2)) (exact rational Box, not rounded outward to box((0, 0), (2, 2)))
 # r.bbox().width == 1, r.bbox().center == (1, 1)
 ```
 
-6.5.2 区域提供下列精确拓扑关系谓词（仅依赖于点集）：
+6.5.2 Regions provide the following exact topological-relation predicates (depending solely on point sets):
 
-- `r.contains_point(p)`：当且仅当点 $p = (x, y)$ 属于闭集 $r$（包括边界点）时返回 `True`；
-- `r.contains(other)`：当且仅当闭集 $other \subseteq r$（等价于 `(other - r).is_empty()`）时返回 `True`；空区域被任意区域包含；
-- `r.intersects(other)`：**内部相交**，当且仅当 `not (r & other).is_empty()` 时返回 `True`；仅共边或仅共点返回 `False`；
-- `r.touches(other)`：**相接**，当且仅当 `not r.intersects(other)` 且两区域边界闭线段集合共享至少一个公共点（共边或共点）时返回 `True`。
+- `r.contains_point(p)`: returns `True` if and only if point $p = (x, y)$ belongs to the closed set $r$ (including boundary points);
+- `r.contains(other)`: returns `True` if and only if the closed set $other \subseteq r$ (equivalent to `(other - r).is_empty()`); the empty region is contained in every region;
+- `r.intersects(other)`: **interior intersection**, returning `True` if and only if `not (r & other).is_empty()`; sharing only edges or isolated points returns `False`;
+- `r.touches(other)`: **touching**, returning `True` if and only if `not r.intersects(other)` and the closed boundary segment sets of the two regions share at least one common point (shared edge or shared vertex).
 
-6.5.3 **线段间的精确平方距离**：本节的测量方法（6.5.4–6.5.5）与包围量谓词（6.5.6）一律采用欧氏度量，以规范轮廓（6.3.4）有向边段之间的精确有理平方距离为基础，不经方形扩缩：
+6.5.3 **Exact Squared Distance Between Line Segments**: The measurement methods (6.5.4–6.5.5) and enclosure predicate (6.5.6) in this section uniformly use the Euclidean metric, grounded in the exact rational squared distance between directed edge segments of canonical contours (6.3.4) rather than square sizing:
 
-- 设闭线段 $e_1 = \overline{a_1 b_1}$ 与 $e_2 = \overline{a_2 b_2}$ 的最小欧氏平方距离为 $d^2(e_1, e_2) = \min_{p \in e_1,\, q \in e_2} \|p - q\|_2^2 \in \mathbb{Q}_{\ge 0}$（若两闭线段相交则为 `0`，否则取四端点到对方闭线段最近点平方距离之最小者，全为有理数运算）。
+- Let the minimum Euclidean squared distance between closed segments $e_1 = \overline{a_1 b_1}$ and $e_2 = \overline{a_2 b_2}$ be $d^2(e_1, e_2) = \min_{p \in e_1,\, q \in e_2} \|p - q\|_2^2 \in \mathbb{Q}_{\ge 0}$ (`0` if the two closed segments intersect; otherwise the minimum of the four squared distances from each endpoint to its closest point on the other closed segment, computed purely in rational arithmetic).
 
-测量值本身是平方距离的算术平方根，可能是无理数；其精确性与取整规则见 6.5.7。
+The measured distance itself is the arithmetic square root of the squared distance, which may be irrational; its exactness and rounding rules are specified in 6.5.7.
 
-6.5.4 **两区域最小距离（`a.min_distance(b)`）**：返回区域 `a` 与 `b`（`b` 也可以是可转为区域的基本图形，6.6.4）两个闭点集之间的最小欧氏距离（单位 μm，纯数）：
+6.5.4 **Minimum Distance Between Two Regions (`a.min_distance(b)`)**: Returns the minimum Euclidean distance (in μm, pure number) between the two closed point sets of regions `a` and `b` (`b` may also be a basic shape convertible to a region, 6.6.4):
 
-- 若 `a` 或 `b` 为空，没有可测对象，返回 `None`（例如 `left.min_distance(empty)` 返回 `None`）；
-- 若 `a.intersects(b)` 或 `a.touches(b)`，实际测得距离为零，返回 `0`；
-- 否则精确测量值为 $\sqrt{D}$，其中 $D = \min d^2(e_1, e_2) > 0$，$e_1$ 遍历 `a` 的全部规范轮廓边，$e_2$ 遍历 `b` 的全部规范轮廓边；返回值按 6.5.7 确定。
+- If `a` or `b` is empty, there is nothing to measure, returning `None` (for example, `left.min_distance(empty)` returns `None`);
+- If `a.intersects(b)` or `a.touches(b)`, the measured distance is zero, returning `0`;
+- Otherwise the exact measured value is $\sqrt{D}$, where $D = \min d^2(e_1, e_2) > 0$ as $e_1$ ranges over all canonical contour edges of `a` and $e_2$ ranges over all canonical contour edges of `b`; the returned value is determined per 6.5.7.
 
-6.5.5 **区域的最小宽度与最小间隙（`r.min_width()`、`r.min_space()`）**：设区域 `r` 的规范轮廓有向边（内部在左侧）集合为 $E$。两条边 $e_1 = (a_1, b_1)$、$e_2 = (a_2, b_2)$（方向向量 $\vec{u}_i = b_i - a_i$）称为**内侧相向**（用于宽度判定），当且仅当同时满足：
+6.5.5 **Minimum Width and Minimum Space of a Region (`r.min_width()`, `r.min_space()`)**: Let $E$ be the set of directed canonical contour edges (with interior on the left) of region `r`. Two edges $e_1 = (a_1, b_1)$ and $e_2 = (a_2, b_2)$ (with direction vectors $\vec{u}_i = b_i - a_i$) are **inwardly opposing** (used for width measurement) if and only if both of the following hold:
 
-1. 方向向量点积 $\vec{u}_1 \cdot \vec{u}_2 < 0$（夹角严格大于 $90^\circ$）；
-2. $e_2$ 至少有一个端点严格位于 $e_1$ 左侧（$\max_{p \in \{a_2, b_2\}} \operatorname{cross}(a_1, b_1, p) > 0$），且 $e_1$ 至少有一个端点严格位于 $e_2$ 左侧（$\max_{q \in \{a_1, b_1\}} \operatorname{cross}(a_2, b_2, q) > 0$）。
+1. Direction-vector dot product $\vec{u}_1 \cdot \vec{u}_2 < 0$ (angle between them strictly greater than $90^\circ$);
+2. At least one endpoint of $e_2$ lies strictly to the left of $e_1$ ($\max_{p \in \{a_2, b_2\}} \operatorname{cross}(a_1, b_1, p) > 0$), and at least one endpoint of $e_1$ lies strictly to the left of $e_2$ ($\max_{q \in \{a_1, b_1\}} \operatorname{cross}(a_2, b_2, q) > 0$).
 
-两条边 $e_1$、$e_2$ 称为**外侧相向**（用于同一区域内凹口与连通块之间间隙的测量），当且仅当同时满足条件 1（$\vec{u}_1 \cdot \vec{u}_2 < 0$）以及：
+Two edges $e_1$ and $e_2$ are **outwardly opposing** (used to measure notches within a component and spaces between components of the same region) if and only if condition 1 ($\vec{u}_1 \cdot \vec{u}_2 < 0$) holds together with:
 
-- $e_2$ 至少有一个端点严格位于 $e_1$ 右侧（$\min_{p \in \{a_2, b_2\}} \operatorname{cross}(a_1, b_1, p) < 0$，等价于 $\max_{p \in \{a_2, b_2\}} (-\operatorname{cross}(a_1, b_1, p)) > 0$），且 $e_1$ 至少有一个端点严格位于 $e_2$ 右侧（$\min_{q \in \{a_1, b_1\}} \operatorname{cross}(a_2, b_2, q) < 0$）。
+- At least one endpoint of $e_2$ lies strictly to the right of $e_1$ ($\min_{p \in \{a_2, b_2\}} \operatorname{cross}(a_1, b_1, p) < 0$, equivalently $\max_{p \in \{a_2, b_2\}} (-\operatorname{cross}(a_1, b_1, p)) > 0$), and at least one endpoint of $e_1$ lies strictly to the right of $e_2$ ($\min_{q \in \{a_1, b_1\}} \operatorname{cross}(a_2, b_2, q) < 0$).
 
-`r.min_width()` 的精确测量值为全部内侧相向边对的 $\sqrt{\min d^2(e_1, e_2)}$；`r.min_space()` 的精确测量值为全部外侧相向边对（同一连通块的凹口以及不同连通块之间的间隙）的 $\sqrt{\min d^2(e_1, e_2)}$；返回值按 6.5.7 确定。对应边对集合为空时没有可测对象，返回 `None`：空区域的两项测量均返回 `None`；没有凹口或其他可测间隙的区域（例如单个矩形）调用 `min_space()` 返回 `None`。实际测得零时返回 `0`。
+The exact measured value of `r.min_width()` is $\sqrt{\min d^2(e_1, e_2)}$ over all inwardly opposing edge pairs; the exact measured value of `r.min_space()` is $\sqrt{\min d^2(e_1, e_2)}$ over all outwardly opposing edge pairs (covering both notches of the same connected component and spaces between distinct connected components); the returned value is determined per 6.5.7. When the corresponding set of edge pairs is empty, there is nothing to measure and `None` is returned: an empty region returns `None` for both measurements, and a region without notches or other measurable spaces (such as a single rectangle) returns `None` for `min_space()`. When the measured distance is zero, `0` is returned.
 
-注：几何类断言中的宽度与间距违例标记点集定义与遮挡处理属于第 16 章及附录 B，本章仅规定精确距离测量与包围量谓词。
+Note: Violation marker point-set definitions and shielding rules for width and spacing in geometric assertions belong to Chapter 16 and Appendix B; this chapter specifies only exact distance measurements and the enclosure predicate.
 
-6.5.6 **包围量（`encloses(a, b, d)`）**：给定区域 `a`、`b` 与阈值 `d`（须为非负精确有理数，否则报 `E6-5`），`a` 对 `b` 的包围量不少于 `d`，当且仅当 `a.contains(b)` 为真，且 `a` 的每条规范轮廓边与 `b` 的每条规范轮廓边之间的最小欧氏平方距离均满足 $d^2(e_1, e_2) \ge d^2$（若 `b` 为空则返回 `True`）。本谓词只比较有理平方距离，不产生无理数。
+6.5.6 **Enclosure (`encloses(a, b, d)`)**: Given regions `a` and `b` and threshold `d` (which must be a non-negative exact rational number, otherwise `E6-5`), `a` encloses `b` by at least `d` if and only if `a.contains(b)` is true and the minimum Euclidean squared distance between every canonical contour edge of `a` and every canonical contour edge of `b` satisfies $d^2(e_1, e_2) \ge d^2$ (returning `True` if `b` is empty). This predicate compares rational squared distances only and never produces irrational numbers.
 
-6.5.7 **测量值的精确性与网格取整**：三个测量方法的签名为 `a.min_distance(b, *, grid=None, rounding=None)`、`r.min_width(*, grid=None, rounding=None)` 与 `r.min_space(*, grid=None, rounding=None)`。设某次测量的精确值为 $v = \sqrt{D}$（$D \in \mathbb{Q}_{\ge 0}$，单位 μm），返回值规定如下：
+6.5.7 **Exactness and Grid Rounding of Measurements**: The signatures of the three measurement methods are `a.min_distance(b, *, grid=None, rounding=None)`, `r.min_width(*, grid=None, rounding=None)`, and `r.min_space(*, grid=None, rounding=None)`. Let the exact value of a measurement be $v = \sqrt{D}$ ($D \in \mathbb{Q}_{\ge 0}$, in μm); the return value is governed by:
 
-1. **保守模式（默认，第 0 章 0.4.3）且省略 `grid`**：返回数学上的精确值。$v$ 为有理数时原样返回，即使分母不是 10 的幂（例如 `1/3`）；$v$ 为无理数时报 `E6-7`；
-2. **显式同时给出 `grid` 与 `rounding`（两种模式相同）**：`grid` 须为正精确有理数，`rounding` 须为 `"floor"`、`"ceil"` 或 `"round"` 之一（不接受 `"trunc"`，第 2 章 2.2.8），否则报 `E6-5`；按第 2 章 2.2.8 同名取整函数的语义把精确值 $v$ 取整到 `grid` 的整数倍，返回该网格点的精确有理数。$v$ 为无理数时，所需比较均可只用精确有理平方比较完成（与 6.4.6 `sqrt_floor`/`sqrt_ceil` 相同）；
-3. **只给 `grid` 不给 `rounding`**：两种模式下都是调用错误（`E3-8`）。保守模式没有全局网格，只给 `rounding` 不给 `grid` 同样报 `E3-8`；
-4. **宽松模式（第 0 章 0.4.3）**：省略 `grid` 时，测量可以使用解释器的全局网格与取整方向，具体规则由实现定义并记入求值报告；只给 `rounding` 时沿用全局网格，并以该参数覆盖全局取整方向。调用处显式给出的参数总是优先于全局设置。例如全局网格为 `0.001`、向下取整时，测得 $\sqrt{2}$ μm 返回 `1.414`；配置为向上取整时返回 `1.415`。
+1. **Conservative mode (default, Chapter 0, 0.4.3) with `grid` omitted**: returns the mathematically exact value. When $v$ is rational, it is returned verbatim even if its denominator is not a power of 10 (e.g. `1/3`); when $v$ is irrational, `E6-7` is reported;
+2. **Both `grid` and `rounding` explicitly given (identical in both modes)**: `grid` must be a positive exact rational number and `rounding` must be one of `"floor"`, `"ceil"`, or `"round"` (`"trunc"` is not accepted, Chapter 2, 2.2.8), otherwise `E6-5` is reported; rounds the exact value $v$ to an integer multiple of `grid` following the semantics of the same-named rounding function in Chapter 2, 2.2.8, returning that grid point's exact rational number. When $v$ is irrational, all required comparisons can be performed purely with exact rational square comparisons (just like `sqrt_floor`/`sqrt_ceil` in 6.4.6);
+3. **`grid` given without `rounding`**: a call error (`E3-8`) in both modes. Conservative mode has no global measurement grid, so giving `rounding` without `grid` likewise reports `E3-8`;
+4. **Lenient mode (Chapter 0, 0.4.3)**: when `grid` is omitted, measurements may use the interpreter's global grid and rounding direction, whose exact rules are implementation-defined and recorded in the evaluation report; when only `rounding` is given, the global grid is used with that argument overriding the global rounding direction. Arguments explicitly passed at the call site always take precedence over global settings. For example, with a global grid of `0.001` and floor rounding, measuring $\sqrt{2}$ μm returns `1.414`; configured for ceiling rounding, it returns `1.415`.
 
-两种模式下，没有可测对象一律返回 `None`，有测量结果时（含实际测得零距离返回 `num(0)`）返回值运行时类型**恒为 `num`**，取整不改变这两条规则。比较一律使用方法实际返回的数值，例如 `left.min_distance(right) >= 2`；返回值为 `None` 时直接参与数值比较是类型错误（`E2-2`），需要时先用 `is None` 判断。
+In both modes, having nothing to measure always returns `None`, and whenever a measurement result exists (including zero measured distance returning `num(0)`) the return value's runtime type is **always `num`**; rounding alters neither rule. Comparisons always operate on the numeric value actually returned by the method, e.g. `left.min_distance(right) >= 2`; directly comparing a `None` return value numerically is a type error (`E2-2`), so callers should test `is None` first when needed.
 
-示例：距离测量（纯数，单位约定 μm）：
+Example: Distance measurements (pure numbers, in μm by convention):
 
 ```python
 left = box((0, 0), (1, 1))
@@ -290,36 +300,36 @@ right = box((3, 0), (4, 1))
 diag = box((2, 2), (3, 3))
 left.min_distance(right)                              # 2
 left.min_distance(right) >= 2                         # True
-left.min_distance(region())                           # None：没有可测对象
-left.min_distance(box((1, 0), (2, 1)))                # 0：两区域相接
-# left.min_distance(diag)                             # 精确值为 √2：保守模式省略 grid 报 E6-7
+left.min_distance(region())                           # None: nothing to measure
+left.min_distance(box((1, 0), (2, 1)))                # 0: two regions touch
+# left.min_distance(diag)                             # exact value is √2: omitting grid in conservative mode reports E6-7
 left.min_distance(diag, grid=0.001, rounding="floor") # 1.414
 left.min_distance(diag, grid=0.001, rounding="ceil")  # 1.415
-# left.min_distance(diag, grid=0.001)                 # 只给 grid：E3-8
-box((0, 0), (3, 1)).min_space()                       # None：没有凹口或间隙
-(left | right).min_space()                            # 2：两个连通块之间的间隙
+# left.min_distance(diag, grid=0.001)                 # grid without rounding: E3-8
+box((0, 0), (3, 1)).min_space()                       # None: no notch or space
+(left | right).min_space()                            # 2: space between two connected components
 ```
 
-## 6.6 与切法无关的拆分与网格候选位置
+## 6.6 Decomposition Independent of Slicing and Grid Candidate Sites
 
-6.6.1 **按几何连通块拆分（`r.components()`）**：将区域 `r` 拆分为由每个几何连通块（6.3.3）构成的独立 `Region` 列表，顺序严格遵循 6.3.5 的规范排序（先外框字典序，再规范轮廓字典序）；空区域返回空列表 `[]`。
+6.6.1 **Splitting into Geometric Connected Components (`r.components()`)**: Splits region `r` into a list of independent `Region` values, one per geometric connected component (6.3.3), ordered strictly according to the canonical order of 6.3.5 (bounding-box lexicographical order first, then canonical-contour lexicographical order); an empty region returns an empty list `[]`.
 
-6.6.2 **规范轮廓与有向边查询（`r.contours()`、`r.edges()`）**：
+6.6.2 **Canonical Contour and Directed Edge Queries (`r.contours()`, `r.edges()`)**:
 
-- `r.contours()` 按 6.3.5 顺序返回每个几何连通块的 `(outer, holes)` 列表（无容器标签），其中 `outer` 为规范外轮廓顶点 `(num, num)` 元组，`holes` 为按 6.3.4 排序的规范洞轮廓顶点 `(num, num)` 元组之元组；
-- `r.edges()` 按连通块顺序、每块先外轮廓后各洞轮廓的顺序，依次返回所有规范有向边 `(p, q)`（端点均为 `(num, num)`）的列表（无容器标签，每条边保持区域内部在左侧）。
+- `r.contours()` returns, in 6.3.5 order, an untagged list of `(outer, holes)` pairs for each geometric connected component, where `outer` is a tuple of `(num, num)` canonical outer-contour vertices and `holes` is a tuple of tuples of `(num, num)` canonical hole-contour vertices sorted per 6.3.4;
+- `r.edges()` returns, in connected-component order and within each component outer contour first followed by each hole contour, an untagged list of all canonical directed edges `(p, q)` (both endpoints being `(num, num)`, each edge keeping the region's interior on its left).
 
-6.6.3 **网格候选位置（`grid_sites(region, size, pitch, origin=(0, 0))`）**：在给定区域 `region`（或可转为精确区域的面积基本图形）内按规则网格枚举所有放得下的轴对齐候选矩形，返回携带 **`list[Box]`** 运行时容器类型标签的列表（第 2 章 2.4.6）：
+6.6.3 **Grid Candidate Sites (`grid_sites(region, size, pitch, origin=(0, 0))`)**: Enumerates all axis-aligned candidate rectangles on a regular grid that fit inside a given `region` (or area basic shape convertible to an exact region), returning a list carrying the **`list[Box]`** runtime container type tag (Chapter 2, 2.4.6):
 
-- `size` 可为单个正精确有理数 $s$（表示 $s \times s$ 正方形）或正二元组 `(w, h)`；`pitch` 可为单个正精确有理数 $p$（表示 $p_x = p_y = p$）或正二元组 `(px, py)`；任何分量 $\le 0$ 报 `E6-5`；
-- `origin = (x0, y0)` 为网格原点（精确有理坐标对，单位 μm），缺省为当前坐标系原点 `(0, 0)`；
-- **候选格点锚定**：格点 $(x_0 + i \cdot p_x,\, y_0 + j \cdot p_y)$（遍历全部整数对 $(i, j) \in \mathbb{Z}^2$，支持负坐标与负整数索引）锚定候选矩形的**左下角**，对应候选 `Box` 为 `box((x0 + i * px, y0 + j * py), (x0 + i * px + w, y0 + j * py + h))`；
-- **“放得下”判据**：按**闭集包含**判定，即当且仅当 `region.contains(B_{i,j})` 为真时纳入结果（候选矩形边界与 `region` 边界贴边相接也算放得下）；
-- **返回类型与顺序**：返回 `list[Box]`（每项均为 6.2.1 的 `Box` 值，可直接传入 `place(...)` 或访问 `.lower_left`/`.upper_right`），从左下开始逐行列出——外层按 $y$ 坐标（即 $j$）升序，内层按 $x$ 坐标（即 $i$）升序；空区域返回空列表 `[]`。
+- `size` may be a single positive exact rational number $s$ (denoting an $s \times s$ square) or a positive 2-tuple `(w, h)`; `pitch` may be a single positive exact rational number $p$ (denoting $p_x = p_y = p$) or a positive 2-tuple `(px, py)`; any component $\le 0$ reports `E6-5`;
+- `origin = (x0, y0)` is the grid origin (exact rational coordinate pair, in μm), defaulting to `(0, 0)` in the current coordinate system;
+- **Candidate lattice anchoring**: each lattice point $(x_0 + i \cdot p_x,\, y_0 + j \cdot p_y)$ (ranging over all integer pairs $(i, j) \in \mathbb{Z}^2$, supporting negative coordinates and negative integer indices) anchors the **lower-left corner** of a candidate rectangle, yielding the candidate `Box` `box((x0 + i * px, y0 + j * py), (x0 + i * px + w, y0 + j * py + h))`;
+- **"Fits inside" criterion**: determined by **closed-set containment**, i.e. included in the result if and only if `region.contains(B_{i,j})` is true (a candidate rectangle whose boundary touches the boundary of `region` flush also counts as fitting);
+- **Return type and ordering**: returns `list[Box]` (every item is a `Box` value per 6.2.1, directly passable to `place(...)` or inspectable via `.lower_left`/`.upper_right`), listed row by row starting from the lower left—outer order ascending by $y$ coordinate ($j$), inner order ascending by $x$ coordinate ($i$); an empty region returns an empty list `[]`.
 
-注：带居中余量与边矩规则的通孔切口排布、点列/图形包络框计算及多层临时形状收集组等高层版图几何辅助工具，由官方标准包 `geometry`（`use("geometry", version="0.1.0")`）按第 4 章普通包机制提供，不进入预声明内置块，亦不改变内置 `grid_sites` 的本条语义。
+Note: Higher-level layout geometry helpers—such as via-cut arraying with centering margin and enclosure rules, point-list/shape envelope bounding-box calculation, and multi-layer temporary shape collection groups—are provided by the official standard library `geometry` via ordinary mount roots and `load(...)` per Chapter 4 (e.g. `load("@geometry/...", ...)`), rather than entering the predeclared built-in block or altering the built-in `grid_sites` semantics specified here.
 
-示例：按网格在空闲区域内填入金属块（层号为虚构示例）：
+Example: Filling metal blocks into free space on a regular grid (fictitious layer number):
 
 ```python
 free = box((0, 0), (20, 10)) - existing_m1.grow(0.2)
@@ -327,33 +337,33 @@ for site in grid_sites(free, size=1.0, pitch=1.5):
     place(site, layer=M1)
 ```
 
-6.6.4 **基本图形直接调用区域方法**：`Box`、`Polygon` 与 `Path` 可以直接调用下列区域方法：`is_empty`、`area`、`contains_point`、`contains`、`intersects`、`touches`（6.5.1–6.5.2）、`components`、`contours`、`edges`（6.6.1–6.6.2），以及 `min_distance`、`min_width`、`min_space`（6.5.4–6.5.7）。调用效果等同于先把参与运算的基本图形按 6.2 节转为 `Region` 再调用同名方法（作为参数传入的基本图形同样先转区域）；无法转为区域时（例如自相交多边形、6.2.5 类别 P1/P2/P6/P7 路径），给出与显式转换相同的错误（`E6-1`、`E6-2`）。`Text` 与透传的 `node_rec`、`box_rec` 调用这些方法报 `E6-4`；其余记录级构造没有这些方法，需先用 `region(...)` 显式转换（第 9 章 9.1.4），直接调用报 `E2-11`（第 2 章）。`boundary_rec` 与 `path_rec` 作为布尔运算（6.4.1）等区域运算的操作数时报 `E2-2`，同样须先用 `region(...)` 转换。`fill_holes`（6.4.7）只是区域方法。
+6.6.4 **Calling Region Methods Directly on Basic Shapes**: `Box`, `Polygon`, and `Path` may directly call the following region methods: `is_empty`, `area`, `contains_point`, `contains`, `intersects`, `touches` (6.5.1–6.5.2), `components`, `contours`, `edges` (6.6.1–6.6.2), and `min_distance`, `min_width`, `min_space` (6.5.4–6.5.7). Calling any of these is equivalent to first converting the participating basic shape(s) to `Region` per Section 6.2 and then calling the same-named method (any basic shape passed as an argument is likewise converted to a region first); when conversion to a region is impossible (such as a self-intersecting polygon or a path in categories P1/P2/P6/P7 of 6.2.5), the exact same error as explicit conversion is reported (`E6-1`, `E6-2`). Calling these methods on `Text` or pass-through `node_rec` / `box_rec` reports `E6-4`; other record-level shapes do not have these methods and must be converted explicitly with `region(...)` first (Chapter 9, 9.1.4), reporting `E2-11` on direct method lookup (Chapter 2). Using `boundary_rec` or `path_rec` directly as an operand to region operations such as Boolean operators (6.4.1) reports `E2-2`; they must likewise be converted via `region(...)` first. `fill_holes` (6.4.7) is a method on `Region` only.
 
-基本图形自身的 `bbox()` 不在上述清单内，保留 6.5.1 的原语义：例如零宽矩形 `z = box((0, 0), (0, 5))` 的 `z.bbox()` 返回 `z` 本身，`z.is_empty()` 为 `True`，而 `region(z).bbox()` 返回 `None`。
+A basic shape's own `bbox()` is not in the list above and retains its native semantics from 6.5.1: for example, on a zero-width rectangle `z = box((0, 0), (0, 5))`, `z.bbox()` returns `z` itself and `z.is_empty()` is `True`, whereas `region(z).bbox()` returns `None`.
 
-## 6.7 区域写出到多边形的不变式
+## 6.7 Invariants for Writing Regions to Polygons
 
-6.7.1 当一个区域（或其经负片裁剪后的结果，第 8 章）的全部规范轮廓顶点均落在网格上并需要写出为 GDS `BOUNDARY` 元素时，写出过程必须同时满足下列两条不变式：
+6.7.1 Whenever all canonical contour vertices of a region (or of its result after negative-layer clipping, Chapter 8) lie on the grid and the region is written out as GDS `BOUNDARY` elements, the output procedure must simultaneously satisfy both of the following invariants:
 
-1. **不改点集**：写出的全部 `BOUNDARY` 元素所表示的闭点集之并，必须与该区域的正则闭点集完全相等（XOR 为空）；
-2. **不造顶点**：写出的每个 `BOUNDARY` 元素的全部顶点，必须都取自该区域规范轮廓（6.3.4）的已有顶点，严禁在斜边交点或其他位置引入新顶点（因此绝不会因写出切分产生离网坐标或面积偏差）。
+1. **Point-set preservation**: the union of the closed point sets represented by all emitted `BOUNDARY` elements must equal the region's regular closed point set exactly (empty XOR);
+2. **No vertex invention**: every vertex of every emitted `BOUNDARY` element must be drawn exclusively from the existing vertices of the region's canonical contours (6.3.4); introducing new vertices at oblique-edge intersections or anywhere else is strictly forbidden (guaranteeing that output decomposition can never introduce off-grid coordinates or area discrepancies).
 
-6.7.2 在满足 6.7.1 两条不变式以及单条 `BOUNDARY` 不超过 8191 点上限（第 10 章 10.3.2）的前提下，具体将区域（含带洞连通块）写成 `BOUNDARY` 的切分方式**由实现定义**（0.2.3）。允许的合法写法包括但不限于：
+6.7.2 Subject to the two invariants of 6.7.1 and the 8191-point single-`BOUNDARY` limit (Chapter 10, 10.3.2), the specific decomposition strategy for writing a region (including holed connected components) as `BOUNDARY` elements is **implementation-defined** (0.2.3). Valid decompositions include, but are not limited to:
 
-- 对每个连通块用已有顶点间互相可见的桥边将全部洞连至外轮廓，写出一个来回重合桥边的**弱简单多边形**（keyhole）；
-- 仅使用已有顶点之间的内部对角线将连通块剖分为严格简单的三角形或凸多边形集合。
+- Connecting all holes of each connected component to its outer contour via mutually visible bridge edges between existing vertices, writing a single **weakly simple polygon** (keyhole) with coincident forward-and-reverse bridge edges;
+- Partitioning each connected component into strictly simple triangles or convex polygons using only internal diagonals between existing vertices.
 
-注：从数学上讲，任何有限个有理顶点闭合多边形构成的带洞平面区域均存在仅使用自身顶点的内部对角线三角剖分及已有顶点间桥边连接（已由 E1 语料与 1000 例模糊测试验证）。因此规范顶点全在网格上的区域总是可以满足 6.7.1；实现不应使用会向斜边打水平缝并吸附取整的外部多边形库来执行区域写出。
+Note: Mathematically, any planar region with holes formed by finitely many closed polygons with rational vertices admits both an internal-diagonal triangulation and mutually visible bridge-edge connections using exclusively its own existing vertices (verified across test corpora and 1,000 fuzz-test cases). Consequently, any region whose canonical vertices all lie on the grid can always satisfy 6.7.1; implementations must not use external polygon libraries that slice oblique edges horizontally and snap intersections to a grid when writing out regions.
 
-## 6.8 本章基本错误
+## 6.8 Basic Errors in This Chapter
 
-本章规定下列基本错误（第 20 章统一编号）：
+This chapter defines the following basic errors (uniformly numbered in Chapter 20):
 
-- **E6-1（自相交多边形转为区域）**：将按环绕数充要条件判为自相交的多边形（存在正负环绕数共存或 $|\text{winding}| \ge 2$）转换为区域、参与区域运算，或对其直接调用区域方法（6.2.3、6.6.4）；面积回读碰到自相交多边形报第 9 章 `E9-2`，不报本错误。
-- **E6-2（无理、负宽或未定义路径轮廓转为区域）**：将 6.2.5 路径分类表中属于 P1（负绝对宽 `path_rec`）、P2（非负宽圆端 `pathtype == 1`）、P6（未耗尽的单段斜向无理长路径）或 P7（合并同向共线后多段非轴向方端路径）的路径直接转换为精确区域（6.2.5），或对 P1、P7 路径调用 `bbox()`（6.5.1）。
-- **E6-3（无效几何构造参数）**：普通 `polygon` 剥去单个闭合哨兵后顶点数少于 `3`、路径中心线点数少于 `2`、普通 `path` 宽度为负、非法 `pathtype`（不在 `{0, 1, 2, 4}` 中）、非 type 4 路径传入非零 `bgnext`/`endext` 或非法姿态名（不在 6.4.3 八种名称中）（6.2.2、6.2.4、6.4.3）。
-- **E6-4（对无面积几何执行区域操作）**：对 `Text`、`NODE` 或透传 `BOX` 执行转区域、区域布尔运算、扩缩、面积查询或距离测量（6.2.6、6.2.7、6.6.4）。
-- **E6-5（非法距离、测量或网格候选参数）**：`grow`/`shrink` 的 `dx`、`dy` 或 `encloses` 的阈值 `d` 不是非负精确有理数，测量方法显式给出的 `grid` 不是正精确有理数或 `rounding` 不是 `"floor"`、`"ceil"`、`"round"` 之一，或 `grid_sites` 的 `size`/`pitch` 任一分量 $\le 0$（6.4.5、6.5.6、6.5.7、6.6.3）。测量方法只给 `grid` 不给 `rounding` 是调用错误 `E3-8`（6.5.7）。
-- **E6-6（构造字段非法）**：普通 `text()` 显式传入的字符串含 NUL 或按 UTF-8 偶数填充后超出单条记录 `65530` 字节上限（诊断须说明是非法字符还是超长，超长时给出实际长度，6.2.6）；记录级构造中 `boundary_rec` 未闭合或点数越出 `4..8191`、`path_rec` 点数越出 `2..8191`、`box_rec` 不是 5 点闭合、按边依次走的正面积轴对齐矩形、`text_rec` 的 `pathtype` 不在 `{0, 1, 2, 4}`、`node_rec` 点数越出 `1..50`、`elflags`/`presentation` 置位了保留位、属性号越出 `0..65535` 或重复、`PROPVALUE`/`STRING` 超出单条记录 `65530` 字节上限或含非法 NUL/不可逆偶长尾零 `bytes`，或 `text_rec` 的 `mag`/`angle`（含非恒等姿态变换后规范角度）不可精确表示为正规 `REAL8`（6.2.6、6.2.7、6.4.3，与第 10 章衔接；写出阶段才发现的字符串字段错误报 `E10-6`）。
-- **E6-7（测量值在保守模式下无法精确表示）**：保守模式下调用 `min_distance`、`min_width` 或 `min_space` 且省略 `grid`，而精确测量值为无理数（6.5.7）。宽松模式可按全局网格与取整方向取整，不报本错误（第 0 章 0.4.3）。
-- **E6-8（矩形扩缩退化）**：非退化 `Box` 调用 `shrink` 后宽或高不大于 0，或对零面积 `Box` 调用 `grow`、`shrink`（6.4.5）。允许缩没时先转区域，写 `region(b).shrink(...)`。
+- **E6-1 (Self-intersecting polygon converted to region)**: converting a polygon classified as self-intersecting by the winding-number criterion (coexisting positive and negative winding numbers, or $|\text{winding}| \ge 2$) into a region, using it in a region operation, or directly calling a region method on it (6.2.3, 6.6.4); area readback encountering a self-intersecting polygon reports `E9-2` in Chapter 9, not this error.
+- **E6-2 (Irrational, negative-width, or undefined path outline converted to region)**: directly converting a path belonging to category P1 (negative absolute width `path_rec`), P2 (non-negative round-ended `pathtype == 1`), P6 (unexhausted single-segment diagonal path of irrational length), or P7 (multi-segment non-axis-aligned square-ended path after merging codirectional collinear segments) in the 6.2.5 classification table into an exact region (6.2.5), or calling `bbox()` on a P1 or P7 path (6.5.1).
+- **E6-3 (Invalid geometry construction parameter)**: an ordinary `polygon` having fewer than `3` vertices after stripping a single closing sentinel, `region(components)` containing a contour ring with fewer than `3` points, a path centerline having fewer than `2` points, a negative width on an ordinary `path`, an illegal `pathtype` (outside `{0, 1, 2, 4}`), passing nonzero `bgnext`/`endext` on a non-type-4 path, `height <= 0` or `align` outside the nine alignment enumerations of 6.2.6 in `text()`, or an invalid orientation name (outside the eight names in 6.4.3) (6.2.2, 6.2.4, 6.2.6, 6.3.7, 6.4.3).
+- **E6-4 (Region operation on zero-area/non-area geometry)**: performing region conversion, region Boolean operations, sizing, area queries, or distance measurements on `Text`, `NODE`, or pass-through `BOX` (6.2.6, 6.2.7, 6.6.4).
+- **E6-5 (Illegal distance, measurement, or grid-site parameter)**: `dx` or `dy` in `grow`/`shrink` or threshold `d` in `encloses` not being a non-negative exact rational number, an explicitly supplied `grid` in a measurement method not being a positive exact rational number or `rounding` not being one of `"floor"`, `"ceil"`, `"round"`, or any component of `size`/`pitch` in `grid_sites` being $\le 0$ (6.4.5, 6.5.6, 6.5.7, 6.6.3). Passing `grid` without `rounding` to a measurement method is a call error `E3-8` (6.5.7).
+- **E6-6 (Illegal construction field)**: an explicitly passed string in ordinary `text()` containing NUL or exceeding the single-record `65530`-byte limit after UTF-8 encoding and even-byte padding (diagnostics must distinguish illegal characters from excessive length and report the actual byte length when overlong, 6.2.6), or `height`/`angle` (after normalization) in `text()` not being exactly representable as a normalized `REAL8`; in record-level constructors, `boundary_rec` not closed or point count outside `4..8191`, `path_rec` point count outside `2..8191`, `box_rec` not being a 5-point closed positive-area axis-aligned rectangle traversed sequentially along its edges, `pathtype` of `text_rec` outside `{0, 1, 2, 4}`, `node_rec` point count outside `1..50`, reserved bits set in `elflags`/`presentation`, property attribute numbers outside `0..65535` or duplicated, `PROPVALUE`/`STRING` exceeding the single-record `65530`-byte limit or containing illegal NUL / non-reversible even-length trailing-zero `bytes`, or `mag`/`angle` of `text_rec` (including canonical angle after non-identity orientation transformation) not being exactly representable as a normalized `REAL8` (6.2.6, 6.2.7, 6.4.3, interfacing with Chapter 10; string-field errors discovered only at output time report `E10-6`).
+- **E6-7 (Measurement value not exactly representable in conservative mode)**: calling `min_distance`, `min_width`, or `min_space` in conservative mode with `grid` omitted when the exact measured distance is irrational (6.5.7). Lenient mode may round using the global grid and rounding direction without reporting this error (Chapter 0, 0.4.3).
+- **E6-8 (Degenerate rectangle sizing)**: `shrink` on a non-degenerate `Box` yielding width or height not strictly greater than 0, or calling `grow` or `shrink` on a zero-area `Box` (6.4.5). When shrinking to empty is permitted, convert to a region first by writing `region(b).shrink(...)`.

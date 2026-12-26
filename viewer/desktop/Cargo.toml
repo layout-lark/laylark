@@ -1,0 +1,88 @@
+[package]
+name = "laylark-viewer"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Standalone Tauri 2 native desktop viewer for Laylark 0.2 layouts"
+
+# Isolated standalone workspace: keeps Tauri/WebView2/Win32 dependencies 100% out of `impl/`.
+[workspace]
+
+# Keep desktop shell debug links fast while running Laylark core crates optimized so large
+# PDK designs (SKY130/GF180MCU OTA2, TOA) stay responsive during development and E2E runs.
+[profile.dev.package.laylark-eval]
+opt-level = 2
+
+[profile.dev.package.laylark-check]
+opt-level = 2
+
+[profile.dev.package.laylark-raster]
+opt-level = 2
+
+[profile.dev.package.laylark-view]
+opt-level = 2
+
+[profile.dev.package.laylark-record]
+opt-level = 2
+
+[profile.dev.package.laylark-geom]
+opt-level = 2
+
+[profile.dev.package.laylark-gds]
+opt-level = 2
+
+[profile.dev.package.laylark-serve]
+opt-level = 2
+
+[profile.dev.package.laylark-syntax]
+opt-level = 2
+
+[profile.dev.package.laylark-num]
+opt-level = 2
+
+[profile.dev.package.laylark-evidence]
+opt-level = 2
+
+[profile.dev.package.laylark-layout]
+opt-level = 2
+
+[profile.dev.package.blake3]
+opt-level = 2
+
+[profile.dev.package.md-5]
+opt-level = 2
+
+[profile.dev.package.serde_json]
+opt-level = 2
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+laylark-serve = { path = "../../impl/crates/laylark-serve" }
+laylark-check = { path = "../../impl/crates/laylark-check" }
+laylark-raster = { path = "../../impl/crates/laylark-raster" }
+laylark-view = { path = "../../impl/crates/laylark-view" }
+laylark-record = { path = "../../impl/crates/laylark-record" }
+laylark-eval = { path = "../../impl/crates/laylark-eval" }
+laylark-diag = { path = "../../impl/crates/laylark-diag" }
+laylark-host = { path = "../../impl/crates/laylark-host" }
+laylark-host-fs = { path = "../../impl/crates/laylark-host-fs" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_ProcessStatus",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }

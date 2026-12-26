@@ -13,6 +13,15 @@ Laylark 官方标志本身就是一段合规的 Laylark 0.1 源码（[`laylark-l
 | `tapeout_dual` | 双层实际流片版 | 保留羽槽与尾槽，过孔位替换为顶层金属 `M2.neg` `1.8 × 1.8 μm` 挖空方窗，无 `VIA` 层 | 2/2 `satisfied` |
 | `mono_single` | 官方黑白单色标与单层顶金属流片版 | 纯单层 `M1`，翼根负片隔槽 + `2.2 × 2.2 μm` 翼位方窗，无开槽 | 2/2 `satisfied` |
 
+## 组织头像 PNG
+
+[`brand/exports/`](exports/) 目录包含由 `official_logo` 导出的四款 1024×1024 PNG，均为圆角方形和圆形头像裁切预留了安全边距。
+
+- `laylark-logo-light-1024.png`（浅色）
+- `laylark-logo-dark-1024.png`（深色）
+- `laylark-logo-die-1024.png`（裸片）
+- `laylark-logo-transparent-1024.png`（透明背景）
+
 ## 复验说明
 
 > 首批公开仓库包含 Laylark 0.1 语言规范、官方标志真源与预构建静态网站；参考原型与查看器样式校验工具链将在后续随实现仓库一并发布。

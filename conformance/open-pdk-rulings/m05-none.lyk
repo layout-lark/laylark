@@ -1,0 +1,17 @@
+from __future__ import laylark_0_2
+# title: None is not a number
+# expect: error E2-2
+# clauses: 11.1.2
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    pass
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    s = name_num(None)  # <- error
+    place(TOP())

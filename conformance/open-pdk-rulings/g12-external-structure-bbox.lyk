@@ -1,0 +1,25 @@
+from __future__ import laylark_0_2
+# title: the bbox of an external structure rounds to GRID, its own shapes are not checked
+# expect: success
+# clauses: 8.5.1, 12.5.1
+# files: support/ext_leaf.gds
+load("./testlib.lyk", "assert_eq")
+
+class lyk_Tech(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+
+def corners(b):
+    return (b.x0, b.y0, b.x1, b.y1)
+
+@cell(name="lyk_top", tech=BaseTech)
+def TOP():
+    ext = gds_file("support/ext_leaf.gds", root="ext_leaf",
+                   layers={(1, 0): layer(1, 0)})
+    assert_eq(corners(ext.bbox()), (0, 0, 0.02, 0.01))
+    p = place(ext, x=0.005, y=0)
+    assert_eq(corners(p.bbox()), (0.005, 0, 0.025, 0.01))
+
+@entry(tech=lyk_Tech, dbu=0.001, grid=0.005)
+def lyk_entry():
+    place(TOP())

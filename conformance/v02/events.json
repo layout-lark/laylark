@@ -1,0 +1,11 @@
+{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": {
+      "path": "."
+    }
+  },
+  "entry_root": "app",
+  "entry_file": "events.lyk"
+}

@@ -1,0 +1,31 @@
+from __future__ import laylark_0_2
+
+# DBU envelope [0.707, 0.708]^2 for (sqrt(2)/2, sqrt(2)/2).
+M = layer(1, 0)
+U = layer(2, 0)
+V = layer(3, 0)
+S = layer(4, 0)
+B = box((0, 0), (2, 2))
+
+class Process(BaseTech):
+    dbu = 0.001
+    grid = 0.005
+    connectivity = connectivity(conductors=[M])
+
+@cell(name="child", tech=BaseTech)
+def CHILD():
+    place(pin("A", layer=M, label_pos=(1, 0)))
+
+@cell(name="top", tech=BaseTech)
+def TOP():
+    place(CHILD(), angle=45)
+    inside = sel.region(box((0, 0), (1, 1)))
+    outside = sel.region(box((0, 0), (0.7, 1)))
+    partial = sel.region(box((0, 0), (0.7075, 1)))
+    assert_count(sel.pins_in(inside), 1, name="inside")
+    assert_count(sel.pins_in(outside), 0, name="outside")
+    assert_count(sel.pins_in(partial), 1, name="partial")
+
+@entry(tech=Process, dbu=0.001, grid=0.005)
+def main():
+    place(TOP())

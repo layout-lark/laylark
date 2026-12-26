@@ -1,0 +1,53 @@
+{
+  "name": "@laylark/viewer",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Browser host for the Laylark 0.2 Worker viewer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/layout-lark/laylark.git",
+    "directory": "packages/viewer"
+  },
+  "homepage": "https://github.com/layout-lark/laylark#readme",
+  "bugs": {
+    "url": "https://github.com/layout-lark/laylark/issues"
+  },
+  "keywords": [
+    "laylark",
+    "ic-layout",
+    "gdsii",
+    "eda",
+    "viewer",
+    "iframe",
+    "wasm"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./embed": {
+      "types": "./embed.d.ts",
+      "import": "./embed.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "*.js",
+    "*.d.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "typecheck": "tsc --strict --noEmit --module NodeNext --target ES2022 --lib ES2022,DOM tests/types.ts"
+  }
+}
