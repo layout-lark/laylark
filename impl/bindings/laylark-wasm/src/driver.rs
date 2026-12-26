@@ -51,8 +51,8 @@ fn control<'a>(
         if data.len != 0 {
             return Err(Failure::Invalid);
         }
-        let input = saved.map(evaluation::Snapshot::query_input);
-        reply(queries::run(engine, b, ticket, j, input)?);
+        let source = saved.map(evaluation::Snapshot::query_source);
+        reply(queries::run_source(engine, b, ticket, j, source)?);
         return Ok(());
     }
     if matches!(cmd, Command::Query(..) | Command::CancelQuery(_)) {
@@ -96,6 +96,7 @@ async fn dispatch<'a>(
     b: &'a Budget<'a>,
     session: &mut Option<Engine<'a>>,
     saved: &mut Option<evaluation::Snapshot<'a>>,
+    pinned_blobs: &mut input::BlobCache<'a>,
     ticket: &mut u32,
     limit: u32,
     call: Call,
@@ -127,6 +128,9 @@ async fn dispatch<'a>(
     }
     let engine = session.as_mut().ok_or(Failure::Busy)?;
     if evaluation::handles(name) {
+        if matches!(name, "record" | "record_gds") {
+            pinned_blobs.clear();
+        }
         return evaluation::dispatch(b, engine, saved, j, data).await;
     }
     if name == "invalidate" && data.len == 0 {
@@ -139,6 +143,7 @@ async fn dispatch<'a>(
         }
         let stamp = engine.invalidate(&[], Default::default())?.stamp;
         *saved = None;
+        pinned_blobs.clear();
         reply(format_args!(
             r#"{{"op":"invalidate","revision":"{}","view":"{}"}}"#,
             stamp.revision, stamp.view
@@ -146,7 +151,8 @@ async fn dispatch<'a>(
         return Ok(());
     }
     if name == "render" && data.len == 0 {
-        let result = render::produce(b, engine, ticket, limit, j).await;
+        let result =
+            render::produce(b, engine, saved.as_ref(), pinned_blobs, ticket, limit, j).await;
         engine.release_tiles();
         let Some(output) = result? else { return Ok(()) };
         for (i, msg) in output.messages().enumerate() {
@@ -169,10 +175,13 @@ pub(crate) async fn serve(limit: u32) {
     };
     let mut session = None;
     let mut saved = None;
+    let mut pinned_blobs = input::BlobCache::default();
     let mut ticket = 0;
     loop {
         let call = next().await;
-        if let Err(e) = dispatch(&budget, &mut session, &mut saved, &mut ticket, limit, call).await
+        if let Err(e) =
+            dispatch(&budget, &mut session, &mut saved, &mut pinned_blobs, &mut ticket, limit, call)
+                .await
         {
             port::set_error(Some(e));
         }

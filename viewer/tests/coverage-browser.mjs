@@ -10,10 +10,10 @@ export const denseFourLayers = fourLayers.replace(
 
 // Exercise the real shaders and reference rasterizer against identical LLDB.
 // Read the default framebuffer before the browser discards it.
-export async function coverageParity(pageAt, site, ready) {
+export async function coverageParity(pageAt, site, _ready) {
   const page = await pageAt(site + '/');
   try {
-    await ready(page);
+    await page.waitForFunction(() => !document.getElementById('startup') && !document.body.classList.contains('starting'));
     const result = await page.evaluate(async () => {
       const { WebGLRenderer } = await import('/assets/render/webgl.js');
       const { Canvas2DRenderer } = await import('/assets/render/canvas2d.js');
@@ -294,6 +294,8 @@ export async function coverageParity(pageAt, site, ready) {
 export async function residency(pageAt,site,ready) {
   const page = await pageAt(site + '/?bitmap=1');
   try {
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    await page.setInputFiles('#files', { name: 'main.lyk', mimeType: 'text/plain', buffer: Buffer.from(sample) });
     await ready(page,true);
     await page.evaluate(async () => {
       const { Renderer } = await import('/assets/render/renderer.js');

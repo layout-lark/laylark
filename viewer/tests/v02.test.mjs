@@ -170,7 +170,8 @@ test('native module graph stays mounted, CSP compatible and free of persistent s
       if (p!=='./') visit(new URL(p,url));
   }
   const html=readFileSync(new URL('index.html',base),'utf8');
-  assert.doesNotMatch(html,/\son\w+=|<style|<script(?![^>]*src=)/);
+  assert.doesNotMatch(html,/\son\w+=|<style(?!\s+id="startup-style">)|<script(?![^>]*src=)/);
+  assert.equal((html.match(/<style\b/g)??[]).length,1);
   for (const [,p] of html.matchAll(/(?:href|src)="\/assets\/([^"]+)"/g))
     if (!p.endsWith('.svg')) visit(new URL(p,base));
   assert(seen.size>20);

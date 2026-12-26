@@ -99,6 +99,7 @@ pub enum QuerySource<'a> {
     Sidecar(&'a [u8]),
 }
 
+#[allow(dead_code, reason = "the Wasm binding uses run_source directly for recordings and standalone GDS")]
 pub(crate) fn run(
     engine: &mut Engine<'_>,
     budget: &Budget<'_>,

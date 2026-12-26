@@ -284,12 +284,16 @@ def main():
     place(contact())
 `;
 
+export const isGdsPath = (p) => typeof p === 'string' && /\.(?:gds|gdsii|gds2)$/i.test(p);
+
 export function project(files) {
-  const paths=Object.keys(files);
+  const paths=Object.keys(files ?? {});
   const evalConfig=paths.find(p=>/(^|\/)eval-config\.json$/.test(p));
   const entryFile=paths.find(p=>/(^|\/)main\.lyk$/.test(p))??paths.find(p=>p.endsWith('.lyk'));
-  if (!evalConfig && !entryFile) throw Error('Choose a .lyk file or workspace');
-  return {cache:true,files,...evalConfig?{evalConfig}:{entryFile}};
+  if (evalConfig || entryFile) return {cache:true,files,...evalConfig?{evalConfig}:{entryFile}};
+  const gdsFile=paths.find(isGdsPath);
+  if (gdsFile) return {cache:false,files,gdsFile,readonly:true};
+  throw Error('Choose a .lyk, .gds, or workspace file');
 }
 
 const ABI_KEYS=new Set([
@@ -312,6 +316,7 @@ const decode=b=>typeof b==='string'?b:new TextDecoder('utf-8',{fatal:true}).deco
 // Build draft permissions before load/record can fail. A nested grant wins
 // over a broader primary root. An ambiguous alias stays locked.
 export function drafts(input,includeText=true) {
+  if (input?.gdsFile && !input.evalConfig && !input.entryFile) return {modules:[],roots:[],entry:-1};
   const {files,evalConfig}=input;
   const text=path=>includeText?decode(files[path]):undefined;
   const paths=Object.keys(files).filter(p=>p.endsWith('.lyk') || p===evalConfig);
@@ -382,7 +387,33 @@ export function guarded(make=()=>new Worker(new URL('./runtime-worker.js',import
 export class Wasm extends Session {
   constructor(call=guarded()) { super(); this.call=call; }
   get recordingId() { return (this.call.generation??1)+'/'+this.stamp?.revision; }
+  warm() { return this.call('state'); }
   async record(input) {
+    if (input?.gdsFile && !input.evalConfig && !input.entryFile) {
+      const raw=input.files?.[input.gdsFile];
+      const bytes=raw instanceof Uint8Array ? raw
+        : raw instanceof ArrayBuffer ? new Uint8Array(raw)
+        : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength)
+        : utf8.encode(String(raw ?? ''));
+      const info=await this.call('recordGds',bytes,{name:input.gdsFile});
+      this.update(await this.call('state'));
+      this.info=info;
+      const load={
+        modules:[],
+        entry:-1,
+        entry_name:null,
+        readonly_gds:true,
+        has_inventory:true,
+        gds_bytes:typeof info?.gds_bytes==='number'?info.gds_bytes:bytes.byteLength,
+        warnings:[]
+      };
+      const result={load,status:{generation:this.stamp.revision}};
+      for (const k of ['manifest','report','evidence','inventory']) {
+        const b=await this.call('artifact',k);
+        result[k]=JSON.parse(new TextDecoder().decode(b));
+      }
+      return result;
+    }
     const cleanInput=runtimeProject(input);
     const load=await this.call('load',cleanInput);
     const primary=load.modules[load.entry]?.root;

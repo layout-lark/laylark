@@ -3,7 +3,7 @@ import { createRuntime, RuntimeError } from "./index.js";
 // The host owns the message queue. Process one exchange at a time, including startup.
 const node = typeof globalThis.postMessage !== "function";
 const port = node ? (await import("node:worker_threads")).parentPort : globalThis;
-const allowed = new Set(["state", "load", "record", "replay", "replayInterval",
+const allowed = new Set(["state", "load", "record", "recordGds", "replay", "replayInterval",
   "pick", "source", "search", "exact",
   "check", "checkAll", "checkWith", "artifact", "request", "feed", "poll", "close"]);
 let runtime;

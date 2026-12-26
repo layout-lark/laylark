@@ -2,6 +2,13 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { sample as demoContacts } from '../ui/shells/wasm.js';
+
+const demoBus = demoContacts.replace('range(6)', 'range(16)').replace('(1, 5)', '(1, 12)');
+
+async function openFixture(page, text, name = 'main.lyk') {
+  await page.setInputFiles('#files', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+}
 
 export async function selectDepth(page, value) {
   await page.click('#depthToggle');
@@ -204,6 +211,8 @@ export async function hierarchyPaths({ pageAt, ready, site, source, fixture }) {
   }
   page = await pageAt(site);
   try {
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    await openFixture(page, demoContacts);
     await ready(page);
     await page.click('#none');
     assert.equal(await page.locator('#layers input:checked').count(), 0);
@@ -237,7 +246,8 @@ export async function nativeOTA({ pageAt, ready }) {
     // Verify clean 4-menu chrome: no logo/brand/Shutdown, no tab 7, no Raw JSON, no §17.6.1 prose.
     assert.equal(await page.locator('#showLeft,#showRight,#language,#theme,#tab7,#p7,#details,#intent,#pin,#renderMenu,#stop,header svg,header strong').count(), 0);
     assert.equal(await page.locator('#fileMenu,#editMenu,#viewMenu,#measureMenu,#helpMenu').count(), 5);
-    assert.equal(await page.locator('style').count(), 0);
+    assert.equal(await page.locator('style:not(#startup-style)').count(), 0);
+    assert.equal(await page.locator('#startup').count(), 0);
 
     // Load SKY130 display styles and switch to ZH + Light UI while keeping Black canvas decoupled!
     await page.setInputFiles('#styleFile', 'examples/open-pdk/sky130/sky130_opdk/display/sky130.styles.json');
@@ -322,7 +332,7 @@ export async function nativeOTA({ pageAt, ready }) {
         activeText: activeLine?.textContent?.trim() ?? '',
         gutterText: gutterEl?.textContent?.trim() ?? '',
         tokens: document.querySelectorAll('#editor .tok-keyword, #editor .tok-string, #editor .tok-comment').length,
-        styleTags: document.querySelectorAll('style').length,
+        styleTags: document.querySelectorAll('style:not(#startup-style)').length,
         scrollbarWidth: scroller ? scroller.offsetWidth - scroller.clientWidth : 0,
         contentPadRight: content ? parseFloat(getComputedStyle(content).paddingRight) : 0,
         activeFitsInScroller: !!(ar && sr && ar.top >= sr.top - 2 && ar.bottom <= sr.bottom + 2),
@@ -528,6 +538,8 @@ export async function gallery(pageAt, url) {
 export async function interactions({ site, source, pageAt, ready }) {
   const page = await pageAt(site);
   try {
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    await openFixture(page, demoContacts);
     await ready(page);
     // 6 permanent numbered tabs (1-6); no tab 7.
     for (let n = 1; n <= 6; n++) {
@@ -564,11 +576,19 @@ export async function interactions({ site, source, pageAt, ready }) {
     await page.click('#right .move');
     assert.ok(await page.isVisible('#left #p1'));
 
-    // Fix #5: File menu in Worker mode exposes Open File, Open Folder, Built-in Examples submenu!
-    await chooseSubmenu(page, '#fileMenu', 'Built-in Examples', 'sample-1');
+    // Fix #5: File menu in Worker mode exposes Open submenu (File/Folder/Manifest/URL/Clipboard) and removes Built-in Examples.
+    await page.click('#fileMenu');
+    assert.equal(await page.locator('#menu .menu-item', { hasText: 'Built-in Examples' }).count(), 0);
+    const openSub = page.locator('#menu .menu-item', { hasText: 'Open' }).first();
+    await openSub.hover();
+    await page.waitForSelector('.submenu');
+    const openIds = await page.locator('.submenu [data-menu-id]').evaluateAll((els) => els.map((e) => e.dataset.menuId));
+    assert.deepEqual(openIds, ['open-file', 'open-folder', 'open-manifest', 'open-url', 'open-clipboard']);
+    await page.keyboard.press('Escape');
+    await openFixture(page, demoBus, 'bus.lyk');
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(16)'));
     await ready(page);
-    await chooseSubmenu(page, '#fileMenu', 'Built-in Examples', 'sample-0');
+    await openFixture(page, demoContacts, 'contacts.lyk');
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(6)'));
     await ready(page);
 
@@ -776,6 +796,8 @@ export async function interactions({ site, source, pageAt, ready }) {
 export async function reviewFixes({ pageAt, site, source, ready }) {
   const page = await pageAt(site + '/?lang=en');
   try {
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    await openFixture(page, demoContacts);
     await ready(page);
     await page.evaluate(async () => {
       const { Renderer } = await import('/assets/render/renderer.js');
@@ -951,7 +973,7 @@ def main():
     await snapV6(page, '01-wasm-rotated-bitmap-coverage');
 
     // Switching from active Bitmap coverage (Contacts) to D4 rotated design stays cleanly in Bitmap coverage!
-    await chooseSubmenu(page, '#fileMenu', 'Built-in Examples', 'sample-0');
+    await openFixture(page, demoContacts, 'contacts.lyk');
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(6)'));
     await ready(page, true);
     await page.setInputFiles('#files', { name: 'd4-rot2.lyk', mimeType: 'text/plain', buffer: Buffer.from(d4Rotated) });
@@ -1115,7 +1137,7 @@ def main():
 
     // Fix #3 (P1): Bitmap Reduce failure during replacement retries same inventory in Vectors (no stale rev mismatch),
     // and a delayed Bitmap failure never overwrites a subsequent Auto selection.
-    await chooseSubmenu(page, '#fileMenu', 'Built-in Examples', 'sample-0');
+    await openFixture(page, demoContacts, 'contacts.lyk');
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(6)'));
     await ready(page);
     await chooseSubmenu(page, '#viewMenu', 'Render Mode', 'render-2');
@@ -1132,7 +1154,7 @@ def main():
         return orig.call(this, begin, scene, bitmap);
       };
     });
-    await chooseSubmenu(page, '#fileMenu', 'Built-in Examples', 'sample-1');
+    await openFixture(page, demoBus, 'bus.lyk');
     await page.waitForFunction(
       (prev) =>
         editor.cm.state.doc.toString().includes('range(16)') &&
@@ -1462,9 +1484,8 @@ def main():
         }
         return orig.call(this, begin, scene, bitmap);
       };
-      sample.selectedIndex = 0;
-      sample.onchange();
     });
+    await openFixture(page, demoContacts, 'contacts-fail.lyk');
     await page.waitForFunction(() => state.textContent === 'Recording unavailable');
     assert.equal(await page.evaluate(() => renderer.scene), null);
     assert.equal(await page.innerText('#actual'), '');
@@ -1476,10 +1497,7 @@ def main():
     assert.equal(await page.locator('#manifest').isDisabled(), true);
     assert.equal(await page.locator('#evidence').isDisabled(), true);
     // Recover while Run Summary modal is STILL open -> re-enables tabs and updates live to new revision!
-    await page.evaluate(() => {
-      sample.selectedIndex = 1;
-      sample.onchange();
-    });
+    await openFixture(page, demoBus, 'bus-recover.lyk');
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(16)') && state.textContent.includes('Coverage'));
     assert.equal(await page.evaluate(()=>laylarkViewer.state().render.mode),'coverage');
     assert.equal(await page.evaluate(() => summaryModal.open), true);
@@ -1506,7 +1524,7 @@ def main():
         return orig.call(this, begin, scene, bitmap);
       };
     });
-    await chooseSubmenu(page, '#fileMenu', 'Built-in Examples', 'sample-0');
+    await openFixture(page, demoContacts, 'contacts-fail2.lyk');
     await page.waitForFunction(() => state.textContent === 'Recording unavailable');
     await page.click('#tab3');
     await page.fill('#filter', 'main');
@@ -1758,7 +1776,7 @@ export async function polishV2({ pageAt, ready, site }) {
   // 2) Worker multi-@entry live switching (#10)
   const wpage = await pageAt(site);
   try {
-    await ready(wpage);
+    await wpage.waitForSelector('#desktopWelcome:not([hidden])');
     const multiEntry = `from __future__ import laylark_0_2
 A = layer(1, 0)
 class T(BaseTech):
@@ -2036,6 +2054,8 @@ def broken():
   // Ctrl+G / Esc CodeMirror panel ownership (#9).
   const wpage = await pageAt(site);
   try {
+    await wpage.waitForSelector('#desktopWelcome:not([hidden])');
+    await openFixture(wpage, demoContacts);
     await ready(wpage);
     await wpage.evaluate(async () => {
       const { Renderer } = await import('/assets/render/renderer.js');
@@ -2180,6 +2200,8 @@ def broken():
     const dpr2 = await wpage.context().browser().newPage({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 2 });
     try {
       await dpr2.goto(site);
+      await dpr2.waitForSelector('#desktopWelcome:not([hidden])');
+      await openFixture(dpr2, demoContacts);
       await ready(dpr2);
       const parity = await dpr2.evaluate(async () => {
         const { Renderer } = await import('/assets/render/renderer.js');
@@ -3683,7 +3705,7 @@ export async function polishV3({ pageAt, ready, site, source }) {
     const dpr2Page = await dpr2Ctx.newPage();
     try {
       await dpr2Page.goto(site);
-      await ready(dpr2Page);
+      await dpr2Page.waitForSelector('#desktopWelcome:not([hidden])');
       const paritySrc = `from __future__ import laylark_0_2
 A = layer(1, 0)
 B = layer(2, 0)
@@ -3864,7 +3886,7 @@ def main():
   // Fix #3 (unified mutually-preempting selection focus between Canvas Pick and Find-in-Layout)!
   const wpage = await pageAt(site);
   try {
-    await ready(wpage);
+    await wpage.waitForSelector('#desktopWelcome:not([hidden])');
     await wpage.setInputFiles('#files', { name: 'main.lyk', mimeType: 'text/plain', buffer: Buffer.from(source) });
     await wpage.waitForFunction(() => crumb.textContent.includes('contracts') && state.textContent.includes('Vectors'));
     await wpage.evaluate(async () => {
@@ -4726,7 +4748,7 @@ def main():
       [...document.querySelectorAll('#layers .layer:not([hidden]) label > span')].map((s) => s.textContent.trim())
     );
     assert.ok(gfOtaNames.includes('nwell') && gfOtaNames.includes('m1') && gfOtaNames.includes('poly'), `Unexpected gf_ota2 names: ${gfOtaNames}`);
-    assert.equal(await apage.locator('style').count(), 0, 'Zero <style> tag injection (strict CSP)');
+    assert.equal(await apage.locator('style:not(#startup-style)').count(), 0, 'Zero runtime <style> tag injection (strict CSP)');
     console.log('Track A live Chrome E2E (tech names, Classic Stipple, Layer Style Editor, shortcuts, Shift+A/Ctrl+A, contextmenu suppression, 2 v8 shots) verified');
   } finally {
     await apage?.close();

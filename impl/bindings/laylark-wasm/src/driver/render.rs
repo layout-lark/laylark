@@ -1,7 +1,10 @@
 use super::*;
-use input::{Object, Pull, Window};
-use laylark_raster::engine::{Progress, Publication, Run};
-use laylark_view::session::control;
+use input::{BlobCache, Object, Pull, RenderStore, Window};
+use laylark_raster::{
+    Error as RasterError,
+    engine::{Progress, Publication, Run},
+};
+use laylark_view::{query::Need, session::control};
 use request::Manifest;
 
 fn interrupt(run: &mut Run<'_, '_, '_>, j: &Json, limit: u32) -> Result<bool> {
@@ -18,6 +21,8 @@ fn interrupt(run: &mut Run<'_, '_, '_>, j: &Json, limit: u32) -> Result<bool> {
 pub(super) async fn produce<'a>(
     b: &'a Budget<'a>,
     engine: &mut Engine<'a>,
+    saved: Option<&evaluation::Snapshot<'_>>,
+    pinned_blobs: &mut BlobCache<'a>,
     ticket: &mut u32,
     limit: u32,
     j: Json,
@@ -75,21 +80,49 @@ pub(super) async fn produce<'a>(
                     reply(pull);
                     continue;
                 }
-                match run.advance(key, &window)? {
-                    Progress::Missing(need) => {
+                let advance = {
+                    let store = RenderStore { window: &window, blobs: pinned_blobs };
+                    run.advance(key, &store)
+                };
+                match advance {
+                    // W26 cancels this attempt before reporting an external blob miss.
+                    // Pin the blob into the session-scoped side cache and ask the host to
+                    // retry with a fresh key (matching laylark-serve/src/session.rs).
+                    Err(RasterError::Need(Need::Blob(h))) => {
+                        let Some(snap) = saved else {
+                            return Err(Failure::Unsupported);
+                        };
+                        let bytes = snap.packed_blob(h, u64::from(limit))?;
+                        pinned_blobs.pin(b, h, bytes)?;
+                        reply(format_args!(
+                            r#"{{"op":"reply","request":"{}","revision":"{}","view":"{}","key":{key},"error":"RetryWithNewKey"}}"#,
+                            key.request, key.stamp.revision, key.stamp.view
+                        ));
+                        return Ok(None);
+                    }
+                    Ok(Progress::Missing(Need::Blob(h))) => {
+                        let Some(snap) = saved else {
+                            return Err(Failure::Unsupported);
+                        };
+                        let bytes = snap.packed_blob(h, u64::from(limit))?;
+                        pinned_blobs.pin(b, h, bytes)?;
+                        reply(r#"{"op":"pending"}"#);
+                    }
+                    Ok(Progress::Missing(need)) => {
                         let pull = Pull::new(ticket, Object::try_from(need)?)?;
                         pending = Some(pull);
                         reply(pull);
                     }
-                    Progress::Ready(output) => return Ok(Some(output)),
-                    Progress::Retry(report) => {
+                    Ok(Progress::Ready(output)) => return Ok(Some(output)),
+                    Ok(Progress::Retry(report)) => {
                         window = Window::default();
                         reply(report);
                     }
-                    Progress::Pending => {
+                    Ok(Progress::Pending) => {
                         window = Window::default();
                         reply(r#"{"op":"pending"}"#);
                     }
+                    Err(e) => return Err(e.into()),
                 }
             }
         }

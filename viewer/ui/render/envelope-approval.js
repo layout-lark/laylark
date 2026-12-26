@@ -90,7 +90,7 @@ export function createEnvelopeApprovalController({ embedded = false } = {}) {
     const h3 = node(
       'h3',
       manifestUrl && !inspection
-        ? t('批准加载远端封套清单', 'Approve Remote Envelope Manifest')
+        ? (state.title || t('批准加载远端资源', 'Approve Remote Resource'))
         : t('批准打开外部工作区封套', 'Approve Workspace Envelope')
     );
 

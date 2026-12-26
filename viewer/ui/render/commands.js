@@ -38,7 +38,8 @@ export function commands({
   onLayerShortcut,
   channel,
   native,
-  desktopActions
+  desktopActions,
+  openActions
 }) {
   const { menu } = ui;
   const embedded = !!channel;
@@ -437,6 +438,10 @@ export function commands({
   const toggle = (id) => () => el(id).click();
 
   function openFileAction() {
+    if (openActions?.openFile) {
+      openActions.openFile();
+      return;
+    }
     if (desktop && desktopActions?.openFile) {
       desktopActions.openFile();
       return;
@@ -447,17 +452,41 @@ export function commands({
     }
     modal(
       t(
-        '当前使用本机 CLI 回环服务（laylark serve），会话范围限定于启动时指定的设计。\n\n如需打开其他文件或工作区，请在终端运行：\n  laylark view <file.lyk>\n  laylark view --config <eval-config.json>\n\n原生多文件打开将在后续 Tauri 2 桌面端提供。',
-        'This session runs on the local CLI loopback server (laylark serve), scoped to the launch design.\n\nTo open another file or workspace, launch from the terminal:\n  laylark view <file.lyk>\n  laylark view --config <eval-config.json>\n\nNative multi-file opening will be provided by the upcoming Tauri 2 desktop app.'
+        '当前使用本机 CLI 回环服务（laylark serve），会话范围限定于启动时指定的设计。\n\n如需打开其他文件或工作区，请在终端运行：\n  laylark view <file.lyk>\n  laylark view --config <eval-config.json>\n\n原生多文件打开由 Laylark Desktop 桌面端提供。',
+        'This session runs on the local CLI loopback server (laylark serve), scoped to the launch design.\n\nTo open another file or workspace, launch from the terminal:\n  laylark view <file.lyk>\n  laylark view --config <eval-config.json>\n\nNative multi-file opening is provided by Laylark Desktop.'
       )
     );
+  }
+
+  function openFolderAction() {
+    if (openActions?.openFolder) {
+      openActions.openFolder();
+      return;
+    }
+    if (desktop && desktopActions?.openFolder) {
+      desktopActions.openFolder();
+      return;
+    }
+    if (!native) el('dir').click();
+  }
+
+  function openManifestAction() {
+    openActions?.openManifest?.();
+  }
+
+  function openUrlAction() {
+    if (!desktop && !native) openActions?.openUrl?.();
+  }
+
+  function openClipboardAction() {
+    openActions?.openClipboard?.();
   }
 
   function openShortcuts() {
     modal(
       t(
-        '1–6　切换侧栏工具 · 拖动标签或 ⇆ 移栏\nCtrl+B / Ctrl+Shift+B　左 / 右侧栏\nCtrl+O　打开文件　F5　重新加载\nCtrl+Q / Ctrl+E　编辑源码　Ctrl+Enter　应用并退出编辑\nCtrl+S　保存源码　Ctrl+Shift+Backspace　放弃更改\nCtrl+F　在源码中查找　Ctrl+G　跳转到行\nShift+A / Ctrl+A　全显 / 全隐图层 · 右击图层编辑样式与快捷键\n单击选择 · 左拖或中拖平移 · 滚轮缩放 · Ctrl++ / Ctrl+-\n右拖框选放大 · 右击选择重叠对象 · Shift+右击拾取层 · 层次模式双击原地进入\nH　穿透 / 层次选择　G　显示 / 隐藏网格　F　适应窗口\nK　标尺工具　Shift+K　清除所有标尺\nX　原地进入单元　Shift+X　进入选中单元　Shift+B　返回上一级　Esc　退出工具 / 清除高亮',
-        '1–6  Select panel · Drag a tab or use ⇆ to move\nCtrl+B / Ctrl+Shift+B  Toggle left / right sidebar\nCtrl+O  Open file    F5  Reload\nCtrl+Q / Ctrl+E  Edit source    Ctrl+Enter  Apply & exit edit\nCtrl+S  Save source    Ctrl+Shift+Backspace  Discard changes\nCtrl+F  Find in source    Ctrl+G  Go to line\nShift+A / Ctrl+A  Show all / hide all layers · Right-click a layer to edit style & shortcut\nClick to pick · Left/middle drag to pan · Wheel / Ctrl++ / Ctrl+-\nRight-drag to zoom box · Right-click for overlapping hits · Shift+Right-click to pick layers · Level double-click descends in place\nH  Through / level    G  Toggle grid    F  Fit to window\nK  Ruler tool    Shift+K  Clear all rulers\nX  Descend in place    Shift+X  Descend into cell    Shift+B  Return to parent    Esc  Exit tool / clear highlight'
+        '1–6　切换侧栏工具 · 拖动标签或 ⇆ 移栏\nCtrl+B / Ctrl+Shift+B　左 / 右侧栏\nCtrl+O　打开文件　Ctrl+Shift+V　从剪贴板加载　F5　重新加载\nCtrl+Q / Ctrl+E　编辑源码　Ctrl+Enter　应用并退出编辑\nCtrl+S　保存源码　Ctrl+Shift+Backspace　放弃更改\nCtrl+F　在源码中查找　Ctrl+G　跳转到行\nShift+A / Ctrl+A　全显 / 全隐图层 · 右击图层编辑样式与快捷键\n单击选择 · 左拖或中拖平移 · 滚轮缩放 · Ctrl++ / Ctrl+-\n右拖框选放大 · 右击选择重叠对象 · Shift+右击拾取层 · 层次模式双击原地进入\nH　穿透 / 层次选择　G　显示 / 隐藏网格　F　适应窗口\nK　标尺工具　Shift+K　清除所有标尺\nX　原地进入单元　Shift+X　进入选中单元　Shift+B　返回上一级　Esc　退出工具 / 清除高亮',
+        '1–6  Select panel · Drag a tab or use ⇆ to move\nCtrl+B / Ctrl+Shift+B  Toggle left / right sidebar\nCtrl+O  Open file    Ctrl+Shift+V  Load from clipboard    F5  Reload\nCtrl+Q / Ctrl+E  Edit source    Ctrl+Enter  Apply & exit edit\nCtrl+S  Save source    Ctrl+Shift+Backspace  Discard changes\nCtrl+F  Find in source    Ctrl+G  Go to line\nShift+A / Ctrl+A  Show all / hide all layers · Right-click a layer to edit style & shortcut\nClick to pick · Left/middle drag to pan · Wheel / Ctrl++ / Ctrl+-\nRight-drag to zoom box · Right-click for overlapping hits · Shift+Right-click to pick layers · Level double-click descends in place\nH  Through / level    G  Toggle grid    F  Fit to window\nK  Ruler tool    Shift+K  Clear all rulers\nX  Descend in place    Shift+X  Descend into cell    Shift+B  Return to parent    Esc  Exit tool / clear highlight'
       ) + (minimal && !minimal.locked ? t('\nM　极简模式', '\nM  Minimal mode') : '')
     );
   }
@@ -589,16 +618,60 @@ export function commands({
   }
 
 
+  function openSubmenuItems() {
+    if (desktop) {
+      return [
+        { id: 'open-file', label: t('打开文件…', 'Open File…'), shortcut: 'Ctrl+O', action: openFileAction },
+        {
+          id: 'open-folder',
+          label: t('打开文件夹 / 工作区…', 'Open Folder / Workspace…'),
+          action: openFolderAction
+        },
+        {
+          id: 'open-manifest',
+          label: t('打开清单 (TOA / 工作区封套)…', 'Open Manifest (TOA / Workspace Envelope)…'),
+          action: openManifestAction
+        },
+        '-',
+        {
+          id: 'open-clipboard',
+          label: t('从剪贴板加载…', 'Load from Clipboard…'),
+          shortcut: 'Ctrl+Shift+V',
+          action: openClipboardAction
+        }
+      ];
+    }
+    return [
+      { id: 'open-file', label: t('打开文件…', 'Open File…'), shortcut: 'Ctrl+O', action: openFileAction },
+      {
+        id: 'open-folder',
+        label: t('打开文件夹 / 工作区…', 'Open Folder / Workspace…'),
+        action: openFolderAction
+      },
+      {
+        id: 'open-manifest',
+        label: t('打开清单 (TOA / 工作区封套)…', 'Open Manifest (TOA / Workspace Envelope)…'),
+        action: openManifestAction
+      },
+      {
+        id: 'open-url',
+        label: t('打开 URL…', 'Open URL…'),
+        action: openUrlAction
+      },
+      '-',
+      {
+        id: 'open-clipboard',
+        label: t('从剪贴板加载…', 'Load from Clipboard…'),
+        shortcut: 'Ctrl+Shift+V',
+        action: openClipboardAction
+      }
+    ];
+  }
+
   el('fileMenu').onclick = () => {
-    const sampleEl = el('sample');
     const items = desktop
       ? [
-          { id: 'open-file', label: t('打开文件…', 'Open File…'), shortcut: 'Ctrl+O', action: openFileAction },
-          {
-            id: 'open-folder',
-            label: t('打开文件夹 / 工作区…', 'Open Folder / Workspace…'),
-            action: () => desktopActions?.openFolder?.()
-          },
+          { id: 'open-menu', label: t('打开', 'Open'), items: openSubmenuItems() },
           { id: 'reload', label: t('重新加载', 'Reload'), shortcut: 'F5', action: () => reloadDesign?.({ forceRefresh: true }) },
           '-',
           { id: 'export-gds', label: t('导出 GDS…', 'Export GDS…'), disabled: !renderer.scene || !!renderer.scene.readonlyGds, action: () => desktopActions?.exportGds?.() },
@@ -620,24 +693,8 @@ export function commands({
             { id: 'run-summary', label: t('查看运行摘要…', 'Run Summary…'), action: openSummary }
           ]
         : [
-            { id: 'open-file', label: t('打开文件…', 'Open File…'), shortcut: 'Ctrl+O', action: openFileAction },
-            {
-              id: 'open-folder',
-              label: t('打开文件夹 / 工作区…', 'Open Folder / Workspace…'),
-              action: () => el('dir').click()
-            },
-            {
-              label: t('内置示例', 'Built-in Examples'),
-              items: Array.from(sampleEl.options, (opt, i) => ({
-                id: 'sample-' + i,
-                label: opt.textContent,
-                action: () => {
-                  sampleEl.selectedIndex = i;
-                  sampleEl.onchange();
-                }
-              }))
-            },
-            { id: 'reload', label: t('重新加载', 'Reload'), shortcut: 'F5', action: () => reloadDesign?.() },
+            { id: 'open-menu', label: t('打开', 'Open'), items: openSubmenuItems() },
+            { id: 'reload', label: t('重新加载', 'Reload'), shortcut: 'F5', disabled: !renderer.scene || !!renderer.scene.envelope, action: () => reloadDesign?.() },
             '-',
             { id: 'load-styles', label: t('导入图层样式…', 'Import Layer Styles…'), action: toggle('styles') },
             { id: 'run-summary', label: t('查看运行摘要…', 'Run Summary…'), action: openSummary }
@@ -1032,6 +1089,16 @@ export function commands({
       openFileAction();
       return;
     }
+    if (!channel && !panel && mod && e.shiftKey && !e.altKey && k === 'v') {
+      const target = e.target;
+      const inInput = !!target?.closest?.('input, textarea, select, [contenteditable]');
+      const inCodeEdit = !!target?.closest?.('#editor .cm-content, #editor .cm-scroller') && !!editor.isEditing?.();
+      if (!inInput && !inCodeEdit && openActions?.openClipboard) {
+        e.preventDefault();
+        openClipboardAction();
+        return;
+      }
+    }
     if (!channel && mod && k === 'f') {
       if (e.defaultPrevented) return;
       e.preventDefault();
@@ -1154,7 +1221,16 @@ export function commands({
         openFileAction();
         return;
       case 'open-folder':
-        desktopActions?.openFolder?.();
+        openFolderAction();
+        return;
+      case 'open-manifest':
+        openManifestAction();
+        return;
+      case 'open-url':
+        openUrlAction();
+        return;
+      case 'open-clipboard':
+        openClipboardAction();
         return;
       case 'clear-recent':
         desktopActions?.clearRecent?.();

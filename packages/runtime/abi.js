@@ -1,5 +1,7 @@
 // The host owns every returned byte. Never retain a view across a Wasm call.
 const utf8 = new TextEncoder();
+export const MAX_WORKSPACE_BYTES = 8 * 1024 * 1024;
+export const MAX_GDS_BYTES = 32 * 1024 * 1024;
 export const decode = bytes => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
 export class RuntimeError extends Error {
@@ -31,10 +33,10 @@ export class Binding {
   #check(code) {
     if (code) throw new RuntimeError(code, decode(this.#read("error")));
   }
-  #input(bytes, use) {
+  #input(bytes, use, maxBytes = MAX_WORKSPACE_BYTES) {
     if (bytes === undefined || bytes.byteLength === 0) return use(0, 0);
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength > 8 * 1024 * 1024)
-      throw new RangeError("Expected at most 8 MiB of input");
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength > maxBytes)
+      throw new RangeError(`Expected at most ${maxBytes / (1024 * 1024)} MiB of input`);
     const n = bytes.byteLength;
     const ptr = this.#x.ll_alloc(n) >>> 0;
     this.#check(this.#x.ll_error_code());
@@ -52,8 +54,9 @@ export class Binding {
   request(control, binary) {
     const json = utf8.encode(JSON.stringify(control));
     if (json.length > 65536) throw new RangeError("Control exceeds 64 KiB");
+    const maxBinary = control?.op === "record_gds" ? MAX_GDS_BYTES : MAX_WORKSPACE_BYTES;
     return this.#input(json, (p, n) => this.#input(binary, (q, m) =>
-      this.#output(this.#x.ll_request(this.#id, p, n, q, m))));
+      this.#output(this.#x.ll_request(this.#id, p, n, q, m)), maxBinary));
   }
   poll() { return this.#output(this.#x.ll_poll(this.#id)); }
   feed(ticket, bytes) {
@@ -92,7 +95,7 @@ export function workspace(project) {
     const bytes = typeof data === "string" ? utf8.encode(data) : data;
     if (!(bytes instanceof Uint8Array)) throw new TypeError("Expected text or bytes");
     length += bytes.byteLength;
-    if (length > 8 * 1024 * 1024) throw new RangeError("Workspace exceeds 8 MiB");
+    if (length > MAX_WORKSPACE_BYTES) throw new RangeError("Workspace exceeds 8 MiB");
     parts.push(bytes);
     return { path, length: bytes.byteLength };
   });

@@ -4,7 +4,8 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
-import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {spawn,execFileSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
@@ -19,14 +20,21 @@ const {chromium}=createRequire(import.meta.url)('playwright-core');
 const fixture='viewer/tests/fixtures/contracts.lyk',source=readFileSync(fixture,'utf8');
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
+const extraRoutes=new Map();
 const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
+  if (extraRoutes.has(path)) {
+    const entry=extraRoutes.get(path);
+    res.setHeader('Content-Type',entry.type);
+    res.setHeader('Access-Control-Allow-Origin','*');
+    return res.end(entry.body);
+  }
   const built=process.env.VIEWER_SITE && path.startsWith('/built/');
   const file=built?join(process.env.VIEWER_SITE,path.slice(7)):path==='/'?'viewer/ui/index.html':path==='/assets/laylark_wasm.wasm'?process.env.LAYLARK_WASM:
     path.startsWith('/assets/')?'viewer/ui/'+path.slice(8):path.startsWith('/packages/')?path.slice(1):null;
   const type={svg:'image/svg+xml',png:'image/png',woff2:'font/woff2',json:'application/json',js:'text/javascript',css:'text/css',wasm:'application/wasm'}[path.split('.').pop()]??'text/html';
   res.setHeader('Content-Type',type+'; charset=utf-8');
-  if(!built)res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-src 'self'");
+  if(!built)res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-src 'self'");
   if (path==='/host') return res.end('<!doctype html><title>Host</title>');
   if (path==='/favicon.ico') return res.writeHead(204).end();
   if (!file || !/^[\w./:-]+$/.test(path)) return res.writeHead(404).end();
@@ -117,13 +125,166 @@ async function native(bitmap,toa=false,quick=false) {
 async function worker(bitmap) {
   const page=await pageAt(site+'/?bitmap='+Number(bitmap));
   try {
-    await ready(page,bitmap);
-    if(await editorIsReadOnly(page))await page.click('#editText');
-    await editorSetText(page,source);
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    assert.equal(await page.locator('#startup').count(),0);
+    assert.equal(await page.locator('#sample').count(),0);
+    await page.setInputFiles('#files',{name:'contracts.lyk',mimeType:'text/plain',buffer:Buffer.from(source)});
     await page.waitForFunction(()=>tops.options.length===3);
+    await ready(page,bitmap);
     await contracts(page,bitmap);
     await regressions(page,bitmap);
   } finally { await page.close(); }
+}
+
+async function splashWebGdsAndOpenMenu() {
+  // Build a real multi-top GDSII fixture using laylark CLI so Web standalone GDS exercises real GDS bytes.
+  const dir=mkdtempSync(join(tmpdir(),'viewer-web-gds-'));
+  const lykPath=join(dir,'multi.lyk');
+  const gdsPath=join(dir,'multi.gds');
+  const multiLyk=`from __future__ import laylark_0_2
+M1 = layer(1, 0)
+M2 = layer(2, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="leaf", tech=T)
+def leaf():
+    place(box((0, 0), (4, 2)), layer=M1)
+@cell(name="top_a", tech=T)
+def top_a():
+    place(leaf(), x=0, y=0)
+    place(box((6, 0), (8, 2)), layer=M2)
+@cell(name="top_b", tech=T)
+def top_b():
+    place(leaf(), x=10, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top_a())
+    place(top_b())
+`;
+  writeFileSync(lykPath,multiLyk);
+  execFileSync(process.env.LAYLARK_CLI,['build',lykPath,'-o',gdsPath],{stdio:'inherit'});
+  const gdsBytes=readFileSync(gdsPath);
+  extraRoutes.set('/test-fixtures/demo.lyk',{type:'text/plain; charset=utf-8',body:Buffer.from(multiLyk)});
+  extraRoutes.set('/test-fixtures/multi.gds',{type:'application/octet-stream',body:gdsBytes});
+  try {
+    // 1. Bare Web launch: splash removed, empty Welcome state, NO built-in Contacts/Bus, File > Open submenu.
+    const page=await pageAt(site);
+    try {
+      await page.waitForSelector('#desktopWelcome:not([hidden])');
+      assert.equal(await page.locator('#startup').count(),0);
+      assert.equal(await page.evaluate(()=>document.body.classList.contains('starting')),false);
+      assert.equal(await page.locator('#sample').count(),0);
+      assert.equal(await page.evaluate(()=>window.laylarkViewer.state().design.loaded),false);
+      for (const id of ['#welcomeOpenFile','#welcomeOpenFolder','#welcomeOpenManifest','#welcomeOpenUrl','#welcomeOpenClipboard']) {
+        assert.equal(await page.isVisible(id),true,`welcome button ${id} must be visible`);
+      }
+      // Pressing F5 / Ctrl+R on the empty Web welcome screen is a clean no-op (zero errors).
+      await page.keyboard.press('F5');
+      await page.keyboard.press('Control+r');
+      await page.waitForTimeout(80);
+      assert.equal(await page.isVisible('#desktopWelcome'),true);
+      await page.click('#fileMenu');
+      assert.equal(await page.locator('#menu .menu-item',{hasText:'Built-in Examples'}).count(),0);
+      await page.locator('#menu .menu-item',{hasText:'Open'}).first().hover();
+      await page.waitForSelector('.submenu');
+      const openIds=await page.locator('.submenu [data-menu-id]').evaluateAll(els=>els.map(e=>e.dataset.menuId));
+      assert.deepEqual(openIds,['open-file','open-folder','open-manifest','open-url','open-clipboard']);
+      await page.keyboard.press('Escape');
+
+      // 2. Standalone .gds open in Web: readonly_gds, multi-top switching, Library dock, vectors + bitmap + pick.
+      await page.setInputFiles('#files',{name:'multi.gds',mimeType:'application/octet-stream',buffer:gdsBytes});
+      await page.waitForFunction(()=>state.textContent.includes('Vectors') && crumb.textContent.includes('top_a') && crumb.textContent.includes('top_b'));
+      assert.equal(await page.isHidden('#desktopWelcome'),true);
+      assert.equal(await page.isVisible('#left #p1'),true,'readonly GDS switches to Library tab');
+      assert.equal(await page.isDisabled('#editText'),true);
+      assert.equal(await page.isDisabled('#save'),true);
+      assert.equal(await page.isDisabled('#check'),true);
+      assert.equal(await page.evaluate(()=>window.laylarkViewer.state().design.readonly),true);
+      // Verify bitmap coverage works on standalone Web GDS too, then pick a shape.
+      await chooseSubmenu(page,'#viewMenu','Render Mode','render-2');
+      await page.waitForFunction(()=>state.textContent.includes('Coverage'));
+      await chooseSubmenu(page,'#viewMenu','Render Mode','render-0');
+      await page.waitForFunction(()=>state.textContent.includes('Vectors'));
+      const pickRes=await page.evaluate(async()=>{
+        const r=await window.laylarkViewer.run('pick',{x:1500,y:1000});
+        return r;
+      });
+      assert.equal(pickRes.ok,true);
+      assert.ok(pickRes.result,'expected pick hit on Web standalone GDS');
+
+      // 3. Open URL dialog: validates invalid URL inline, then opens same-origin .lyk URL.
+      await chooseSubmenu(page,'#fileMenu','Open','open-url');
+      await page.waitForSelector('#openUrlModal[open]');
+      await page.fill('#openUrlInput','http://example.com/disallowed.lyk');
+      await page.click('#openUrlSubmit');
+      await page.waitForSelector('#openUrlError:not([hidden])');
+      assert.equal(await page.evaluate(()=>openUrlModal.open),true);
+      await page.fill('#openUrlInput',site+'/test-fixtures/demo.lyk');
+      await page.click('#openUrlSubmit');
+      await page.waitForFunction(()=>state.textContent.includes('Vectors') && !document.querySelector('#check').disabled && editor.cm.state.doc.toString().includes('top_a'));
+
+      // 4. Open Manifest with local eval-config.json shows clear guidance modal.
+      await page.setInputFiles('#manifestFile',{name:'eval-config.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
+        schema:'laylark.eval_config',schema_version:'0.2',entry_root:'app',entry_file:'main.lyk',roots:{app:{path:'.'}}
+      }))});
+      await page.waitForSelector('#modal[open]');
+      assert.match(await page.innerText('#message'),/toa lay export --mode web/i);
+      await page.click('#modal form button');
+
+      // 5. Load from Clipboard (Ctrl+Shift+V): 220-line preview (first 200 shown) + manual paste fallback with envelope JSON.
+      const longLyk=multiLyk+'\n'+Array.from({length:210},(_,i)=>`# pad line ${i+1}`).join('\n');
+      await page.evaluate(txt=>{
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>txt}});
+      },longLyk);
+      await page.keyboard.press('Control+Shift+V');
+      await page.waitForSelector('#clipboardModal[open]');
+      assert.match(await page.innerText('#clipboardStats'),/first 200 lines shown/i);
+      assert.equal(await page.locator('#clipboardModal input[name="clipboard-kind"][value="lyk"]').isChecked(),true);
+      await page.click('#clipboardLoad');
+      await page.waitForFunction(()=>document.getElementById('project').textContent.includes('clipboard.lyk') && state.textContent.includes('Vectors'));
+
+      // Manual paste fallback when clipboard permission fails -> paste inline workspace envelope JSON.
+      const evalCfg=JSON.stringify({schema:'laylark.eval_config',schema_version:'0.2',entry_root:'app',entry_file:'main.lyk',roots:{app:{path:'d0001'}}});
+      const envJson=JSON.stringify({
+        schema:'laylark.workspace_envelope',schema_version:'0.1',eval_config:evalCfg,
+        directories:{d0001:{files:{'main.lyk':{sha256:createHash('sha256').update(multiLyk).digest('hex'),size:Buffer.byteLength(multiLyk),text:multiLyk}}}}
+      });
+      await page.evaluate(()=>{
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{throw Error('Denied');}}});
+      });
+      await chooseSubmenu(page,'#fileMenu','Open','open-clipboard');
+      await page.waitForSelector('#clipboardModal[open]');
+      await page.waitForSelector('#clipboardPasteInput');
+      await page.fill('#clipboardPasteInput',envJson);
+      assert.equal(await page.locator('#clipboardModal input[name="clipboard-kind"][value="json"]').isChecked(),true);
+      await page.click('#clipboardLoad');
+      await page.waitForFunction(()=>state.textContent.includes('Vectors') && window.laylarkViewer.state().design.readonly===true);
+    } finally { await page.close(); }
+
+    // 6. ?url= same-origin .gds loads directly under splash and clears splash cleanly.
+    const urlGdsPage=await pageAt(site+'/?url='+encodeURIComponent(site+'/test-fixtures/multi.gds'));
+    try {
+      await urlGdsPage.waitForFunction(()=>!document.getElementById('startup') && state.textContent.includes('Vectors') && crumb.textContent.includes('top_a'));
+    } finally { await urlGdsPage.close(); }
+
+    // 7. ?url= cross-origin clears splash BEFORE showing #envelopeApproveModal, makes zero network egress when cancelled,
+    //    and falls back cleanly to the Welcome screen (not stuck on Opening…).
+    const urlCrossPage=await pageAt(site+'/?url='+encodeURIComponent('https://example.org/design.lyk'));
+    try {
+      await urlCrossPage.waitForSelector('#envelopeApproveModal[open]');
+      assert.equal(await urlCrossPage.locator('#startup').count(),0,'splash must clear before cross-origin approval modal');
+      await urlCrossPage.click('#envelopeApproveCancel');
+      await urlCrossPage.waitForFunction(()=>!document.getElementById('envelopeApproveModal').open);
+      await urlCrossPage.waitForSelector('#desktopWelcome:not([hidden])');
+      assert.match(await urlCrossPage.innerText('#state'),/cancelled/i);
+    } finally { await urlCrossPage.close(); }
+    console.log('Splash, empty welcome, Web standalone GDS, Open submenu, Open URL, ?url=, and Clipboard E2E verified');
+  } finally {
+    extraRoutes.delete('/test-fixtures/demo.lyk');
+    extraRoutes.delete('/test-fixtures/multi.gds');
+    rmSync(dir,{recursive:true,force:true,maxRetries:3});
+  }
 }
 
 async function regressions(page,bitmap) {
@@ -297,6 +458,8 @@ async function embed() {
     const send=(type,data)=>page.evaluate(cmd=>controller.send(cmd),{type,data});
     await wait('ready');
     const frame=page.frames().find(f=>f!==page.mainFrame());
+    assert.equal(await frame.locator('#startup').count(),0,'embed must clear #startup immediately');
+    assert.equal(await frame.evaluate(()=>document.body.classList.contains('starting')),false);
     const token=await page.evaluate(()=>events[0].token);
     await page.evaluate(token=>{
       const host=controller.frame.contentWindow;
@@ -512,6 +675,7 @@ try {
   await nativeRepairSave({pageAt,source,ready});
   await conflict();
   await hardening({site,pageAt,ready,source});
+  await splashWebGdsAndOpenMenu();
   await embed();
   for (const key of ['max_occurrences','max_vertices']) await abortReport(key);
   for (const bitmap of [false,true]) {

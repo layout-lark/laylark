@@ -327,6 +327,63 @@ export class Desktop extends Session {
     return summary;
   }
 
+  async openClipboard(kind, text, approval = null) {
+    let summary;
+    const args = { kind, text };
+    if (approval && typeof approval === 'object') {
+      args.approval = {
+        approvedOrigins: Array.isArray(approval.approvedOrigins) ? approval.approvedOrigins : [],
+        envelopeSha256: typeof approval.envelopeSha256 === 'string' ? approval.envelopeSha256 : null,
+        approvedLocal: !!approval.approvedLocal
+      };
+    }
+    try {
+      summary = await this.#invoke('open_clipboard', args);
+    } catch (e) {
+      const err = decodeError('open_clipboard', e);
+      if (err.restored) {
+        const restoredEpoch = ++this.#epoch;
+        this.opened = err.restored;
+        try {
+          await this.#attachControl(restoredEpoch);
+        } catch {
+          await this.#invoke('close_target').catch(() => {});
+          if (this.#epoch === restoredEpoch) {
+            this.#epoch++;
+            this.opened = null;
+            this.stamp = null;
+          }
+          err.restored = null;
+          err.activeCleared = true;
+        }
+      } else if (err.activeCleared) {
+        this.#epoch++;
+        this.opened = null;
+        this.stamp = null;
+      }
+      throw err;
+    }
+    if (summary && typeof summary === 'object' && summary.approvalRequired) {
+      return summary;
+    }
+    const reqEpoch = ++this.#epoch;
+    this.opened = summary;
+    try {
+      await this.#attachControl(reqEpoch);
+    } catch (e) {
+      await this.#invoke('close_target').catch(() => {});
+      if (this.#epoch === reqEpoch) {
+        this.#epoch++;
+        this.opened = null;
+        this.stamp = null;
+      }
+      const err = decodeError('control', e);
+      err.activeCleared = true;
+      throw err;
+    }
+    return summary;
+  }
+
   async closeTarget() {
     await this.#invoke('close_target');
     this.#epoch++;
@@ -663,6 +720,10 @@ export class Desktop extends Session {
 
   pickOpenFolder() {
     return this.#invoke('pick_open_folder');
+  }
+
+  pickOpenManifest() {
+    return this.#invoke('pick_open_manifest');
   }
 
   pickCacheDir() {

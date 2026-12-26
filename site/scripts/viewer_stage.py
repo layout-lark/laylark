@@ -60,12 +60,13 @@ def stage_viewer(repo, out, wasm):
         dest.write_text(text, encoding="utf-8", newline="\n")
 
     csp = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+           "style-src 'self' 'unsafe-inline'; connect-src 'self' https:; "
            "worker-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'")
     adapt(ui / "index.html", out / "index.html",
           ("<head>", f'<head>\n<meta http-equiv="Content-Security-Policy" content="{csp}">'),
           ('href="/assets/', 'href="./assets/'), ('src="/assets/', 'src="./assets/'),
           ('id="level" value="auto"', 'id="level" value="full"'))
-    for name in ("boot.js", "explorer.js", "syntax.js", "assertions.js", "workbench.css"):
+    for name in ("boot.js", "startup.js", "explorer.js", "syntax.js", "assertions.js", "workbench.css"):
         shutil.copyfile(ui / name, assets / name)
     for name in ("render", "styles"):
         source = ui / name
@@ -100,4 +101,5 @@ def stage_viewer(repo, out, wasm):
     }
     if (channel) {
       channel.listen"""),
-          ("    el('sample').onchange();", "    if (example) open(example.files); else el('sample').onchange();"))
+          ("    await bootInitialWeb();",
+           "    if (example) { try { await open(example.files); } finally { await revealStartup(); } } else await bootInitialWeb();"))

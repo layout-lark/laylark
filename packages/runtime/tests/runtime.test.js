@@ -732,3 +732,48 @@ test("screening preserves skipped child assertions until full checking", async (
     assert.equal(full.summary.state_counts.violation, 1);
   } finally { r.close(); }
 });
+
+for (const factory of [createRuntime, createWorkerRuntime]) {
+  test(factory.name + " records standalone GDS bytes with inventory, queries and memory-limit guard", async () => {
+    const r = await factory(module);
+    try {
+      await r.record(project);
+      const gdsBytes = await r.artifact("gds");
+      const info = await r.recordGds(gdsBytes, { name: "unit.gds" });
+      assert.equal(info.readonly_gds, true);
+      assert.equal(info.gds_bytes, gdsBytes.byteLength);
+      assert.ok(info.roots.length >= 1);
+      assert.equal(info.sources.length, 0);
+      assert.equal(info.warnings.length, 0);
+
+      const manifest = json(await r.artifact("manifest"));
+      assert.equal(manifest.source_kind, "external_gds");
+      assert.equal(manifest.gds_file, "unit.gds");
+      const evidence = json(await r.artifact("evidence"));
+      assert.equal(evidence.eval_mode, "external_gds");
+      const inv = json(await r.artifact("inventory"));
+      assert.equal(inv.roots.length, info.roots.length);
+      assert.ok(inv.structs.length >= 1);
+
+      const { revision, view } = await r.state();
+      const pick = await r.pick({
+        revision, view, request: "1", group: 0, root: info.roots[0],
+        window: ["-100000", "-100000", "100000", "100000"],
+        layers: [[1, 0]], mode: "through", limit: 8, max_depth: 16,
+        work: "1000000", path_scratch: "1048576",
+      });
+      assert.equal(pick.stage, "exact");
+      assert.ok(pick.hits.length >= 1);
+      const hit = pick.hits[0];
+      const exact = await r.exact({ revision, view, request: "2", group: 0, node: hit.node, ordinal: hit.ordinal });
+      assert.equal(exact.status, "ok");
+
+      const src = await r.source({ revision, view, request: "3", group: 0, node: hit.node, ordinal: hit.ordinal, tier: "default" });
+      assert.equal(src.status, "unavailable");
+
+      await assert.rejects(async () => r.checkAll("full"), { code: 9 });
+      await assert.rejects(async () => r.recordGds(new Uint8Array(32 * 1024 * 1024 + 1), { name: "huge.gds" }),
+        e => e.code === "limit:memory" && e.diagnostic?.memory_limit === true && e.diagnostic?.suggest_desktop === true);
+    } finally { await r.close(); }
+  });
+}

@@ -166,6 +166,57 @@ fn add_item<'a>(
     Ok(sub.item(&item))
 }
 
+fn build_open_submenu(
+    app: &AppHandle,
+    zh: bool,
+    items: &mut HashMap<String, MenuItemKind<Wry>>,
+) -> tauri::Result<Submenu<Wry>> {
+    let mut sub = SubmenuBuilder::new(app, if zh { "打开" } else { "Open" });
+    sub = add_item(
+        app,
+        sub,
+        items,
+        "open-file",
+        label(zh, "打开文件…", "Open File…", Some("Ctrl+O")),
+        true,
+        Some("CmdOrCtrl+O"),
+    )?;
+    sub = add_item(
+        app,
+        sub,
+        items,
+        "open-folder",
+        label(zh, "打开文件夹 / 工作区…", "Open Folder / Workspace…", None),
+        true,
+        None,
+    )?;
+    sub = add_item(
+        app,
+        sub,
+        items,
+        "open-manifest",
+        label(
+            zh,
+            "打开清单 (TOA / 工作区封套)…",
+            "Open Manifest (TOA / Workspace Envelope)…",
+            None,
+        ),
+        true,
+        None,
+    )?;
+    sub = sub.separator();
+    sub = add_item(
+        app,
+        sub,
+        items,
+        "open-clipboard",
+        label(zh, "从剪贴板加载…", "Load from Clipboard…", Some("Ctrl+Shift+V")),
+        true,
+        None,
+    )?;
+    sub.build()
+}
+
 fn build_recent_submenu(
     app: &AppHandle,
     zh: bool,
@@ -274,24 +325,8 @@ pub fn build_menu(
 
     // File menu
     let mut file = SubmenuBuilder::new(app, if zh { "文件" } else { "File" });
-    file = add_item(
-        app,
-        file,
-        &mut items,
-        "open-file",
-        label(zh, "打开文件…", "Open File…", Some("Ctrl+O")),
-        true,
-        Some("CmdOrCtrl+O"),
-    )?;
-    file = add_item(
-        app,
-        file,
-        &mut items,
-        "open-folder",
-        label(zh, "打开文件夹 / 工作区…", "Open Folder / Workspace…", None),
-        true,
-        None,
-    )?;
+    let open_sub = build_open_submenu(app, zh, &mut items)?;
+    file = file.item(&open_sub);
     let recent_sub = build_recent_submenu(app, zh, recent, &mut items)?;
     file = file.item(&recent_sub);
     let entry_sub = build_entry_submenu(
@@ -1127,6 +1162,9 @@ mod tests {
             "check-updates must sit in the Help menu directly above about"
         );
         for id in [
+            "open-folder",
+            "open-manifest",
+            "open-clipboard",
             "layer-pick-toggle",
             "layers-all",
             "layers-none",
@@ -1149,6 +1187,21 @@ mod tests {
                 "{id} must pass accel = None so it never steals shortcuts from CodeMirror"
             );
         }
+        let open_sub_idx = src
+            .find("let open_sub = build_open_submenu")
+            .expect("File menu must mount Open submenu first");
+        let recent_sub_idx = src
+            .find("let recent_sub = build_recent_submenu")
+            .expect("Recent submenu marker");
+        assert!(
+            file_idx < open_sub_idx && open_sub_idx < recent_sub_idx && recent_sub_idx < edit_idx,
+            "Open submenu must appear first in File menu ahead of Recent Files"
+        );
+        let prod_src = &src[..src.find("#[cfg(test)]").expect("tests module")];
+        assert!(
+            !prod_src.contains("\"open-url\""),
+            "Desktop stays strictly offline and must never expose open-url"
+        );
     }
 
     #[test]

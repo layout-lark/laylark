@@ -78,7 +78,7 @@ impl Wire {
         self.started.get_or_insert_with(Instant::now);
         write!(
             self,
-            "HTTP/1.1 {status} {}\r\nConnection: close\r\nContent-Type: {mime}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src {script}; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n",
+            "HTTP/1.1 {status} {}\r\nConnection: close\r\nContent-Type: {mime}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src {script}; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n",
             if status == 200 { "OK" } else { "Error" }
         )?;
         if let Some(n) = len {

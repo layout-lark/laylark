@@ -16,25 +16,46 @@ use std::borrow::Cow;
 mod diagnostics;
 mod documents;
 pub(crate) mod duplicate;
+mod gds;
 mod inventory;
 mod workspace;
 use documents::{artifact, check, describe, load_result};
 use workspace::Source;
 
-pub(crate) struct Snapshot<'a> {
-    source: Source<'a>,
-    record: Recording,
-    _held: Lease<'a>,
+pub(crate) enum Snapshot<'a> {
+    Eval {
+        source: Source<'a>,
+        record: Recording,
+        _held: Lease<'a>,
+    },
+    Gds(gds::GdsSnapshot<'a>),
 }
 
 impl Snapshot<'_> {
-    pub(crate) fn query_input(&self) -> queries::Input<'_> {
-        queries::Input {
-            record: &self.record,
-            host: &self.source.host,
-            config: &self.source.config,
-            options: &self.source.options,
+    pub(crate) fn query_source(&self) -> queries::QuerySource<'_> {
+        match self {
+            Self::Eval { source, record, .. } => queries::QuerySource::Recording(queries::Input {
+                record,
+                host: &source.host,
+                config: &source.config,
+                options: &source.options,
+            }),
+            Self::Gds(g) => queries::QuerySource::Sidecar(&g.sidecar),
         }
+    }
+
+    pub(crate) fn sidecar_bytes(&self) -> &[u8] {
+        match self {
+            Self::Eval { record, .. } => record.sidecar.as_slice(),
+            Self::Gds(g) => &g.sidecar,
+        }
+    }
+
+    pub(crate) fn packed_blob(&self, hash: laylark_record::Hash, limit: u64) -> Result<Vec<u8>> {
+        let bytes = self.sidecar_bytes();
+        let sc = laylark_record::sidecar::Sidecar::open(&bytes, limit).map_err(|_| Failure::Record)?;
+        let index = sc.content_index(limit).map_err(|_| Failure::Record)?.ok_or(Failure::Record)?;
+        index.packed_bytes(&sc, hash, limit).map_err(|_| Failure::Record)
     }
 }
 
@@ -84,6 +105,7 @@ pub(crate) fn handles(name: &str) -> bool {
         name,
         "load"
             | "record"
+            | "record_gds"
             | "replay"
             | "replay_interval"
             | "check"
@@ -102,6 +124,12 @@ fn execute<'a, 's>(
     share: u64,
 ) -> Job<Product<'s>> {
     let name = op(j)?;
+    if name == "record_gds" {
+        let (snapshot, out) = gds::record_gds(b, j, data, share)?;
+        engine.invalidate(&[], Default::default()).map_err(Failure::from)?;
+        *saved = Some(Snapshot::Gds(snapshot));
+        return Ok(("record", out.into()));
+    }
     if matches!(name, "load" | "record") {
         let session_limit = b.usage().limit;
         let source = Source::new(j, data, b, share)?;
@@ -124,17 +152,19 @@ fn execute<'a, 's>(
         // Keep storage for the original run live across a verified rerun.
         let held = b.reserve(Class::Decoded, share).map_err(Failure::from)?;
         engine.invalidate(&[], Default::default()).map_err(Failure::from)?;
-        *saved = Some(Snapshot { source, record, _held: held });
+        *saved = Some(Snapshot::Eval { source, record, _held: held });
         return Ok(("record", out.into()));
     }
     let snapshot = saved.as_ref().ok_or(Failure::Stale)?;
-    let Source { host, config, options, .. } = &snapshot.source;
-    let previous = &snapshot.record;
     match name {
         "artifact" => artifact(snapshot, j, share),
         "check" | "check_all" | "check_with" => Ok(("check", check(snapshot, j, share)?.into())),
         "replay" | "replay_interval" => {
-            snapshot.source.verify(j)?;
+            let Snapshot::Eval { source, record: previous, .. } = snapshot else {
+                return Err(Failure::Unsupported.into());
+            };
+            let Source { host, config, options, .. } = source;
+            source.verify(j)?;
             if share < config.limits.memory_bytes {
                 return Err(Failure::Reduce.into());
             }
@@ -173,7 +203,8 @@ pub(crate) async fn dispatch<'a>(
     data: Input,
 ) -> Result<()> {
     let name = op(&j)?;
-    if !matches!(name, "load" | "record") && data.len != 0 {
+    let is_eval_op = matches!(name, "load" | "record" | "record_gds");
+    if !is_eval_op && data.len != 0 {
         return Err(Failure::Invalid);
     }
     if number(&j, "revision")? != engine.session().stamp().revision {
@@ -181,7 +212,6 @@ pub(crate) async fn dispatch<'a>(
     }
     // A prior recording, synchronous work and publication can overlap.
     let session_limit = b.usage().limit;
-    let is_eval_op = matches!(name, "load" | "record");
     let share = session_limit / 5;
     let revision = engine.session().stamp().revision;
     let reserve_eval = |res: laylark_raster::Result<Lease<'a>>| -> std::result::Result<Lease<'a>, Failure> {

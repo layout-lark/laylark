@@ -1,4 +1,4 @@
-import { Serve, consumeLaunch } from './shells/serve.js';
+import { stylesReady, revealStartup, failStartup } from './startup.js';
 
 // Reuse the inline mark without opening another socket or probing /favicon.ico.
 const icon = document.createElement('link');
@@ -32,6 +32,7 @@ try {
   const channel = embedded ? (await import('./shells/embed.js')).connect(params) : null;
   let session;
   if (panel) {
+    await stylesReady;
     // The panel host ships this shell separately from the public gallery.
     const panelShell = './shells/panel.js';
     const { startPanel } = await import(panelShell);
@@ -42,6 +43,12 @@ try {
     const { Desktop } = await import(desktopShell);
     session = new Desktop();
   } else if (native) {
+    // Native HTTP (laylark serve) admits only two sockets (IN_FLIGHT = 2).
+    // Finish stylesheet fetch first, then load the shell dependency chain strictly sequentially.
+    await stylesReady;
+    await import('./render/lldb.js');
+    await import('./shells/session.js');
+    const { Serve, consumeLaunch } = await import('./shells/serve.js');
     session = new Serve();
     await session.start(consumeLaunch(location, history));
   } else {
@@ -52,8 +59,6 @@ try {
   // dependency order so parallel module fetches cannot exhaust the listener.
   if (native && !desktop) {
     for (const path of [
-      'render/lldb',
-      'shells/session',
       'render/palette',
       'styles/raster',
       'render/chrome',
@@ -103,14 +108,16 @@ try {
       'render/cache-settings',
       'render/envelope-approval',
       'shells/envelope',
+      'render/open-dialogs',
       'render/layer-picker'
     ])
       await import('./' + path + '.js');
   }
   if (!panel) {
+    await stylesReady;
     const { start } = await import('./workbench.js');
     await start(session, native, channel);
   }
 } catch (e) {
-  document.querySelector('#state').textContent = e.message;
+  failStartup(e);
 }

@@ -235,16 +235,12 @@ pub(super) fn describe(r: &Recording, config: &Config, limit: u64) -> Job<Vec<u8
     Ok(out.text.into_bytes())
 }
 
-fn materialize_gds(snapshot: &Snapshot<'_>, limit: u64) -> Job<Vec<u8>> {
-    let r = &snapshot.record;
+fn materialize_gds(source: &Source<'_>, r: &Recording, limit: u64) -> Job<Vec<u8>> {
     if r.generated.gds_length > limit {
         return Err(Failure::Reduce.into());
     }
-    let generated =
-        eval::generate(&snapshot.source.host, &snapshot.source.config, &snapshot.source.options)
-            .map_err(|e| {
-                diagnostics::error(e, &snapshot.source.config, true, snapshot.source.session_limit)
-            })?;
+    let generated = eval::generate(&source.host, &source.config, &source.options)
+        .map_err(|e| diagnostics::error(e, &source.config, true, source.session_limit))?;
     if generated.gds_md5 != r.generated.gds_md5 || generated.gds_length != r.generated.gds_length {
         return Err(Failure::Stale.into());
     }
@@ -255,36 +251,51 @@ fn materialize_gds(snapshot: &Snapshot<'_>, limit: u64) -> Job<Vec<u8>> {
 }
 
 pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> Job<Product<'s>> {
-    let r = &snapshot.record;
     let kind = text(field(j, "kind")?)?;
     let mut out = Sink::new(limit);
+    let sidecar_bytes = snapshot.sidecar_bytes();
     let name = match kind {
         "gds" => {
+            let Snapshot::Eval { source, record: r, .. } = snapshot else {
+                return Err(Failure::Unsupported.into());
+            };
             if !r.generated.gds.is_empty() || r.generated.gds_length == 0 {
                 return Ok(("gds", Cow::Borrowed(&r.generated.gds)));
             }
-            return Ok(("gds", materialize_gds(snapshot, limit)?.into()));
+            return Ok(("gds", materialize_gds(source, r, limit)?.into()));
         }
-        "sidecar" => return Ok(("sidecar", Cow::Borrowed(&r.sidecar))),
-        "inventory" => return Ok(("inventory", inventory::build(r, limit)?.into())),
-        "manifest" => {
-            r.manifest.write_json(&mut out).map_err(|_| Failure::Reduce)?;
-            "manifest"
-        }
-        "evidence" => {
-            r.evidence.write_json(&mut out).map_err(|_| Failure::Reduce)?;
-            "evidence"
-        }
-        "report" => {
-            r.report.write_json(&mut out).map_err(|_| Failure::Reduce)?;
-            "report"
-        }
+        "sidecar" => return Ok(("sidecar", Cow::Borrowed(sidecar_bytes))),
+        "inventory" => return Ok(("inventory", inventory::build_sidecar(sidecar_bytes, limit)?.into())),
+        "manifest" => match snapshot {
+            Snapshot::Eval { record: r, .. } => {
+                r.manifest.write_json(&mut out).map_err(|_| Failure::Reduce)?;
+                "manifest"
+            }
+            Snapshot::Gds(g) => return Ok(("manifest", Cow::Borrowed(&g.manifest))),
+        },
+        "evidence" => match snapshot {
+            Snapshot::Eval { record: r, .. } => {
+                r.evidence.write_json(&mut out).map_err(|_| Failure::Reduce)?;
+                "evidence"
+            }
+            Snapshot::Gds(g) => return Ok(("evidence", Cow::Borrowed(&g.evidence))),
+        },
+        "report" => match snapshot {
+            Snapshot::Eval { record: r, .. } => {
+                r.report.write_json(&mut out).map_err(|_| Failure::Reduce)?;
+                "report"
+            }
+            Snapshot::Gds(g) => return Ok(("report", Cow::Borrowed(&g.report))),
+        },
         "segment" | "origins" | "page" => {
             let node = small(field(j, "node")?)?;
-            let bytes = r.sidecar.as_slice();
+            let bytes = sidecar_bytes;
             let sc = Sidecar::open(&bytes, limit)?;
             let index = sc.content_index(limit)?.ok_or(Failure::Record)?;
             if kind == "origins" {
+                if matches!(snapshot, Snapshot::Gds(_)) {
+                    return Err(Failure::Unsupported.into());
+                }
                 let block = *index.provenance.get(&node).ok_or(Failure::Invalid)?;
                 return Ok(("origins", sc.block_bytes(block as usize, limit)?.into()));
             }
@@ -311,17 +322,19 @@ pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> 
 
 pub(super) fn check(snapshot: &Snapshot<'_>, j: &Json, share: u64) -> Job<Vec<u8>> {
     use laylark_check::{self as checker, CheckLevel};
-    let r = &snapshot.record;
+    let Snapshot::Eval { source, record: r, .. } = snapshot else {
+        return Err(Failure::Unsupported.into());
+    };
     let Json::Object(fields) = j else { return Err(Failure::Invalid.into()) };
     let level = match fields.get("level") {
-        None => snapshot.source.level,
+        None => source.level,
         Some(Json::String(name)) if name == "auto" => CheckLevel::Auto,
         Some(Json::String(name)) if name == "full" => CheckLevel::Full,
         Some(v @ Json::Object(m)) if m.len() == 1 => CheckLevel::Depth(number(v, "depth")?),
         _ => return Err(Failure::Invalid.into()),
     };
     let root = if op(j)? == "check_with" { Some(text(field(j, "root")?)?) } else { None };
-    let tops = if op(j)? == "check" { snapshot.source.tops.as_slice() } else { &[] };
+    let tops = if op(j)? == "check" { source.tops.as_slice() } else { &[] };
     let roots = r
         .evidence
         .fields()
@@ -336,8 +349,8 @@ pub(super) fn check(snapshot: &Snapshot<'_>, j: &Json, share: u64) -> Job<Vec<u8
     let mut limits = checker::Limits::default();
     limits.geometry.scratch_bytes = limits.geometry.scratch_bytes.min(share);
     limits.geometry.vertices =
-        limits.geometry.vertices.min(share / 32).min(snapshot.source.vertices);
-    limits.occurrences = limits.occurrences.min(share / 256).min(snapshot.source.occurrences);
+        limits.geometry.vertices.min(share / 32).min(source.vertices);
+    limits.occurrences = limits.occurrences.min(share / 256).min(source.occurrences);
     limits.gds_records = limits.gds_records.min(share / 16);
     limits.gds_bytes = limits.gds_bytes.min(share);
     // Replay from the same bytes as artifact("evidence"), including the final LF.
@@ -348,7 +361,7 @@ pub(super) fn check(snapshot: &Snapshot<'_>, j: &Json, share: u64) -> Job<Vec<u8
     let gds: &[u8] = if !r.generated.gds.is_empty() || r.generated.gds_length == 0 {
         &r.generated.gds
     } else {
-        owned_gds = materialize_gds(snapshot, share)?;
+        owned_gds = materialize_gds(source, r, share)?;
         &owned_gds
     };
     let error = |e| match e {

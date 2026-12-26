@@ -10,7 +10,7 @@ mod load;
 pub(super) use load::LoadHost;
 mod single;
 
-pub(super) struct Source<'a> {
+pub(crate) struct Source<'a> {
     pub(super) host: MemHost,
     pub(super) config: Config,
     pub(super) options: GenerateOptions,
@@ -36,6 +36,9 @@ fn digest(j: &Json) -> Result<Hash> {
 
 impl<'a> Source<'a> {
     pub(super) fn new(j: &Json, data: Input, b: &'a Budget<'a>, share: u64) -> Job<Self> {
+        if data.len > 8 * MIB {
+            return Err(Failure::Buffer.into());
+        }
         let Json::Object(fields) = j else { return Err(Failure::Invalid.into()) };
         let Json::Array(files) = field(j, "files")? else { return Err(Failure::Invalid.into()) };
         if files.is_empty() || files.len() > 512 {
@@ -178,21 +181,22 @@ impl Snapshot<'_> {
     pub(crate) fn changed(&self, rows: &[SourceFile<'_>]) -> laylark_view::Result<bool> {
         use laylark_view::Error;
         const MISSING: Error = Error::Unavailable("invalid source inventory");
-        let path = |source: SourceFile<'_>| {
-            let root = self
-                .source
+        let Self::Eval { source, record, .. } = self else {
+            return Ok(false);
+        };
+        let path = |src: SourceFile<'_>| {
+            let root = source
                 .config
                 .roots
-                .get(source.root)
+                .get(src.root)
                 .ok_or(Error::Protocol("unknown source root"))?;
-            root.host_root.join(source.file).map_err(|_| Error::Protocol("invalid source file"))
+            root.host_root.join(src.file).map_err(|_| Error::Protocol("invalid source file"))
         };
         let mut changed = BTreeSet::new();
         for row in rows {
             changed.insert(path(*row)?);
         }
-        let sources = self
-            .record
+        let sources = record
             .evidence
             .fields()
             .get("source_inputs")

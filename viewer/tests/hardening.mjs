@@ -5,6 +5,7 @@ import {chmodSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {editorSetText,editorGetText,editorIsReadOnly,editorSetCursor} from './workbench.mjs';
+import {sample} from '../ui/shells/wasm.js';
 
 const config={schema:'laylark.eval_config',schema_version:'0.2',entry_root:'app',
   entry_file:'main.lyk',roots:{app:{path:'.'}}};
@@ -13,6 +14,8 @@ export async function hardening({site,pageAt,ready,source}) {
   const duplicate=source.replace('    place(contracts())','    place(contracts())\n    place(contracts())');
   const page=await pageAt(site);
   try {
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    await page.setInputFiles('#files',{name:'main.lyk',mimeType:'text/plain',buffer:Buffer.from(sample)});
     await ready(page);
     await observe(page);
     await restart(page,source);
@@ -34,6 +37,8 @@ export async function hardening({site,pageAt,ready,source}) {
   } finally { await page.close(); }
   const canvas=await pageAt(site+'/?renderer=canvas2d');
   try {
+    await canvas.waitForSelector('#desktopWelcome:not([hidden])');
+    await canvas.setInputFiles('#files',{name:'main.lyk',mimeType:'text/plain',buffer:Buffer.from(sample)});
     await ready(canvas);
     await observe(canvas);
     await hidden(canvas,source,false);

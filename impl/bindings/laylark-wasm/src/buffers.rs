@@ -2,7 +2,7 @@
 use super::*;
 use std::cell::RefCell;
 
-const MAX_INPUT: u32 = 8 * MIB;
+const MAX_INPUT: u32 = 32 * MIB;
 
 struct Block {
     storage: Vec<u8>,

@@ -42,7 +42,7 @@ export async function createWorkerRuntime(bytes, options = {}) {
   try { await call("start", bytes, options); }
   catch (error) { stop(error); throw error; }
   const client = {};
-  for (const method of ["state", "load", "record", "replay", "replayInterval",
+  for (const method of ["state", "load", "record", "recordGds", "replay", "replayInterval",
     "pick", "source", "search", "exact",
     "check", "checkAll", "checkWith", "artifact", "request", "feed", "poll"]) {
     client[method] = (...args) => call(method, ...args);

@@ -32,6 +32,15 @@ import { canReuseVectors, decideAtomicMode, estimateScopeElements, fitsZoomedVec
   vectorLimitReason, vectorBlockBytes, vectorByteBudget } from './render/scope-mode.js';
 import { createCacheSettingsController, memoryStatus, resourceLimits } from './render/cache-settings.js';
 import { createEnvelopeApprovalController } from './render/envelope-approval.js';
+import { revealStartup, setStartupStatus, setStartupVersion } from './startup.js';
+import {
+  isGdsFilename,
+  validateWebOpenUrl,
+  fetchWebUrlBytes,
+  classifyWebUrlPayload,
+  createOpenUrlController,
+  createClipboardDialogController
+} from './render/open-dialogs.js';
 import {
   isEnvelopeText,
   parseEnvelope,
@@ -124,6 +133,7 @@ export async function start(session, native, channel, options = {}) {
   const atomic = desktop && !!session.supportsParallelRender;
   const params = new URLSearchParams(location.search);
   const boot = desktop ? await session.start() : null;
+  if (desktop && boot?.info?.version) setStartupVersion(boot.info.version);
   const panelMode = options.shellName === 'panel';
   const minimalStart = !channel && (params.get('minimal') === '1' || boot?.info?.minimal || options.minimalLocked);
   if (minimalStart) document.body.classList.add('viewer-minimal');
@@ -131,6 +141,9 @@ export async function start(session, native, channel, options = {}) {
   const changed = () => agent?.changed();
   const ui = chrome(params, !!channel),
     docks = docksUI();
+  if (desktop && !params.get('theme') && typeof boot?.settings?.uiTheme === 'string') {
+    ui.setUiTheme(boot.settings.uiTheme);
+  }
   if (desktop) document.body.classList.add('desktop');
   session.bitmap = params.get('bitmap') === '1';
   session.preference = session.bitmap ? 2 : 0;
@@ -204,6 +217,8 @@ export async function start(session, native, channel, options = {}) {
   });
   const colorScheme = createColorScheme({ ui, renderer, embedded: !!channel });
   const envelopeApproval = createEnvelopeApprovalController({ embedded: !!channel });
+  const openUrlDialog = createOpenUrlController({ embedded: !!channel });
+  const clipboardDialog = createClipboardDialogController({ embedded: !!channel });
   el('backend').textContent = (desktop ? 'Desktop' : native ? 'Native' : 'Worker') + ' · ' + (renderer.gl ? 'WebGL2' : 'Canvas 2D');
 
   const scheduler = createScheduler(desktop && session.supportsRgbaStream ? () => !!pending?.rgba : null);
@@ -473,7 +488,8 @@ export async function start(session, native, channel, options = {}) {
   function handleError(e) {
     channel?.emit('error', e.message);
     el('state').textContent = e.message;
-    if (recovery(e) !== e.message) banner(recovery(e));
+    if (e?.diagnostic?.memory_limit || e?.memory_limit) banner(e.message, 'memory-limit');
+    else if (recovery(e) !== e.message) banner(recovery(e));
     if (e.status === 409 && e.message.startsWith('save')) return conflict().catch((err) => modal(err.message));
   }
 
@@ -2172,6 +2188,7 @@ export async function start(session, native, channel, options = {}) {
       !!snap.load.readonly_envelope ||
       !!snap.load.envelope ||
       session.opened?.kind === 'envelope';
+    next.readonlyClipboard = !!snap.load.readonly_clipboard || session.opened?.kind === 'clipboard';
     editor.load(modules, inputs.roots ?? [], snap.load.entry, inputs);
     if (desktop) {
       if (isReadonlyGds && session.opened?.kind === 'gds' && session.opened.path) {
@@ -2360,16 +2377,18 @@ export async function start(session, native, channel, options = {}) {
     }
   }
 
-  // Accept the same materialized workspace as Wasm.record (including envelopes).
+  // Accept the same materialized workspace as Wasm.record (including envelopes and standalone GDS).
   async function loadWorkspace(data) {
     if (native || channel) return { ok: false, error: 'Worker shell required', diagnostics: [] };
     clearTimeout(editTimer);
     cancelPending();
+    webWelcomeDismissed = true;
+    renderWelcome();
     const rev = ++version;
     try {
       const result = await scheduler.exclusive(() => replace(rev, async opts => {
         const { project } = await import('./shells/wasm.js');
-        opts.input = data.entryFile || data.evalConfig ? data : { ...project(data.files), ...data };
+        opts.input = data.entryFile || data.evalConfig || data.gdsFile ? data : { ...project(data.files), ...data };
       }, { fitView: true, resetLayers: true, snapshotBaseline: true }));
       if (rev !== version || !result) throw Error('Load superseded');
       if (result.ok) await awaitPresented();
@@ -2381,6 +2400,7 @@ export async function start(session, native, channel, options = {}) {
 
   function reload(opts) {
     if (desktop && !session.opened) return Promise.resolve();
+    if (!native && !input) return Promise.resolve();
     cancelPending();
     const rev = ++version;
     return run(async () => {
@@ -2391,6 +2411,7 @@ export async function start(session, native, channel, options = {}) {
 
   function requestReload(opts) {
     if (desktop && !session.opened) return Promise.resolve();
+    if (!native && !input) return Promise.resolve();
     if (scene?.envelope || session.opened?.kind === 'envelope') return Promise.resolve();
     if (native && dirty) {
       confirmUnsaved(
@@ -2414,6 +2435,7 @@ export async function start(session, native, channel, options = {}) {
   function snapshotBaseline(files) {
     baselineText = new Map();
     for (const [k, v] of Object.entries(files ?? {})) {
+      if (isGdsFilename(k)) continue;
       try {
         baselineText.set(k, decode(v));
       } catch {}
@@ -2820,6 +2842,8 @@ export async function start(session, native, channel, options = {}) {
   });
 
   let desktopWelcome = null;
+  let webWelcomeDismissed = false;
+  let webActions = null;
   let lastDesktopMenuSig = '';
   let menuSyncSeq = 0;
   let openProgressState = null;
@@ -2880,6 +2904,7 @@ export async function start(session, native, channel, options = {}) {
   }
 
   function resetToWelcomeState() {
+    webWelcomeDismissed = false;
     cancelPending();
     clearRgbaTexts();
     clear();
@@ -2996,14 +3021,17 @@ export async function start(session, native, channel, options = {}) {
   }
 
   function renderWelcome() {
-    if (!desktop) return;
+    if (channel || panelMode || (!desktop && native)) return;
     if (!desktopWelcome) {
       desktopWelcome = node('div', '', 'desktop-welcome');
       desktopWelcome.id = 'desktopWelcome';
       el('stage').append(desktopWelcome);
     }
-    desktopWelcome.hidden = !!session.opened || !!openProgressState;
-    if (session.opened || openProgressState) return;
+    const hideWelcome = desktop
+      ? !!session.opened || !!openProgressState
+      : !!scene || !!replacing || webWelcomeDismissed;
+    desktopWelcome.hidden = hideWelcome;
+    if (hideWelcome) return;
     desktopWelcome.replaceChildren();
     const card = node('div', '', 'desktop-welcome-card');
     const brandRow = node('div', '', 'desktop-welcome-brand');
@@ -3017,10 +3045,16 @@ export async function start(session, native, channel, options = {}) {
     const titles = node('div', '', 'desktop-welcome-titles');
     titles.append(
       node('h2', 'Laylark Viewer'),
-      node('p', t('Laylark 0.2 · 本机离线桌面端', 'Laylark 0.2 · Offline Native Desktop'), 'mut')
+      node(
+        'p',
+        desktop
+          ? t('Laylark 0.2 · 本机离线桌面端', 'Laylark 0.2 · Offline Native Desktop')
+          : t('Laylark 0.2 · 浏览器在线查看器', 'Laylark 0.2 · WebAssembly Browser Viewer'),
+        'mut'
+      )
     );
     brandRow.append(titles);
-    if (cacheSettings.enabled) {
+    if (desktop && cacheSettings.enabled) {
       const label = t('缓存与内存设置', 'Cache & Memory Settings');
       const gear = button(brandRow, '⚙', cacheSettings.openDialog, label);
       gear.id = 'welcomeCache';
@@ -3028,56 +3062,89 @@ export async function start(session, native, channel, options = {}) {
     }
 
     const actions = node('div', '', 'desktop-welcome-actions');
-    const openFileBtn = button(actions, t('打开文件…', 'Open File…'), () => desktopOpenFile());
+    const openFileBtn = button(
+      actions,
+      t('打开文件…', 'Open File…'),
+      () => (desktop ? desktopOpenFile() : el('files')?.click())
+    );
     openFileBtn.id = 'welcomeOpenFile';
     openFileBtn.className = 'primary';
     openFileBtn.prepend(icon('file'));
-    const openFolderBtn = button(actions, t('打开文件夹 / 工作区…', 'Open Folder / Workspace…'), () => desktopOpenFolder());
+    const openFolderBtn = button(
+      actions,
+      t('打开文件夹 / 工作区…', 'Open Folder / Workspace…'),
+      () => (desktop ? desktopOpenFolder() : el('dir')?.click())
+    );
     openFolderBtn.id = 'welcomeOpenFolder';
     openFolderBtn.prepend(icon('folder'));
-
-    const recentBox = node('div', '', 'desktop-welcome-recent');
-    recentBox.id = 'welcomeRecent';
-    const recentHead = node('div', '', 'desktop-welcome-recent-head');
-    recentHead.append(node('h4', t('最近打开', 'Recent Files')));
-    const recentList = (Array.isArray(session.recent) ? session.recent : []).filter(
-      (item) => item && typeof item === 'object' && typeof item.path === 'string' && item.path.trim().length > 0
+    const openManifestBtn = button(
+      actions,
+      t('打开清单 (TOA)…', 'Open Manifest (TOA)…'),
+      () => (desktop ? desktopOpenManifest() : el('manifestFile')?.click())
     );
-    if (recentList.length) {
-      const clearBtn = button(recentHead, t('清除', 'Clear'), () => desktopClearRecent());
-      clearBtn.id = 'welcomeClearRecent';
+    openManifestBtn.id = 'welcomeOpenManifest';
+    openManifestBtn.prepend(icon('file'));
+    if (!desktop) {
+      const openUrlBtn = button(actions, t('打开 URL…', 'Open URL…'), () => webActions?.openUrl?.());
+      openUrlBtn.id = 'welcomeOpenUrl';
+      openUrlBtn.prepend(icon('globe'));
     }
-    recentBox.append(recentHead);
-    if (!recentList.length) {
-      recentBox.append(node('p', t('暂无最近打开的设计。', 'No recent designs yet.'), 'mut'));
-    } else {
-      for (const item of recentList) {
-        const displayName =
-          typeof item.displayName === 'string' && item.displayName.trim().length > 0 ? item.displayName : item.path;
-        const entryTag = typeof item.entryName === 'string' && item.entryName.trim().length > 0 ? item.entryName : null;
-        const row = button(recentBox, '', () => openDesktopPath(item.path, entryTag), item.path);
-        row.className = 'desktop-recent-row';
-        const rowItems = [
-          icon(item.kind === 'folder' ? 'folder' : 'file'),
-          node('strong', displayName + (entryTag ? ' · @entry ' + entryTag : ''))
-        ];
-        if (item.kind === 'gds') {
-          rowItems.push(node('span', 'GDS', 'recent-kind-tag'));
-        }
-        rowItems.push(node('small', item.path, 'mut'));
-        row.append(...rowItems);
+    const openClipBtn = button(actions, t('从剪贴板加载…', 'Load from Clipboard…'), () => openClipboardFlow());
+    openClipBtn.id = 'welcomeOpenClipboard';
+    openClipBtn.prepend(icon('code'));
+
+    const cardChildren = [brandRow, actions];
+    if (desktop) {
+      const recentBox = node('div', '', 'desktop-welcome-recent');
+      recentBox.id = 'welcomeRecent';
+      const recentHead = node('div', '', 'desktop-welcome-recent-head');
+      recentHead.append(node('h4', t('最近打开', 'Recent Files')));
+      const recentList = (Array.isArray(session.recent) ? session.recent : []).filter(
+        (item) => item && typeof item === 'object' && typeof item.path === 'string' && item.path.trim().length > 0
+      );
+      if (recentList.length) {
+        const clearBtn = button(recentHead, t('清除', 'Clear'), () => desktopClearRecent());
+        clearBtn.id = 'welcomeClearRecent';
       }
+      recentBox.append(recentHead);
+      if (!recentList.length) {
+        recentBox.append(node('p', t('暂无最近打开的设计。', 'No recent designs yet.'), 'mut'));
+      } else {
+        for (const item of recentList) {
+          const displayName =
+            typeof item.displayName === 'string' && item.displayName.trim().length > 0 ? item.displayName : item.path;
+          const entryTag = typeof item.entryName === 'string' && item.entryName.trim().length > 0 ? item.entryName : null;
+          const row = button(recentBox, '', () => openDesktopPath(item.path, entryTag), item.path);
+          row.className = 'desktop-recent-row';
+          const rowItems = [
+            icon(item.kind === 'folder' ? 'folder' : 'file'),
+            node('strong', displayName + (entryTag ? ' · @entry ' + entryTag : ''))
+          ];
+          if (item.kind === 'gds') {
+            rowItems.push(node('span', 'GDS', 'recent-kind-tag'));
+          }
+          rowItems.push(node('small', item.path, 'mut'));
+          row.append(...rowItems);
+        }
+      }
+      cardChildren.push(recentBox);
     }
 
     const hint = node(
       'p',
-      t(
-        '可将 .lyk 源文件、.gds 版图文件、eval-config.json 或工作区文件夹拖放到窗口中打开。所有求值、检查与导出均在本地完成，零网络外发。',
-        'Drag & drop a .lyk source file, .gds layout file, eval-config.json, or workspace folder anywhere in this window. All evaluation, checks, and exports stay strictly offline.'
-      ),
+      desktop
+        ? t(
+            '可将 .lyk 源文件、.gds 版图文件、eval-config.json、TOA 工作区封套或工作区文件夹拖放到窗口中打开。所有求值、检查与导出均在本地完成，零网络外发。',
+            'Drag & drop a .lyk source file, .gds layout file, eval-config.json, TOA workspace envelope, or workspace folder anywhere in this window. All evaluation, checks, and exports stay strictly offline.'
+          )
+        : t(
+            '可将 .lyk 源文件、独立 .gds 版图、TOA 工作区封套 (.json) 或工作区文件夹拖放到窗口中打开；也支持通过菜单「文件 ▸ 打开」加载公开 HTTPS URL 或剪贴板内容。',
+            'Drag & drop a .lyk source file, standalone .gds layout, TOA workspace envelope (.json), or workspace folder anywhere in this window, or use File ▸ Open for HTTPS URLs and clipboard text.'
+          ),
       'desktop-welcome-hint mut'
     );
-    card.append(brandRow, actions, recentBox, hint);
+    cardChildren.push(hint);
+    card.append(...cardChildren);
     desktopWelcome.append(card);
   }
 
@@ -3086,7 +3153,8 @@ export async function start(session, native, channel, options = {}) {
     const hasDesign = !!session.opened;
     const readonlyGds = !!scene?.readonlyGds || session.opened?.kind === 'gds';
     const readonlyEnvelope = !!scene?.envelope || session.opened?.kind === 'envelope';
-    const editable = hasDesign && !readonlyGds && !readonlyEnvelope;
+    const readonlyClipboard = !!scene?.readonlyClipboard || session.opened?.kind === 'clipboard';
+    const editable = hasDesign && !readonlyGds && !readonlyEnvelope && !readonlyClipboard;
     session.setMenuEnabled('export-gds', hasDesign && !readonlyGds && !!scene && !stale);
     session.setMenuEnabled('edit-source', editable);
     session.setMenuEnabled('apply-edit', editable);
@@ -3363,6 +3431,157 @@ export async function start(session, native, channel, options = {}) {
     if (path) await openDesktopPath(path);
   }
 
+  async function desktopOpenManifest() {
+    if (!desktop) return;
+    const path = await session.pickOpenManifest();
+    if (path) await openDesktopPath(path);
+  }
+
+  function openDesktopClipboard(kind, text, approval = null) {
+    if (!desktop || !text) return Promise.resolve({ ok: false });
+    const fileName = kind === 'json' ? 'clipboard.json' : 'clipboard.lyk';
+    const execute = (reason = 'clean') => {
+      const mySeq = ++openTargetSeq;
+      if (openProgressState) session.cancelOpen?.();
+      lockEditor();
+      let outcome = { ok: false };
+      return run(async () => {
+        try {
+          if (mySeq !== openTargetSeq) return;
+          const prevState = el('state').textContent;
+          el('state').textContent = t('求值渲染中…', 'Evaluating & rendering…');
+          showOpenProgress({ fileName, stage: 'evaluating', indeterminate: true });
+          if (desktopWelcome) desktopWelcome.hidden = true;
+          let curApproval = approval;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            let reply = null;
+            let pendingInspection = null;
+            try {
+              reply = await session.openClipboard(kind, text, curApproval);
+            } catch (err) {
+              if (mySeq !== openTargetSeq) return;
+              if (attempt === 0 && err.approvalRequired && err.inspection) {
+                pendingInspection = err.inspection;
+              } else {
+                hideOpenProgress();
+                const isCancelled = err.status === 499 || err.error === 'cancelled';
+                outcome = { ok: false, cancelled: isCancelled };
+                if (err.restored && session.opened) {
+                  savedEntry = null;
+                  recordings.handled = undefined;
+                  await syncDesktopMenu(true);
+                  await replace(++version, null, { fitView: false });
+                  syncOpenedGds();
+                  syncDesktopChrome();
+                  if (isCancelled) banner(t('已取消打开', 'Open cancelled'));
+                  else modal(err.message);
+                  return;
+                }
+                if (session.opened && !err.activeCleared) {
+                  if (reason === 'discard') {
+                    await replace(++version, null, { fitView: false });
+                  } else {
+                    el('state').textContent = prevState;
+                    if (isCancelled) banner(t('已取消打开', 'Open cancelled'));
+                  }
+                  syncOpenedGds();
+                  syncDesktopChrome();
+                  if (!isCancelled) modal(err.message);
+                  return;
+                }
+                resetToWelcomeState();
+                if (err.diagnostics?.length) editor.diagnostics(err.diagnostics);
+                banner(isCancelled ? '' : err.message);
+                el('state').textContent = isCancelled ? t('已取消打开', 'Open cancelled') : err.message;
+                syncOpenedGds();
+                await syncDesktopMenu(true);
+                syncDesktopChrome();
+                if (!isCancelled) modal(err.message);
+                return;
+              }
+            }
+            if (mySeq !== openTargetSeq) return;
+            if (!pendingInspection && reply?.approvalRequired && reply.inspection && attempt === 0) {
+              pendingInspection = reply.inspection;
+            }
+            if (pendingInspection) {
+              hideOpenProgress();
+              el('state').textContent = prevState;
+              const approved = await envelopeApproval.prompt({
+                inspection: pendingInspection,
+                sourceName: fileName
+              });
+              if (mySeq !== openTargetSeq) return;
+              if (!approved) {
+                await session.cancelPendingEnvelope?.();
+                outcome = { ok: false, cancelled: true };
+                if (reason === 'discard' && session.opened) {
+                  await replace(++version, null, { fitView: false });
+                } else if (session.opened) {
+                  banner(t('已取消打开工作区封套', 'Workspace envelope open cancelled'));
+                }
+                syncOpenedGds();
+                syncDesktopChrome();
+                return;
+              }
+              const origins = pendingInspection.remoteOrigins ?? pendingInspection.remote_origins ?? [];
+              const envSha = pendingInspection.envelopeSha256 ?? pendingInspection.envelope_sha256 ?? null;
+              const hasLocal = !!(pendingInspection.hasLocal ?? pendingInspection.has_local);
+              curApproval = {
+                approvedOrigins: Array.isArray(origins) ? origins : [],
+                envelopeSha256: typeof envSha === 'string' ? envSha : null,
+                approvedLocal: hasLocal
+              };
+              el('state').textContent = t('正在打开…', 'Opening…');
+              showOpenProgress({ fileName, stage: 'building', indeterminate: true });
+              if (desktopWelcome) desktopWelcome.hidden = true;
+              continue;
+            }
+            break;
+          }
+          if (mySeq !== openTargetSeq) return;
+          editor.setEditing(false);
+          savedEntry = null;
+          dirty = false;
+          stale = '';
+          displayFailure = '';
+          layerPicker?.closePopup();
+          layers.reset();
+          clearEntrySelectors();
+          recordings.handled = undefined;
+          showOpenProgress({ fileName, stage: 'drawing', indeterminate: true });
+          await replace(++version, null, { fitView: true });
+          if (mySeq === openTargetSeq) hideOpenProgress();
+          syncOpenedGds();
+          syncDesktopChrome();
+          outcome = { ok: true };
+        } finally {
+          if (mySeq === openTargetSeq) hideOpenProgress();
+          unlockEditor();
+        }
+      }).then(() => outcome);
+    };
+    if (dirty) {
+      return new Promise((resolve) => {
+        confirmUnsaved((reason) => resolve(execute(reason)), {
+          onAbort: () => resolve({ ok: false, cancelled: true })
+        });
+      });
+    }
+    return execute('clean');
+  }
+
+  async function openClipboardFlow() {
+    if (channel || panelMode) return;
+    const picked = await clipboardDialog.prompt();
+    if (!picked) return;
+    if (desktop) {
+      await openDesktopClipboard(picked.kind, picked.text);
+    } else if (!native) {
+      await webActions?.openClipboard?.(picked);
+    }
+  }
+
   async function desktopClearRecent() {
     if (!desktop) return;
     await session.clearRecent();
@@ -3388,11 +3607,14 @@ export async function start(session, native, channel, options = {}) {
     }
   }
 
+  const isClipboardSession = () =>
+    !!session.opened &&
+    (session.opened.kind === 'clipboard' || session.opened.path === 'clipboard://clipboard.json');
   const cacheSettings = createCacheSettingsController({
     session,
     desktop,
     embedded: !!channel,
-    hasDesign: () => !!session.opened,
+    hasDesign: () => !!session.opened && !isClipboardSession(),
     scopeReadout,
     precisionAvailable:!native || !!session.supportsRgbaStream,
     gpuStats:()=>scene?.rgbaMode ? renderer.rgbaSurface : renderer.pool,
@@ -3402,7 +3624,7 @@ export async function start(session, native, channel, options = {}) {
       else if (currentRecording()) { modeVersion++; schedule(); }
     },
     onReload: () => {
-      if (desktop && session.opened?.path) {
+      if (desktop && session.opened?.path && !isClipboardSession()) {
         openDesktopPath(session.opened.path, session.opened.entryName ?? null);
       }
     },
@@ -3485,6 +3707,22 @@ export async function start(session, native, channel, options = {}) {
           exportGds: desktopExportGds
         }
       : null,
+    openActions: desktop
+      ? {
+          openFile: desktopOpenFile,
+          openFolder: desktopOpenFolder,
+          openManifest: desktopOpenManifest,
+          openClipboard: () => openClipboardFlow()
+        }
+      : !native
+        ? {
+            openFile: () => el('files')?.click(),
+            openFolder: () => el('dir')?.click(),
+            openManifest: () => el('manifestFile')?.click(),
+            openUrl: () => webActions?.openUrl?.(),
+            openClipboard: () => openClipboardFlow()
+          }
+        : null,
     schedule,
     setRenderPreference,
     modal,
@@ -3511,12 +3749,16 @@ export async function start(session, native, channel, options = {}) {
       dimming.syncDialog();
       cacheSettings.syncDialog();
       envelopeApproval.syncDialog();
+      openUrlDialog.syncDialog();
+      clipboardDialog.syncDialog();
       if (openProgressState) showOpenProgress(openProgressState);
       if (el('summaryModal').open) syncSummaryModal();
       if (desktop) {
         syncOpenedGds();
         renderWelcome();
         syncDesktopMenu(true);
+      } else if (!native && !channel && !panelMode) {
+        renderWelcome();
       }
       if (scene) {
         style();
@@ -3653,7 +3895,7 @@ export async function start(session, native, channel, options = {}) {
       design: {
         loaded: !!scene, entryFile: scene?.entryFile ?? null, entryName: activeEntry || null, entries: entryList,
         evalConfig: scene?.input?.evalConfig ?? null, revision: scene?.revision ?? null,
-        readonly: !!(scene?.readonlyGds || scene?.envelope || scene?.input?.readonly || !entry)
+        readonly: !!(scene?.readonlyGds || scene?.envelope || scene?.readonlyClipboard || scene?.input?.readonly || !entry)
       },
       hierarchy: {
         roots: scene?.roots.map((id, i) => ({ id: scene.ids[i], node: id, name: scene.structs[id].name })) ?? [],
@@ -4003,7 +4245,7 @@ export async function start(session, native, channel, options = {}) {
       await session.onOpenedFiles((paths) => {
         enqueueIncomingDesktopPaths(paths);
       });
-      await session.finishStartup();
+      await revealStartup();
       if (boot.initialTarget?.path) {
         await openDesktopPath(boot.initialTarget.path, boot.initialTarget.entryName ?? null);
       } else {
@@ -4012,7 +4254,11 @@ export async function start(session, native, channel, options = {}) {
       }
       await session.openEventsReady();
     } else {
-      await reload();
+      try {
+        await reload();
+      } finally {
+        await revealStartup();
+      }
     }
     const poll = async () => {
       if (stopped) return;
@@ -4054,7 +4300,7 @@ export async function start(session, native, channel, options = {}) {
     };
     setTimeout(poll, desktop ? 800 : 1200);
   } else {
-    const { project, sample, drafts } = await import('./shells/wasm.js');
+    const { project, drafts } = await import('./shells/wasm.js');
     workerDrafts = drafts;
     if (channel) {
       channel.listen(({ type, data }) =>
@@ -4123,84 +4369,151 @@ export async function start(session, native, channel, options = {}) {
           if (type !== 'layer' && type !== 'highlight') schedule();
         })
       );
+      await revealStartup();
       return;
     }
-    async function openWebEnvelopeText(text, sourceLabel, { manifestUrl = null } = {}) {
+
+    function showEvalConfigWebGuidance(name = 'eval-config.json') {
+      const msg = t(
+        `检测到本地工作区配置 ${name}（引用相对目录路径）。\n\n浏览器无法凭单个 JSON 文件读取本地磁盘目录，请采用以下方式之一：\n1. 使用「文件 ▸ 打开 ▸ 打开文件夹 / 工作区…」选择包含 eval-config.json 的整个目录；\n2. 使用 toa lay export --mode web 导出工作区封套后再通过「打开清单」加载；\n3. 在 Laylark Desktop 桌面端直接打开此 eval-config.json。`,
+        `Detected a local workspace config (${name}) referencing local directory paths.\n\nBrowsers cannot read local directories from a single JSON file. Please either:\n1. Use File ▸ Open ▸ Open Folder / Workspace… to select the folder containing eval-config.json;\n2. Export a browser workspace envelope via "toa lay export --mode web" and open it with Open Manifest;\n3. Open this eval-config.json directly in Laylark Desktop.`
+      );
+      modal(msg);
+      el('state').textContent = t(
+        'eval-config.json 需要选择整个文件夹、改用 --mode web 封套或桌面端打开',
+        'eval-config.json requires Open Folder, a --mode web envelope, or Laylark Desktop'
+      );
+    }
+
+    let webOpenSeq = 0;
+
+    async function openWebEnvelopeText(text, sourceLabel, { manifestUrl = null, seq = ++webOpenSeq } = {}) {
       let parsed;
       let inspection;
       try {
         parsed = parseEnvelope(text);
         inspection = inspectEnvelope(parsed);
         if (inspection.hasLocal) {
-          throw Error('Local path/allow directories are forbidden in web mode');
+          throw Error(
+            t(
+              '该工作区封套包含本机目录引用（mixed 模式），浏览器无法直接读取本地磁盘路径。请改用 Laylark Desktop 桌面端打开，或使用 toa lay export --mode web 重新导出。',
+              'Local path/allow directories are forbidden in web mode. Open this mixed envelope in Laylark Desktop, or re-export with "toa lay export --mode web".'
+            )
+          );
         }
         if (inspection.hasBlobs) {
           throw Error('Blob attachments are forbidden in web mode');
         }
         assertWasmQuotas(inspection);
       } catch (err) {
-        await replace(++version, () => {
-          throw err;
+        if (seq !== webOpenSeq) return;
+        await run(async () => {
+          if (seq !== webOpenSeq) return;
+          webWelcomeDismissed = true;
+          renderWelcome();
+          await replace(++version, () => {
+            throw err;
+          });
         });
         return;
       }
       if (inspection.hasRemote) {
+        await revealStartup();
         const approved = await envelopeApproval.prompt({
           inspection,
           sourceName: sourceLabel,
           manifestUrl
         });
+        if (seq !== webOpenSeq) return;
         if (!approved) {
           const msg = t('已取消打开工作区封套', 'Workspace envelope open cancelled');
           if (scene) {
-            stale = 'Stale · ' + msg;
-            checks.setStale(true);
-            banner(stale);
-          } else {
             banner(msg);
+          } else {
+            el('state').textContent = msg;
+            renderWelcome();
           }
           return;
         }
       }
-      const rev = ++version;
-      await replace(
-        rev,
-        async (callOpts) => {
-          const materialized = await materializeEnvelope(parsed, {
-            mode: 'web',
-            allowedOrigins: inspection.remoteOrigins
-          });
-          if (rev !== version) return;
-          callOpts.input = materialized;
-        },
-        { fitView: true, resetLayers: true, snapshotBaseline: true }
+      if (seq !== webOpenSeq) return;
+      await run(async () => {
+        if (seq !== webOpenSeq) return;
+        webWelcomeDismissed = true;
+        renderWelcome();
+        const rev = ++version;
+        await replace(
+          rev,
+          async (callOpts) => {
+            const materialized = await materializeEnvelope(parsed, {
+              mode: 'web',
+              allowedOrigins: inspection.remoteOrigins
+            });
+            if (rev !== version || seq !== webOpenSeq) return;
+            callOpts.input = materialized;
+          },
+          { fitView: true, resetLayers: true, snapshotBaseline: true }
+        );
+      });
+    }
+
+    async function openWebManifestText(text, sourceLabel) {
+      const seq = ++webOpenSeq;
+      if (isEnvelopeText(text)) {
+        await openWebEnvelopeText(text, sourceLabel, { seq });
+        return;
+      }
+      let parsed = null;
+      try {
+        parsed = JSON.parse(text);
+      } catch {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.schema === 'laylark.eval_config') {
+        showEvalConfigWebGuidance(sourceLabel || 'eval-config.json');
+        return;
+      }
+      const err = Error(
+        t(
+          '所选 JSON 不是有效的 TOA / Laylark 工作区封套（laylark.workspace_envelope 0.1）或 eval-config.json。',
+          'Selected JSON is neither a valid TOA / Laylark workspace envelope (laylark.workspace_envelope 0.1) nor eval-config.json.'
+        )
       );
+      modal(err.message);
+      el('state').textContent = err.message;
     }
 
     async function openWebManifestUrl(rawUrl) {
+      const seq = ++webOpenSeq;
       let url;
       try {
         url = validatePublicHttpsUrl(rawUrl);
       } catch (err) {
-        await replace(++version, () => {
-          throw err;
+        if (seq !== webOpenSeq) return;
+        await run(async () => {
+          if (seq !== webOpenSeq) return;
+          webWelcomeDismissed = true;
+          renderWelcome();
+          await replace(++version, () => {
+            throw err;
+          });
         });
         return;
       }
       if (url.origin !== location.origin) {
+        await revealStartup();
         const approved = await envelopeApproval.prompt({
           manifestUrl: url.href,
           manifestOrigin: url.origin,
-          sourceName: url.href
+          sourceName: url.href,
+          title: t('批准加载远端封套清单', 'Approve Remote Envelope Manifest')
         });
+        if (seq !== webOpenSeq) return;
         if (!approved) {
           const msg = t('已取消加载远端封套清单', 'Remote envelope manifest cancelled');
           if (scene) {
-            stale = 'Stale · ' + msg;
-            checks.setStale(true);
-            banner(stale);
-          } else {
             banner(msg);
+          } else {
+            el('state').textContent = msg;
+            renderWelcome();
           }
           return;
         }
@@ -4209,25 +4522,116 @@ export async function start(session, native, channel, options = {}) {
       try {
         fetched = await fetchEnvelopeManifest(url.href, { allowedOrigins: [url.origin] });
       } catch (err) {
-        await replace(++version, () => {
-          throw err;
+        if (seq !== webOpenSeq) return;
+        await run(async () => {
+          if (seq !== webOpenSeq) return;
+          webWelcomeDismissed = true;
+          renderWelcome();
+          await replace(++version, () => {
+            throw err;
+          });
         });
         return;
       }
-      await openWebEnvelopeText(fetched.text, url.href, { manifestUrl: url.href });
+      if (seq !== webOpenSeq) return;
+      await openWebEnvelopeText(fetched.text, url.href, { manifestUrl: url.href, seq });
     }
 
-    function open(files) {
-      const names = Object.keys(files ?? {});
-      if (names.length === 1 && /\.json$/i.test(names[0])) {
-        try {
-          const text = decode(files[names[0]]);
-          if (isEnvelopeText(text)) {
-            run(() => openWebEnvelopeText(text, names[0]));
-            return;
-          }
-        } catch {}
+    async function openWebUrl(rawUrl) {
+      const seq = ++webOpenSeq;
+      let url;
+      try {
+        url = validateWebOpenUrl(rawUrl);
+      } catch (err) {
+        if (seq !== webOpenSeq) return;
+        await run(async () => {
+          if (seq !== webOpenSeq) return;
+          webWelcomeDismissed = true;
+          renderWelcome();
+          await replace(++version, () => {
+            throw err;
+          });
+        });
+        return;
       }
+      if (url.origin !== location.origin) {
+        await revealStartup();
+        const approved = await envelopeApproval.prompt({
+          manifestUrl: url.href,
+          manifestOrigin: url.origin,
+          sourceName: url.href,
+          title: t('批准加载远端 URL', 'Approve Remote URL')
+        });
+        if (seq !== webOpenSeq) return;
+        if (!approved) {
+          const msg = t('已取消加载远端 URL', 'Remote URL load cancelled');
+          if (scene) {
+            banner(msg);
+          } else {
+            el('state').textContent = msg;
+            renderWelcome();
+          }
+          return;
+        }
+      }
+      let fetched;
+      let classified;
+      try {
+        fetched = await fetchWebUrlBytes(url.href);
+        if (seq !== webOpenSeq) return;
+        classified = classifyWebUrlPayload(fetched.bytes, fetched.fileName, fetched.contentType);
+      } catch (err) {
+        if (seq !== webOpenSeq) return;
+        await run(async () => {
+          if (seq !== webOpenSeq) return;
+          webWelcomeDismissed = true;
+          renderWelcome();
+          await replace(++version, () => {
+            throw err;
+          });
+        });
+        return;
+      }
+      if (seq !== webOpenSeq) return;
+      if (classified.kind === 'envelope') {
+        await openWebEnvelopeText(classified.text, url.href, { manifestUrl: url.href, seq });
+        return;
+      }
+      if (classified.kind === 'eval-config') {
+        await revealStartup();
+        if (seq !== webOpenSeq) return;
+        showEvalConfigWebGuidance(classified.name);
+        return;
+      }
+      if (classified.kind === 'json-unknown') {
+        await run(async () => {
+          if (seq !== webOpenSeq) return;
+          webWelcomeDismissed = true;
+          renderWelcome();
+          await replace(++version, () => {
+            throw Error(
+              t(
+                '远端 JSON 不是有效的 TOA / Laylark 工作区封套（laylark.workspace_envelope 0.1）。',
+                'Remote JSON is not a valid TOA / Laylark workspace envelope (laylark.workspace_envelope 0.1).'
+              )
+            );
+          });
+        });
+        return;
+      }
+      await run(async () => {
+        if (seq !== webOpenSeq) return;
+        prepareWorkspace({
+          [classified.name]: classified.kind === 'gds' ? classified.bytes : classified.text
+        });
+        cancelPending();
+        await replace(++version, null, { fitView: true });
+      });
+    }
+
+    function prepareWorkspace(files) {
+      webWelcomeDismissed = true;
+      renderWelcome();
       clearTimeout(editTimer);
       clearEntrySelectors();
       input = project(files);
@@ -4236,23 +4640,86 @@ export async function start(session, native, channel, options = {}) {
       // Allow the first failed load to be repaired before a module list exists.
       const initial = drafts(input);
       editor.load(initial.modules, initial.roots, initial.entry);
-      reload({ fitView: true });
     }
+
+    function open(files) {
+      const seq = ++webOpenSeq;
+      const names = Object.keys(files ?? {});
+      if (names.length === 1 && /\.json$/i.test(names[0])) {
+        try {
+          const text = decode(files[names[0]]);
+          if (isEnvelopeText(text)) {
+            return openWebEnvelopeText(text, names[0], { seq });
+          }
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.schema === 'laylark.eval_config') {
+            showEvalConfigWebGuidance(names[0]);
+            return Promise.resolve();
+          }
+        } catch {}
+      }
+      prepareWorkspace(files);
+      return reload({ fitView: true });
+    }
+
+    webActions = {
+      openUrl: async () => {
+        const pickedUrl = await openUrlDialog.prompt();
+        if (pickedUrl) await openWebUrl(pickedUrl);
+      },
+      openClipboard: async ({ kind, text }) => {
+        if (kind === 'json') {
+          await openWebManifestText(text, 'clipboard.json');
+        } else {
+          await open({ 'clipboard.lyk': text });
+        }
+      }
+    };
+
     if (panelMode) {
       for (const type of ['dragover', 'drop']) window.addEventListener(type, event => event.preventDefault());
+      await revealStartup();
       return bridge;
     }
     fileInputs(open, run);
-    el('sample').onchange = () =>
-      open({
-        'main.lyk': el('sample').selectedIndex
-          ? sample.replace('range(6)', 'range(16)').replace('(1, 5)', '(1, 12)')
-          : sample
-      });
-    if (options.skipSample) return bridge;
-    el('sample').onchange();
-    const manifestParam = params.get('manifest');
-    if (manifestParam) run(() => openWebManifestUrl(manifestParam));
+    if (el('manifestFile')) {
+      el('manifestFile').onchange = (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        f.text()
+          .then((text) => openWebManifestText(text, f.name))
+          .catch(handleError);
+      };
+    }
+    if (options.skipSample) {
+      await revealStartup();
+      return bridge;
+    }
+    async function bootInitialWeb() {
+      const manifestParam = params.get('manifest');
+      const urlParam = params.get('url');
+      try {
+        if (manifestParam) {
+          setStartupStatus(t('正在准备远端封套清单…', 'Preparing remote manifest…'));
+          await openWebManifestUrl(manifestParam);
+        } else if (urlParam) {
+          setStartupStatus(t('正在准备远端资源…', 'Preparing remote resource…'));
+          await openWebUrl(urlParam);
+        } else {
+          setStartupStatus(t('正在初始化工作台…', 'Initializing workbench…'));
+          await session.warm?.().catch(() => {});
+          el('state').textContent = t(
+            '就绪 · 请打开 .lyk / .gds 文件、工作区、清单、URL 或剪贴板',
+            'Ready · Open a .lyk / .gds file, workspace, manifest, URL, or clipboard'
+          );
+          renderWelcome();
+        }
+      } finally {
+        await revealStartup();
+      }
+    }
+    await bootInitialWeb();
   }
   return bridge;
 }

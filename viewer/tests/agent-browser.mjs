@@ -50,6 +50,8 @@ def broken():
 export async function agentAndMinimal(pageAt, site, ready) {
   const retained = await pageAt(site);
   try {
+    await retained.waitForSelector('#desktopWelcome:not([hidden])');
+    await retained.setInputFiles('#files', { name: 'main.lyk', mimeType: 'text/plain', buffer: Buffer.from(sample) });
     await ready(retained);
     await retainedDesign(retained);
   } finally {
@@ -64,6 +66,8 @@ export async function agentAndMinimal(pageAt, site, ready) {
       return reply.result;
     };
     try {
+      await page.waitForSelector('#desktopWelcome:not([hidden])');
+      await page.setInputFiles('#files', { name: 'main.lyk', mimeType: 'text/plain', buffer: Buffer.from(sample) });
       await ready(page);
       const initial = await state();
       assert.equal(initial.render.backend, backend);
@@ -471,7 +475,7 @@ export async function agentAndMinimal(pageAt, site, ready) {
   // selects the text, highlights it, and shows exact text content + point bbox in Inspector Geometry card.
   const textPage = await pageAt(site, 'en-US');
   try {
-    await ready(textPage);
+    await textPage.waitForSelector('#desktopWelcome:not([hidden])');
     const textSource = `from __future__ import laylark_0_2
 A = layer(1, 0)
 class Tech(BaseTech):

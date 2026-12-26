@@ -816,7 +816,7 @@ test('Envelope approval modal hides in embed mode, focuses Cancel, renders R1 #5
   // Verify site/scripts/viewer_stage.py exact replacement anchors remain unique in viewer/ui/workbench.js.
   const wb = readFileSync(new URL('../ui/workbench.js', import.meta.url), 'utf8');
   assert.equal(wb.split('if (channel) {\n      channel.listen').length - 1, 1);
-  assert.equal(wb.split("    el('sample').onchange();").length - 1, 1);
+  assert.equal(wb.split('    await bootInitialWeb();').length - 1, 1);
 });
 
 test('Real Wasm runtime evaluates materialized web & embed envelopes end-to-end', async (t) => {

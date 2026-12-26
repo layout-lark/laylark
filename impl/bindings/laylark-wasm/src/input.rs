@@ -63,6 +63,39 @@ impl Display for Pull {
 }
 
 #[derive(Default)]
+pub(crate) struct BlobCache<'a> {
+    entries: std::collections::BTreeMap<Hash, (Vec<u8>, Lease<'a>)>,
+}
+
+impl<'a> BlobCache<'a> {
+    pub(crate) fn pin(
+        &mut self,
+        budget: &'a Budget<'a>,
+        expected: Hash,
+        bytes: Vec<u8>,
+    ) -> Result<()> {
+        if self.entries.contains_key(&expected) {
+            return Ok(());
+        }
+        if bytes.is_empty() || Hash::of(&bytes) != expected {
+            return Err(Failure::Record);
+        }
+        let lease = budget.reserve(Class::Pinned, bytes.len() as u64)?;
+        self.entries.insert(expected, (bytes, lease));
+        Ok(())
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    fn bytes(&self, h: Hash) -> Option<InputBytes<'_>> {
+        let (buf, pin) = self.entries.get(&h)?;
+        InputBytes::pinned(pin, buf).ok()
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct Window<'a> {
     segment: Option<(u32, Segment, Lease<'a>)>,
     origins: Option<(DefaultProvenance, Hash, Lease<'a>)>,
@@ -120,29 +153,40 @@ impl<'a> Window<'a> {
         })
     }
 }
-impl Inventory for Window<'_> {
+
+pub(crate) struct RenderStore<'a, 'b> {
+    pub(crate) window: &'b Window<'a>,
+    pub(crate) blobs: &'b BlobCache<'a>,
+}
+
+impl Inventory for RenderStore<'_, '_> {
     fn segment(&self, node: u32, h: Hash) -> Option<&Segment> {
-        self.segment.as_ref().filter(|(n, s, _)| *n == node && s.hash() == h).map(|(_, s, _)| s)
+        self.window
+            .segment
+            .as_ref()
+            .filter(|(n, s, _)| *n == node && s.hash() == h)
+            .map(|(_, s, _)| s)
     }
     fn has_page(&self, h: Hash) -> bool {
-        self.page.as_ref().is_some_and(|(hash, _, _)| *hash == h)
+        self.window.page.as_ref().is_some_and(|(hash, _, _)| *hash == h)
     }
     fn companion(&self, _: u32, _: u32) -> Option<&[Placement]> {
         None
     }
 }
-impl Store for Window<'_> {
+impl Store for RenderStore<'_, '_> {
     fn bytes(&self, h: Hash) -> Option<InputBytes<'_>> {
-        let (hash, buf, pin) = self.page.as_ref()?;
-        if *hash != h {
-            return None;
+        if let Some((hash, buf, pin)) = self.window.page.as_ref()
+            && *hash == h
+        {
+            return InputBytes::pinned(pin, buf).ok();
         }
-        InputBytes::pinned(pin, buf).ok()
+        self.blobs.bytes(h)
     }
     fn origins(&self, node: u32) -> Option<(&DefaultProvenance, Hash)> {
-        if self.segment.as_ref()?.0 != node {
+        if self.window.segment.as_ref()?.0 != node {
             return None;
         }
-        self.origins.as_ref().map(|(t, h, _)| (t, *h))
+        self.window.origins.as_ref().map(|(t, h, _)| (t, *h))
     }
 }

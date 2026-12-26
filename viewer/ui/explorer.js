@@ -701,10 +701,42 @@ export function diagnostics(report) {
   ];
 }
 
+const MAX_LOCAL_GDS_BYTES = 32 * 1024 * 1024;
+const isLocalGdsName = (name) => typeof name === 'string' && /\.(?:gds|gdsii|gds2)$/i.test(name);
+const isLocalWorkspaceFile = (name) =>
+  typeof name === 'string' && (/(^|\/)eval-config\.json$/i.test(name) || /\.lyk$/i.test(name));
+
+export function assertLocalFileSizes(pairs) {
+  if (pairs.some(([name]) => isLocalWorkspaceFile(name))) return;
+  for (const [name, f] of pairs) {
+    if (isLocalGdsName(name) && typeof f?.size === 'number' && f.size > MAX_LOCAL_GDS_BYTES) {
+      const sizeMiB = (f.size / (1024 * 1024)).toFixed(1);
+      const limitMiB = Math.round(MAX_LOCAL_GDS_BYTES / (1024 * 1024));
+      const hintZh = `所选 GDS 文件过大（${sizeMiB} MiB），超过浏览器单文件上限（${limitMiB} MiB）。请改用桌面版 Laylark Desktop 打开（支持流式分页落盘与原生渲染）。`;
+      const hintEn = `Selected GDS file (${sizeMiB} MiB) exceeds the browser limit (${limitMiB} MiB). Open it in Laylark Desktop for disk-backed streaming support.`;
+      const msg = typeof document === 'undefined' ? hintEn : t(hintZh, hintEn);
+      throw Object.assign(new Error(msg), {
+        code: 'GDS_SIZE_LIMIT',
+        memory_limit: true,
+        suggest_desktop: true,
+        diagnostic: {
+          error_code: 'memory_limit',
+          memory_limit: true,
+          suggest_desktop: true,
+          hint_zh: hintZh,
+          hint_en: hintEn
+        }
+      });
+    }
+  }
+}
+
 export function fileInputs(open, run) {
   async function read(files) {
+    const pairs = files.map((f) => [f.webkitRelativePath || f.name, f]);
+    assertLocalFileSizes(pairs);
     const entries = [];
-    for (const f of files) entries.push([f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer())]);
+    for (const [name, f] of pairs) entries.push([name, new Uint8Array(await f.arrayBuffer())]);
     open(Object.fromEntries(entries));
   }
   el('files').onchange = el('dir').onchange = (e) => {
@@ -720,11 +752,11 @@ export function fileInputs(open, run) {
     const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
     if (!entries.some((e) => e.isDirectory)) return run(() => read(files));
     run(async () => {
-      const data = Object.create(null);
+      const pairs = [];
       async function visit(entry) {
         if (entry.isFile) {
           const f = await new Promise((ok, fail) => entry.file(ok, fail));
-          data[entry.fullPath.slice(1)] = new Uint8Array(await f.arrayBuffer());
+          pairs.push([entry.fullPath.slice(1), f]);
         } else {
           const reader = entry.createReader();
           for (;;) {
@@ -735,6 +767,9 @@ export function fileInputs(open, run) {
         }
       }
       for (const entry of entries) await visit(entry);
+      assertLocalFileSizes(pairs);
+      const data = Object.create(null);
+      for (const [path, f] of pairs) data[path] = new Uint8Array(await f.arrayBuffer());
       open(data);
     });
   };

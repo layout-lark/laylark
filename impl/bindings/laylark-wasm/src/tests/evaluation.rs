@@ -1014,3 +1014,369 @@ def main():
     assert!(has_external, "imported GDS macro struct must set external:true in Wasm inventory");
     assert_eq!(ll_session_drop(id), 0);
 }
+
+#[test]
+fn standalone_gds_records_multi_top_queries_and_enforces_limits() {
+    let id = ll_session_new(0);
+    assert_eq!(send(id, OPEN.as_bytes(), None), 0);
+
+    // Produce a multi-top hierarchical GDS library from Laylark, then load it directly as standalone GDS.
+    let multi_top_lyk = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+M2 = layer(2, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="leaf", tech=T)
+def leaf():
+    for i in range(40):
+        place(box((i * 10, 0), (i * 10 + 4, 2)), layer=M1)
+@cell(name="top_a", tech=T)
+def top_a():
+    place(leaf(), x=0, y=0)
+    place(box((6, 0), (8, 2)), layer=M2)
+@cell(name="top_b", tech=T)
+def top_b():
+    place(leaf(), x=10, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top_a())
+    place(top_b())
+"#;
+    assert_eq!(start(id, "record", multi_top_lyk, 1), 0);
+    read(id, "record");
+    let gds_bytes = get(id, r#"{"op":"artifact","kind":"gds","revision":"2"}"#, "gds");
+    assert!(gds_bytes.len() >= 20);
+    assert_eq!(ll_session_drop(id), 0);
+
+    // 1. Direct standalone GDS recording in a fresh session.
+    let gds_id = ll_session_new(0);
+    assert_eq!(send(gds_id, OPEN.as_bytes(), None), 0);
+    assert_eq!(
+        submit_bytes(gds_id, r#"{"op":"record_gds","revision":"1","name":"demo.gds"}"#, &gds_bytes),
+        0
+    );
+    let rec_bytes = read(gds_id, "record");
+    let rec = Json::parse(std::str::from_utf8(&rec_bytes).unwrap()).unwrap();
+    assert_eq!(request::field(&rec, "readonly_gds").ok(), Some(&Json::Bool(true)));
+    let Json::Array(roots) = request::field(&rec, "roots").unwrap() else {
+        panic!("roots array");
+    };
+    assert_eq!(roots.len(), 2, "expected 2 independent top-level cells");
+    let Json::Array(nodes) = request::field(&rec, "nodes").unwrap() else {
+        panic!("nodes array");
+    };
+    assert_eq!(nodes.len(), 3, "leaf + top_a + top_b");
+
+    // 2. Manifest, evidence, report, and inventory align with desktop standalone GDS semantics.
+    let manifest_bytes =
+        get(gds_id, r#"{"op":"artifact","kind":"manifest","revision":"2"}"#, "manifest");
+    let manifest = Json::parse(std::str::from_utf8(&manifest_bytes).unwrap()).unwrap();
+    assert_eq!(
+        request::field(&manifest, "source_kind").ok(),
+        Some(&Json::String("external_gds".into()))
+    );
+    assert_eq!(request::field(&manifest, "gds_file").ok(), Some(&Json::String("demo.gds".into())));
+    let Json::Array(logical_roots) = request::field(&manifest, "logical_roots").unwrap() else {
+        panic!("logical_roots");
+    };
+    assert_eq!(logical_roots.len(), 2);
+
+    let evidence_bytes =
+        get(gds_id, r#"{"op":"artifact","kind":"evidence","revision":"2"}"#, "evidence");
+    let evidence = Json::parse(std::str::from_utf8(&evidence_bytes).unwrap()).unwrap();
+    assert_eq!(
+        request::field(&evidence, "eval_mode").ok(),
+        Some(&Json::String("external_gds".into()))
+    );
+
+    let inv_bytes =
+        get(gds_id, r#"{"op":"artifact","kind":"inventory","revision":"2"}"#, "inventory");
+    let inv = Json::parse(std::str::from_utf8(&inv_bytes).unwrap()).unwrap();
+    let Json::Array(structs) = request::field(&inv, "structs").unwrap() else {
+        panic!("structs array");
+    };
+    assert_eq!(structs.len(), 3);
+    assert!(
+        structs.iter().all(|s| request::field(s, "external").is_err()),
+        "standalone GDS inventory must omit external:true on its own cells"
+    );
+
+    // 3. Pick and exact queries work on standalone GDS; source/search report unavailable.
+    let result_text = || {
+        let mut out = String::new();
+        port::inspect(|bytes, _| out.push_str(std::str::from_utf8(bytes).unwrap()));
+        out
+    };
+    let Json::Number(root0) = &roots[0] else {
+        panic!("numeric root");
+    };
+    let pick_req = format!(
+        r#"{{"op":"pick","revision":"2","view":"1","request":"1","group":0,"root":{root0},"window":["-100000","-100000","100000","100000"],"layers":[[1,0],[2,0]],"mode":"through","limit":8,"max_depth":16,"work":"1000000","path_scratch":"1048576"}}"#
+    );
+    assert_eq!(send(gds_id, pick_req.as_bytes(), None), 0);
+    let pick_reply = Json::parse(&result_text()).unwrap();
+    assert_eq!(request::field(&pick_reply, "stage").ok(), Some(&Json::String("exact".into())));
+    let Json::Array(hits) = request::field(&pick_reply, "hits").unwrap() else {
+        panic!("hits array");
+    };
+    assert!(!hits.is_empty(), "expected hits on standalone GDS");
+    let Json::Number(hit_node) = request::field(&hits[0], "node").unwrap() else {
+        panic!("hit node");
+    };
+    let Json::String(hit_ord) = request::field(&hits[0], "ordinal").unwrap() else {
+        panic!("hit ordinal");
+    };
+    let exact_req = format!(
+        r#"{{"op":"exact","revision":"2","view":"1","request":"2","group":0,"node":{hit_node},"ordinal":"{hit_ord}"}}"#
+    );
+    assert_eq!(send(gds_id, exact_req.as_bytes(), None), 0);
+    let exact_reply = Json::parse(&result_text()).unwrap();
+    assert_eq!(request::field(&exact_reply, "status").ok(), Some(&Json::String("ok".into())));
+
+    let source_req = format!(
+        r#"{{"op":"source","revision":"2","view":"1","request":"3","group":0,"node":{hit_node},"ordinal":"{hit_ord}","tier":"default"}}"#
+    );
+    assert_eq!(send(gds_id, source_req.as_bytes(), None), 0);
+    let source_reply = Json::parse(&result_text()).unwrap();
+    assert_eq!(
+        request::field(&source_reply, "status").ok(),
+        Some(&Json::String("unavailable".into()))
+    );
+
+    // 4. Unsupported ops on readonly GDS fail cleanly without corrupting the snapshot.
+    assert_eq!(
+        send(gds_id, br#"{"op":"artifact","kind":"gds","revision":"2"}"#, None),
+        Failure::Unsupported as u32
+    );
+    assert_eq!(
+        send(gds_id, br#"{"op":"check_all","level":"full","revision":"2"}"#, None),
+        Failure::Unsupported as u32
+    );
+    assert_eq!(
+        send(gds_id, br#"{"op":"replay","revision":"2"}"#, None),
+        Failure::Unsupported as u32
+    );
+
+    // 5. Corrupt GDS emits structured gds:invalid diagnostic and preserves the prior snapshot.
+    assert_eq!(
+        submit_bytes(gds_id, r#"{"op":"record_gds","revision":"2","name":"bad.gds"}"#, b"NOT_GDS"),
+        0
+    );
+    let bad_diag = read(gds_id, "diagnostic");
+    let bad_json = Json::parse(std::str::from_utf8(&bad_diag).unwrap()).unwrap();
+    assert_eq!(request::field(&bad_json, "code").ok(), Some(&Json::String("gds:invalid".into())));
+    assert_eq!(ll_session_drop(gds_id), 0);
+
+    // 6. Tight session budget emits structured memory_limit + suggest_desktop signal.
+    let tiny_id = ll_session_new(8 * 1024);
+    assert_ne!(tiny_id, 0);
+    assert_eq!(send(tiny_id, OPEN.as_bytes(), None), 0);
+    assert_eq!(
+        submit_bytes(tiny_id, r#"{"op":"record_gds","revision":"1","name":"big.gds"}"#, &gds_bytes),
+        0
+    );
+    let mem_diag = read(tiny_id, "diagnostic");
+    let Json::Object(mem_fields) =
+        Json::parse(std::str::from_utf8(&mem_diag).unwrap()).unwrap()
+    else {
+        panic!("expected diagnostic JSON object");
+    };
+    assert_eq!(mem_fields.get("error_code"), Some(&Json::String("memory_limit".into())));
+    assert_eq!(mem_fields.get("memory_limit"), Some(&Json::Bool(true)));
+    assert_eq!(mem_fields.get("suggest_desktop"), Some(&Json::Bool(true)));
+    assert!(mem_fields.contains_key("hint_zh"));
+    assert!(mem_fields.contains_key("hint_en"));
+    assert_eq!(ll_session_drop(tiny_id), 0);
+}
+
+#[test]
+fn standalone_gds_external_blob_renders_after_retry_and_clears_on_invalidate() {
+    let rec = |code: u8, dtype: u8, payload: &[u8]| -> Vec<u8> {
+        let len = u16::try_from(4 + payload.len()).unwrap();
+        let mut out = Vec::with_capacity(len as usize);
+        out.extend_from_slice(&len.to_be_bytes());
+        out.push(code);
+        out.push(dtype);
+        out.extend_from_slice(payload);
+        out
+    };
+    let str_rec = |code: u8, text: &[u8]| -> Vec<u8> {
+        let mut payload = text.to_vec();
+        if payload.len() % 2 == 1 {
+            payload.push(0);
+        }
+        rec(code, 6, &payload)
+    };
+    let i32_xy = |pts: &[(i32, i32)]| -> Vec<u8> {
+        let mut payload = Vec::with_capacity(pts.len() * 8);
+        for &(x, y) in pts {
+            payload.extend_from_slice(&x.to_be_bytes());
+            payload.extend_from_slice(&y.to_be_bytes());
+        }
+        rec(16, 3, &payload)
+    };
+    let make_cell = |name: &[u8], body: Vec<u8>| -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend(rec(5, 2, &[0; 24])); // BGNSTR
+        out.extend(str_rec(6, name)); // STRNAME
+        out.extend(body);
+        out.extend(rec(7, 0, &[])); // ENDSTR
+        out
+    };
+
+    // Build a standalone GDSII whose BOUNDARY exceeds PAGE_SIZE (256 KiB),
+    // forcing laylark-record external blob packing + Need::Blob during Wasm render.
+    let mut big_boundary = Vec::new();
+    big_boundary.extend(rec(8, 0, &[])); // BOUNDARY
+    big_boundary.extend(rec(13, 2, &1i16.to_be_bytes())); // LAYER 1
+    big_boundary.extend(rec(14, 2, &0i16.to_be_bytes())); // DATATYPE 0
+    big_boundary.extend(i32_xy(&[(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)]));
+    for prop in 1..=5u8 {
+        big_boundary.extend(rec(43, 2, &[0, prop])); // PROPATTR
+        big_boundary.extend(rec(44, 6, &vec![b'A'; 60_000])); // PROPVALUE (5 * 60 KB > 256 KiB)
+    }
+    big_boundary.extend(rec(17, 0, &[])); // ENDEL
+
+    let mut small_boundary = Vec::new();
+    small_boundary.extend(rec(8, 0, &[]));
+    small_boundary.extend(rec(13, 2, &1i16.to_be_bytes()));
+    small_boundary.extend(rec(14, 2, &0i16.to_be_bytes()));
+    small_boundary.extend(i32_xy(&[(20, 0), (25, 0), (25, 5), (20, 5), (20, 0)]));
+    small_boundary.extend(rec(17, 0, &[]));
+
+    let mut gds = Vec::new();
+    gds.extend(rec(0, 2, &600i16.to_be_bytes())); // HEADER
+    gds.extend(rec(1, 2, &[0; 24])); // BGNLIB
+    gds.extend(str_rec(2, b"BIGLIB")); // LIBNAME
+    // UNITS: 1e-3 user unit, 1e-9 meter (GDSII REAL8).
+    gds.extend(rec(
+        3,
+        5,
+        &[0x3E, 0x41, 0x89, 0x37, 0x4B, 0xC6, 0xA7, 0xF0, 0x39, 0x44, 0xB8, 0x2F, 0xA0, 0x9B, 0x5A, 0x51],
+    ));
+    gds.extend(make_cell(b"SMALL", small_boundary));
+    gds.extend(make_cell(b"HUGE", big_boundary));
+    gds.extend(rec(4, 0, &[])); // ENDLIB
+
+    let id = ll_session_new(16 * 1024 * 1024);
+    assert_ne!(id, 0);
+    assert_eq!(send(id, OPEN.as_bytes(), None), 0);
+    assert_eq!(submit_bytes(id, r#"{"op":"record_gds","revision":"1","name":"huge.gds"}"#, &gds), 0);
+    let rec_bytes = read(id, "record");
+    let rec_msg = Json::parse(std::str::from_utf8(&rec_bytes).unwrap()).unwrap();
+    let Json::String(content) = request::field(&rec_msg, "content").unwrap().clone() else {
+        panic!("content")
+    };
+    let Json::Array(nodes) = request::field(&rec_msg, "nodes").unwrap() else { panic!("nodes") };
+    assert_eq!(nodes.len(), 2);
+
+    let mut artifacts: std::collections::BTreeMap<String, Vec<u8>> =
+        std::collections::BTreeMap::new();
+    let mut page_rows = Vec::new();
+    for n in nodes {
+        let Json::Number(ns) = request::field(n, "node").unwrap() else { panic!() };
+        let node: u32 = ns.parse().unwrap();
+        let Json::String(seg) = request::field(n, "segment").unwrap() else { panic!() };
+        let Json::Array(pgs) = request::field(n, "pages").unwrap() else { panic!() };
+        let sb = get(
+            id,
+            &format!(r#"{{"op":"artifact","kind":"segment","node":{node},"revision":"2"}}"#),
+            "segment",
+        );
+        artifacts.insert(seg.clone(), sb);
+        for (pi, p) in pgs.iter().enumerate() {
+            let Json::String(ph) = p else { panic!() };
+            let pb = get(
+                id,
+                &format!(
+                    r#"{{"op":"artifact","kind":"page","node":{node},"page":{pi},"revision":"2"}}"#
+                ),
+                "page",
+            );
+            artifacts.insert(ph.clone(), pb);
+            page_rows.push(format!(
+                r#"{{"node":{node},"page":{pi},"segment_hash":"{seg}","page_hash":"{ph}","offset":["0","0"]}}"#
+            ));
+        }
+    }
+
+    let drive_render = |req_id: u64, bitmap: bool| -> (Option<String>, usize, bool) {
+        let target = if bitmap {
+            r#""target":"tiles","plane_mask":511"#
+        } else {
+            r#""target":"vectors","kinds":15"#
+        };
+        let render = format!(
+            r#"{{"op":"render","begin":{{"op":"tx_begin","revision":"2","view":"1","request":"{req_id}","tx_id":"{req_id}","layer":[1,0],"group":0,"step":1,"covered_box":["0","0","32","32"],"expected":null,{target}}},"tile":[32,32],"bitmap":{bitmap},"work":"1000000000","content":"{content}","pages":[{}]}}"#,
+            page_rows.join(",")
+        );
+        assert_eq!(send(id, render.as_bytes(), None), 0);
+        let mut frames = 0usize;
+        let mut saw_lldb = false;
+        for _ in 0..500 {
+            let mut bin_has_lldb = false;
+            port::inspect(|_, bin| {
+                if bin.windows(4).any(|w| w == b"LLDB") {
+                    bin_has_lldb = true;
+                }
+            });
+            let j = message();
+            let op_name = request::op(&j).unwrap();
+            if let Ok(Json::String(err)) = request::field(&j, "error") {
+                return (Some(err.clone()), frames, saw_lldb);
+            }
+            if op_name == "need" {
+                let Json::Number(t) = request::field(&j, "ticket").unwrap() else { panic!() };
+                let ticket: u32 = t.parse().unwrap();
+                let Json::String(h) = request::field(&j, "hash").unwrap() else { panic!() };
+                let bytes = artifacts.get(h).unwrap_or_else(|| panic!("missing artifact {h}"));
+                assert_eq!(send(id, bytes, Some(ticket)), 0);
+                continue;
+            }
+            if op_name == "frame" {
+                frames += 1;
+                saw_lldb |= bin_has_lldb;
+            }
+            if op_name == "tx_commit" {
+                return (None, frames, saw_lldb);
+            }
+            assert_eq!(ll_poll(id), 0);
+        }
+        panic!("render did not finish");
+    };
+
+    // Attempt 1 hits external blob miss -> pins into session BlobCache and returns RetryWithNewKey.
+    let (err1, frames1, _) = drive_render(10, false);
+    assert_eq!(err1.as_deref(), Some("RetryWithNewKey"));
+    assert_eq!(frames1, 0);
+
+    // Attempt 2 (fresh key) reuses the pinned external blob across both segments and renders LLDB!
+    let (err2, frames2, saw_lldb2) = drive_render(11, false);
+    assert_eq!(err2, None);
+    assert!(frames2 > 0, "expected vector frames after external blob pin");
+    assert!(saw_lldb2, "expected LLDB binary frame payload");
+
+    // Attempt 3 (bitmap coverage) hits the already-pinned external blob immediately without retry!
+    let (err3, frames3, _) = drive_render(12, true);
+    assert_eq!(err3, None);
+    assert!(frames3 > 0, "expected bitmap frames reusing pinned external blob");
+
+    // Before invalidate, the external blob remains pinned in the session BlobCache.
+    assert_eq!(send(id, br#"{"op":"stats"}"#, None), 0);
+    let stats_before = message();
+    let Json::String(pinned_before) = request::field(&stats_before, "pinned").unwrap() else {
+        panic!("pinned stat")
+    };
+    assert!(
+        pinned_before.parse::<u64>().unwrap() >= 256 * 1024,
+        "expected >= 256 KiB pinned external blob, got {pinned_before}"
+    );
+
+    // Invalidate drops pinned external blobs so Class::Pinned returns to 0.
+    assert_eq!(send(id, br#"{"op":"invalidate"}"#, None), 0);
+    assert_eq!(send(id, br#"{"op":"stats"}"#, None), 0);
+    let stats_after = message();
+    assert_eq!(request::field(&stats_after, "pinned").ok(), Some(&Json::String("0".into())));
+    assert_eq!(ll_session_drop(id), 0);
+}

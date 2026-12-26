@@ -55,7 +55,7 @@ impl Stats {
     }
 }
 
-fn union(a: Extent, b: Extent) -> Extent {
+pub(super) fn union(a: Extent, b: Extent) -> Extent {
     match (a, b) {
         (Extent::Unknown, _) | (_, Extent::Unknown) => Extent::Unknown,
         (Extent::Empty, v) | (v, Extent::Empty) => v,
@@ -66,7 +66,7 @@ fn union(a: Extent, b: Extent) -> Extent {
     }
 }
 
-fn placed(
+pub(super) fn placed(
     extent: Extent,
     origin: [i32; 2],
     t: Transform,
@@ -117,7 +117,7 @@ fn placed(
     Some(Extent::Known(bounds))
 }
 
-fn local_extent(seg: &Segment) -> Extent {
+pub(super) fn local_extent(seg: &Segment) -> Extent {
     let mut own = Extent::Empty;
     for page in seg.directory() {
         if page.uncullable {
@@ -254,8 +254,7 @@ struct NodeData {
     virtual_layers: BTreeSet<Layer>,
 }
 
-pub(super) fn build(r: &Recording, limit: u64) -> Job<Vec<u8>> {
-    let bytes = r.sidecar.as_slice();
+pub(super) fn build_sidecar(bytes: &[u8], limit: u64) -> Job<Vec<u8>> {
     let sc = Sidecar::open(&bytes, limit)?;
     let index = sc.content_index(limit)?.ok_or(Failure::Record)?;
     let stored = sc.load_graph(limit)?;

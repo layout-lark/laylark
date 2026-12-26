@@ -4,9 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Laylark · Layout inspector</title>
-<link rel="stylesheet" href="/assets/workbench.css">
+<!-- First paint must not wait for the main stylesheet or JavaScript module graph. -->
+<style id="startup-style">
+html, body { height: 100%; margin: 0; }
+body { background: #1f1f22; color: #e8e8ea; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body.starting > header, body.starting > main, body.starting > footer { visibility: hidden; }
+.startup { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #1f1f22; color: #e8e8ea; }
+.startup strong { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.startup small { min-height: 1.4em; color: #9a9aa2; font-size: 13px; }
+.startup small.startup-error { color: #f87171; max-width: min(520px, 88vw); text-align: center; }
+:root.light body { background: #f4f4f2; color: #1d1d1f; }
+:root.light .startup { background: #f4f4f2; color: #1d1d1f; }
+:root.light .startup small { color: #6b6b70; }
+:root.light .startup small.startup-error { color: #dc2626; }
+</style>
+<link id="viewer-style" rel="preload" as="style" href="/assets/workbench.css">
 </head>
-<body>
+<body class="starting">
+<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer</strong><small id="startup-version">0.2.0</small><small id="startup-status"></small></div>
 <header>
 <button id="fileMenu" type="button"><span data-zh="文件">File</span></button>
 <button id="editMenu" type="button"><span data-zh="编辑">Edit</span></button>
@@ -21,8 +36,7 @@
 <aside id="left">
 <nav class="dock" id="dock0"></nav>
 <section id="p1" hidden>
-<select id="sample" aria-label="Example" hidden><option>Contacts</option><option>Bus</option></select>
-<input id="files" type="file" multiple hidden><input id="dir" type="file" webkitdirectory multiple hidden>
+<input id="files" type="file" accept=".lyk,.gds,.gdsii,.gds2,.json" multiple hidden><input id="dir" type="file" webkitdirectory multiple hidden><input id="manifestFile" type="file" accept=".json,application/json" hidden>
 <div id="tree">
 <div class="group"><h4><span data-zh="当前设计">Workspace</span></h4><div id="entryLibRow" class="entry-lib" hidden><span class="entry-tag">@entry</span><select id="entryLibSelect" aria-label="Active entry"></select></div><div id="workspace"></div><p id="policy"></p></div>
 <div class="group"><h4><span data-zh="已挂载库">Mounted libraries</span> · RO</h4><div id="libraries"></div><p id="digest"></p></div>
@@ -112,6 +126,8 @@
 <dialog id="cacheSettingsModal"></dialog>
 <dialog id="agentBridgeModal"></dialog>
 <dialog id="envelopeApproveModal"></dialog>
+<dialog id="openUrlModal"></dialog>
+<dialog id="clipboardModal"></dialog>
 <dialog id="summaryModal">
 <h3><span data-zh="运行摘要">Run Summary</span></h3>
 <div class="row summary-tabs"><button id="manifest" type="button" disabled>Manifest</button><button id="evidence" type="button" disabled>Evidence</button><em></em><small>RO</small></div>

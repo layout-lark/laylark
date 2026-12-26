@@ -419,10 +419,18 @@ pub fn validate_cache_dir(dir: Option<&str>) -> Result<(), String> {
 }
 
 fn infer_display_name(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+    let trimmed = path.trim().trim_end_matches(['/', '\\']);
+    let is_drive_root = trimmed.len() == 2
+        && trimmed.as_bytes()[0].is_ascii_alphabetic()
+        && trimmed.as_bytes()[1] == b':';
+    if trimmed.is_empty() || is_drive_root {
+        return path.to_string();
+    }
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
         .filter(|s| !s.is_empty())
+        .map(str::to_string)
         .unwrap_or_else(|| path.to_string())
 }
 
@@ -1204,6 +1212,17 @@ mod tests {
         let recent2 = recent_from_values(&loaded2);
         assert_eq!(recent2.len(), 1);
         assert_eq!(recent2[0].path, r"C:\ok.lyk");
+        assert_eq!(recent2[0].display_name, "ok.lyk");
+
+        // Cross-platform separator handling for both Windows and POSIX paths.
+        assert_eq!(infer_display_name(r"C:\ok.lyk"), "ok.lyk");
+        assert_eq!(infer_display_name(r"D:\ws\eval-config.json"), "eval-config.json");
+        assert_eq!(infer_display_name("/tmp/design/top.gds"), "top.gds");
+        assert_eq!(infer_display_name("/tmp/workspace/"), "workspace");
+        assert_eq!(infer_display_name(r"C:\dir\sub\"), "sub");
+        assert_eq!(infer_display_name("plain.lyk"), "plain.lyk");
+        assert_eq!(infer_display_name(r"C:\"), r"C:\");
+        assert_eq!(infer_display_name("/"), "/");
 
         let _ = fs::remove_dir_all(&dir);
     }

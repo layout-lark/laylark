@@ -150,6 +150,7 @@ fn request_exit(app: &AppHandle) {
         let _ = app.emit_to("main", "close-requested", ());
     } else {
         app.state::<agent_bridge::AgentBridge>().stop();
+        app.state::<Core>().cleanup_clipboard_temp();
         app.exit(0);
     }
 }
@@ -251,6 +252,7 @@ fn set_dirty(unsaved: State<'_, Unsaved>, dirty: bool) {
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.state::<agent_bridge::AgentBridge>().stop();
+    app.state::<Core>().cleanup_clipboard_temp();
     app.exit(0);
 }
 
@@ -300,6 +302,22 @@ async fn open_target(
         }
     }
     Ok(outcome)
+}
+
+#[tauri::command]
+async fn open_clipboard(
+    core: State<'_, Core>,
+    kind: String,
+    text: String,
+    approval: Option<EnvelopeApproval>,
+) -> Result<OpenOutcome, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core.open_clipboard_with_approval(kind, text, approval)
+    })
+    .await
+    .map_err(|e| core_thread::CoreError::simple(500, e.to_string()).to_ipc_string())?
+    .map_err(|e| e.to_ipc_string())
 }
 
 #[tauri::command]
@@ -624,6 +642,21 @@ async fn pick_open_folder(window: WebviewWindow) -> Option<String> {
         .set_parent(&window)
         .set_title("Open Laylark Workspace Folder");
     let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .ok()??;
+    let path = picked.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn pick_open_manifest(window: WebviewWindow) -> Option<String> {
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Open Manifest (TOA / Workspace Envelope / Eval Config)")
+        .add_filter("TOA / Laylark Manifest (*.json)", &["json"]);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())
         .await
         .ok()??;
     let path = picked.into_path().ok()?;
@@ -1064,6 +1097,7 @@ fn main() {
             }
             WindowEvent::Destroyed => {
                 window.state::<agent_bridge::AgentBridge>().stop();
+                window.state::<Core>().cleanup_clipboard_temp();
             }
             WindowEvent::DragDrop(drop_event) => match drop_event {
                 DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
@@ -1094,6 +1128,7 @@ fn main() {
             set_dirty,
             quit,
             open_target,
+            open_clipboard,
             close_target,
             current_target,
             cancel_open,
@@ -1107,6 +1142,7 @@ fn main() {
             pick_open_file,
             pick_open_gds_files,
             pick_open_folder,
+            pick_open_manifest,
             pick_cache_dir,
             export_gds,
             viewport_texts,

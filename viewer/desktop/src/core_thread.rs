@@ -48,6 +48,7 @@ use serde::Serialize;
 
 const DEFAULT_MEMORY_LIMIT: u64 = 1u64 << 30;
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
+const CLIPBOARD_ENVELOPE_PATH: &str = "clipboard://clipboard.json";
 
 const OFFER: Offer = Offer {
     lldb_version: 1,
@@ -433,6 +434,7 @@ struct SharedControl {
     current_open_cancel: Mutex<Option<Arc<AtomicBool>>>,
     progress_sink: Mutex<Option<ProgressSink>>,
     pending_envelope: Mutex<Option<PendingEnvelope>>,
+    clipboard_temp_dirs: Mutex<Vec<PathBuf>>,
 }
 
 impl SharedControl {
@@ -449,6 +451,81 @@ impl SharedControl {
             current_open_cancel: Mutex::new(None),
             progress_sink: Mutex::new(None),
             pending_envelope: Mutex::new(None),
+            clipboard_temp_dirs: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn write_clipboard_lyk(&self, text: &str, open_id: u64) -> Result<(PathBuf, PathBuf), CoreError> {
+        use std::io::Write as _;
+        let pid = std::process::id();
+        let mut dir = None;
+        for attempt in 0..64u32 {
+            let candidate = std::env::temp_dir().join(format!(
+                "laylark-viewer-clipboard-{pid}-{open_id}-{attempt}"
+            ));
+            match std::fs::create_dir(&candidate) {
+                Ok(()) => {
+                    dir = Some(candidate);
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => {
+                    return Err(CoreError::simple(
+                        500,
+                        format!("Failed to create temporary clipboard directory: {e}"),
+                    ));
+                }
+            }
+        }
+        let dir = dir.ok_or_else(|| {
+            CoreError::simple(
+                500,
+                "Failed to allocate a unique temporary clipboard directory.",
+            )
+        })?;
+        let file = dir.join("clipboard.lyk");
+        let write_res = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .and_then(|mut f| f.write_all(text.as_bytes()));
+        if let Err(e) = write_res {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(CoreError::simple(
+                500,
+                format!("Failed to write clipboard.lyk: {e}"),
+            ));
+        }
+        if let Ok(mut dirs) = self.clipboard_temp_dirs.lock() {
+            dirs.push(dir.clone());
+        }
+        Ok((dir, file))
+    }
+
+    fn remove_clipboard_temp_dir(&self, dir: &Path) {
+        if let Ok(mut dirs) = self.clipboard_temp_dirs.lock() {
+            dirs.retain(|d| d.as_path() != dir);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn prune_clipboard_temp_dirs(&self, keep: Option<&Path>) {
+        let stale = if let Ok(mut dirs) = self.clipboard_temp_dirs.lock() {
+            let mut removed = Vec::new();
+            dirs.retain(|d| {
+                if keep.is_some_and(|k| k == d.as_path()) {
+                    true
+                } else {
+                    removed.push(d.clone());
+                    false
+                }
+            });
+            removed
+        } else {
+            Vec::new()
+        };
+        for d in stale {
+            let _ = std::fs::remove_dir_all(d);
         }
     }
 
@@ -1493,13 +1570,35 @@ impl<'a> ActiveSession<'a> {
             }
         }
 
+        if self.target.kind_label == "clipboard" && normalized == "save" {
+            return Err(CoreError::http("save", 403));
+        }
+
         let route = format!("/{normalized}");
         let response = self
             .design
             .request(&route, body)
             .map_err(|status| CoreError::http(normalized, status))?;
         Ok(match response {
-            Response::Json(text) => CoreReply::Json(text),
+            Response::Json(text) => {
+                if self.target.kind_label == "clipboard" && normalized == "load" {
+                    let mut val: serde_json::Value = serde_json::from_str(&text)
+                        .map_err(|e| CoreError::simple(500, format!("Invalid load JSON: {e}")))?;
+                    if let Some(obj) = val.as_object_mut() {
+                        obj.insert("readonly_clipboard".into(), serde_json::Value::Bool(true));
+                        if let Some(mods) = obj.get_mut("modules").and_then(|v| v.as_array_mut()) {
+                            for m in mods {
+                                if let Some(m_obj) = m.as_object_mut() {
+                                    m_obj.insert("readonly".into(), serde_json::Value::Bool(true));
+                                }
+                            }
+                        }
+                    }
+                    CoreReply::Json(val.to_string())
+                } else {
+                    CoreReply::Json(text)
+                }
+            }
             Response::Data(bytes) => CoreReply::Binary(bytes.into_owned()),
         })
     }
@@ -1843,11 +1942,72 @@ fn publish_bytes(p: &Publication<'_>) -> RasterResult<CoreReply> {
     Ok(CoreReply::Binary(out))
 }
 
+/// Resolve clipboard text (`lyk` or `json` workspace envelope) without touching Recent Files.
+fn resolve_clipboard(
+    kind: &str,
+    text: String,
+    open_id: u64,
+    shared: &SharedControl,
+) -> Result<ResolvedTarget, CoreError> {
+    if text.trim().is_empty() {
+        return Err(CoreError::simple(400, "Clipboard text is empty."));
+    }
+    if text.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err(CoreError::simple(
+            400,
+            "Clipboard content exceeds maximum document size.",
+        ));
+    }
+    match kind {
+        "json" => {
+            let bytes = text.into_bytes();
+            if !is_envelope_json(&bytes) {
+                return Err(CoreError::simple(
+                    400,
+                    "Clipboard JSON must be a TOA / Laylark workspace envelope (laylark.workspace_envelope 0.1). Local eval-config.json files reference disk directories and must be opened via Open Manifest or Open Folder.",
+                ));
+            }
+            let virtual_path = PathBuf::from(CLIPBOARD_ENVELOPE_PATH);
+            Ok(ResolvedTarget {
+                kind: TargetKind::Envelope { bytes },
+                opened_path: virtual_path.clone(),
+                resolved_path: virtual_path,
+                folder: std::env::temp_dir(),
+                display_name: "clipboard.json".to_string(),
+                kind_label: "envelope",
+            })
+        }
+        "lyk" => {
+            let (dir, file) = shared.write_clipboard_lyk(&text, open_id)?;
+            Ok(ResolvedTarget {
+                kind: TargetKind::File {
+                    entry: file.clone(),
+                    workspace_root: None,
+                },
+                opened_path: file.clone(),
+                resolved_path: file,
+                folder: dir,
+                display_name: "clipboard.lyk".to_string(),
+                kind_label: "clipboard",
+            })
+        }
+        other => Err(CoreError::simple(
+            400,
+            format!("Unsupported clipboard kind: {other}"),
+        )),
+    }
+}
+
+enum OpenSource {
+    Path(PathBuf),
+    Clipboard { kind: String, text: String },
+}
+
 enum Cmd {
     Open {
         open_id: u64,
         cancel: Arc<AtomicBool>,
-        path: PathBuf,
+        source: OpenSource,
         entry_name: Option<String>,
         approval: Option<EnvelopeApproval>,
         #[cfg(test)]
@@ -2184,46 +2344,87 @@ impl Core {
     ) -> Result<OpenOutcome, CoreError> {
         #[cfg(test)]
         {
-            self.open_with_approval_and_fetcher(path, entry_name, approval, None)
+            self.open_source(OpenSource::Path(path), entry_name, approval, None)
         }
         #[cfg(not(test))]
         {
-            let open_id = self.shared.open_seq.fetch_add(1, Ordering::SeqCst) + 1;
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut guard = self
-                    .shared
-                    .current_open_cancel
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                if let Some(prev) = guard.replace(Arc::clone(&cancel)) {
-                    prev.store(true, Ordering::SeqCst);
-                }
-            }
-            let _cancel_guard = OpenCancelGuard {
-                shared: Arc::clone(&self.shared),
-                token: Arc::clone(&cancel),
-            };
-            let (reply, rx) = mpsc::channel();
-            self.tx
-                .send(Cmd::Open {
-                    open_id,
-                    cancel,
-                    path,
-                    entry_name,
-                    approval,
-                    reply,
-                })
-                .map_err(|_| CoreError::simple(503, "Core thread stopped"))?;
-            rx.recv()
-                .map_err(|_| CoreError::simple(503, "Core thread stopped"))?
+            self.open_source(OpenSource::Path(path), entry_name, approval)
         }
+    }
+
+    pub fn open_clipboard_with_approval(
+        &self,
+        kind: String,
+        text: String,
+        approval: Option<EnvelopeApproval>,
+    ) -> Result<OpenOutcome, CoreError> {
+        #[cfg(test)]
+        {
+            self.open_source(OpenSource::Clipboard { kind, text }, None, approval, None)
+        }
+        #[cfg(not(test))]
+        {
+            self.open_source(OpenSource::Clipboard { kind, text }, None, approval)
+        }
+    }
+
+    pub fn cleanup_clipboard_temp(&self) {
+        self.shared.prune_clipboard_temp_dirs(None);
+    }
+
+    #[cfg(not(test))]
+    fn open_source(
+        &self,
+        source: OpenSource,
+        entry_name: Option<String>,
+        approval: Option<EnvelopeApproval>,
+    ) -> Result<OpenOutcome, CoreError> {
+        let open_id = self.shared.open_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut guard = self
+                .shared
+                .current_open_cancel
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(prev) = guard.replace(Arc::clone(&cancel)) {
+                prev.store(true, Ordering::SeqCst);
+            }
+        }
+        let _cancel_guard = OpenCancelGuard {
+            shared: Arc::clone(&self.shared),
+            token: Arc::clone(&cancel),
+        };
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(Cmd::Open {
+                open_id,
+                cancel,
+                source,
+                entry_name,
+                approval,
+                reply,
+            })
+            .map_err(|_| CoreError::simple(503, "Core thread stopped"))?;
+        rx.recv()
+            .map_err(|_| CoreError::simple(503, "Core thread stopped"))?
     }
 
     #[cfg(test)]
     pub fn open_with_approval_and_fetcher(
         &self,
         path: PathBuf,
+        entry_name: Option<String>,
+        approval: Option<EnvelopeApproval>,
+        fetcher: Option<BoxedFetcher>,
+    ) -> Result<OpenOutcome, CoreError> {
+        self.open_source(OpenSource::Path(path), entry_name, approval, fetcher)
+    }
+
+    #[cfg(test)]
+    fn open_source(
+        &self,
+        source: OpenSource,
         entry_name: Option<String>,
         approval: Option<EnvelopeApproval>,
         fetcher: Option<BoxedFetcher>,
@@ -2249,7 +2450,7 @@ impl Core {
             .send(Cmd::Open {
                 open_id,
                 cancel,
-                path,
+                source,
                 entry_name,
                 approval,
                 fetcher,
@@ -2424,6 +2625,9 @@ fn owner_loop(rx: Receiver<Cmd>, shared: Arc<SharedControl>) {
             let is_gds = matches!(target.kind, TargetKind::Gds { .. });
             match ActiveSession::from_prepared(&budget, target.clone(), entry_name, candidate) {
                 Ok(session) => {
+                    let keep_dir = (session.target.kind_label == "clipboard")
+                        .then_some(session.target.folder.as_path());
+                    shared.prune_clipboard_temp_dirs(keep_dir);
                     let summary = session.summary();
                     active = Some(session);
                     if !is_gds {
@@ -2440,6 +2644,7 @@ fn owner_loop(rx: Receiver<Cmd>, shared: Arc<SharedControl>) {
                     let _ = reply.send(Ok(OpenOutcome::Opened(summary)));
                 }
                 Err(mut err) => {
+                    shared.prune_clipboard_temp_dirs(None);
                     err.active_cleared = true;
                     emit_stage(&shared, open_id, &target, "error", None, total_bytes, false);
                     let _ = reply.send(Err(err));
@@ -2453,11 +2658,15 @@ fn owner_loop(rx: Receiver<Cmd>, shared: Arc<SharedControl>) {
         drop(budget);
 
         match next {
-            NextCycle::Shutdown => break,
+            NextCycle::Shutdown => {
+                shared.prune_clipboard_temp_dirs(None);
+                break;
+            }
             NextCycle::CommitPrepared(next_commit) => {
                 pending = Some(*next_commit);
             }
             NextCycle::Close { reply } => {
+                shared.prune_clipboard_temp_dirs(None);
                 let _ = reply.send(Ok(()));
             }
         }
@@ -2504,7 +2713,7 @@ fn run_cycle<'a>(
             Cmd::Open {
                 open_id,
                 cancel,
-                path,
+                source,
                 entry_name,
                 approval,
                 #[cfg(test)]
@@ -2518,18 +2727,22 @@ fn run_cycle<'a>(
                 // P1 #1: When approval is provided, consume the exact staged PendingEnvelope BEFORE
                 // touching disk (never re-run resolve_target() which could fall through to E.5/lyk/gds).
                 let resolved = if let Some(appr) = approval.as_ref() {
-                    let abs = match std::path::absolute(&path) {
-                        Ok(a) => a,
-                        Err(e) => {
-                            shared.clear_pending_envelope();
-                            let _ = reply.send(Err(CoreError::simple(
-                                400,
-                                format!("Invalid path {}: {e}", path.display()),
-                            )));
-                            continue;
+                    let path_key = match &source {
+                        OpenSource::Path(path) => match std::path::absolute(path) {
+                            Ok(a) => crate::settings::normalize_path_key(&a.to_string_lossy()),
+                            Err(e) => {
+                                shared.clear_pending_envelope();
+                                let _ = reply.send(Err(CoreError::simple(
+                                    400,
+                                    format!("Invalid path {}: {e}", path.display()),
+                                )));
+                                continue;
+                            }
+                        },
+                        OpenSource::Clipboard { .. } => {
+                            crate::settings::normalize_path_key(CLIPBOARD_ENVELOPE_PATH)
                         }
                     };
-                    let path_key = crate::settings::normalize_path_key(&abs.to_string_lossy());
                     let Some(expected_sha) = appr.envelope_sha256.as_deref() else {
                         shared.clear_pending_envelope();
                         let _ = reply.send(Err(CoreError::simple(
@@ -2558,15 +2771,34 @@ fn run_cycle<'a>(
                         kind_label: "envelope",
                     }
                 } else {
-                    match resolve_target(&path) {
-                        Ok(r) => r,
-                        Err(e) => {
-                            let _ = reply.send(Err(e));
-                            continue;
+                    match source {
+                        OpenSource::Path(path) => match resolve_target(&path) {
+                            Ok(r) => r,
+                            Err(e) => {
+                                let _ = reply.send(Err(e));
+                                continue;
+                            }
+                        },
+                        OpenSource::Clipboard { kind, text } => {
+                            match resolve_clipboard(&kind, text, open_id, shared) {
+                                Ok(r) => r,
+                                Err(e) => {
+                                    let _ = reply.send(Err(e));
+                                    continue;
+                                }
+                            }
                         }
                     }
                 };
+                let candidate_clipboard_dir =
+                    (resolved.kind_label == "clipboard").then(|| resolved.folder.clone());
+                let cleanup_candidate_clipboard = || {
+                    if let Some(ref dir) = candidate_clipboard_dir {
+                        shared.remove_clipboard_temp_dir(dir);
+                    }
+                };
                 if cancel.load(Ordering::SeqCst) {
+                    cleanup_candidate_clipboard();
                     let total_bytes = target_file_bytes(&resolved);
                     emit_stage(
                         shared,
@@ -2613,6 +2845,7 @@ fn run_cycle<'a>(
                 }));
                 if cancel.load(Ordering::SeqCst) {
                     drop(outcome);
+                    cleanup_candidate_clipboard();
                     emit_stage(
                         shared,
                         open_id,
@@ -2650,6 +2883,9 @@ fn run_cycle<'a>(
                             candidate,
                         ) {
                             Ok(session) => {
+                                let keep_dir = (session.target.kind_label == "clipboard")
+                                    .then_some(session.target.folder.as_path());
+                                shared.prune_clipboard_temp_dirs(keep_dir);
                                 let summary = session.summary();
                                 *active = Some(session);
                                 last_poll = Instant::now();
@@ -2667,6 +2903,7 @@ fn run_cycle<'a>(
                                 let _ = reply.send(Ok(OpenOutcome::Opened(summary)));
                             }
                             Err(err) => {
+                                cleanup_candidate_clipboard();
                                 emit_stage(
                                     shared,
                                     open_id,
@@ -2681,6 +2918,7 @@ fn run_cycle<'a>(
                         }
                     }
                     Ok(Err(err)) => {
+                        cleanup_candidate_clipboard();
                         emit_stage(
                             shared,
                             open_id,
@@ -2697,6 +2935,7 @@ fn run_cycle<'a>(
                         let _ = reply.send(Err(err));
                     }
                     Err(_) => {
+                        cleanup_candidate_clipboard();
                         emit_stage(
                             shared,
                             open_id,
@@ -2717,6 +2956,7 @@ fn run_cycle<'a>(
                 if active.is_some() {
                     return NextCycle::Close { reply };
                 }
+                shared.prune_clipboard_temp_dirs(None);
                 let _ = reply.send(Ok(()));
             }
             Cmd::Current { reply } => {
@@ -4610,6 +4850,78 @@ def main():
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // Pure SHA-256 helper for envelope test fixtures (standard SHA-256).
+    fn sha256_hex(data: &[u8]) -> String {
+        const K: [u32; 64] = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+            0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+            0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+            0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+            0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+            0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+            0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+            0xc67178f2,
+        ];
+        let mut h: [u32; 8] = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+            0x5be0cd19,
+        ];
+        let mut buf = data.to_vec();
+        let bit_len = (data.len() as u64) * 8;
+        buf.push(0x80);
+        while (buf.len() % 64) != 56 {
+            buf.push(0);
+        }
+        buf.extend_from_slice(&bit_len.to_be_bytes());
+        for chunk in buf.chunks_exact(64) {
+            let mut w = [0u32; 64];
+            for i in 0..16 {
+                w[i] = u32::from_be_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap());
+            }
+            for i in 16..64 {
+                let s0 =
+                    w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+                let s1 =
+                    w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+                w[i] = w[i - 16]
+                    .wrapping_add(s0)
+                    .wrapping_add(w[i - 7])
+                    .wrapping_add(s1);
+            }
+            let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+            for i in 0..64 {
+                let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+                let ch = (e & f) ^ ((!e) & g);
+                let t1 = hh
+                    .wrapping_add(s1)
+                    .wrapping_add(ch)
+                    .wrapping_add(K[i])
+                    .wrapping_add(w[i]);
+                let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+                let maj = (a & b) ^ (a & c) ^ (b & c);
+                let t2 = s0.wrapping_add(maj);
+                hh = g;
+                g = f;
+                f = e;
+                e = d.wrapping_add(t1);
+                d = c;
+                c = b;
+                b = a;
+                a = t1.wrapping_add(t2);
+            }
+            for (slot, delta) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+                *slot = slot.wrapping_add(delta);
+            }
+        }
+        let mut out = String::with_capacity(64);
+        for word in h {
+            let _ = write!(&mut out, "{word:08x}");
+        }
+        out
+    }
+
     #[test]
     fn workspace_envelope_routing_approval_anti_toctou_cancel_and_readonly_locks() {
         struct MockFetcher {
@@ -4631,80 +4943,6 @@ def main():
                 }
                 Ok(self.bytes.clone())
             }
-        }
-
-        // Pure SHA-256 helper using laylark_serve::envelope::WorkspaceEnvelope's own digest verification
-        // via a quick reference implementation (same standard SHA-256).
-        fn sha256_hex(data: &[u8]) -> String {
-            // Compute SHA-256 via WorkspaceEnvelope::parse on a probe wrapper, or standard constants.
-            const K: [u32; 64] = [
-                0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-                0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-                0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-                0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-                0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-                0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-                0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-                0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-                0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-                0xc67178f2,
-            ];
-            let mut h: [u32; 8] = [
-                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-                0x5be0cd19,
-            ];
-            let mut buf = data.to_vec();
-            let bit_len = (data.len() as u64) * 8;
-            buf.push(0x80);
-            while (buf.len() % 64) != 56 {
-                buf.push(0);
-            }
-            buf.extend_from_slice(&bit_len.to_be_bytes());
-            for chunk in buf.chunks_exact(64) {
-                let mut w = [0u32; 64];
-                for i in 0..16 {
-                    w[i] = u32::from_be_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap());
-                }
-                for i in 16..64 {
-                    let s0 =
-                        w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-                    let s1 =
-                        w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-                    w[i] = w[i - 16]
-                        .wrapping_add(s0)
-                        .wrapping_add(w[i - 7])
-                        .wrapping_add(s1);
-                }
-                let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
-                for i in 0..64 {
-                    let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-                    let ch = (e & f) ^ ((!e) & g);
-                    let t1 = hh
-                        .wrapping_add(s1)
-                        .wrapping_add(ch)
-                        .wrapping_add(K[i])
-                        .wrapping_add(w[i]);
-                    let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-                    let maj = (a & b) ^ (a & c) ^ (b & c);
-                    let t2 = s0.wrapping_add(maj);
-                    hh = g;
-                    g = f;
-                    f = e;
-                    e = d.wrapping_add(t1);
-                    d = c;
-                    c = b;
-                    b = a;
-                    a = t1.wrapping_add(t2);
-                }
-                for (slot, delta) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
-                    *slot = slot.wrapping_add(delta);
-                }
-            }
-            let mut out = String::with_capacity(64);
-            for word in h {
-                let _ = write!(&mut out, "{word:08x}");
-            }
-            out
         }
 
         let dir = temp_dir("desktop-envelope-e2e");
@@ -5181,5 +5419,117 @@ def main():
 
         core.close().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_clipboard_supports_lyk_and_envelope_and_cleans_up_temp() {
+        let core = Core::new();
+        let lyk_src = concat!(
+            "from __future__ import laylark_0_2\n",
+            "M1 = layer(1, 0)\n",
+            "class T(BaseTech):\n",
+            "    dbu = nm\n",
+            "    grid = nm\n",
+            "@cell(name=\"clip\", tech=T)\n",
+            "def clip():\n",
+            "    place(box((0, 0), (4, 4)), layer=M1)\n",
+            "@entry(tech=T, dbu=nm, grid=nm)\n",
+            "def main():\n",
+            "    place(clip())\n",
+        );
+
+        let opened = match core
+            .open_clipboard_with_approval("lyk".into(), lyk_src.into(), None)
+            .unwrap()
+        {
+            OpenOutcome::Opened(summary) => summary,
+            OpenOutcome::ApprovalRequired { .. } => panic!("clipboard .lyk must not ask approval"),
+        };
+        assert_eq!(opened.display_name, "clipboard.lyk");
+        assert_eq!(opened.kind, "clipboard");
+        let temp_folder = PathBuf::from(&opened.folder);
+        assert!(temp_folder.is_dir(), "temp clipboard dir exists while open");
+
+        // Clipboard .lyk is strictly read-only: /load marks modules readonly and /save returns 403.
+        let load = json_req(&core, "load", &Value::Null);
+        assert_eq!(load["readonly_clipboard"], true);
+        assert_eq!(load["modules"][0]["readonly"], true);
+        let save_err = core
+            .request(
+                "save".into(),
+                serde_json::to_vec(&serde_json::json!({
+                    "base": "0".repeat(64),
+                    "text": lyk_src
+                }))
+                .unwrap(),
+            )
+            .unwrap_err();
+        assert_eq!(save_err.status, 403);
+
+        // Failed clipboard .lyk immediately removes its candidate temp dir while keeping active design.
+        let bad_lyk = core
+            .open_clipboard_with_approval(
+                "lyk".into(),
+                "from __future__ import laylark_0_2\nbroken !!!\n".into(),
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(bad_lyk.status, 422);
+        assert_eq!(core.current().unwrap().as_ref(), Some(&opened));
+        assert_eq!(
+            core.shared.clipboard_temp_dirs.lock().unwrap().as_slice(),
+            &[temp_folder.clone()],
+            "failed clipboard temp dir must be cleaned up immediately"
+        );
+
+        // Reject non-envelope JSON cleanly with 400 while preserving active clipboard design.
+        let bad_json = core
+            .open_clipboard_with_approval("json".into(), r#"{"hello":"world"}"#.into(), None)
+            .unwrap_err();
+        assert_eq!(bad_json.status, 400);
+        assert_eq!(core.current().unwrap().as_ref(), Some(&opened));
+
+        // Inline workspace envelope opens in-memory without touching disk and cleans up old temp dir.
+        let eval_cfg = serde_json::json!({
+            "schema": "laylark.eval_config",
+            "schema_version": "0.2",
+            "entry_root": "app",
+            "entry_file": "main.lyk",
+            "roots": { "app": { "path": "d0001" } }
+        })
+        .to_string();
+        let src_sha = sha256_hex(lyk_src.as_bytes());
+        let env_json = serde_json::json!({
+            "schema": "laylark.workspace_envelope",
+            "schema_version": "0.1",
+            "eval_config": eval_cfg,
+            "directories": {
+                "d0001": {
+                    "files": {
+                        "main.lyk": {
+                            "sha256": src_sha,
+                            "size": lyk_src.len(),
+                            "text": lyk_src
+                        }
+                    }
+                }
+            }
+        })
+        .to_string();
+        let opened_env = match core
+            .open_clipboard_with_approval("json".into(), env_json, None)
+            .unwrap()
+        {
+            OpenOutcome::Opened(summary) => summary,
+            OpenOutcome::ApprovalRequired { .. } => panic!("inline envelope needs no approval"),
+        };
+        assert_eq!(opened_env.display_name, "clipboard.json");
+        assert_eq!(opened_env.kind, "envelope");
+        assert!(
+            !temp_folder.exists(),
+            "old clipboard temp folder should be cleaned up on switching design"
+        );
+
+        core.close().unwrap();
     }
 }

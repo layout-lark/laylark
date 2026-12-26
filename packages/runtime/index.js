@@ -1,4 +1,4 @@
-import { Binding, decode, RuntimeError, workspace } from "./abi.js";
+import { Binding, decode, MAX_GDS_BYTES, RuntimeError, workspace } from "./abi.js";
 
 export { RuntimeError };
 export { createWorkerRuntime } from "./client.js";
@@ -144,6 +144,45 @@ class Runtime {
   }
   load(project) { return this.#project("load", project); }
   record(project) { return this.#project("record", project); }
+  recordGds(input, options = {}) {
+    const bytes = input instanceof Uint8Array
+      ? input
+      : input instanceof ArrayBuffer
+        ? new Uint8Array(input)
+        : ArrayBuffer.isView(input)
+          ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+          : null;
+    if (!bytes) throw new TypeError("Expected Uint8Array or ArrayBuffer");
+    if (bytes.byteLength === 0) throw new RuntimeError("gds:invalid", "GDS file is empty");
+    if (bytes.byteLength > MAX_GDS_BYTES) {
+      const sessionLimit = this.#limit || 256 * 1024 * 1024;
+      const diagnostic = {
+        kind: "resource_abort",
+        code: "limit:memory",
+        message: `GDS file (${bytes.byteLength} bytes) exceeds browser WebAssembly input limit (${MAX_GDS_BYTES} bytes)`,
+        loc: null,
+        context: null,
+        extra: {},
+        suggestion: null,
+        related: [],
+        error_code: "memory_limit",
+        memory_limit: true,
+        suggest_desktop: true,
+        limit_bytes: MAX_GDS_BYTES,
+        session_limit_bytes: sessionLimit,
+        hint_en: "This GDS file exceeded the browser WebAssembly memory budget. Open it in Laylark Desktop for disk-backed streaming support.",
+        hint_zh: "当前 GDS 文件超出浏览器 WebAssembly 内存预算，建议使用桌面版 Laylark Desktop 打开（支持流式分页落盘）。",
+      };
+      throw new RuntimeError(diagnostic.code, diagnostic.message, diagnostic);
+    }
+    const fields = {};
+    if (options?.name !== undefined) {
+      if (typeof options.name !== "string" || !options.name)
+        throw new RuntimeError(3, "Invalid GDS file name");
+      fields.name = options.name;
+    }
+    return JSON.parse(decode(this.#product("record_gds", fields, bytes)));
+  }
   replay() { return JSON.parse(decode(this.#product("replay"))); }
   replayInterval({ node, cold, start, end, segment, default_provenance }) {
     return this.#product("replay_interval", { node, cold, start, end, segment, default_provenance });

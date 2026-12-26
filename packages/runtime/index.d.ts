@@ -170,6 +170,23 @@ export interface Recording {
   occurrences: Array<{ id: string; node: number; cold: Decimal | null }>;
   warnings: Diagnostic[];
 }
+export interface GdsOptions { name?: string }
+export interface GdsNode {
+  node: number;
+  segment: Digest;
+  elements: Decimal;
+  pages: Digest[];
+}
+export interface GdsRecording {
+  content: Digest;
+  roots: number[];
+  sources: SourceFile[];
+  nodes: GdsNode[];
+  occurrences: Array<{ id: string; node: number; cold: null }>;
+  warnings: Diagnostic[];
+  readonly_gds: true;
+  gds_bytes: number;
+}
 export interface Interval extends Provenance { cold: Decimal; start: Decimal; end: Decimal }
 export type CheckLevel = "auto" | "full" | { depth: Decimal };
 export type Artifact =
@@ -344,6 +361,7 @@ export interface Runtime {
   state(): State;
   load(project: Project): LoadedProject;
   record(project: Project): Recording;
+  recordGds(bytes: ArrayBuffer | Uint8Array, options?: GdsOptions): GdsRecording;
   replay(): Recording;
   replayInterval(interval: Interval): Uint8Array;
   pick(query: PickQuery): PickReply;
