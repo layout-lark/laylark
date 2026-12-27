@@ -16,11 +16,25 @@ export async function createWorkerRuntime(bytes, options = {}) {
     pending.clear();
     worker.terminate();
   }
-  function receive({ id, value, error }) {
+  function receive({ id, value, patch, error }) {
     const job = pending.get(id);
     if (!job) return;
+    if (patch !== undefined) {
+      if (job.onPatch && !job.patchError) {
+        try {
+          job.onPatch(patch);
+        } catch (err) {
+          job.patchError = err;
+          if (job.cancelToken !== undefined) {
+            try { worker.postMessage({ cancelRgba: job.cancelToken }); } catch {}
+          }
+        }
+      }
+      return;
+    }
     pending.delete(id);
     if (error) job.reject(new RuntimeError(error.code, error.message, error.diagnostic));
+    else if (job.patchError) job.reject(job.patchError);
     else job.resolve(value);
   }
   if (typeof worker.addEventListener === "function") {
@@ -43,10 +57,27 @@ export async function createWorkerRuntime(bytes, options = {}) {
   catch (error) { stop(error); throw error; }
   const client = {};
   for (const method of ["state", "load", "record", "recordGds", "replay", "replayInterval",
-    "pick", "source", "search", "exact",
+    "pick", "source", "search", "exact", "viewportTexts",
     "check", "checkAll", "checkWith", "artifact", "request", "feed", "poll"]) {
     client[method] = (...args) => call(method, ...args);
   }
+  client.renderRgba = (request, onPatch) => new Promise((resolve, reject) => {
+    if (closed || closing) return reject(new RuntimeError(1, "Session closed"));
+    const id = ++serial;
+    pending.set(id, {
+      resolve,
+      reject,
+      onPatch: typeof onPatch === "function" ? onPatch : null,
+      cancelToken: request?.token,
+      patchError: null,
+    });
+    try { worker.postMessage({ id, method: "renderRgba", args: [request] }); }
+    catch (err) { pending.delete(id); reject(err); }
+  });
+  client.cancelRgba = token => {
+    if (closed || closing) return;
+    worker.postMessage({ cancelRgba: token });
+  };
   client.close = () => {
     closing ??= closed ? Promise.resolve() :
       call("close").finally(() => stop(new RuntimeError(1, "Session closed")));

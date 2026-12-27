@@ -2,6 +2,7 @@ use super::*;
 mod evaluation;
 mod fixture;
 mod lifecycle;
+mod rgba;
 use fixture::*;
 
 #[derive(Default, Debug, PartialEq, Eq)]

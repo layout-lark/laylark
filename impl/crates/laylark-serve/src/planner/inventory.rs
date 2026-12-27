@@ -2,13 +2,18 @@
 //! the JS boundary. Very large placement runs stay indexed on disk.
 use super::*;
 use laylark_evidence::Value;
+use laylark_num::Num;
+use laylark_raster::Budget;
 use laylark_record::{
-    graph::{PlacementElements, PlacementOrigin, PlacementTransform},
+    Bounds, Hash, Layer,
+    graph::{Extent, Placement, PlacementElements, PlacementOrigin, PlacementTransform},
     prov::{DefaultProvenance, OriginKind},
     sidecar::{Json, Sidecar},
 };
+use laylark_view::budget::Class;
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
     fmt::{self, Write},
 };
 
@@ -130,13 +135,27 @@ fn references<'a>(
     Ok(())
 }
 
-impl Layout<'_> {
-    pub(crate) fn inventory(&self) -> std::result::Result<String, fmt::Error> {
+pub(crate) trait LayoutInventoryExt {
+    fn inventory(&self) -> std::result::Result<String, fmt::Error>;
+    fn inventory_from(
+        &self,
+        sidecar_source: Option<&dyn laylark_record::blob::ReadAt>,
+    ) -> std::result::Result<String, fmt::Error>;
+    fn node_refs(
+        &self,
+        body: &[u8],
+        generation: u64,
+        budget: &Budget<'_>,
+    ) -> std::result::Result<String, u16>;
+}
+
+impl LayoutInventoryExt for Layout<'_> {
+    fn inventory(&self) -> std::result::Result<String, fmt::Error> {
         let sidecar = self.sidecar.as_ref().map(|b| b as &dyn laylark_record::blob::ReadAt);
         self.inventory_from(sidecar)
     }
 
-    pub(crate) fn inventory_from(
+    fn inventory_from(
         &self,
         sidecar_source: Option<&dyn laylark_record::blob::ReadAt>,
     ) -> std::result::Result<String, fmt::Error> {
@@ -455,7 +474,7 @@ impl Layout<'_> {
     }
     /// The owner holds one immutable generation for the whole read. Clients can
     /// echo /status.generation as revision to reject a switch between pages.
-    pub(crate) fn node_refs(
+    fn node_refs(
         &self,
         body: &[u8],
         generation: u64,
@@ -520,28 +539,13 @@ impl Layout<'_> {
         out.push_str("]}");
         Ok(out)
     }
-    pub(super) fn edges(&self, node: u32) -> impl Iterator<Item = &Placement> {
-        self.graph
-            .placements(node)
-            .into_iter()
-            .flatten()
-            .filter(|e| matches!(e.elements, PlacementElements::Reference { .. }))
-            .chain(
-                self.graph
-                    .reference_pages(node)
-                    .into_iter()
-                    .flatten()
-                    .flat_map(move |page| {
-                        self.store.companion(node, page.page).into_iter().flatten()
-                    }),
-            )
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use laylark_gds::real8::Real8;
+    use laylark_record::Transform;
 
     #[test]
     fn compact_ordinal_and_transform_boundaries() {

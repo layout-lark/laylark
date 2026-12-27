@@ -1,7 +1,8 @@
 // Compile under both DOM and WebWorker. All assertions are type-only fixtures.
 import { createRuntime, createWorkerRuntime } from "@laylark/runtime";
-import type { Argument, Control, Decimal, EvalConfig, Project, Reply, SingleCell,
-  SourceFile, WorkerRuntime } from "@laylark/runtime";
+import type { Argument, Control, Decimal, EvalConfig, Project, Reply, RgbaPatch, RgbaRenderRequest,
+  RgbaStreamSummary, SingleCell, SourceFile, ViewportTextReply, ViewportTextRequest,
+  WorkerRuntime } from "@laylark/runtime";
 import "@laylark/runtime/worker";
 
 const files = { "src/main.lyk": "", "vendor/lib.lyk": new Uint8Array() };
@@ -126,3 +127,34 @@ runtime.record({ files, entryFile: "main.lyk", mode: "conservative", lenient: { 
 // @ts-expect-error Omitted mode defaults to conservative.
 const implicit: EvalConfig = { schema: "laylark.eval_config", schema_version: "0.2", roots, single_cell: single, lenient: {} };
 runtime.record({ files, entryFile: "main.lyk", mode: "lenient", lenient: { sqrt_floor_to: nm } });
+
+const rgbaReq: RgbaRenderRequest = {
+  root: null, maxDepth: 4, generation: "gen-1", token: 1, attempt: 1,
+  dbuPerPx: [10, 1], anchorDbu: [0, 0], anchorWorldPx: ["0", "0"], rectRelPx: [0, 0, 128, 128],
+  ks: 1, precisionPx: 0, engineMode: "direct", stage: "center", styleRevision: 1,
+  background: [15, 23, 42],
+  objectFilter: { shapes: true, text: true, pins: true, cells: "full", externalGds: "frame" },
+  cellFrames: { cellStroke: [8, 121, 98], extStroke: [180, 83, 9], visibleLayers: [[1, 0]] },
+  passes: [{ layers: [[1, 0]], fill: [255, 0, 0], frame: [255, 255, 255], cross: null, text: null,
+    pattern: ["*.", ".*"], dash: "", dashScale: false, width: 1, opacity: 0.5 }],
+};
+const syncSummary: RgbaStreamSummary = runtime.renderRgba(
+  rgbaReq,
+  (p: RgbaPatch) => { const n: number = p.data.byteLength; void n; },
+  () => false,
+);
+const asyncSummary: RgbaStreamSummary = await worker.renderRgba(rgbaReq, p => { void p.rect; });
+worker.cancelRgba(rgbaReq.token);
+void [syncSummary, asyncSummary];
+
+const vtReq: ViewportTextRequest = {
+  root: null, maxDepth: null, window: ["-100", "-100", "100", "100"], layers: [[1, 0]],
+  objectFilter: { shapes: true, text: true, pins: false, cells: "full", externalGds: "full" },
+  limit: 2000, minHeightDbu: 2.0, defaultTextHeightDbu: 100.0, fixedPxLayers: [],
+  layerDefaultHeightDbu: [[[1, 0], 50.0]],
+};
+const vtSync: ViewportTextReply = runtime.viewportTexts(vtReq);
+const vtAsync: ViewportTextReply = await worker.viewportTexts(vtReq);
+void [vtSync.items[0]?.m[0], vtAsync.truncated];
+// @ts-expect-error ViewportTextRequest window requires Decimal strings.
+runtime.viewportTexts({ ...vtReq, window: [0, 0, 10, 10] });

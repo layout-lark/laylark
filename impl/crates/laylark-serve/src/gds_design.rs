@@ -1,6 +1,9 @@
 //! A read-only viewer snapshot of a native GDS library. No evaluator or
 //! regenerated GDS participates in either rendering or physical queries.
-use crate::{EntryError, Feed, Response, Scene, planner::Storage};
+use crate::{
+    EntryError, Feed, Response, Scene,
+    planner::{LayoutInventoryExt as _, Storage},
+};
 use laylark_evidence::{Md5State, Value};
 use laylark_num::Num;
 use laylark_raster::{

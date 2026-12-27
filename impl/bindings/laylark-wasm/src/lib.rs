@@ -23,6 +23,7 @@ const MIB: u32 = 1 << 20;
 const DEFAULT_LIMIT: u32 = 256 * MIB;
 const MAX_LIMIT: u32 = 512 * MIB;
 const FRAME: u32 = 65_536;
+const MAX_CONTROL: u32 = MIB;
 type Result<T> = std::result::Result<T, Failure>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

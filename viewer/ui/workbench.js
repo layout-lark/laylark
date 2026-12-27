@@ -1,4 +1,4 @@
-import {Completion, Surface, snapshot as rgbaSnapshot, cacheSurround} from './render/rgba.js';
+import {Completion, Surface, snapshot as rgbaSnapshot, cacheSurround, webSurfaceBudget, webMaxSurfaceSide} from './render/rgba.js';
 import { panel, level } from './assertions.js';
 
 import { el, button, explorer, logical, diagnostics, fileInputs } from './explorer.js';
@@ -151,6 +151,7 @@ export async function start(session, native, channel, options = {}) {
     renderer = createRenderer(el('canvas'), overlay, params.get('renderer'));
   const limits=resourceLimits(desktop&&!channel&&!panelMode,!!channel||panelMode,renderer.gl);
   if (renderer.pool) renderer.pool.limit=limits.bytes;
+  if (!desktop) renderer.rgbaSurfaceOptions = { budget: webSurfaceBudget, maxSide: webMaxSurfaceSide };
   const grid = createGridSettings();
   loadGridPrefs(grid, !!channel);
   renderer.gridSettings = grid;
@@ -221,7 +222,7 @@ export async function start(session, native, channel, options = {}) {
   const clipboardDialog = createClipboardDialogController({ embedded: !!channel });
   el('backend').textContent = (desktop ? 'Desktop' : native ? 'Native' : 'Worker') + ' · ' + (renderer.gl ? 'WebGL2' : 'Canvas 2D');
 
-  const scheduler = createScheduler(desktop && session.supportsRgbaStream ? () => !!pending?.rgba : null);
+  const scheduler = createScheduler(desktop || !native ? () => !!pending?.rgba && !!session.supportsRgbaStream : null);
   let version = 0,
     scene,
     input,
@@ -382,7 +383,7 @@ export async function start(session, native, channel, options = {}) {
   }
   function fetchRgbaTexts() {
     rgbaTextTimer = null;
-    if (!desktop || typeof session.viewportTexts !== 'function') return null;
+    if (!(desktop || !native) || typeof session.viewportTexts !== 'function') return null;
     const scopeKey = computeRgbaTextScopeKey();
     if (!scopeKey) {
       clearRgbaTexts();
@@ -468,7 +469,7 @@ export async function start(session, native, channel, options = {}) {
     return p;
   }
   function scheduleRgbaTexts(immediate = false) {
-    if (!desktop || typeof session.viewportTexts !== 'function') return;
+    if (!(desktop || !native) || typeof session.viewportTexts !== 'function') return;
     clearTimeout(rgbaTextTimer);
     rgbaTextTimer = null;
     const nextKey = computeRgbaTextScopeKey();
@@ -743,9 +744,11 @@ export async function start(session, native, channel, options = {}) {
     return false;
   }
 
+  function hasRgbaStream() {
+    return (desktop || !native) && !!session.supportsRgbaStream && !panelMode && !channel && !!renderer.ringTexture;
+  }
   function scopedRgba(target) {
-    return desktop && session.supportsRgbaStream && !panelMode && !channel && !renderer.context &&
-      renderer.ringTexture && canExpand(target);
+    return hasRgbaStream() && !renderer.context && canExpand(target);
   }
   function canScopeDirect(targetNode = null) {
     if (!scene) return false;
@@ -919,7 +922,7 @@ export async function start(session, native, channel, options = {}) {
   }
 
   function resetGeometry(target) {
-    Object.assign(target, cloneSceneShell(target), {vectorBytes:0, vectorLayout:[], vectorLayers:[], hasVectorContent:false});
+    Object.assign(target, cloneSceneShell(target), {coverage:false, vectorBytes:0, vectorLayout:[], vectorLayers:[], hasVectorContent:false});
   }
 
   function setRenderPreference(pref,engine=null) {
@@ -1035,7 +1038,7 @@ export async function start(session, native, channel, options = {}) {
       throw Error('Display cancelled, stale or unavailable');
     if (scene.rgbaMode) {
       if (!scene.centerDone || scene.incomplete) throw Error('Incomplete RGBA center');
-      if (desktop && typeof session.viewportTexts === 'function') {
+      if ((desktop || !native) && typeof session.viewportTexts === 'function') {
         while (id === viewVersion && rev === version && (rgbaTextTimer || rgbaTextPromise)) {
           if (rgbaTextTimer) {
             clearTimeout(rgbaTextTimer);
@@ -1059,7 +1062,8 @@ export async function start(session, native, channel, options = {}) {
     return {
       recordingId: session.recordingId, revision: session.stamp.revision,
       generation: next.generation, mode: modeVersion, root: renderer.root,
-      ...(atomic ? {maxDepth: renderer.maxDepth, threshold: cacheSettings.current().vectorAutoThreshold} : {}),
+      ...(atomic ? {maxDepth: renderer.maxDepth, threshold: cacheSettings.current().vectorAutoThreshold}
+        : !native ? {maxDepth: renderer.maxDepth} : {}),
       submission: renderer.submission, context: renderer.context
         ? renderer.context.path.map(p => `${p.si}/${p.ri ?? ''}:${p.i ?? 0},${p.j ?? 0}`).join('>') : ''
     };
@@ -1144,7 +1148,7 @@ export async function start(session, native, channel, options = {}) {
   async function renderRgbaFrame(next,rev,id,key,view,step,preemptible,res,visibility,stats) {
     const ring=renderer.ringTexture();
     const settings=cacheSettings.current();
-    const engineMode=settings.engineMode==='vectors'?'auto':settings.engineMode ?? 'auto', precisionPx=settings.precisionPx ?? 254;
+    const engineMode=!desktop ? 'direct' : settings.engineMode==='vectors'?'auto':settings.engineMode ?? 'auto', precisionPx=settings.precisionPx ?? 254;
     const root=key.root == null ? null : next.structs[key.root].node, maxDepth=key.maxDepth ?? null;
     const effFilter = effectiveObjectFilter(next, renderer.objectFilter);
     const filterKey = renderFilterKey(effFilter);
@@ -1156,9 +1160,11 @@ export async function start(session, native, channel, options = {}) {
       view.width,view.height,root,maxDepth,engineMode,precisionPx,snapshot.background,filterKey,frameKey]);
     const reuse=ring.surface?.key===signature && ring.surface.relative(view).every(n=>Math.abs(n)<2**30);
     const bg=snapshot.background.join(',');
+    const centerBytes=4*Math.max(1,Math.round(view.width*view.dpr))*Math.max(1,Math.round(view.height*view.dpr));
     const keep=ring.surface?.recordingId===key.recordingId && ring.surface?.root===key.root &&
-      ring.surface?.bg===bg && ring.surface?.filterKey===filterKey && ring.surface?.maxDepth===maxDepth && ring.available()>=4;
-    const surface=reuse ? ring.surface : new Surface(view,ring.max,signature,keep ? ring.available() : ring.limit);
+      ring.surface?.bg===bg && ring.surface?.filterKey===filterKey && ring.surface?.maxDepth===maxDepth &&
+      ring.available()>=Math.min(ring.limit,centerBytes);
+    const surface=reuse ? ring.surface : new Surface(view,ring.max,signature,keep ? ring.available() : ring.limit,ring.maxSide);
     Object.assign(surface,{bg,recordingId:key.recordingId,root:key.root,filterKey,maxDepth});
     const buffered=[];
     if (reuse) ring.clear(surface.move(view));
@@ -1217,7 +1223,8 @@ export async function start(session, native, channel, options = {}) {
       const wire=viewport(surface.cw,surface.ch,...surface.anchorDbu,1,view.dpr);
       wire.grid.dbu_per_pixel={num:String(surface.dbuPerPx[0]),den:surface.dbuPerPx[1]};
       wire.grid.offset=[0,1].map(i=>-surface.center[i]-Math.floor([surface.cw,surface.ch][i]/2));
-      await scheduler.step(1,async()=>{ if (current()) {sessionGrid=null; await session.view(wire);} });
+      const wireKey=key.recordingId+':'+JSON.stringify(wire);
+      await scheduler.step(1,async()=>{ if (current() && sessionGrid!==wireKey) {sessionGrid=null; await session.view(wire); sessionGrid=wireKey;} });
       if (!current()) return;
       for (const rect of surface.done.missing(surface.center)) {
         job.renderToken=++renderTokenSeq;
@@ -1248,11 +1255,12 @@ export async function start(session, native, channel, options = {}) {
         if (!current()) return;
         if (summary.cancelled) throw Error('RGBA render cancelled');
         if (summary.unsupported) {
-          stats.bitmapUnavailable=true;
+          if (stats) stats.bitmapUnavailable=true;
           job.stopProgress();
           pending=null;
           notice=bitmapUnavailableMessage(null,next);
           resetGeometry(next);
+          if (renderer.scene===next && renderer.res) renderer.stylesChanged();
           return renderTransaction(next,rev,id,preemptible,null,true);
         }
         if (retry) {
@@ -1316,7 +1324,7 @@ export async function start(session, native, channel, options = {}) {
     setRenderProgress('');
   }
   function canReuseCoverage() {
-    if (scene?.rgbaMode || renderer.maxDepth > 0 || !scene?.coverage || scene.coarse ||
+    if (!scene?.slots || scene.rgbaMode || renderer.maxDepth > 0 || !scene.coverage || scene.coarse ||
         needsVectorForFilter(scene, renderer.objectFilter) || !sameScope(scene.frameKey,scope(scene))) return false;
     const halo = Math.max(3, ...renderer.res.passes.map(p =>
       (p.width - 1) * Math.max(1, Math.round(devicePixelRatio || 1))));
@@ -1415,15 +1423,20 @@ export async function start(session, native, channel, options = {}) {
     const root = renderer.root, ctx = renderer.context;
     const localRoot = native && renderer.root != null ? renderer.root : null;
     const canSkipHidden = scene?.layers === next.layers && !!renderer.res;
-    const previewStyle = atomic && !canSkipHidden ? resolveStyles(next).res : null;
+    const rgbaAllowed = hasRgbaStream() && !ctx && canExpand(next);
+    const previewStyle = (atomic || rgbaAllowed) && !canSkipHidden ? resolveStyles(next).res : null;
     const initialVisibility = previewStyle && layers.visibility(previewStyle, next, next.resetLayers);
     const shown = canSkipHidden ? isLayerShown : li => !previewStyle ||
       previewStyle.layers[li].entries.some(i => initialVisibility[i]);
     const stats = atomic && scopeStats(next, shown);
     const mode = atomic && atomicMode(next, stats);
     stopBackground();
-    if (desktop && session.supportsRgbaStream && mode === 'coverage' && !panelMode && !channel &&
-        !ctx && canExpand(next) && renderer.ringTexture) {
+    const webEstimate = !atomic && !native && !retried && rgbaAllowed && session.preference === 0
+      ? estimateScopeElements(next, root != null ? [root] : next.roots, renderer.maxDepth, shown, limits.threshold)
+      : null;
+    const webRgba = !atomic && !native && !retried && rgbaAllowed &&
+      (session.preference === 2 || (session.preference === 0 && !!webEstimate && webEstimate.count > limits.threshold));
+    if (rgbaAllowed && (atomic ? mode === 'coverage' : webRgba)) {
       return renderRgbaFrame(next,rev,id,key,currentView,step,preemptible,
         previewStyle ?? renderer.res,initialVisibility ?? renderer.entryVis,stats);
     }
@@ -1448,7 +1461,9 @@ export async function start(session, native, channel, options = {}) {
       ? renderer.viewArea(overlay.clientWidth, overlay.clientHeight) : null;
     const preference = whole || renderer.maxDepth > 0 || filterNeedsVectors || (!atomic && retried) ? 1 : session.preference;
     const constrainedEstimate = !desktop && preference === 0 && !retried && !ctx && localRoot == null
-      ? estimateScopeElements(next, next.roots, null, shown, limits.threshold)
+      ? (root == null && renderer.maxDepth == null && webEstimate
+          ? webEstimate
+          : estimateScopeElements(next, next.roots, null, shown, limits.threshold))
       : null;
     const constrainedBitmap = !!constrainedEstimate && constrainedEstimate.count > limits.threshold && canExpand(next);
     const requestedBitmap = filterNeedsVectors ? false : (atomic ? mode === 'coverage' : constrainedBitmap || preference === 2 && !ctx && localRoot == null);
@@ -2298,7 +2313,7 @@ export async function start(session, native, channel, options = {}) {
       );
     } catch (e) {
       if (rev === version) {
-        if (scene && scene !== next && !(desktop && session.supportsParallelRender)) {
+        if (scene && (scene !== next || (!scene.centerDone && !scene.slots)) && !(desktop && session.supportsParallelRender)) {
           scene = null;
           ruler.clearAll();
           renderer.clear();
@@ -3683,6 +3698,7 @@ export async function start(session, native, channel, options = {}) {
     editor,
     renderer,
     session,
+    hasPending: () => !!pending,
     grid,
     colorScheme,
     dimming,

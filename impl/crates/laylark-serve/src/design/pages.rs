@@ -1,14 +1,10 @@
 //! Resolve occurrences from the trusted I-06 graph, never from HTTP page lists.
 use super::*;
 use crate::planner::{self, CellInfo, Layout, Stats, Storage, Visible};
-use laylark_gds::record::RecordKind as K;
 use laylark_record::{
-    CompactElement, ElementData, Segment,
+    ElementData, Segment,
     display::VerifiedInputs,
-    graph::{
-        Graph, GraphBuilder, NodeDraft, Placement, PlacementElements, PlacementOrigin,
-        PlacementTransform,
-    },
+    graph::{Graph, Placement},
     sidecar::{BlockDescriptor, BlockKind, ContentIndex, ExportId},
 };
 use laylark_view::{
@@ -16,7 +12,6 @@ use laylark_view::{
     query::{self, Need, Store},
     session::{Change, Target},
     traverse::Inventory,
-    vector::raw,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -534,108 +529,6 @@ impl PreparedData {
         })
     }
 }
-fn scan_segment_text_heights(
-    seg: &Segment,
-    expected_texts: u64,
-    index: &ContentIndex,
-    side: &Sidecar<'_>,
-) -> (f32, bool, bool) {
-    if expected_texts == 0 {
-        return (0.0, false, false);
-    }
-    const MAX_SCAN_PAGES: usize = 256;
-    let mut max_mag_um = 0.0f32;
-    let mut has_default = false;
-    let mut seen = 0u64;
-    for (page_idx, entry) in seg.directory().iter().enumerate() {
-        if page_idx >= MAX_SCAN_PAGES {
-            return (max_mag_um, has_default, true);
-        }
-        let Ok(page_bytes) = index.packed_bytes(side, entry.hash, u64::from(entry.byte_length))
-        else {
-            return (max_mag_um, has_default, true);
-        };
-        let Ok(opened) = seg.open_page(page_idx, &page_bytes) else {
-            return (max_mag_um, has_default, true);
-        };
-        for elem in opened.elements() {
-            let Ok(elem) = elem else {
-                return (max_mag_um, has_default, true);
-            };
-            match elem.data {
-                ElementData::Compact(CompactElement::Text { .. }) => {
-                    has_default = true;
-                    seen += 1;
-                }
-                ElementData::Raw(raw_bytes) => {
-                    let Ok(parsed) = raw::parse(raw_bytes, || Ok(())) else {
-                        return (max_mag_um, has_default, true);
-                    };
-                    if parsed.kind == K::Text {
-                        seen += 1;
-                        match parsed.text_attrs {
-                            Some(a) if a.abs_mag => return (max_mag_um, has_default, true),
-                            Some(a) => {
-                                if let Some(m) = a.mag
-                                    && m.is_finite()
-                                    && m > 0.0
-                                {
-                                    let upper = (m as f32).next_up();
-                                    if upper.is_finite() {
-                                        max_mag_um = max_mag_um.max(upper);
-                                    } else {
-                                        return (max_mag_um, has_default, true);
-                                    }
-                                } else {
-                                    has_default = true;
-                                }
-                            }
-                            None => has_default = true,
-                        }
-                    }
-                }
-                ElementData::External { hash, length } => {
-                    let Ok(raw_bytes) = index.packed_bytes(side, hash, length) else {
-                        return (max_mag_um, has_default, true);
-                    };
-                    let Ok(parsed) = raw::parse(&raw_bytes, || Ok(())) else {
-                        return (max_mag_um, has_default, true);
-                    };
-                    if parsed.kind == K::Text {
-                        seen += 1;
-                        match parsed.text_attrs {
-                            Some(a) if a.abs_mag => return (max_mag_um, has_default, true),
-                            Some(a) => {
-                                if let Some(m) = a.mag
-                                    && m.is_finite()
-                                    && m > 0.0
-                                {
-                                    let upper = (m as f32).next_up();
-                                    if upper.is_finite() {
-                                        max_mag_um = max_mag_um.max(upper);
-                                    } else {
-                                        return (max_mag_um, has_default, true);
-                                    }
-                                } else {
-                                    has_default = true;
-                                }
-                            }
-                            None => has_default = true,
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        if seen >= expected_texts {
-            break;
-        }
-    }
-    if seen < expected_texts {
-        return (max_mag_um, has_default, true);
-    }
-    (max_mag_um, has_default, false)
-}
 impl<'a> Data<'a> {
     pub(super) fn from_prepared(
         budget: &'a Budget<'a>,
@@ -722,210 +615,19 @@ impl<'a> Data<'a> {
         let src = self.snapshot.recording.sidecar_source();
         let limit = self.snapshot.recording.sidecar_len();
         let side = Sidecar::open(&src, limit)?;
-        let stored = side.load_graph(limit)?;
-        let graph = stored.graph();
-        let mut charges = vec![charge];
-        let mut cells: Vec<_> = (0..graph.node_count()).map(|_| CellInfo::default()).collect();
-        let mut rows: BTreeMap<u32, Vec<Placement>> = BTreeMap::new();
-        let mut stats = Stats::default();
-        let mut stack: Vec<_> = graph.roots().iter().map(|&node| (node, false)).collect();
-        while let Some((node, finish)) = stack.pop() {
-            if cells[node as usize].reachable {
-                continue;
-            }
-            let hash = graph.node(node).and_then(|n| n.segment).ok_or(Error::Stale)?;
-            let (seg, _) = match self.segments.entry(hash) {
-                std::collections::btree_map::Entry::Vacant(v) => {
-                    let len = self.index.packed.get(&hash).ok_or(Error::Stale)?.length;
-                    let lease = self.budget.reserve(Class::Decoded, 256 + 64 * len)?;
-                    v.insert((self.index.load_segment(&side, hash, limit)?.into(), lease))
-                }
-                std::collections::btree_map::Entry::Occupied(v) => v.into_mut(),
-            };
-            if !finish {
-                if rows.contains_key(&node) {
-                    return Err(Error::Stale);
-                }
-                let mut edges = Vec::new();
-                let mut flattened = 0u64;
-                let vspans = graph.virtual_flattens(node);
-                for edge in graph.placements(node).ok_or(Error::Stale)? {
-                    match edge.elements {
-                        PlacementElements::Reference { .. } => edges.push(edge.clone()),
-                        PlacementElements::Flatten { first, count } => {
-                            flattened += 1;
-                            if vspans
-                                .binary_search_by_key(&first, |v| v.first)
-                                .ok()
-                                .is_some_and(|i| vspans[i].count == count)
-                            {
-                                edges.push(edge.clone());
-                            }
-                        }
-                    }
-                }
-                cells[node as usize].flatten_work = flattened;
-                for page in graph.reference_pages(node).ok_or(Error::Stale)? {
-                    charges.push(self.budget.reserve(
-                        Class::Decoded,
-                        page.count.checked_mul(256).ok_or(Error::Capacity)?,
-                    )?);
-                    edges.extend(
-                        stored.placements(node, page.page, seg, limit)?.ok_or(Error::Stale)?,
-                    );
-                }
-                stack.push((node, true));
-                for span in vspans.iter().rev() {
-                    if let Some(flat_h) = span.flat_segment
-                        && !self.segments.contains_key(&flat_h)
-                    {
-                        let len = self.index.packed.get(&flat_h).ok_or(Error::Stale)?.length;
-                        let lease = self.budget.reserve(Class::Decoded, 256 + 64 * len)?;
-                        let flat_seg = self.index.load_segment(&side, flat_h, limit)?;
-                        self.segments.insert(flat_h, (flat_seg.into(), lease));
-                    }
-                    stack.push((span.donor, false));
-                }
-                stack.extend(edges.iter().rev().filter_map(|e| match e.elements {
-                    PlacementElements::Reference { .. } => Some((e.child, false)),
-                    PlacementElements::Flatten { .. } => None,
-                }));
-                rows.insert(node, edges);
-                continue;
-            }
-            let n = graph.node(node).ok_or(Error::Stale)?;
-            let mut info = CellInfo::local(seg);
-            info.set_own_counts(*n.counts, n.external.is_some());
-            if n.counts[2] > 0 {
-                let (max_mag, has_def, has_abs) =
-                    scan_segment_text_heights(seg, n.counts[2], &self.index, &side);
-                info.set_own_text_heights(max_mag, has_def, has_abs);
-            }
-            info.flatten_work = cells[node as usize].flatten_work;
-            for span in graph.virtual_flattens(node) {
-                let donor = &cells[span.donor as usize];
-                info.has_own_shapes |= donor.has_subtree_shapes;
-                info.has_own_text |= donor.has_subtree_text;
-                info.has_subtree_shapes |= donor.has_subtree_shapes;
-                info.has_subtree_text |= donor.has_subtree_text;
-                info.has_subtree_external |= donor.has_subtree_external;
-                info.include_text_heights(donor, 1.0, false);
-                info.own = planner::union(info.own, span.extent);
-                info.extent = planner::union(info.extent, span.extent);
-                if let Some(flat_h) = span.flat_segment {
-                    if let Some((flat_seg, _)) = self.segments.get(&flat_h) {
-                        for &layer in flat_seg.layers() {
-                            info.layers.insert(layer);
-                            info.own_layers.insert(layer);
-                        }
-                        for page in flat_seg.directory() {
-                            for row in &page.layer_bounds {
-                                *info.expanded.entry(row.layer).or_default() += 1;
-                                *info.own_expanded.entry(row.layer).or_default() += 1;
-                                *info.virtual_expanded.entry(row.layer).or_default() += 1;
-                                let c = info.own_elements.entry(row.layer).or_default();
-                                *c = c.saturating_add(page.element_count);
-                                let ce = info.expanded_elements.entry(row.layer).or_default();
-                                *ce = ce.saturating_add(page.element_count);
-                                let cv = info.virtual_elements.entry(row.layer).or_default();
-                                *cv = cv.saturating_add(page.element_count);
-                            }
-                        }
-                    }
-                    for (&layer, &count) in &donor.virtual_expanded {
-                        info.layers.insert(layer);
-                        info.own_layers.insert(layer);
-                        *info.expanded.entry(layer).or_default() += count;
-                        *info.own_expanded.entry(layer).or_default() += count;
-                        *info.virtual_expanded.entry(layer).or_default() += count;
-                    }
-                    for (&layer, &count) in &donor.virtual_elements {
-                        let c = info.own_elements.entry(layer).or_default();
-                        *c = c.saturating_add(count);
-                        let ce = info.expanded_elements.entry(layer).or_default();
-                        *ce = ce.saturating_add(count);
-                        let cv = info.virtual_elements.entry(layer).or_default();
-                        *cv = cv.saturating_add(count);
-                    }
-                } else {
-                    for &layer in &donor.own_layers {
-                        info.layers.insert(layer);
-                        info.own_layers.insert(layer);
-                    }
-                    for (&layer, &count) in &donor.own_expanded {
-                        *info.expanded.entry(layer).or_default() += count;
-                        *info.own_expanded.entry(layer).or_default() += count;
-                        *info.virtual_expanded.entry(layer).or_default() += count;
-                    }
-                    for (&layer, &count) in &donor.own_elements {
-                        let c = info.own_elements.entry(layer).or_default();
-                        *c = c.saturating_add(count);
-                        let ce = info.expanded_elements.entry(layer).or_default();
-                        *ce = ce.saturating_add(count);
-                        let cv = info.virtual_elements.entry(layer).or_default();
-                        *cv = cv.saturating_add(count);
-                    }
-                }
-                info.safe &= donor.safe;
-            }
-            for edge in rows.get_mut(&node).ok_or(Error::Stale)? {
-                if matches!(edge.elements, PlacementElements::Flatten { .. }) {
-                    if matches!(edge.origin, PlacementOrigin::Call(_)) {
-                        edge.origin = PlacementOrigin::External;
-                    }
-                    continue;
-                }
-                let PlacementTransform::Gds { origin, transform, array } = edge.transform else {
-                    return Err(Error::Stale);
-                };
-                let child = &cells[edge.child as usize];
-                edge.extent = planner::placed(child.extent, origin, transform, array)
-                    .unwrap_or(laylark_record::graph::Extent::Unknown);
-                info.extent = planner::union(info.extent, edge.extent);
-                let times = stats.record(transform, array)?;
-                info.include(child, times);
-                let edge_abs_mag = (transform.flags & 0x0004) != 0;
-                let edge_mag = transform
-                    .mag
-                    .and_then(planner::real8_f64)
-                    .filter(|&v| v > 0.0)
-                    .unwrap_or(1.0);
-                info.include_text_heights(child, edge_mag, edge_abs_mag);
-                // Physical traversal only uses sequence and flatten-copy IDs.
-                if matches!(edge.origin, PlacementOrigin::Call(_)) {
-                    edge.origin = PlacementOrigin::External;
-                }
-            }
-            info.safe &= info.extent != laylark_record::graph::Extent::Unknown;
-            cells[node as usize] = info;
-        }
-        let mut builder = GraphBuilder::new(usize::MAX);
-        for (id, cell) in cells.iter().enumerate().skip(1) {
-            let n =
-                graph.node(u32::try_from(id).map_err(|_| Error::Capacity)?).ok_or(Error::Stale)?;
-            builder.add_node(NodeDraft {
-                name: n.name.to_vec(),
-                external: n.external.cloned(),
-                segment: n.segment,
-                counts: *n.counts,
-                local_extent: cell.own,
-                local_layers: cell.layers.iter().copied().collect(),
-                ..Default::default()
-            })?;
-        }
-        for (node, edges) in rows {
-            for edge in edges {
-                builder.place(node, edge)?;
-            }
-        }
-        for &root in graph.roots() {
-            builder.commit_root(root)?;
-        }
+        let mut projection = planner::build_physical_projection(
+            &side,
+            limit,
+            &self.index,
+            self.budget,
+            &mut self.segments,
+        )?;
+        projection.charges.push(charge);
         self.physical = Some(Physical {
-            graph: builder.finish()?.0.into(),
-            cells: cells.into(),
-            stats: stats.into(),
-            _charges: charges,
+            graph: projection.graph,
+            cells: projection.cells,
+            stats: projection.stats,
+            _charges: projection.charges,
         });
         Ok(())
     }

@@ -165,7 +165,14 @@ fn windows_aliases_and_drive_prefixes() {
 fn non_utf8_entries_are_not_lossily_merged() {
     use std::os::unix::ffi::OsStrExt;
     let tmp = Temp::new();
-    fs::write(tmp.0.join(std::ffi::OsStr::from_bytes(b"\xff")), b"").unwrap();
+    if let Err(error) = fs::write(tmp.0.join(std::ffi::OsStr::from_bytes(b"\xff")), b"") {
+        #[cfg(target_os = "macos")]
+        if error.raw_os_error() == Some(92) {
+            eprintln!("APFS rejects non-UTF-8 filenames (macOS EILSEQ 92)");
+            return;
+        }
+        panic!("cannot create non-UTF-8 filename: {error}");
+    }
     assert_eq!(tmp.host().list(&p("")).unwrap_err().kind, Kind::Io);
 }
 

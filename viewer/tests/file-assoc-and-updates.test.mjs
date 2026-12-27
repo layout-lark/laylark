@@ -454,9 +454,25 @@ test('openFileAssociationsDialog adapts to Windows, macOS, and Linux, focuses pr
     assert.match(dlg.allText(), /text\/x-laylark.*application\/x-gdsii/i);
     dlg.close();
 
-    // Missing Windows capability returns false cleanly
+    // Missing capability returns false cleanly on Windows, Linux, and macOS hosts.
     assert.equal(await openFileAssociationsDialog({ info: { platform: 'windows' } }), false);
     assert.equal(await openFileAssociationsDialog({}), false);
+    const origNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    try {
+      for (const fakeNav of [
+        { platform: 'Linux x86_64', userAgent: 'Node.js/24 (Linux)' },
+        { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh)' }
+      ]) {
+        Object.defineProperty(globalThis, 'navigator', { value: fakeNav, configurable: true });
+        assert.equal(await openFileAssociationsDialog({}), false);
+        assert.equal(await openFileAssociationsDialog({ desktop: true }), true);
+        assert.equal(dlg.findById('faOpenDefaultApps'), null);
+        dlg.close();
+      }
+    } finally {
+      if (origNav) Object.defineProperty(globalThis, 'navigator', origNav);
+      else delete globalThis.navigator;
+    }
   });
 });
 

@@ -1,4 +1,4 @@
-import {rgbaDesktop} from './rgba-browser.mjs';
+import {rgbaDesktop,rgbaWeb} from './rgba-browser.mjs';
 // Run from the repository root with playwright-core available to Node.
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
@@ -60,8 +60,10 @@ async function pageAt(url,locale='en-US',deviceScaleFactor=1) {
 }
 async function ready(page,bitmap=false) {
   try {
-    await page.waitForFunction(mode=>state.textContent.includes(mode) && !document.querySelector('#check').disabled,
-      bitmap?'Coverage':'Vectors',{timeout:30000});
+    await page.waitForFunction(bmp=>
+      (bmp ? (state.textContent.includes('Coverage') || state.textContent.includes('RGBA')) : state.textContent.includes('Vectors')) &&
+      !document.querySelector('#check').disabled,
+      bitmap,{timeout:30000});
   } catch (e) {
     console.log(await page.evaluate(()=>[document.body.innerText.slice(-700)]),errors);throw e;
   }
@@ -201,9 +203,9 @@ def main():
       assert.equal(await page.isDisabled('#save'),true);
       assert.equal(await page.isDisabled('#check'),true);
       assert.equal(await page.evaluate(()=>window.laylarkViewer.state().design.readonly),true);
-      // Verify bitmap coverage works on standalone Web GDS too, then pick a shape.
+      // Verify single-canvas Web RGBA works on standalone Web GDS too, then pick a shape.
       await chooseSubmenu(page,'#viewMenu','Render Mode','render-2');
-      await page.waitForFunction(()=>state.textContent.includes('Coverage'));
+      await page.waitForFunction(()=>state.textContent.includes('RGBA') || state.textContent.includes('Coverage'));
       await chooseSubmenu(page,'#viewMenu','Render Mode','render-0');
       await page.waitForFunction(()=>state.textContent.includes('Vectors'));
       const pickRes=await page.evaluate(async()=>{
@@ -660,6 +662,7 @@ try {
   await coverageParity(pageAt,site,ready);
   await atomicDesktop(pageAt,site);
   await rgbaDesktop(pageAt,site);
+  await rgbaWeb(pageAt,site);
   await parallelPreview(pageAt,site);
   await desktopSurround(pageAt,site);
   await residency(pageAt,site,ready);

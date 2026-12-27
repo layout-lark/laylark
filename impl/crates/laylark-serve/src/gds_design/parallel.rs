@@ -1087,6 +1087,41 @@ impl Store for Worker<'_, '_> {
         self.scene.graph.own_to_gds_ordinal(node, orig_own)
     }
 }
+impl laylark_raster::rgba_direct::LayerPlanner for Worker<'_, '_> {
+    fn disk(&self) -> Option<&dyn Disk> {
+        matches!(self.scene.source, Source::File(..)).then_some(self as &dyn Disk)
+    }
+}
+impl laylark_raster::rgba_direct::RgbaPageStore for Worker<'_, '_> {
+    fn check_cancel(&self) -> Result<()> {
+        self.check()
+    }
+    fn clear_active(&mut self) {
+        self.active_pages.clear();
+        self.active_blobs.clear();
+    }
+    fn load_page(&mut self, p: laylark_raster::engine::Page, need_prov: bool) -> Result<()> {
+        self.active_pages.insert(p.page_hash);
+        if !self.loaded.contains_key(&p.page_hash) {
+            let seg = self.scene.segments.get(&p.segment).ok_or(Error::Stale)?;
+            let entry = seg.directory().get(p.page as usize).ok_or(Error::Stale)?;
+            let len = u64::from(entry.byte_length);
+            self.evict_unprotected(len, &Default::default());
+            self.load(p.page_hash, len, Some((p.node, p.page)))?;
+        }
+        if need_prov {
+            self.ensure_origins_for_segment(p.node, p.segment)?;
+        }
+        Ok(())
+    }
+    fn supply_blob(&mut self, h: Hash) -> Result<bool> {
+        if self.active_blobs.contains(&h) {
+            return Ok(false);
+        }
+        self.supply(Need::Blob(h))?;
+        Ok(true)
+    }
+}
 impl<'b> Worker<'_, 'b> {
     pub(super) fn ensure_origins_for_segment(&mut self, node: u32, segment: Hash) -> Result<()> {
         self.ensure_origins(node)?;

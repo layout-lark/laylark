@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
 import {fourLayers} from './coverage-browser.mjs';
 
 export async function rgbaDesktop(pageAt,site) {
@@ -367,4 +371,299 @@ export async function rgbaDesktop(pageAt,site) {
     });
     console.log('RGBA ring, dim, export, context restore, visibility and overlay passed');
   } finally { await page.close(); }
+}
+
+// End-to-end real-Wasm Web RGBA verification: real boot.js + real runtime-worker.js + real laylark_wasm.wasm.
+export async function rgbaWeb(pageAt, site) {
+  const webLyk = `from __future__ import laylark_0_2
+M1 = layer(1, 0)
+M2 = layer(2, 0)
+TXT = layer(3, 0)
+
+class T(BaseTech):
+    dbu = um
+    grid = um
+    def render_pin(self, p):
+        place(p.shape, layer=p.layer)
+        place(text(p.label_pos, p.name), layer=p.layer)
+
+@cell(name="Sub", tech=T)
+def sub():
+    place(box((0, 0), (120, 60)), layer=M1)
+    place(box((20, 10), (100, 50)), layer=M2)
+    place(pin("SUB_PIN", layer=M1, shape=box((45, 20), (75, 40)), label_pos=(60, 30)))
+
+@cell(name="Top", tech=T)
+def top():
+    place(sub(), x=0, y=0)
+    place(sub(), x=160, y=0)
+    place(box((0, 90), (280, 130)), layer=M2)
+    place(text((140, 110), "TOP_VDD"), layer=TXT)
+
+@entry(tech=T, dbu=um, grid=um)
+def main():
+    place(top())
+`;
+  const dir = mkdtempSync(join(tmpdir(), 'viewer-web-rgba-'));
+  const lykPath = join(dir, 'web_rgba.lyk');
+  const gdsPath = join(dir, 'web_rgba.gds');
+  writeFileSync(lykPath, webLyk);
+  execFileSync(process.env.LAYLARK_CLI, ['build', lykPath, '-o', gdsPath], { stdio: 'inherit' });
+  const gdsBytes = readFileSync(gdsPath);
+
+  const page = await pageAt(site + '/?bitmap=1', 'en-US', 1);
+  try {
+    await page.waitForSelector('#desktopWelcome:not([hidden])');
+    // Spy non-invasively on the real Wasm & Renderer ES module singletons (no mocks).
+    await page.evaluate(async () => {
+      const { Wasm } = await import('/assets/shells/wasm.js');
+      const { Renderer } = await import('/assets/render/renderer.js');
+      const spy = window.webRgbaSpy = {
+        renders: [],
+        cancels: [],
+        textCalls: [],
+        session: null,
+        renderer: null
+      };
+      const origSetScene = Renderer.prototype.setScene;
+      Renderer.prototype.setScene = function (...args) {
+        spy.renderer = this;
+        return origSetScene.apply(this, args);
+      };
+      const origRenderRgba = Wasm.prototype.renderRgba;
+      Wasm.prototype.renderRgba = async function (req, consume) {
+        spy.session = this;
+        let patches = 0;
+        const summary = await origRenderRgba.call(this, req, (p) => {
+          patches++;
+          consume(p);
+        });
+        spy.renders.push({
+          stage: req.stage,
+          engineMode: req.engineMode,
+          maxDepth: req.maxDepth,
+          patches,
+          activeEngine: summary.activeEngine,
+          cancelled: summary.cancelled,
+          unsupported: summary.unsupported
+        });
+        return summary;
+      };
+      const origCancel = Wasm.prototype.cancelRender;
+      Wasm.prototype.cancelRender = function (tok) {
+        spy.cancels.push(tok);
+        return origCancel.call(this, tok);
+      };
+      const origTexts = Wasm.prototype.viewportTexts;
+      Wasm.prototype.viewportTexts = async function (req) {
+        const res = await origTexts.call(this, req);
+        spy.textCalls.push({ count: res.items.length, texts: res.items.map((i) => i.text), truncated: res.truncated });
+        return res;
+      };
+    });
+
+    // 1. Open multi-layer .lyk with subcells + labels -> real Wasm RGBA Direct + Stick viewportTexts.
+    await page.setInputFiles('#files', {
+      name: 'web_rgba.lyk',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(webLyk)
+    });
+    await page.waitForFunction(() =>
+      state.textContent.includes('RGBA') &&
+      window.webRgbaSpy.renderer?.scene?.rgbaMode === true &&
+      window.webRgbaSpy.renderer?.scene?.centerDone === true &&
+      window.webRgbaSpy.textCalls.some((c) => c.count >= 2)
+    , null, { timeout: 30000 });
+    await page.waitForTimeout(80);
+
+    const lykReport = await page.evaluate(() => {
+      const { session, renderer: r, renders, textCalls } = window.webRgbaSpy;
+      r.draw();
+      const { rgba, w, h } = r.readback();
+      const bg = [rgba[0], rgba[1], rgba[2]];
+      let nonBg = 0;
+      const distinct = new Set();
+      for (let i = 0; i < rgba.length; i += 4) {
+        if (Math.abs(rgba[i] - bg[0]) + Math.abs(rgba[i + 1] - bg[1]) + Math.abs(rgba[i + 2] - bg[2]) > 12) {
+          nonBg++;
+          distinct.add((rgba[i] >> 4) + ',' + (rgba[i + 1] >> 4) + ',' + (rgba[i + 2] >> 4));
+        }
+      }
+      const ov = overlay.getContext('2d').getImageData(0, 0, overlay.width, overlay.height).data;
+      let overlayInk = 0;
+      for (let i = 3; i < ov.length; i += 4) if (ov[i] > 20) overlayInk++;
+      const centerRender = renders.find((x) => x.stage === 'center' && !x.cancelled);
+      return {
+        supportsRgbaStream: session.supportsRgbaStream,
+        capabilities: session.call.capabilities,
+        generation: session.call.generation,
+        rgbaMode: r.scene.rgbaMode,
+        centerDone: r.scene.centerDone,
+        ringLimit: r.rgbaSurface?.limit,
+        ringMax: r.rgbaSurface?.max,
+        ringMaxSide: r.rgbaSurface?.maxSide,
+        centerRender,
+        nonBg,
+        distinctColors: distinct.size,
+        overlayInk,
+        rgbaTextCount: r.rgbaTexts?.length ?? 0,
+        textNames: (r.rgbaTexts ?? []).map((t) => t.text).sort(),
+        lastTextCall: textCalls.at(-1),
+        glError: r.gl.getError()
+      };
+    });
+    assert.equal(lykReport.supportsRgbaStream, true);
+    assert.deepEqual(lykReport.capabilities, { rgbaStream: true, viewportTexts: true });
+    assert.equal(lykReport.generation, 1, 'real worker must stay on generation 1');
+    assert.equal(lykReport.rgbaMode, true);
+    assert.equal(lykReport.centerDone, true);
+    assert.equal(lykReport.ringLimit, 48 * 1024 * 1024, 'Web RGBA ring texture budget must be 48 MiB');
+    assert.equal(lykReport.ringMaxSide, 4096, 'Web RGBA max side must be 4096');
+    assert.ok(lykReport.ringMax <= 4096);
+    assert.equal(lykReport.centerRender?.engineMode, 'direct');
+    assert.equal(lykReport.centerRender?.activeEngine, 'direct');
+    assert.ok((lykReport.centerRender?.patches ?? 0) >= 1, 'must stream real 64-row patches');
+    assert.ok(lykReport.nonBg > 500 && lykReport.distinctColors >= 2, `expected multi-layer RGBA pixels: ${JSON.stringify(lykReport)}`);
+    assert.ok(lykReport.rgbaTextCount >= 3, `expected Stick viewportTexts items: ${JSON.stringify(lykReport)}`);
+    assert.ok(lykReport.textNames.includes('TOP_VDD') && lykReport.textNames.includes('SUB_PIN'));
+    assert.ok(lykReport.overlayInk > 20, 'Stick CAD text labels must paint onto #overlay');
+    assert.equal(lykReport.glError, 0);
+
+    // 2. Rapid zoom & pan triggers out-of-band cancelRender / smooth settle without worker restart.
+    const box = await page.locator('#overlay').boundingBox();
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.wheel(0, -180);
+      await page.waitForTimeout(25);
+    }
+    await page.mouse.down();
+    await page.mouse.move(cx + 60, cy + 30, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForFunction(() =>
+      window.webRgbaSpy.renderer.scene.rgbaMode === true &&
+      window.webRgbaSpy.renderer.scene.centerDone === true &&
+      !window.laylarkViewer.state().busy
+    , null, { timeout: 15000 });
+    assert.equal(await page.evaluate(() => window.webRgbaSpy.session.call.generation), 1, 'zoom/pan must never restart worker');
+
+    // 3. Layer visibility toggle, Display Filter (cells='frame', text toggle), maxDepth, and 50% dimming.
+    const beforeCount = await page.evaluate(() => window.webRgbaSpy.renders.length);
+    await page.click('#none');
+    await page.waitForFunction((n) =>
+      window.webRgbaSpy.renders.length > n && window.webRgbaSpy.renderer.scene.centerDone === true
+    , beforeCount, { timeout: 15000 });
+    await page.click('#all');
+    await page.waitForFunction(() =>
+      window.webRgbaSpy.renderer.scene.rgbaMode === true && window.webRgbaSpy.renderer.scene.centerDone === true
+    , null, { timeout: 15000 });
+
+    await page.evaluate(async () => {
+      const r1 = await window.laylarkViewer.run('set-object-filter', { cells: 'frame', text: false });
+      if (!r1.ok) throw Error(JSON.stringify(r1));
+    });
+    await page.waitForFunction(() =>
+      window.webRgbaSpy.renderer.scene.rgbaMode === true &&
+      window.webRgbaSpy.renderer.scene.centerDone === true &&
+      (window.webRgbaSpy.renderer.rgbaTexts?.length ?? 0) === 0
+    , null, { timeout: 15000 });
+    await page.evaluate(async () => {
+      const r2 = await window.laylarkViewer.run('set-object-filter', { cells: 'full', text: true });
+      if (!r2.ok) throw Error(JSON.stringify(r2));
+    });
+    await page.waitForFunction(() =>
+      window.webRgbaSpy.renderer.scene.rgbaMode === true &&
+      window.webRgbaSpy.renderer.scene.centerDone === true &&
+      (window.webRgbaSpy.renderer.rgbaTexts?.length ?? 0) >= 1
+    , null, { timeout: 15000 });
+
+    // Exercise maxDepth=1 in Web RGBA (must stay in RGBA and pass maxDepth: 1), then restore null.
+    const beforeDepth = await page.evaluate(() => window.webRgbaSpy.renders.length);
+    await page.evaluate(async () => {
+      const r = await window.laylarkViewer.run('set-depth', { depth: 1 });
+      if (!r.ok) throw Error(JSON.stringify(r));
+    });
+    await page.waitForFunction((n) =>
+      window.webRgbaSpy.renders.slice(n).some((x) => x.stage === 'center' && x.maxDepth === 1 && !x.cancelled) &&
+      window.webRgbaSpy.renderer.scene.rgbaMode === true &&
+      window.webRgbaSpy.renderer.scene.centerDone === true
+    , beforeDepth, { timeout: 15000 });
+    await page.evaluate(async () => {
+      const r = await window.laylarkViewer.run('set-depth', { depth: null });
+      if (!r.ok) throw Error(JSON.stringify(r));
+    });
+    await page.waitForFunction(() => window.webRgbaSpy.renderer.scene.centerDone === true);
+
+    // Exercise 50% dimming draw on Web RGBA surface without WebGL errors.
+    const dimCheck = await page.evaluate(() => {
+      const r = window.webRgbaSpy.renderer;
+      r.draw();
+      const normal = r.readback().rgba.slice();
+      r.rgbaSurface.draw(r.lastFrame, 3, 0.5);
+      const dimmed = r.readback().rgba.slice();
+      let diff = 0;
+      for (let i = 0; i < normal.length; i += 4) {
+        if (Math.abs(normal[i] - dimmed[i]) + Math.abs(normal[i + 1] - dimmed[i + 1]) + Math.abs(normal[i + 2] - dimmed[i + 2]) > 6) {
+          diff++;
+        }
+      }
+      r.frame();
+      return { diff, glError: r.gl.getError() };
+    });
+    assert.ok(dimCheck.diff > 100, '50% dimming must visibly dim Web RGBA pixels');
+    assert.equal(dimCheck.glError, 0);
+
+    // 4. Switch Render Mode via 3-option Web popover: Auto / Vector / Bitmap (NO Mode B cached button!).
+    await page.click('#precisionToggle');
+    const webModes = await page.locator('#precisionMenu [data-engine]').evaluateAll((els) => els.map((e) => e.dataset.engine));
+    assert.deepEqual(webModes, ['auto', 'vectors', 'direct'], 'Web render menu must expose exactly 3 options (Auto/Vector/Bitmap)');
+    await page.click('#precisionMenu [data-engine="vectors"]');
+    await page.waitForFunction(() => state.textContent.includes('Vectors') && window.webRgbaSpy.renderer.scene.rgbaMode === false);
+    await page.click('#precisionToggle');
+    await page.click('#precisionMenu [data-engine="auto"]');
+    await page.waitForFunction(() => state.textContent.includes('Vectors') && window.webRgbaSpy.renderer.scene.rgbaMode === false);
+    await page.click('#precisionToggle');
+    await page.click('#precisionMenu [data-engine="direct"]');
+    await page.waitForFunction(() => state.textContent.includes('RGBA') && window.webRgbaSpy.renderer.scene.rgbaMode === true && window.webRgbaSpy.renderer.scene.centerDone === true);
+
+    // 5. Open a real standalone .gds file in Web Viewer -> verify single-canvas RGBA Direct renders cleanly!
+    const beforeGds = await page.evaluate(() => window.webRgbaSpy.renders.length);
+    await page.setInputFiles('#files', {
+      name: 'web_rgba.gds',
+      mimeType: 'application/octet-stream',
+      buffer: gdsBytes
+    });
+    await page.waitForFunction((n) =>
+      window.webRgbaSpy.renders.length > n &&
+      state.textContent.includes('RGBA') &&
+      window.webRgbaSpy.renderer.scene.readonlyGds === true &&
+      window.webRgbaSpy.renderer.scene.rgbaMode === true &&
+      window.webRgbaSpy.renderer.scene.centerDone === true
+    , beforeGds, { timeout: 30000 });
+    const gdsReport = await page.evaluate(() => {
+      const { session, renderer: r, renders } = window.webRgbaSpy;
+      r.draw();
+      const { rgba } = r.readback();
+      const bg = [rgba[0], rgba[1], rgba[2]];
+      let nonBg = 0;
+      for (let i = 0; i < rgba.length; i += 4) {
+        if (Math.abs(rgba[i] - bg[0]) + Math.abs(rgba[i + 1] - bg[1]) + Math.abs(rgba[i + 2] - bg[2]) > 12) nonBg++;
+      }
+      return {
+        generation: session.call.generation,
+        nonBg,
+        lastCenter: [...renders].reverse().find((x) => x.stage === 'center' && !x.cancelled),
+        glError: r.gl.getError()
+      };
+    });
+    assert.equal(gdsReport.generation, 1, 'worker must never restart across .lyk -> .gds RGBA');
+    assert.equal(gdsReport.lastCenter?.activeEngine, 'direct');
+    assert.ok(gdsReport.nonBg > 500, `standalone GDS Web RGBA must render non-blank pixels (${gdsReport.nonBg})`);
+    assert.equal(gdsReport.glError, 0);
+
+    console.log('Real-Wasm Web RGBA E2E (.lyk + Stick texts + standalone .gds + cancel/zoom/pan + filter/depth/dim + 3-mode switch) passed');
+  } finally {
+    await page.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
 }

@@ -82,6 +82,7 @@ pub extern "C" fn ll_session_drop(id: u32) -> u32 {
     if active(id) {
         TASK.with_borrow_mut(|s| *s = None);
         buffers::clear();
+        port::release();
     } else {
         port::set_error(Some(Failure::Session));
     }
@@ -107,14 +108,25 @@ pub extern "C" fn ll_request(id: u32, ptr: usize, len: u32, binary: usize, n: u3
     drive(id, || {
         let data = Input::checked(binary, n)?;
         let input = Input::checked(ptr, len)?;
-        if len > FRAME || ptr == binary && ptr != 0 {
+        if len > MAX_CONTROL || (ptr == binary && ptr != 0) {
             return Err(Failure::Buffer);
         }
         input.read(|bytes| {
             let text = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
             match Json::parse(text) {
-                Ok(json) => Ok(Call::Request(json, data)),
-                Err(_) => evaluation::duplicate::rejected(text),
+                Ok(json) => {
+                    if len > FRAME
+                        && !matches!(
+                            request::op(&json).ok(),
+                            Some("render_rgba" | "viewport_texts")
+                        )
+                    {
+                        return Err(Failure::Buffer);
+                    }
+                    Ok(Call::Request(json, data))
+                }
+                Err(_) if len <= FRAME => evaluation::duplicate::rejected(text),
+                Err(_) => Err(Failure::Buffer),
             }
         })
     })

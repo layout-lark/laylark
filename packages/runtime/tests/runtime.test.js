@@ -777,3 +777,249 @@ for (const factory of [createRuntime, createWorkerRuntime]) {
     } finally { await r.close(); }
   });
 }
+
+function gdsRec(kind, type, payload = new Uint8Array(0)) {
+  const len = 4 + payload.byteLength;
+  const out = new Uint8Array(len);
+  out[0] = (len >>> 8) & 0xff;
+  out[1] = len & 0xff;
+  out[2] = kind;
+  out[3] = type;
+  out.set(payload, 4);
+  return out;
+}
+function gdsU16(v) { return new Uint8Array([(v >>> 8) & 0xff, v & 0xff]); }
+function gdsXy(coords) {
+  const buf = new ArrayBuffer(coords.length * 4);
+  const view = new DataView(buf);
+  for (let i = 0; i < coords.length; i++) view.setInt32(i * 4, coords[i], false);
+  return gdsRec(16, 3, new Uint8Array(buf));
+}
+function concatBytes(parts) {
+  const total = parts.reduce((n, p) => n + p.byteLength, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.byteLength; }
+  return out;
+}
+function buildExternalBlobGds() {
+  const ascii = s => new TextEncoder().encode(s);
+  const propPayload = new Uint8Array(60000).fill(65);
+  const bigPoly = [
+    gdsRec(8, 0), gdsRec(13, 2, gdsU16(2)), gdsRec(14, 2, gdsU16(0)),
+    gdsXy([10, 10, 70, 10, 70, 60, 10, 60, 10, 10]),
+  ];
+  // 5 * 60 KiB PROPATTR/PROPVALUE (> 256 KiB PAGE_SIZE) forces an external blob in the sidecar.
+  for (let prop = 1; prop <= 5; prop++) {
+    bigPoly.push(gdsRec(43, 2, gdsU16(prop)), gdsRec(44, 6, propPayload));
+  }
+  bigPoly.push(gdsRec(17, 0));
+
+  const l1Rect = concatBytes([
+    gdsRec(8, 0), gdsRec(13, 2, gdsU16(1)), gdsRec(14, 2, gdsU16(0)),
+    gdsXy([0, 0, 120, 0, 120, 384, 0, 384, 0, 0]), gdsRec(17, 0),
+  ]);
+  const topText = concatBytes([
+    gdsRec(12, 0), gdsRec(13, 2, gdsU16(1)), gdsRec(22, 2, gdsU16(0)),
+    gdsRec(23, 1, gdsU16(5)),
+    gdsRec(26, 1, gdsU16(0x8000)),
+    gdsRec(27, 5, new Uint8Array([0x41, 0x20, 0, 0, 0, 0, 0, 0])), // 2.0 um
+    gdsRec(28, 5, new Uint8Array([0x42, 0x5a, 0, 0, 0, 0, 0, 0])), // 90 deg
+    gdsXy([30, 30]), gdsRec(25, 6, ascii("TOP_LBL\0")), gdsRec(17, 0),
+  ]);
+  const subCell = concatBytes([
+    gdsRec(5, 2, new Uint8Array(24)), gdsRec(6, 6, ascii("SUB\0")),
+    gdsRec(8, 0), gdsRec(13, 2, gdsU16(3)), gdsRec(14, 2, gdsU16(0)),
+    gdsXy([0, 0, 16, 0, 16, 16, 0, 16, 0, 0]), gdsRec(17, 0),
+    gdsRec(12, 0), gdsRec(13, 2, gdsU16(3)), gdsRec(22, 2, gdsU16(0)),
+    gdsXy([4, 4]), gdsRec(25, 6, ascii("SUB_LBL\0")), gdsRec(17, 0),
+    gdsRec(7, 0),
+  ]);
+  const arefSub = concatBytes([
+    gdsRec(11, 0), gdsRec(18, 6, ascii("SUB\0")),
+    gdsRec(19, 2, new Uint8Array([0, 2, 0, 1])),
+    gdsXy([80, 20, 120, 20, 80, 40]), gdsRec(17, 0),
+  ]);
+  const topCell = concatBytes([
+    gdsRec(5, 2, new Uint8Array(24)), gdsRec(6, 6, ascii("TOP\0")),
+    l1Rect, ...bigPoly, topText, arefSub, gdsRec(7, 0),
+  ]);
+  return concatBytes([
+    gdsRec(0, 2, gdsU16(600)), gdsRec(1, 2, new Uint8Array(24)), gdsRec(2, 6, ascii("EXT\0")),
+    gdsRec(3, 5, new Uint8Array([
+      0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0,
+      0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b, 0x5a, 0x53,
+    ])),
+    subCell, topCell, gdsRec(4, 0),
+  ]);
+}
+
+const rgbaLykSource = `from __future__ import laylark_0_2
+M1 = layer(1, 0)
+M2 = layer(2, 0)
+class T(BaseTech):
+    dbu = um
+    grid = um
+    def render_pin(self, p):
+        place(p.shape, layer=p.layer)
+        place(text(p.label_pos, p.name), layer=p.layer)
+@cell(name="child", tech=T)
+def child():
+    place(box((0, 0), (20, 20)), layer=M1)
+    place(pin("IN", layer=M1, shape=box((4, 4), (10, 10)), label_pos=(7, 7)))
+    place(text((12, 12), "CHILD_TXT"), layer=M2)
+@cell(name="top", tech=T)
+def top():
+    place(box((0, 0), (60, 192)), layer=M1)
+    place(box((10, 10), (50, 50)), layer=M2)
+    place(child(), x=80, y=10)
+@entry(tech=T, dbu=um, grid=um)
+def main():
+    place(top())
+`;
+
+for (const factory of [createRuntime, createWorkerRuntime]) {
+  test(factory.name + " streams unified renderRgba, filters, external GDS blobs, viewportTexts and cancelRgba", async () => {
+    const r = await factory(module);
+    try {
+      // 1. .lyk workspace multi-layer RGBA composition + Display Filter + cell frames + viewportTexts
+      await r.record({ entryFile: "main.lyk", files: { "main.lyk": rgbaLykSource } });
+      const lykBands = [];
+      const lykImg = new Uint8Array(128 * 192 * 4);
+      const lykReq = {
+        root: null, maxDepth: null, generation: "lyk-1", token: 1, attempt: 1,
+        dbuPerPx: [1, 1], anchorDbu: [0, 0], anchorWorldPx: ["0", "0"],
+        rectRelPx: [0, 0, 128, 192], ks: 1, precisionPx: 0,
+        engineMode: "direct", stage: "center", styleRevision: 1,
+        background: [10, 20, 30],
+        passes: [
+          { layers: [[1, 0]], fill: [200, 0, 0], frame: null, cross: null, text: null,
+            pattern: [], dash: "", dashScale: false, width: 1, opacity: 1.0 },
+          { layers: [[2, 0]], fill: [0, 200, 0], frame: null, cross: null, text: null,
+            pattern: [], dash: "", dashScale: false, width: 1, opacity: 0.5 },
+        ],
+      };
+      const lykSummary = await r.renderRgba(lykReq, patch => {
+        assert.equal(patch.kind, "final");
+        assert.equal(patch.codec, 0);
+        assert.equal(patch.attempt, 1);
+        const [x0, y0, x1, y1] = patch.rect;
+        assert.equal(x0, 0);
+        assert.equal(x1, 128);
+        assert.equal(patch.data.byteLength, 128 * (y1 - y0) * 4);
+        lykBands.push([y0, y1]);
+        lykImg.set(patch.data, y0 * 128 * 4);
+      });
+      assert.deepEqual(lykBands, [[64, 128], [0, 64], [128, 192]]);
+      assert.equal(lykSummary.cancelled, false);
+      assert.equal(lykSummary.unsupported, false);
+      assert.equal(lykSummary.activeEngine, "direct");
+      assert.deepEqual(lykSummary.degradedLayers, []);
+      assert.ok(lykSummary.elapsedMs >= 0);
+      const px = (buf, w, x, y) => Array.from(buf.slice((y * w + x) * 4, (y * w + x) * 4 + 4));
+      assert.deepEqual(px(lykImg, 128, 120, 180), [10, 20, 30, 128]); // untouched bg alpha=128
+      assert.deepEqual(px(lykImg, 128, 5, 5), [200, 0, 0, 255]);     // M1 solid
+      assert.deepEqual(px(lykImg, 128, 25, 25), [100, 100, 0, 255]); // M2 50% over M1
+      assert.deepEqual(px(lykImg, 128, 86, 16), [200, 0, 0, 255]);   // child pin+shape
+
+      // Display Filter: cells="frame" + cellFrames replaces child interior with frame stroke
+      const frameImg = new Uint8Array(128 * 64 * 4);
+      await r.renderRgba({
+        ...lykReq, token: 2, rectRelPx: [0, 0, 128, 64],
+        objectFilter: { shapes: true, text: true, pins: true, cells: "frame", externalGds: "full" },
+        cellFrames: { cellStroke: [9, 222, 44], extStroke: [180, 83, 9], visibleLayers: [[1, 0]] },
+      }, patch => { frameImg.set(patch.data, patch.rect[1] * 128 * 4); });
+      assert.deepEqual(px(frameImg, 128, 86, 16), [10, 20, 30, 128]);
+      assert.deepEqual(px(frameImg, 128, 80, 10), [9, 222, 44, 255]);
+
+      // viewportTexts on .lyk: pins=false filters out pin label "IN", keeping "CHILD_TXT"
+      const lykTextsAll = await r.viewportTexts({
+        root: null, maxDepth: null, window: ["-10", "-10", "200", "200"],
+        layers: [[1, 0], [2, 0]], limit: 100,
+      });
+      assert.equal(lykTextsAll.truncated, false);
+      assert.ok(lykTextsAll.items.some(it => it.text === "IN"));
+      assert.ok(lykTextsAll.items.some(it => it.text === "CHILD_TXT"));
+      const lykTextsNoPins = await r.viewportTexts({
+        root: null, maxDepth: null, window: ["-10", "-10", "200", "200"],
+        layers: [[1, 0], [2, 0]],
+        objectFilter: { shapes: true, text: true, pins: false, cells: "full", externalGds: "full" },
+        limit: 100,
+      });
+      assert.ok(!lykTextsNoPins.items.some(it => it.text === "IN"));
+      assert.ok(lykTextsNoPins.items.some(it => it.text === "CHILD_TXT"));
+
+      // 2. Standalone GDS with external blob >= 128 KiB + styled TEXT + AREF + mid-frame cancel
+      const gdsBytes = buildExternalBlobGds();
+      assert.ok(gdsBytes.byteLength > 130_000);
+      await r.recordGds(gdsBytes, { name: "blob.gds" });
+      const gdsImg = new Uint8Array(140 * 384 * 4);
+      const gdsReq = {
+        root: null, maxDepth: null, generation: "gds-1", token: 10, attempt: 1,
+        dbuPerPx: [1, 1], anchorDbu: [0, 0], anchorWorldPx: ["0", "0"],
+        rectRelPx: [0, 0, 140, 384], ks: 1, precisionPx: 0,
+        engineMode: "direct", stage: "center", styleRevision: 1,
+        background: [15, 25, 35],
+        passes: [
+          { layers: [[1, 0]], fill: [180, 0, 0], frame: null, cross: null, text: null,
+            pattern: [], dash: "", dashScale: false, width: 1, opacity: 1.0 },
+          { layers: [[2, 0]], fill: [0, 180, 0], frame: null, cross: null, text: null,
+            pattern: [], dash: "", dashScale: false, width: 1, opacity: 0.5 },
+          { layers: [[3, 0]], fill: [0, 0, 210], frame: null, cross: null, text: null,
+            pattern: [], dash: "", dashScale: false, width: 1, opacity: 1.0 },
+        ],
+      };
+      const gdsSummary = await r.renderRgba(gdsReq, patch => {
+        gdsImg.set(patch.data, patch.rect[1] * 140 * 4);
+      });
+      assert.equal(gdsSummary.cancelled, false);
+      assert.deepEqual(px(gdsImg, 140, 40, 30), [90, 90, 0, 255]); // external blob >= 128 KiB rendered!
+      assert.deepEqual(px(gdsImg, 140, 88, 28), [0, 0, 210, 255]); // AREF child rendered!
+
+      // viewportTexts Desktop schema check on standalone GDS
+      const gdsTexts = await r.viewportTexts({
+        root: null, maxDepth: null, window: ["-10", "-10", "200", "200"],
+        layers: [[1, 0], [3, 0]], limit: 100,
+      });
+      assert.equal(gdsTexts.truncated, false);
+      assert.equal(gdsTexts.items.length, 3); // TOP_LBL + 2x1 AREF SUB_LBL
+      const topLbl = gdsTexts.items.find(it => it.text === "TOP_LBL");
+      assert.ok(topLbl && Array.isArray(topLbl.m) && topLbl.m.length === 6);
+      assert.equal(topLbl.attrs.reflect, true);
+      assert.equal(topLbl.attrs.presentation, 5);
+      assert.equal(topLbl.attrs.angle, 90);
+      assert.equal(topLbl.attrs.mag, 2);
+      const arefLbl = gdsTexts.items.find(it => it.path.length === 1 && it.path[0].col === 1);
+      assert.equal(arefLbl.path[0].kind, "AREF");
+      assert.equal(arefLbl.path[0].place_seq, null);
+      assert.equal(arefLbl.path[0].flatten_copy, null);
+      assert.equal(arefLbl.path[0].row, 0);
+
+      // 3. Mid-frame cancellation (6 bands of 64 rows = 384px)
+      let cancelPatches = 0;
+      const cancelSummary = factory === createWorkerRuntime
+        ? await r.renderRgba({ ...gdsReq, token: 77 }, () => {
+            cancelPatches++;
+            if (cancelPatches === 1) r.cancelRgba(77);
+          })
+        : r.renderRgba({ ...gdsReq, token: 77 }, () => { cancelPatches++; }, () => cancelPatches >= 1);
+      assert.equal(cancelSummary.cancelled, true);
+      assert.ok(cancelPatches >= 1 && cancelPatches < 6, `expected early abort, got ${cancelPatches}/6 bands`);
+
+      // Follow-up render after cancel completes cleanly
+      let afterPatches = 0;
+      const afterSummary = await r.renderRgba({ ...gdsReq, token: 78, rectRelPx: [0, 0, 140, 128] }, () => {
+        afterPatches++;
+      });
+      assert.equal(afterSummary.cancelled, false);
+      assert.equal(afterPatches, 2);
+
+      // Invalidate releases cached scene + all budget charges
+      await r.request({ op: "invalidate" });
+      const { control: stats } = await r.request({ op: "stats" });
+      for (const k of ["pinned", "decoded", "scratch", "transfer", "display"]) {
+        assert.equal(stats[k], "0");
+      }
+    } finally { await r.close(); }
+  });
+}

@@ -183,7 +183,9 @@ export function createCacheSettingsController({ session, desktop = false, embedd
           group.title=precisionAvailable?t('位图模式生效','Available in bitmap mode'):t('此服务使用固定精度','This server uses fixed precision');
           b.title=group.title;
         }
-        if (!rgba && !precision && n==='direct') b.title=t('兼容位图，资源不足时简化显示','Compatibility bitmap with simplified fallback');
+        if (!rgba && !precision && n==='direct') b.title=session?.supportsRgbaStream
+          ? t('单画布图层位图渲染','Single-canvas layer bitmap rendering')
+          : t('兼容位图，资源不足时简化显示','Compatibility bitmap with simplified fallback');
         b.setAttribute('aria-pressed',String((precision?value:mode)===n));
         b.onclick=async()=>{
           close();
@@ -208,7 +210,10 @@ export function createCacheSettingsController({ session, desktop = false, embedd
     refresh();
     toggle.onclick=()=>{
       const opening=menu.hidden;
-      if (opening) document.dispatchEvent(new CustomEvent('panel-popover-open',{detail:{source:toggle}}));
+      if (opening) {
+        refresh();
+        document.dispatchEvent(new CustomEvent('panel-popover-open',{detail:{source:toggle}}));
+      }
       menu.hidden=!opening;
       toggle.setAttribute('aria-expanded',String(opening));
       if (opening) positionRailMenu(rail,menu);

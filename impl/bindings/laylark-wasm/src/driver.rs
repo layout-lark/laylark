@@ -13,6 +13,7 @@ use port::{Call, next, reply};
 use request::{OFFER, budget_check, field, op};
 
 mod render;
+mod rgba;
 
 fn ack(stamp: Stamp) {
     reply(format_args!(
@@ -130,6 +131,9 @@ async fn dispatch<'a>(
     if evaluation::handles(name) {
         if matches!(name, "record" | "record_gds") {
             pinned_blobs.clear();
+            if let Some(snap) = saved.as_mut() {
+                snap.clear_scene();
+            }
         }
         return evaluation::dispatch(b, engine, saved, j, data).await;
     }
@@ -149,6 +153,19 @@ async fn dispatch<'a>(
             stamp.revision, stamp.view
         ));
         return Ok(());
+    }
+    if name == "render_rgba" && data.len == 0 {
+        let rev = engine.session().stamp().revision;
+        return rgba::render_rgba(b, rev, saved, j).await;
+    }
+    if name == "cancel_rgba" && data.len == 0 {
+        // Benign no-op when no RGBA render is in flight (late cancel).
+        reply(r#"{"op":"reply"}"#);
+        return Ok(());
+    }
+    if name == "viewport_texts" && data.len == 0 {
+        let rev = engine.session().stamp().revision;
+        return rgba::viewport_texts(b, rev, saved, j).await;
     }
     if name == "render" && data.len == 0 {
         let result =

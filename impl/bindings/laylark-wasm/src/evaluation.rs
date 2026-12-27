@@ -18,37 +18,76 @@ mod documents;
 pub(crate) mod duplicate;
 mod gds;
 mod inventory;
+pub(crate) mod scene;
 mod workspace;
 use documents::{artifact, check, describe, load_result};
 use workspace::Source;
 
-pub(crate) enum Snapshot<'a> {
+pub(crate) struct Snapshot<'a> {
+    pub(super) body: SnapshotBody<'a>,
+    scene: Option<scene::CachedScene<'a>>,
+}
+
+pub(super) enum SnapshotBody<'a> {
     Eval {
-        source: Source<'a>,
-        record: Recording,
+        source: Box<Source<'a>>,
+        record: Box<Recording>,
         _held: Lease<'a>,
     },
     Gds(gds::GdsSnapshot<'a>),
 }
 
-impl Snapshot<'_> {
+impl<'a> Snapshot<'a> {
+    fn new_eval(source: Source<'a>, record: Recording, held: Lease<'a>) -> Self {
+        Self {
+            body: SnapshotBody::Eval {
+                source: Box::new(source),
+                record: Box::new(record),
+                _held: held,
+            },
+            scene: None,
+        }
+    }
+
+    fn new_gds(snapshot: gds::GdsSnapshot<'a>) -> Self {
+        Self { body: SnapshotBody::Gds(snapshot), scene: None }
+    }
+
     pub(crate) fn query_source(&self) -> queries::QuerySource<'_> {
-        match self {
-            Self::Eval { source, record, .. } => queries::QuerySource::Recording(queries::Input {
-                record,
-                host: &source.host,
-                config: &source.config,
-                options: &source.options,
-            }),
-            Self::Gds(g) => queries::QuerySource::Sidecar(&g.sidecar),
+        match &self.body {
+            SnapshotBody::Eval { source, record, .. } => {
+                queries::QuerySource::Recording(queries::Input {
+                    record,
+                    host: &source.host,
+                    config: &source.config,
+                    options: &source.options,
+                })
+            }
+            SnapshotBody::Gds(g) => queries::QuerySource::Sidecar(&g.sidecar),
         }
     }
 
     pub(crate) fn sidecar_bytes(&self) -> &[u8] {
-        match self {
-            Self::Eval { record, .. } => record.sidecar.as_slice(),
-            Self::Gds(g) => &g.sidecar,
+        match &self.body {
+            SnapshotBody::Eval { record, .. } => record.sidecar.as_slice(),
+            SnapshotBody::Gds(g) => &g.sidecar,
         }
+    }
+
+    pub(crate) fn ensure_scene(&mut self, b: &'a Budget<'a>) -> Result<(&scene::CachedScene<'a>, &[u8])> {
+        if self.scene.is_none() {
+            let built = scene::CachedScene::build(self.sidecar_bytes(), b)?;
+            self.scene = Some(built);
+        }
+        let sidecar = match &self.body {
+            SnapshotBody::Eval { record, .. } => record.sidecar.as_slice(),
+            SnapshotBody::Gds(g) => &g.sidecar,
+        };
+        Ok((self.scene.as_ref().unwrap(), sidecar))
+    }
+
+    pub(crate) fn clear_scene(&mut self) {
+        self.scene = None;
     }
 
     pub(crate) fn packed_blob(&self, hash: laylark_record::Hash, limit: u64) -> Result<Vec<u8>> {
@@ -127,7 +166,7 @@ fn execute<'a, 's>(
     if name == "record_gds" {
         let (snapshot, out) = gds::record_gds(b, j, data, share)?;
         engine.invalidate(&[], Default::default()).map_err(Failure::from)?;
-        *saved = Some(Snapshot::Gds(snapshot));
+        *saved = Some(Snapshot::new_gds(snapshot));
         return Ok(("record", out.into()));
     }
     if matches!(name, "load" | "record") {
@@ -152,7 +191,7 @@ fn execute<'a, 's>(
         // Keep storage for the original run live across a verified rerun.
         let held = b.reserve(Class::Decoded, share).map_err(Failure::from)?;
         engine.invalidate(&[], Default::default()).map_err(Failure::from)?;
-        *saved = Some(Snapshot::Eval { source, record, _held: held });
+        *saved = Some(Snapshot::new_eval(source, record, held));
         return Ok(("record", out.into()));
     }
     let snapshot = saved.as_ref().ok_or(Failure::Stale)?;
@@ -160,10 +199,10 @@ fn execute<'a, 's>(
         "artifact" => artifact(snapshot, j, share),
         "check" | "check_all" | "check_with" => Ok(("check", check(snapshot, j, share)?.into())),
         "replay" | "replay_interval" => {
-            let Snapshot::Eval { source, record: previous, .. } = snapshot else {
+            let SnapshotBody::Eval { source, record: previous, .. } = &snapshot.body else {
                 return Err(Failure::Unsupported.into());
             };
-            let Source { host, config, options, .. } = source;
+            let Source { host, config, options, .. } = source.as_ref();
             source.verify(j)?;
             if share < config.limits.memory_bytes {
                 return Err(Failure::Reduce.into());

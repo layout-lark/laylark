@@ -9,6 +9,7 @@ export function commands({
   editor,
   renderer,
   session,
+  hasPending = () => false,
   grid,
   colorScheme,
   dimming,
@@ -144,11 +145,24 @@ export function commands({
     syncDepthControl();
     if (renderer.scene) renderer.reconcile();
     renderer.frame();
-    // Flattened tiles cannot be clipped to a hierarchy depth. Restore the
-    // requested render preference when leaving the vector-only depth range.
-    if (renderer.scene && (desktop && session.supportsParallelRender
-      ? previous !== renderer.maxDepth
-      : (previous > 0) !== (renderer.maxDepth > 0) && (renderer.scene.coverage || session.bitmap))) schedule();
+    const changed = previous !== renderer.maxDepth;
+    // Flattened tiles cannot be clipped to a hierarchy depth. Reschedule when
+    // desktop atomic, RGBA, an in-flight render (whose scope would otherwise
+    // go stale), Web Auto RGBA re-estimation, or legacy coverage depth-crossing applies.
+    if (renderer.scene && changed && (
+      (desktop && session.supportsParallelRender) ||
+      renderer.scene.rgbaMode ||
+      hasPending() ||
+      (!native && session.supportsRgbaStream && session.preference === 0) ||
+      ((previous > 0) !== (renderer.maxDepth > 0) && (renderer.scene.coverage || session.bitmap))
+    )) {
+      schedule();
+    } else if (renderer.scene?.frameKey && 'maxDepth' in renderer.scene.frameKey) {
+      renderer.scene.frameKey.maxDepth = renderer.maxDepth;
+      if (renderer.scene.vectorScope && 'maxDepth' in renderer.scene.vectorScope) {
+        renderer.scene.vectorScope.maxDepth = renderer.maxDepth;
+      }
+    }
   }
 
   function openCustomDepthDialog() {

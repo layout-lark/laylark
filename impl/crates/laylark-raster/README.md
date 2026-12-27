@@ -170,3 +170,10 @@ Each destination tile must fit inside one mapped source tile of the same
 revision, layer, group, style metrics and content. Otherwise request a
 fresh render. A preview carries `preview: true` on its begin envelope and
 requires a fresh request without the map, even at step one.
+
+## Float usage
+
+Core rasterization and coverage remain integer-exact. Floating-point types
+(`f32`, `f64`) are used only in display-only helpers shared by Desktop and
+Web/Wasm: `planner` (GDS `REAL8` decoding and conservative `TEXT` height
+upper bounds) and `viewport_texts` (affine screen-overlay label queries).

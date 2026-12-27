@@ -19,5 +19,8 @@ laylark-record.workspace = true
 laylark-view.workspace = true
 laylark-raster.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+laylark-wasm = { path = "../../bindings/laylark-wasm" }
+
 [lints]
 workspace = true

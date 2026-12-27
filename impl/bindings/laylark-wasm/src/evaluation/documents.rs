@@ -256,7 +256,7 @@ pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> 
     let sidecar_bytes = snapshot.sidecar_bytes();
     let name = match kind {
         "gds" => {
-            let Snapshot::Eval { source, record: r, .. } = snapshot else {
+            let SnapshotBody::Eval { source, record: r, .. } = &snapshot.body else {
                 return Err(Failure::Unsupported.into());
             };
             if !r.generated.gds.is_empty() || r.generated.gds_length == 0 {
@@ -266,26 +266,26 @@ pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> 
         }
         "sidecar" => return Ok(("sidecar", Cow::Borrowed(sidecar_bytes))),
         "inventory" => return Ok(("inventory", inventory::build_sidecar(sidecar_bytes, limit)?.into())),
-        "manifest" => match snapshot {
-            Snapshot::Eval { record: r, .. } => {
+        "manifest" => match &snapshot.body {
+            SnapshotBody::Eval { record: r, .. } => {
                 r.manifest.write_json(&mut out).map_err(|_| Failure::Reduce)?;
                 "manifest"
             }
-            Snapshot::Gds(g) => return Ok(("manifest", Cow::Borrowed(&g.manifest))),
+            SnapshotBody::Gds(g) => return Ok(("manifest", Cow::Borrowed(&g.manifest))),
         },
-        "evidence" => match snapshot {
-            Snapshot::Eval { record: r, .. } => {
+        "evidence" => match &snapshot.body {
+            SnapshotBody::Eval { record: r, .. } => {
                 r.evidence.write_json(&mut out).map_err(|_| Failure::Reduce)?;
                 "evidence"
             }
-            Snapshot::Gds(g) => return Ok(("evidence", Cow::Borrowed(&g.evidence))),
+            SnapshotBody::Gds(g) => return Ok(("evidence", Cow::Borrowed(&g.evidence))),
         },
-        "report" => match snapshot {
-            Snapshot::Eval { record: r, .. } => {
+        "report" => match &snapshot.body {
+            SnapshotBody::Eval { record: r, .. } => {
                 r.report.write_json(&mut out).map_err(|_| Failure::Reduce)?;
                 "report"
             }
-            Snapshot::Gds(g) => return Ok(("report", Cow::Borrowed(&g.report))),
+            SnapshotBody::Gds(g) => return Ok(("report", Cow::Borrowed(&g.report))),
         },
         "segment" | "origins" | "page" => {
             let node = small(field(j, "node")?)?;
@@ -293,7 +293,7 @@ pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> 
             let sc = Sidecar::open(&bytes, limit)?;
             let index = sc.content_index(limit)?.ok_or(Failure::Record)?;
             if kind == "origins" {
-                if matches!(snapshot, Snapshot::Gds(_)) {
+                if matches!(snapshot.body, SnapshotBody::Gds(_)) {
                     return Err(Failure::Unsupported.into());
                 }
                 let block = *index.provenance.get(&node).ok_or(Failure::Invalid)?;
@@ -322,7 +322,7 @@ pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> 
 
 pub(super) fn check(snapshot: &Snapshot<'_>, j: &Json, share: u64) -> Job<Vec<u8>> {
     use laylark_check::{self as checker, CheckLevel};
-    let Snapshot::Eval { source, record: r, .. } = snapshot else {
+    let SnapshotBody::Eval { source, record: r, .. } = &snapshot.body else {
         return Err(Failure::Unsupported.into());
     };
     let Json::Object(fields) = j else { return Err(Failure::Invalid.into()) };

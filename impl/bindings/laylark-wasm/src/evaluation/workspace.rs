@@ -181,7 +181,7 @@ impl Snapshot<'_> {
     pub(crate) fn changed(&self, rows: &[SourceFile<'_>]) -> laylark_view::Result<bool> {
         use laylark_view::Error;
         const MISSING: Error = Error::Unavailable("invalid source inventory");
-        let Self::Eval { source, record, .. } = self else {
+        let SnapshotBody::Eval { source, record, .. } = &self.body else {
             return Ok(false);
         };
         let path = |src: SourceFile<'_>| {

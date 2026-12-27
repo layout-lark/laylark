@@ -2,6 +2,7 @@
 //! buffers survive the return from an export.
 use super::*;
 use buffers::Input;
+use laylark_raster::rgba::Pixel;
 use std::{
     cell::RefCell,
     fmt::{self, Write},
@@ -40,16 +41,73 @@ impl<const N: usize> Write for Out<N> {
     }
 }
 
+struct BinOut {
+    small: Out<65536>,
+    large: Vec<u8>,
+}
+
+impl BinOut {
+    const fn new() -> Self {
+        Self { small: Out::new(), large: Vec::new() }
+    }
+    fn clear(&mut self) {
+        self.small.len = 0;
+        self.large.clear();
+    }
+    fn release(&mut self) {
+        self.small.len = 0;
+        self.large = Vec::new();
+    }
+    fn append(&mut self, bytes: &[u8]) -> fmt::Result {
+        self.large.clear();
+        self.small.append(bytes)
+    }
+    fn set_pixels(&mut self, pixels: &[Pixel]) -> Result<()> {
+        self.small.len = 0;
+        self.large.clear();
+        let byte_len = pixels.len().checked_mul(4).ok_or(Failure::Reduce)?;
+        if self.large.capacity() < byte_len {
+            self.large
+                .try_reserve_exact(byte_len - self.large.len())
+                .map_err(|_| Failure::Reduce)?;
+        }
+        for px in pixels {
+            self.large.extend_from_slice(px);
+        }
+        Ok(())
+    }
+    fn pair(&self) -> (usize, usize) {
+        if !self.large.is_empty() {
+            (self.large.as_ptr().addr(), self.large.len())
+        } else {
+            self.small.pair()
+        }
+    }
+    #[cfg(test)]
+    fn as_slice(&self) -> &[u8] {
+        if !self.large.is_empty() {
+            &self.large
+        } else {
+            &self.small.bytes[..self.small.len]
+        }
+    }
+}
+
 thread_local! {
-    static IN: RefCell<Option<Call>>=const{RefCell::new(None)};
-    static TEXT: RefCell<Out<{crate::queries::MAX_REPLY}>>=const{RefCell::new(Out::new())};
-    static DATA: RefCell<Out<65536>>=const{RefCell::new(Out::new())};
-    static ERROR: RefCell<Option<Failure>>=const{RefCell::new(None)};
+    static IN: RefCell<Option<Call>> = const { RefCell::new(None) };
+    static TEXT: RefCell<Out<{ crate::queries::MAX_REPLY }>> = const { RefCell::new(Out::new()) };
+    static DATA: RefCell<BinOut> = const { RefCell::new(BinOut::new()) };
+    static ERROR: RefCell<Option<Failure>> = const { RefCell::new(None) };
 }
 
 pub(crate) fn clear() {
     TEXT.with_borrow_mut(|out| out.len = 0);
-    DATA.with_borrow_mut(|out| out.len = 0);
+    DATA.with_borrow_mut(BinOut::clear);
+    set_error(None);
+}
+pub(crate) fn release() {
+    TEXT.with_borrow_mut(|out| out.len = 0);
+    DATA.with_borrow_mut(BinOut::release);
     set_error(None);
 }
 pub(crate) fn set_error(e: Option<Failure>) {
@@ -65,7 +123,7 @@ pub(crate) fn code() -> u32 {
     }
 }
 pub(crate) fn output(binary: bool) -> (usize, usize) {
-    if binary { DATA.with_borrow(Out::pair) } else { TEXT.with_borrow(Out::pair) }
+    if binary { DATA.with_borrow(BinOut::pair) } else { TEXT.with_borrow(Out::pair) }
 }
 pub(crate) fn submit(call: Call) {
     IN.with_borrow_mut(|s| *s = Some(call));
@@ -89,6 +147,14 @@ pub(crate) fn send(message: laylark_raster::engine::Message<'_>) {
     }
     reply(message);
 }
+pub(crate) fn send_rgba_patch(control: impl fmt::Display, pixels: &[Pixel]) -> Result<()> {
+    TEXT.with_borrow_mut(|s| write!(s, "{control}")).map_err(|_| Failure::Reduce)?;
+    if let Err(e) = DATA.with_borrow_mut(|s| s.set_pixels(pixels)) {
+        TEXT.with_borrow_mut(|s| s.len = 0);
+        return Err(e);
+    }
+    Ok(())
+}
 
 /// Keep the producer's bytes alive until the last ordered chunk is copied.
 pub(crate) async fn product(kind: &str, revision: u64, bytes: &[u8]) -> Result<()> {
@@ -111,7 +177,8 @@ pub(crate) async fn product(kind: &str, revision: u64, bytes: &[u8]) -> Result<(
         }
     }
 }
+
 #[cfg(test)]
 pub(crate) fn inspect(f: impl FnOnce(&[u8], &[u8])) {
-    TEXT.with_borrow(|t| DATA.with_borrow(|b| f(&t.bytes[..t.len], &b.bytes[..b.len])));
+    TEXT.with_borrow(|t| DATA.with_borrow(|b| f(&t.bytes[..t.len], b.as_slice())));
 }

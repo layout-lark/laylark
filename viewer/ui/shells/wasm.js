@@ -349,46 +349,248 @@ export function drafts(input,includeText=true) {
 }
 
 export function guarded(make=()=>new Worker(new URL('./runtime-worker.js',import.meta.url),{type:'module'}),ms=15000) {
-  let worker,id=0,ready=false,generation=0;
+  let worker,id=0,ready=false,generation=0,capabilities=null,activeToken=null;
+  const cancelled=new Set();
   function reset() {
     worker?.terminate();
     generation++;
     worker=make();
     ready=false;
+    capabilities=null;
+    activeToken=null;
+    cancelled.clear();
   }
   reset();
-  function call(method,...args) {
+  function call(method,args,onPatch=null) {
     return new Promise((resolve,reject)=>{
       const ticket=++id;
-      const fail=e=>{clearTimeout(timer);reset();reject(Error(e.message));};
-      const timer=setTimeout(()=>fail(Error('Evaluation timed out · worker restarted')),ms);
+      const reqToken=method==='renderRgba' ? args?.[0]?.token ?? null : null;
+      let timer,patchError=null;
+      const finish=()=>{
+        clearTimeout(timer);
+        if (reqToken!=null && activeToken===reqToken) activeToken=null;
+      };
+      const fail=e=>{finish();reset();reject(Error(e.message));};
+      const arm=()=>{
+        clearTimeout(timer);
+        timer=setTimeout(()=>fail(Error('Evaluation timed out · worker restarted')),ms);
+      };
+      if (reqToken!=null) activeToken=reqToken;
+      arm();
       worker.onerror=fail;
       worker.onmessage=({data})=>{
-        if (data.id!==ticket) return;
-        clearTimeout(timer);
-        if (data.error) reject(Object.assign(Error(data.error.message),data.error));
+        if (!data || data.id!==ticket) return;
+        if (Object.prototype.hasOwnProperty.call(data,'patch')) {
+          arm();
+          if (onPatch && !patchError) {
+            try { onPatch(data.patch); }
+            catch (e) {
+              patchError=e;
+              if (reqToken!=null) {
+                try { worker.postMessage({cancelRgba:reqToken}); } catch {}
+              }
+            }
+          }
+          return;
+        }
+        finish();
+        if (patchError) reject(patchError);
+        else if (data.error) reject(Object.assign(Error(data.error.message),data.error));
         else resolve(data.value);
       };
       worker.postMessage({id:ticket,method,args});
     });
   }
   let tail=Promise.resolve();
-  const enqueue=(...args)=>{
+  const run=(method,args,onPatch=null)=>{
     const result=tail.then(async()=>{
-      if (!ready) { await call('start');ready=true; }
-      return call(...args);
+      const reqToken=method==='renderRgba' ? args?.[0]?.token ?? null : null;
+      if (reqToken!=null && cancelled.delete(reqToken)) {
+        return emptyRgbaSummary({cancelled:true});
+      }
+      if (!ready) {
+        const started=await call('start',[]);
+        capabilities=started?.capabilities
+          ? {rgbaStream:!!started.capabilities.rgbaStream,viewportTexts:!!started.capabilities.viewportTexts}
+          : {rgbaStream:false,viewportTexts:false};
+        ready=true;
+        if (reqToken!=null && cancelled.delete(reqToken)) {
+          return emptyRgbaSummary({cancelled:true});
+        }
+      }
+      return call(method,args,onPatch);
     });
     tail=result.catch(()=>{});
     return result;
   };
-  return Object.defineProperty(enqueue,'generation',{get:()=>generation});
+  const enqueue=(method,...args)=>run(method,args,null);
+  enqueue.stream=(method,args,onPatch)=>run(method,args,onPatch);
+  enqueue.cancelRgba=token=>{
+    if (token==null) return;
+    if (activeToken===token) {
+      if (ready && worker) {
+        try { worker.postMessage({cancelRgba:token}); } catch {}
+      }
+      return;
+    }
+    cancelled.add(token);
+    if (cancelled.size>64) cancelled.delete(cancelled.values().next().value);
+    if (ready && worker) {
+      try { worker.postMessage({cancelRgba:token}); } catch {}
+    }
+  };
+  return Object.defineProperties(enqueue,{
+    generation:{get:()=>generation},
+    capabilities:{get:()=>capabilities}
+  });
 }
 
+const emptyRgbaSummary=(overrides={})=>({
+  cancelled:false,
+  unsupported:false,
+  degradedLayers:[],
+  activeEngine:'direct',
+  maskCacheBytes:0,
+  foldedCount:0,
+  elapsedMs:0,
+  ...overrides
+});
+
 export class Wasm extends Session {
+  #rgbaStreamOverride=null;
+  #rgbaStreamUnavailable=false;
+  #cancelledTokens=new Set();
+
   constructor(call=guarded()) { super(); this.call=call; }
   get recordingId() { return (this.call.generation??1)+'/'+this.stamp?.revision; }
+  get supportsRgbaStream() {
+    if (this.#rgbaStreamOverride!==null) return this.#rgbaStreamOverride;
+    if (this.#rgbaStreamUnavailable) return false;
+    if (typeof this.call?.stream!=='function') return false;
+    return this.call.capabilities ? !!this.call.capabilities.rgbaStream : true;
+  }
+  set supportsRgbaStream(value) {
+    this.#rgbaStreamOverride=Boolean(value);
+  }
+  get supportsViewportTexts() {
+    if (typeof this.call!=='function') return false;
+    if (this.call.capabilities) return !!this.call.capabilities.viewportTexts;
+    return this.supportsRgbaStream;
+  }
+  async #foreground(fn) {
+    const resume=this.pauseSurround?.();
+    try { return await fn(); }
+    finally { resume?.(); }
+  }
+  cancelRender(token) {
+    if (token==null) return;
+    this.#cancelledTokens.add(token);
+    if (this.#cancelledTokens.size>64) {
+      const first=this.#cancelledTokens.values().next().value;
+      this.#cancelledTokens.delete(first);
+    }
+    this.call.cancelRgba?.(token);
+  }
+  async renderRgba(request,consume) {
+    if (request?.token!=null && this.#cancelledTokens.delete(request.token)) {
+      return emptyRgbaSummary({cancelled:true});
+    }
+    if (!this.supportsRgbaStream || typeof this.call?.stream!=='function') {
+      return emptyRgbaSummary({unsupported:true});
+    }
+    const gen=this.call.generation, rev=this.stamp?.revision;
+    let attempt=request.attempt ?? 1, error=null;
+    const [a,b,c,d]=request.rectRelPx;
+    let summary;
+    try {
+      summary=await this.call.stream('renderRgba',[request],patch=>{
+        if (error) return;
+        if (this.call.generation!==gen || (rev!=null && this.stamp?.revision!==rev)) {
+          this.cancelRender(request.token);
+          return;
+        }
+        try {
+          if (!patch || typeof patch!=='object') throw Error('Invalid RGBA patch');
+          if ((patch.token!==undefined && patch.token!==request.token) ||
+              (patch.generation!==undefined && String(patch.generation)!==String(request.generation)) ||
+              (patch.codec!==undefined && patch.codec!==0)) {
+            throw Error('Stale RGBA packet');
+          }
+          if (patch.attempt!==undefined) {
+            if (patch.attempt<attempt) return;
+            if (patch.attempt>attempt) {
+              attempt=patch.attempt;
+              consume({kind:'restart'});
+            }
+          }
+          if (patch.kind==='progress') {
+            consume(patch);
+          } else if (patch.kind==='final' || patch.kind==='preview_flush') {
+            if (!Array.isArray(patch.rect) || patch.rect.length!==4) throw Error('Invalid RGBA patch');
+            const [x,y,r,t]=patch.rect;
+            const raw=patch.data;
+            const data=raw instanceof Uint8Array ? raw
+              : raw instanceof ArrayBuffer ? new Uint8Array(raw)
+              : ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength)
+              : null;
+            if (!data || x!==a || r!==c || y<b || t>d || t<=y || data.length!==(r-x)*(t-y)*4) {
+              throw Error('Invalid RGBA patch');
+            }
+            consume({...patch,data});
+          } else if (!['complete','center_done','cancelled','unsupported'].includes(patch.kind)) {
+            throw Error('Invalid RGBA patch');
+          }
+        } catch (e) {
+          error=e;
+          this.cancelRender(request.token);
+        }
+      });
+    } catch (e) {
+      if (error) throw error;
+      if (e?.code==='RGBA_UNSUPPORTED' || e?.code==='UNSUPPORTED') {
+        this.#rgbaStreamUnavailable=true;
+        return emptyRgbaSummary({unsupported:true});
+      }
+      throw e;
+    }
+    if (error) throw error;
+    if (this.call.generation!==gen || (rev!=null && this.stamp?.revision!==rev)) {
+      return emptyRgbaSummary({cancelled:true});
+    }
+    return emptyRgbaSummary({
+      cancelled:!!summary?.cancelled,
+      unsupported:!!summary?.unsupported,
+      degradedLayers:Array.isArray(summary?.degradedLayers) ? summary.degradedLayers : [],
+      activeEngine:summary?.activeEngine ?? 'direct',
+      maskCacheBytes:Number(summary?.maskCacheBytes ?? 0),
+      foldedCount:Number(summary?.foldedCount ?? 0),
+      elapsedMs:Number(summary?.elapsedMs ?? 0)
+    });
+  }
+  async viewportTexts(request) {
+    if (!this.supportsViewportTexts) return {items:[],truncated:false};
+    const gen=this.call.generation, rev=this.stamp?.revision;
+    return this.#foreground(async()=>{
+      try {
+        const reply=await this.call('viewportTexts',request);
+        if (this.call.generation!==gen || (rev!=null && this.stamp?.revision!==rev)) {
+          return {items:[],truncated:false};
+        }
+        return {
+          items:Array.isArray(reply?.items) ? reply.items : [],
+          truncated:!!reply?.truncated
+        };
+      } catch (e) {
+        if (e?.code==='UNSUPPORTED' || e?.code==='RGBA_UNSUPPORTED') {
+          return {items:[],truncated:false};
+        }
+        throw e;
+      }
+    });
+  }
   warm() { return this.call('state'); }
   async record(input) {
+    this.#cancelledTokens.clear();
     if (input?.gdsFile && !input.evalConfig && !input.entryFile) {
       const raw=input.files?.[input.gdsFile];
       const bytes=raw instanceof Uint8Array ? raw
@@ -446,15 +648,17 @@ export class Wasm extends Session {
     }
     return result;
   }
-  gds() { return this.call('artifact','gds'); }
+  gds() { return this.#foreground(()=>this.call('artifact','gds')); }
   async check(root,level) {
-    const bytes=root ? await this.call('checkWith',root,level) :
-      level===undefined ? await this.call('check') : await this.call('checkAll',level);
-    return checkReport(new TextDecoder().decode(bytes));
+    return this.#foreground(async()=>{
+      const bytes=root ? await this.call('checkWith',root,level) :
+        level===undefined ? await this.call('check') : await this.call('checkAll',level);
+      return checkReport(new TextDecoder().decode(bytes));
+    });
   }
-  async control(c) { return (await this.call('request',c)).control; }
-  async view(v) { await this.control(v); this.update(await this.call('state')); }
-  replay(i) { return this.call('replayInterval',i); }
+  async control(c) { return this.#foreground(async()=>(await this.call('request',c)).control); }
+  async view(v) { return this.#foreground(async()=>{ await this.control(v); this.update(await this.call('state')); }); }
+  replay(i) { return this.#foreground(()=>this.call('replayInterval',i)); }
   async display(layer,box,scene,bitmap=this.bitmap,opts={}) {
     if (!bitmap || !opts?.grid) return super.display(layer,box,scene,bitmap,opts);
     const options={...opts};

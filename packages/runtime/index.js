@@ -193,6 +193,54 @@ class Runtime {
   artifact(kind, node, page, segment) {
     return this.#product("artifact", segment ? { kind, node, page, segment } : { kind, node, page });
   }
+  renderRgba(request, onPatch, shouldCancel) {
+    const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const t0 = now();
+    let inFlight = false;
+    try {
+      let r = this.request({ ...request, op: "render_rgba" });
+      for (;;) {
+        const c = r.control;
+        if (c.op === "rgba_done") {
+          inFlight = false;
+          const summary = c.summary ?? {};
+          return { ...summary, elapsedMs: Math.max(0, Math.round(now() - t0)) };
+        }
+        if (c.op !== "rgba_patch") {
+          throw new RuntimeError(3, `Unexpected RGBA reply ${c.op}`);
+        }
+        inFlight = true;
+        if (typeof onPatch === "function") {
+          onPatch({
+            kind: c.kind,
+            rect: c.rect,
+            progressDone: c.progressDone,
+            progressTotal: c.progressTotal,
+            attempt: c.attempt,
+            codec: c.codec ?? 0,
+            data: r.binary,
+          });
+        }
+        if (typeof shouldCancel === "function" && shouldCancel()) {
+          r = this.request({ op: "cancel_rgba", token: request.token });
+        } else {
+          r = this.poll();
+        }
+      }
+    } catch (error) {
+      if (inFlight && this.#binding) {
+        try {
+          this.request({ op: "cancel_rgba", token: request.token });
+        } catch {
+          // Best-effort abort so a throwing callback never leaves Wasm mid-stream.
+        }
+      }
+      throw error;
+    }
+  }
+  viewportTexts(request) {
+    return JSON.parse(decode(this.#product("viewport_texts", request)));
+  }
 
   close() {
     this.#binding?.close();

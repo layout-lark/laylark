@@ -2753,7 +2753,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 && (entry.element_count <= 32 || entry.layer_bounds.len() > 1)
                 && len <= 65536
             {
-                self.leaves.prepare_mixed(p, self.worker);
+                self.leaves.prepare_mixed(p, self.worker.budget, self.worker);
             }
         }
         if use_leaves && filter.split.is_none() && self.leaves.get(p).is_some() {

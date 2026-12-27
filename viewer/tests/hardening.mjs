@@ -238,7 +238,7 @@ async function duplicates(page) {
 
 async function pan(page) {
   await page.click('#precisionToggle');await page.click('[data-engine="direct"]');
-  await page.waitForFunction(()=>renderer.scene.coverage && pixels().red>0);
+  await page.waitForFunction(()=>renderer.scene.coverage && (!renderer.scene.rgbaMode || (renderer.scene.centerDone && !renderer.rgbaSurface?.surface?.done.missing().length)) && pixels().red>0);
   const bounds=await page.locator('#overlay').boundingBox();
   const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
   // Track the right edge of both the violation contours and the committed coverage on their independent surfaces.
@@ -281,7 +281,7 @@ async function hidden(page,source,webgl=true) {
   for (const bitmap of [false,true]) {
     if (bitmap) {
       await page.click('#precisionToggle');await page.click('[data-engine="direct"]');
-      await page.waitForFunction(()=>renderer.scene.coverage);
+      await page.waitForFunction(()=>renderer.scene.coverage && (!renderer.scene.rgbaMode || renderer.scene.centerDone));
     }
     await clickWorld(page,20000500,500);
     await page.waitForFunction(()=>renderer.sel && pixels().orange>0);
@@ -289,6 +289,7 @@ async function hidden(page,source,webgl=true) {
     await page.click('#find');
     await page.waitForFunction(()=>renderer.lineHl?.structs.size);
     await page.click('#tab4');await page.uncheck('#layers input');
+    await page.waitForFunction(()=>!renderer.scene.rgbaMode || (renderer.scene.centerDone && !window.laylarkViewer.state().busy));
     assert.deepEqual(await page.evaluate(()=>[renderer.sel,pixels().ink]),[null,0]);
     await page.check('#layers input');
     await page.keyboard.press('Escape');

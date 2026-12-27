@@ -32,6 +32,7 @@ export async function openFileAssociationsDialog(session, { dialog = null, platf
   const plat = detectPlatform(session, platform);
   const isWindows = plat === 'windows';
   if (isWindows && typeof session.openDefaultApps !== 'function') return false;
+  if (!isWindows && !session.desktop && !session.info?.platform && !platform) return false;
   if (!dialog && typeof document !== 'undefined' && document.querySelector?.('dialog[open]')) {
     return false;
   }

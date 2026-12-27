@@ -1,0 +1,65 @@
+# Pure crate (L5 Tool): keeps all I/O, clock, environment, thread, process, network, and
+# hash-container bans from impl/clippy.toml, while lifting f32/f64 for display text height bounds,
+# GDS Real8 decoding, and viewport text affine placement shared by native and Wasm renderers.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order depends on the hash, which differs between runs and between 32 and 64 bits; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order depends on the hash, which differs between runs and between 32 and 64 bits; use BTreeSet" },
+    { path = "std::hash::RandomState", reason = "random hashing is not reproducible" },
+]
+
+disallowed-methods = [
+    # files: inputs come through laylark-host
+    { path = "std::fs::read", reason = "read inputs through laylark-host" },
+    { path = "std::fs::read_to_string", reason = "read inputs through laylark-host" },
+    { path = "std::fs::read_dir", reason = "read inputs through laylark-host" },
+    { path = "std::fs::metadata", reason = "read inputs through laylark-host" },
+    { path = "std::fs::symlink_metadata", reason = "read inputs through laylark-host" },
+    { path = "std::fs::read_link", reason = "read inputs through laylark-host" },
+    { path = "std::fs::canonicalize", reason = "read inputs through laylark-host" },
+    { path = "std::fs::write", reason = "the core writes no files" },
+    { path = "std::fs::create_dir", reason = "the core writes no files" },
+    { path = "std::fs::create_dir_all", reason = "the core writes no files" },
+    { path = "std::fs::remove_file", reason = "the core writes no files" },
+    { path = "std::fs::remove_dir", reason = "the core writes no files" },
+    { path = "std::fs::remove_dir_all", reason = "the core writes no files" },
+    { path = "std::fs::rename", reason = "the core writes no files" },
+    { path = "std::fs::copy", reason = "the core writes no files" },
+    { path = "std::fs::File::open", reason = "read inputs through laylark-host" },
+    { path = "std::fs::File::create", reason = "the core writes no files" },
+    { path = "std::fs::OpenOptions::open", reason = "read inputs through laylark-host" },
+    # clocks: limits are counted, never timed (toolchain.md 1)
+    { path = "std::time::Instant::now", reason = "no clock in the core; it also panics on wasm32-unknown-unknown" },
+    { path = "std::time::SystemTime::now", reason = "no clock in the core (spec 3.6.1)" },
+    # environment (spec 3.6.1)
+    { path = "std::env::var", reason = "an evaluation reads no environment (spec 3.6.1)" },
+    { path = "std::env::var_os", reason = "an evaluation reads no environment (spec 3.6.1)" },
+    { path = "std::env::vars", reason = "an evaluation reads no environment (spec 3.6.1)" },
+    { path = "std::env::vars_os", reason = "an evaluation reads no environment (spec 3.6.1)" },
+    { path = "std::env::args", reason = "an evaluation reads no environment (spec 3.6.1)" },
+    { path = "std::env::args_os", reason = "an evaluation reads no environment (spec 3.6.1)" },
+    { path = "std::env::current_dir", reason = "the core sees logical paths only" },
+    { path = "std::env::temp_dir", reason = "the core writes no files" },
+    # threads: parallelism belongs to the applications (toolchain.md 2.1, rule 2)
+    { path = "std::thread::spawn", reason = "no threads in the core; the applications run generations in parallel" },
+    { path = "std::thread::scope", reason = "no threads in the core; the applications run generations in parallel" },
+    { path = "std::thread::Builder::spawn", reason = "no threads in the core" },
+    { path = "std::thread::sleep", reason = "no clock in the core" },
+    # processes and the network
+    { path = "std::process::exit", reason = "return an error" },
+    { path = "std::process::abort", reason = "return an error" },
+    { path = "std::process::Command::new", reason = "the core starts no processes" },
+    { path = "std::net::TcpStream::connect", reason = "no network (toolchain.md 1)" },
+    { path = "std::net::TcpListener::bind", reason = "no network (toolchain.md 1)" },
+    { path = "std::net::UdpSocket::bind", reason = "no network (toolchain.md 1)" },
+    # standard streams: the core returns diagnostics, it does not print
+    { path = "std::io::stdin", reason = "the core reads through laylark-host" },
+    { path = "std::io::stdout", reason = "the core returns results; the applications print" },
+    { path = "std::io::stderr", reason = "the core returns diagnostics; the applications print" },
+]
+
+disallowed-macros = [
+    { path = "std::print", reason = "the core returns results; the applications print" },
+    { path = "std::println", reason = "the core returns results; the applications print" },
+    { path = "std::eprint", reason = "the core returns diagnostics; the applications print" },
+    { path = "std::eprintln", reason = "the core returns diagnostics; the applications print" },
+]

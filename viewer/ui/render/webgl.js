@@ -374,7 +374,7 @@ export class WebGLRenderer extends Renderer {
     });
   }
 
-  ringTexture() { return this.rgbaSurface ??= new RingTexture(this); }
+  ringTexture() { return this.rgbaSurface ??= new RingTexture(this, this.rgbaSurfaceOptions); }
 
   initGL() {
     const gl = this.gl;
@@ -859,6 +859,8 @@ export class WebGLRenderer extends Renderer {
       this.ref = 0;
     }
     if (!this.scene || !this.res) return;
+    if (!this.atlas) this.stylesChanged();
+    if (!this.atlas) return;
     if (clear && needsDouble(this.scene.structs,f)) return this.preciseFrame(f, dimMode);
     const placed = f.inst.size ? this.packInstances(f.inst, v.cx, v.cy, this.instBuf) : [];
     const u = this.u, k = Math.max(1, Math.round(f.dpr));

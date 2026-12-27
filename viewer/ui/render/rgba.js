@@ -5,6 +5,9 @@ import {passColors} from '../styles/draw.js';
 import {effectiveObjectFilter, wireObjectFilter} from './display-filter.js';
 
 export const surfaceBudget = 192 * 1024 * 1024;
+export const webSurfaceBudget = 48 * 1024 * 1024;
+export const maxSurfaceSide = 8192;
+export const webMaxSurfaceSide = 4096;
 const mod = (n,d) => ((n%d)+d)%d;
 const nonempty = ([x,y,r,t]) => r>x && t>y;
 export const intersect = ([x,y,r,t],[a,b,c,d]) => [Math.max(x,a),Math.max(y,b),Math.min(r,c),Math.min(t,d)];
@@ -14,9 +17,9 @@ export function subtract(rect, cover) {
   return [[x,y,r,b],[x,d,r,t],[x,b,a,d],[c,b,r,d]].filter(nonempty);
 }
 
-export function dimensions(view, maxTexture, budget = surfaceBudget) {
+export function dimensions(view, maxTexture, budget = surfaceBudget, maxSide = maxSurfaceSide) {
   const W = Math.max(1,Math.round(view.width*view.dpr)), H = Math.max(1,Math.round(view.height*view.dpr));
-  const m = Math.min(8192,maxTexture);
+  const m = Math.min(maxSide,maxTexture);
   const r = Math.min(3,m/W,m/H,Math.sqrt(budget/(4*W*H)));
   const w = Math.max(1,Math.floor(W*r)), h = Math.max(1,Math.floor(H*r));
   return {w,h,cw:Math.min(w,W),ch:Math.min(h,H),scale:Math.min(1,r)};
@@ -95,8 +98,8 @@ function roundRatio(n,d) {
   return q + (2n*r > d ? 1n : 2n*r <= -d ? -1n : 0n);
 }
 export class Surface {
-  constructor(view,maxTexture,key,budget) {
-    Object.assign(this,dimensions(view,maxTexture,budget));
+  constructor(view,maxTexture,key,budget,maxSide=maxSurfaceSide) {
+    Object.assign(this,dimensions(view,maxTexture,budget,maxSide));
     this.key = key;
     this.s = view.s;
     this.dpr = view.dpr;
@@ -264,8 +267,13 @@ export function cacheSurround(session,surface,request,nextToken,upload,onError) 
         });
         token=null;
         if (disposed) return;
+        if (summary.unsupported || summary.degradedLayers?.length) {
+          surface.done.invalidate(rect);
+          if (!interrupted) return;
+          break;
+        }
         if (interrupted) break;
-        if (summary.cancelled || summary.unsupported || summary.degradedLayers.length || surface.done.missing(rect).length) {
+        if (summary.cancelled || surface.done.missing(rect).length) {
           surface.done.invalidate(rect);
           return;
         }

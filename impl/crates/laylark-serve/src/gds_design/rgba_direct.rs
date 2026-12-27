@@ -1,302 +1,24 @@
 //! Mode A. Rasterize a bounded window of layers in parallel, then blend
 //! each ready prefix in style order and publish 64-row bands.
 use super::rgba_reference::*;
-use super::{
-    ALL_PLANES, Bounds, Budget, Error, Extent, Layer, LayerDiagnostics, LayerJob, Layout, Need,
-    Part, Source, Target, Usage, layer_begin,
-};
-use laylark_raster::{
-    Raster, Spec, Tile,
-    engine::paint_filtered,
-    project,
-    rgba::{WaveMask, background, padded_width},
-};
-use laylark_view::{Result, vector::Limits};
+use super::{Budget, Error, Usage};
+#[cfg(test)]
+use super::{Bounds, Layer, Source};
+use laylark_raster::rgba::{WaveMask, background};
+use laylark_raster::rgba_direct::plan;
+use laylark_view::Result;
 
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 
-const ROWS: usize = 64;
 const WAVE: usize = 10;
 
 #[derive(Default)]
 pub(super) struct DirectLayerEngine;
 
-// The request contract caps height at 8192, hence at most 128 bands.
-// Keep this plan independent of the worker count and of raster dimensions.
-struct Pass<'a> {
-    style: &'a ResolvedPass,
-    stroke: u32,
-    halo: u16,
-    layers: Vec<(Layer, u128)>,
-    bands: u128,
-}
-
 fn check(ctx: &RgbaContext<'_>) -> Result<()> {
     if ctx.cancelled() { Err(Error::Stale) } else { Ok(()) }
-}
-
-fn candidates(
-    ctx: &RgbaContext<'_>,
-    q: &RgbaRenderRequest,
-    layer: Layer,
-    pad: i64,
-) -> Result<u128> {
-    let graph = ctx.scene.graph;
-    let Ok(index) = graph.layers().binary_search(&layer) else { return Ok(0) };
-    let [x, y, r, t] = q.rect_rel_px.map(i64::from);
-    let mut bands = 0;
-    for &root in q.roots(graph) {
-        check(ctx)?;
-        let node = graph.node(root).ok_or(Error::Stale)?;
-        if !node.layer_words.get(index / 64).is_some_and(|word| word & (1 << (index % 64)) != 0) {
-            continue;
-        }
-        // Match Walk::visible including the stroke pad *and* the mask halo.
-        // An unknown or overflowing envelope cannot safely reject a band.
-        let bounds = match node.extent {
-            Extent::Empty => continue,
-            Extent::Unknown => return Ok(u128::MAX),
-            Extent::Known(b) => b,
-        };
-        let (Ok(a), Ok(b)) =
-            (project(ctx.batch.view, bounds.min), project(ctx.batch.view, bounds.max))
-        else {
-            return Ok(u128::MAX);
-        };
-        if a[0].saturating_sub(pad) >= r || b[0].saturating_add(pad) < x {
-            continue;
-        }
-        let lo = a[1].saturating_sub(pad).max(y);
-        let hi = b[1].saturating_add(pad).min(t - 1);
-        if lo <= hi {
-            let first = (lo - y) / ROWS as i64;
-            let last = (hi - y) / ROWS as i64;
-            bands |= (u128::MAX << first) & (u128::MAX >> (127 - last));
-        }
-    }
-    Ok(bands)
-}
-
-fn plan<'a>(ctx: &RgbaContext<'_>, q: &'a RgbaRenderRequest) -> Result<Vec<Pass<'a>>> {
-    let filter = q.effective_filter(ctx.scene.graph);
-    let mut passes = Vec::new();
-    for style in &q.style.passes {
-        check(ctx)?;
-        if !RgbaRenderRequest::pass_active(style, filter, q.style.draw_text_origins) {
-            continue;
-        }
-        let stroke = q.ks * u32::from(style.width.max(1));
-        let halo = stroke.max(3) as u16;
-        let mut pass = Pass { style, stroke, halo, layers: Vec::new(), bands: 0 };
-        for &layer in &style.layers {
-            let bands = candidates(ctx, q, layer, i64::from(halo) + i64::from(stroke) + 1)?;
-            if bands != 0 {
-                pass.layers.push((layer, bands));
-                pass.bands |= bands;
-            }
-        }
-        if pass.bands != 0 {
-            passes.push(pass);
-        }
-    }
-    Ok(passes)
-}
-
-impl Pass<'_> {
-    // Defer admission until the first Part, including folded device rectangles.
-    // A root envelope may intersect every strip while its geometry hits only one.
-    fn mask<'b>(
-        &self,
-        ctx: &RgbaContext<'_>,
-        q: &RgbaRenderRequest,
-        budget: &'b Budget<'b>,
-        band: usize,
-        bits: u128,
-        chunk_done: &mut dyn FnMut(),
-        [x, y, r, t]: [i32; 4],
-    ) -> Result<(Option<Tile<'b>>, u64)> {
-        let halo = i32::from(self.halo);
-        let origin = [x - halo, y - halo];
-        let covered_box =
-            Bounds { min: origin.map(i64::from), max: [i64::from(r + halo), i64::from(t + halo)] };
-        let scene = ctx.scene;
-        let mut view = ctx.batch.view;
-        view.grid.cross_width = self.stroke;
-        let mut raster = None;
-        let mut folded = 0;
-        for &(layer, bands) in &self.layers {
-            check(ctx)?;
-            if bands & bits == 0 {
-                continue;
-            }
-            let mut walk_stats = LayerDiagnostics::default();
-            let mut page_stats = LayerDiagnostics::default();
-            let planner =
-                scene.worker(band, layer, &ctx.batch, &mut walk_stats, budget, None, q.attempt);
-            let mut pages =
-                scene.worker(band, layer, &ctx.batch, &mut page_stats, budget, None, q.attempt);
-            let layout = Layout {
-                graph: scene.graph,
-                index: scene.index,
-                cells: scene.cells,
-                stats: scene.stats,
-                store: &planner,
-                disk: matches!(scene.source, Source::File(..)).then_some(&planner),
-                sidecar: match scene.source {
-                    Source::Packed(bytes) => Some(bytes),
-                    _ => None,
-                },
-            };
-            let job = LayerJob {
-                layer,
-                covered_box,
-                bitmap: true,
-                prefer_vectors: false,
-                whole_scope: false,
-                preview_step: None,
-                focus_box: None,
-                streamed_only: false,
-            };
-            let begin = layer_begin(band, job, 1, Target::Tiles { plane_mask: ALL_PLANES });
-            let limits = Limits {
-                unit_scale: true,
-                frame_bytes: 65536,
-                path_scratch: 1 << 20,
-                work: PAGE_WORK,
-            };
-            let mut leaves = Leaves::new();
-            let eff_filter = q.effective_filter(scene.graph);
-            let ef = laylark_raster::ElementFilter {
-                shapes: eff_filter.shapes,
-                text: eff_filter.text,
-                pins: eff_filter.pins,
-            };
-            let need_prov = ef.needs_provenance() && !scene.index.provenance.is_empty();
-            let use_leaves = !need_prov;
-            folded += layout.stream(
-                begin,
-                view,
-                budget,
-                ctx.batch.cancel,
-                q.precision_px,
-                q.root,
-                q.max_depth,
-                eff_filter,
-                chunk_done,
-                &mut |part| {
-                    pages.check()?;
-                    let target = match &mut raster {
-                        Some(mask) => mask,
-                        None => {
-                            let mut fresh = Raster::new(
-                                budget,
-                                Spec {
-                                    revision: begin.key.stamp.revision,
-                                    view: begin.key.stamp.view,
-                                    layer,
-                                    group: 0,
-                                    origin,
-                                    width: padded_width((r - x) as u16, self.halo)?,
-                                    height: (t - y) as u16 + 2 * self.halo,
-                                    step: 1,
-                                    planes: ALL_PLANES,
-                                    k: self.stroke,
-                                    cross_width: self.stroke,
-                                },
-                                // A taller traversal replaces multiple independent
-                                // 64-row work accounts, not their aggregate cap.
-                                5_000_000_000 * (t - y).unsigned_abs().div_ceil(64) as u64,
-                            )?;
-                            fresh.set_subpixel_limit(2 * u64::from(q.ks));
-                            fresh.set_element_filter(ef);
-                            raster.insert(fresh)
-                        }
-                    };
-                    pages.active_pages.clear();
-                    pages.active_blobs.clear();
-                    if let Part::Page(p) = part {
-                        if use_leaves
-                            && let Some(local) = leaves.get(p)
-                        {
-                            return local.paint(target, view, p, layer);
-                        }
-                        // The streaming decoder requests external blobs on demand.
-                        // Avoid decoding and verifying the page twice per instance.
-                        pages.active_pages.insert(p.page_hash);
-                        if !pages.loaded.contains_key(&p.page_hash) {
-                            let seg = scene.segments.get(&p.segment).ok_or(Error::Stale)?;
-                            let entry = seg.directory().get(p.page as usize).ok_or(Error::Stale)?;
-                            let len = u64::from(entry.byte_length);
-                            pages.evict_unprotected(len, &Default::default());
-                            pages.load(p.page_hash, len, Some((p.node, p.page)))?;
-                        }
-                        if need_prov {
-                            pages.ensure_origins_for_segment(p.node, p.segment)?;
-                        }
-                        if use_leaves && q.skip() == 0 {
-                            leaves.prepare(p, &pages);
-                        }
-                        if use_leaves
-                            && let Some(local) = leaves.get(p)
-                        {
-                            return local.paint(target, view, p, layer);
-                        }
-                    }
-                    loop {
-                        pages.check()?;
-                        match paint_filtered(target, layer, view, part, &pages, limits, q.skip()) {
-                            Err(Error::MissingBlob(h)) if !pages.active_blobs.contains(&h) => {
-                                pages.supply(Need::Blob(h))?
-                            }
-                            result => return result,
-                        }
-                    }
-                },
-            )?;
-        }
-        Ok((raster.map(Raster::finish).transpose()?, folded))
-    }
-}
-
-fn rect(q: &RgbaRenderRequest, band: usize) -> [i32; 4] {
-    let [x, y, r, t] = q.rect_rel_px;
-    let bottom = y + (band * ROWS) as i32;
-    [x, bottom, r, t.min(bottom + ROWS as i32)]
-}
-
-fn pixels(len: usize, bg: Pixel) -> Result<Vec<Pixel>> {
-    let mut data = Vec::new();
-    data.try_reserve_exact(len).map_err(|_| Error::Capacity)?;
-    data.resize(len, bg);
-    Ok(data)
-}
-
-// Expanded page visits include hierarchy multiplicity. Temper their skew
-// because dense layers share decoding and many visits fold to a single rect.
-fn pass_weight(expanded: u64) -> u64 {
-    64 + expanded.isqrt()
-}
-
-fn groups(count: usize, bands: usize) -> Vec<std::ops::Range<usize>> {
-    let width = bands.min(count);
-    let mut lo = count / 2 - width / 2;
-    let mut hi = lo + width;
-    let mut order = vec![lo..hi];
-    while lo > 0 || hi < count {
-        if lo > 0 {
-            let next = lo.saturating_sub(bands);
-            order.push(next..lo);
-            lo = next;
-        }
-        if hi < count {
-            let next = (hi + bands).min(count);
-            order.push(hi..next);
-            hi = next;
-        }
-    }
-    order
 }
 
 impl RgbaStreamEngine for DirectLayerEngine {
@@ -330,7 +52,7 @@ impl RgbaStreamEngine for DirectLayerEngine {
         let stride = ((w + 2 * halo).next_multiple_of(64) * 9 / 8) as u64;
         let cap = (bytes / 2 / wave as u64).min(4 << 20);
         let bands = ((cap / stride) as usize).saturating_sub(2 * halo).div_euclid(ROWS).max(1);
-        let groups = groups(count, bands);
+        let groups = band_groups(count, bands);
         let chunks = ctx
             .scene
             .cells
@@ -364,10 +86,10 @@ impl RgbaStreamEngine for DirectLayerEngine {
         for group in groups {
             let first = group.start;
             let last = group.end;
-            let mut area = rect(q, first);
-            area[3] = rect(q, last - 1)[3];
+            let mut area = band_rect(q, first);
+            area[3] = band_rect(q, last - 1)[3];
             let rows = (area[3] - area[1]) as usize;
-            let mut rgba = pixels(w * rows, bg)?;
+            let mut rgba = alloc_pixels(w * rows, bg)?;
             let band_bits = (u128::MAX << first) & (u128::MAX >> (128 - last));
             let footprint = stride * (rows + 2 * halo) as u64;
             let window =
@@ -509,7 +231,7 @@ impl RgbaStreamEngine for DirectLayerEngine {
                             progress.advance(
                                 0,
                                 Some(RgbaPatch {
-                                    rect_rel_px: rect(q, band),
+                                    rect_rel_px: band_rect(q, band),
                                     attempt: q.attempt,
                                     codec: 0,
                                     progress_done: 0,
@@ -955,7 +677,7 @@ mod tests {
     fn centered_groups_partition_all_bands() {
         for count in 1..=40 {
             for width in 1..=20 {
-                let order = groups(count, width);
+                let order = band_groups(count, width);
                 assert!(order[0].contains(&(count / 2)));
                 assert!(order[0].start.abs_diff(count - order[0].end) <= 1);
                 assert!(order.iter().all(|g| (1..=width).contains(&g.len())));

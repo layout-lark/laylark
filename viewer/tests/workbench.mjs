@@ -592,10 +592,12 @@ export async function interactions({ site, source, pageAt, ready }) {
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(6)'));
     await ready(page);
 
-    // Fix #8: When Bitmap coverage hits Reduce / transformed-instance unavailability,
+    // Fix #8: When legacy Bitmap coverage hits Reduce / transformed-instance unavailability,
     // viewer stays cleanly on Vectors with a calm localized notice (never cryptic Reduce prose).
     await page.evaluate(async () => {
       const { Wasm } = await import('/assets/shells/wasm.js');
+      window._origRgbaStreamDesc = Object.getOwnPropertyDescriptor(Wasm.prototype, 'supportsRgbaStream');
+      Object.defineProperty(Wasm.prototype, 'supportsRgbaStream', { get: () => false, configurable: true });
       const orig = Wasm.prototype.render;
       Wasm.prototype.render = function (begin, scene, bitmap) {
         if (begin.target === 'tiles') {
@@ -625,6 +627,13 @@ export async function interactions({ site, source, pageAt, ready }) {
     await page.waitForFunction(() => !banner.hidden && /^Bitmap coverage is unavailable/i.test(banner.textContent));
     assert.doesNotMatch(await page.innerText('#banner'), /Try a smaller design/);
     assert.match(await page.innerText('#actual'), /Vectors/);
+    await page.evaluate(async () => {
+      const { Wasm } = await import('/assets/shells/wasm.js');
+      if (window._origRgbaStreamDesc) {
+        Object.defineProperty(Wasm.prototype, 'supportsRgbaStream', window._origRgbaStreamDesc);
+        delete window._origRgbaStreamDesc;
+      }
+    });
 
     // Recovery affects the current frame, not the next recording's preference.
     assert.equal(await page.evaluate(()=>laylarkViewer.state().render.mode),'coverage');
@@ -767,6 +776,7 @@ export async function interactions({ site, source, pageAt, ready }) {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'hits');
     await page.waitForTimeout(250); // Let the resize debounce finish.
     assert.ok(await page.evaluate(async (grid) => {
+      if (renderer.scene.rgbaMode) return !!renderer.scene.centerDone && !!renderer.rgbaSurface?.surface;
       const { containsGrid } = await import('/assets/render/progressive.js');
       return renderer.scene.tileView === grid && grid.W > Math.round(overlay.clientWidth * devicePixelRatio) &&
         containsGrid(grid, { ...renderer.view, dpr: devicePixelRatio, width: overlay.clientWidth, height: overlay.clientHeight });
@@ -931,9 +941,11 @@ def main():
     await ready(page, true);
     assert.match(await page.innerText('#actual'), /Bitmap coverage/i);
     assert.equal(await page.evaluate(() => banner.hidden), true);
-    assert.ok((await page.evaluate(() => renderer.scene.tiles.length)) > 0);
+    assert.ok(await page.evaluate(() => renderer.scene.rgbaMode ? renderer.scene.centerDone : renderer.scene.tiles.length > 0));
     await page.click('#fit');
-    await page.waitForFunction(() => renderer.scene.tiles.length > 0 && renderer.scene.tileView?.s === renderer.view.s);
+    await page.waitForFunction(() => renderer.scene.rgbaMode
+      ? renderer.scene.centerDone && renderer.rgbaSurface?.surface?.s === renderer.view.s
+      : renderer.scene.tiles.length > 0 && renderer.scene.tileView?.s === renderer.view.s);
 
     // Verify exact pixel placement on rotated nested Quad, direct R90 SREF, mirrored 2x2 AREF, and MYR90 SREF!
     const sampleInk = (wx, wy) =>
@@ -977,9 +989,9 @@ def main():
     await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(6)'));
     await ready(page, true);
     await page.setInputFiles('#files', { name: 'd4-rot2.lyk', mimeType: 'text/plain', buffer: Buffer.from(d4Rotated) });
-    await page.waitForFunction(() => editor.cm.state.doc.toString().includes('D4Top') && state.textContent.includes('Coverage'));
+    await page.waitForFunction(() => editor.cm.state.doc.toString().includes('D4Top') && (state.textContent.includes('RGBA') || state.textContent.includes('Coverage')));
     assert.match(await page.innerText('#actual'), /Bitmap coverage/i);
-    assert.equal(await page.evaluate(() => banner.hidden && renderer.scene.tiles.length > 0), true);
+    assert.equal(await page.evaluate(() => banner.hidden && (renderer.scene.rgbaMode ? renderer.scene.centerDone : renderer.scene.tiles.length > 0)), true);
 
     // Genuine non-D4 transform (angle=45) falls back calmly to Vectors with scaled/non-orthogonal notice.
     const nonD4 = `from __future__ import laylark_0_2
@@ -1026,11 +1038,15 @@ def main():
       await page.setInputFiles('#files', { name: name.toLowerCase() + '.lyk', mimeType: 'text/plain', buffer: Buffer.from(over) });
       await page.waitForFunction((tag) => editor.cm.state.doc.toString().includes(tag) && state.textContent.includes('Vectors'), name);
       await chooseSubmenu(page, '#viewMenu', 'Render Mode', 'render-2');
-      await page.waitForFunction(() => renderer.scene.simplified && renderer.scene.tiles.length>0);
+      await page.waitForFunction(() =>
+        (renderer.scene.rgbaMode && renderer.scene.centerDone) ||
+        (renderer.scene.simplified && renderer.scene.tiles.length > 0)
+      );
       if (cols===3162) {
         const ok=await page.evaluate(async()=> (await laylarkViewer.run('set-view',{bounds:[0,0,8000,8000]})).ok);
         assert.equal(ok,true);
-        await page.waitForFunction(()=>renderer.scene.coverage && !renderer.scene.simplified && renderer.scene.tiles.length>0);
+        await page.waitForFunction(()=>renderer.scene.coverage && !renderer.scene.simplified &&
+          (renderer.scene.rgbaMode ? renderer.scene.centerDone : renderer.scene.tiles.length>0));
       }
       assert.doesNotMatch(await page.innerText('#banner'), /Reduce instance count/i);
     }
@@ -1123,7 +1139,7 @@ def main():
     await chooseSubmenu(page, '#viewMenu', 'Render Mode', 'render-2');
     await ready(page, true);
     assert.match(await page.innerText('#actual'), /Bitmap coverage/i);
-    assert.equal(await page.evaluate(() => banner.hidden && renderer.scene.tiles.length > 0), true);
+    assert.equal(await page.evaluate(() => banner.hidden && (renderer.scene.rgbaMode ? renderer.scene.centerDone : renderer.scene.tiles.length > 0)), true);
     for (let i = 0; i < absProbes.length; i++) {
       const [label, wx, wy, filled] = absProbes[i];
       const a = await sampleInk(wx, wy);
@@ -1145,6 +1161,12 @@ def main():
     const revBeforeSwitch = await page.evaluate(() => renderer.scene.revision);
     await page.evaluate(async () => {
       const { Wasm } = await import('/assets/shells/wasm.js');
+      const origRgba = Wasm.prototype.renderRgba;
+      Wasm.prototype.renderRgba = async function (req, consume) {
+        if (req.stage !== 'center') return origRgba.call(this, req, consume);
+        Wasm.prototype.renderRgba = origRgba;
+        return { cancelled: false, unsupported: true, degradedLayers: [], activeEngine: 'direct', maskCacheBytes: 0, foldedCount: 0, elapsedMs: 0 };
+      };
       const orig = Wasm.prototype.render;
       Wasm.prototype.render = function (begin, scene, bitmap) {
         if (begin.target === 'tiles') {
@@ -1174,8 +1196,15 @@ def main():
     const stateBeforeAuto = await page.innerText('#state');
     await page.evaluate(async () => {
       const { Wasm } = await import('/assets/shells/wasm.js');
+      const origRgba = Wasm.prototype.renderRgba;
       const orig = Wasm.prototype.render;
       window.releaseDelayedBitmap = null;
+      Wasm.prototype.renderRgba = async function (req, consume) {
+        if (req.stage !== 'center') return origRgba.call(this, req, consume);
+        Wasm.prototype.renderRgba = origRgba;
+        await new Promise((r) => (window.releaseDelayedBitmap = r));
+        return { cancelled: false, unsupported: true, degradedLayers: [], activeEngine: 'direct', maskCacheBytes: 0, foldedCount: 0, elapsedMs: 0 };
+      };
       Wasm.prototype.render = async function (begin, scene, bitmap) {
         if (begin.target === 'tiles') {
           Wasm.prototype.render = orig;
@@ -1475,14 +1504,27 @@ def main():
     assert.match(await page.innerText('#record'), new RegExp(`"revision":\\s*"${revBeforeFail}"`));
     await page.evaluate(async () => {
       const { Wasm } = await import('/assets/shells/wasm.js');
-      const orig = Wasm.prototype.render;
+      const origRender = Wasm.prototype.render;
+      const origRgba = Wasm.prototype.renderRgba;
       let left = 2;
+      Wasm.prototype.renderRgba = async function (req, consume) {
+        if (req.stage === 'center' && left > 0) {
+          left--;
+          if (left === 0) Wasm.prototype.renderRgba = origRgba;
+          return { cancelled: false, unsupported: true, degradedLayers: [], activeEngine: 'direct', maskCacheBytes: 0, foldedCount: 0, elapsedMs: 0 };
+        }
+        return origRgba.call(this, req, consume);
+      };
       Wasm.prototype.render = function (begin, scene, bitmap) {
         if (left-- > 0) {
-          if (left === 0) Wasm.prototype.render = orig;
+          if (left === 0) {
+            Wasm.prototype.render = origRender;
+            Wasm.prototype.renderRgba = origRgba;
+          }
           return { error: 'Reduce' };
         }
-        return orig.call(this, begin, scene, bitmap);
+        Wasm.prototype.render = origRender;
+        return origRender.call(this, begin, scene, bitmap);
       };
     });
     await openFixture(page, demoContacts, 'contacts-fail.lyk');
@@ -1498,7 +1540,7 @@ def main():
     assert.equal(await page.locator('#evidence').isDisabled(), true);
     // Recover while Run Summary modal is STILL open -> re-enables tabs and updates live to new revision!
     await openFixture(page, demoBus, 'bus-recover.lyk');
-    await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(16)') && state.textContent.includes('Coverage'));
+    await page.waitForFunction(() => editor.cm.state.doc.toString().includes('range(16)') && (state.textContent.includes('RGBA') || state.textContent.includes('Coverage')));
     assert.equal(await page.evaluate(()=>laylarkViewer.state().render.mode),'coverage');
     assert.equal(await page.evaluate(() => summaryModal.open), true);
     assert.equal(await page.locator('#manifest').isDisabled(), false);
@@ -1514,14 +1556,27 @@ def main():
     await ready(page, true);
     await page.evaluate(async () => {
       const { Wasm } = await import('/assets/shells/wasm.js');
-      const orig = Wasm.prototype.render;
+      const origRender = Wasm.prototype.render;
+      const origRgba = Wasm.prototype.renderRgba;
       let left = 2;
+      Wasm.prototype.renderRgba = async function (req, consume) {
+        if (req.stage === 'center' && left > 0) {
+          left--;
+          if (left === 0) Wasm.prototype.renderRgba = origRgba;
+          return { cancelled: false, unsupported: true, degradedLayers: [], activeEngine: 'direct', maskCacheBytes: 0, foldedCount: 0, elapsedMs: 0 };
+        }
+        return origRgba.call(this, req, consume);
+      };
       Wasm.prototype.render = function (begin, scene, bitmap) {
         if (left-- > 0) {
-          if (left === 0) Wasm.prototype.render = orig;
+          if (left === 0) {
+            Wasm.prototype.render = origRender;
+            Wasm.prototype.renderRgba = origRgba;
+          }
           return { error: 'Reduce' };
         }
-        return orig.call(this, begin, scene, bitmap);
+        Wasm.prototype.render = origRender;
+        return origRender.call(this, begin, scene, bitmap);
       };
     });
     await openFixture(page, demoContacts, 'contacts-fail2.lyk');

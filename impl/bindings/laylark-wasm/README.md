@@ -190,8 +190,10 @@ table, and the pinned page length. W26 also accounts for decoded pages,
 geometry, plane storage and staging. Sampling candidates are 1, 2, 4, 8
 and 16. The synchronous decode allowance is 1,000,000 work units per page.
 The limit is separate from the Wasm allocator high-water mark and bounded
-transport storage (two input slots of up to 8 MiB each, 64 KiB control
-limit, 64 KiB reply text, 64 KiB binary output), JSON parsing and task state.
+transport storage (two input slots of up to 8 MiB each, 32 MiB for standalone
+`record_gds`, 64 KiB control limit or 1 MiB for `render_rgba`/`viewport_texts`,
+64 KiB reply text, and 64 KiB binary output or single-band RGBA pixel buffers),
+JSON parsing and task state.
 Freeing allocations permits reuse within linear memory.
 
 The native test fixture in `src/tests/fixture.rs` gives a complete request.
@@ -200,3 +202,10 @@ the request pair, inputs and direct W26 reference outputs. Each `.bin`
 output concatenates the LLDB frames. Each `.wire` output contains the
 winning publication as repeated pairs of length-prefixed JSON and binary
 data, including zero binary lengths. Length prefixes are little-endian u32.
+
+## Float usage
+
+Evaluation, geometry, checking and rasterization remain integer-exact.
+Floating-point types (`f64`) are used only in `driver/rgba.rs` and
+`evaluation/scene.rs` for RGBA fill opacity lookup tables and `viewport_texts`
+display-overlay queries, matching the native Desktop wire contract.

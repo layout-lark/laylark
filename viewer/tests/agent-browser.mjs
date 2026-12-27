@@ -253,7 +253,8 @@ export async function agentAndMinimal(pageAt, site, ready) {
       assert.equal((await state()).render.actual, 'coverage');
       await run('set-depth', { depth: 1 });
       const limited = await state();
-      assert.equal(limited.render.actual, 'vectors');
+      // Unified Web RGBA (WebGL2) natively renders maxDepth in bitmap mode; Canvas2D falls back to vectors.
+      assert.equal(limited.render.actual, backend === 'webgl2' ? 'coverage' : 'vectors');
       assert.equal(limited.render.mode, 'coverage');
       const painted = await page.evaluate(async () => {
         const api = window.laylarkViewer;

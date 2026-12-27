@@ -8,10 +8,13 @@ pub use changes::ChangedBlocks;
 mod encode;
 pub mod engine;
 mod grid;
+pub mod planner;
 mod polygon;
 pub mod rgba;
+pub mod rgba_direct;
 mod stroke;
 mod transfer;
+pub mod viewport_texts;
 
 pub use encode::{Frame, runs as encode_runs};
 pub use grid::{Spec, project, snap};

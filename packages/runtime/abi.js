@@ -2,6 +2,8 @@
 const utf8 = new TextEncoder();
 export const MAX_WORKSPACE_BYTES = 8 * 1024 * 1024;
 export const MAX_GDS_BYTES = 32 * 1024 * 1024;
+export const MAX_CONTROL_BYTES = 65536;
+export const MAX_RGBA_CONTROL_BYTES = 1024 * 1024;
 export const decode = bytes => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
 export class RuntimeError extends Error {
@@ -53,7 +55,12 @@ export class Binding {
   }
   request(control, binary) {
     const json = utf8.encode(JSON.stringify(control));
-    if (json.length > 65536) throw new RangeError("Control exceeds 64 KiB");
+    const maxControl = control?.op === "render_rgba" || control?.op === "viewport_texts"
+      ? MAX_RGBA_CONTROL_BYTES
+      : MAX_CONTROL_BYTES;
+    if (json.length > maxControl) {
+      throw new RangeError(`Control exceeds ${maxControl / 1024} KiB`);
+    }
     const maxBinary = control?.op === "record_gds" ? MAX_GDS_BYTES : MAX_WORKSPACE_BYTES;
     return this.#input(json, (p, n) => this.#input(binary, (q, m) =>
       this.#output(this.#x.ll_request(this.#id, p, n, q, m)), maxBinary));

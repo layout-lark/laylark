@@ -1,5 +1,5 @@
 use super::*;
-use laylark_raster::Shape;
+use crate::Shape;
 use laylark_view::session::Stamp;
 use std::sync::atomic::{AtomicBool, Ordering};
 

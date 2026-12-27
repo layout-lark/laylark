@@ -1,5 +1,5 @@
 import {rgba} from './palette.js';
-import {splitRing,surfaceBudget} from './rgba.js';
+import {maxSurfaceSide,splitRing,surfaceBudget} from './rgba.js';
 
 const vs = `#version 300 es
 void main(){
@@ -56,13 +56,14 @@ void main(){
 }`;
 
 export class RingTexture {
-  constructor(renderer) {
+  constructor(renderer, { budget = surfaceBudget, maxSide = maxSurfaceSide } = {}) {
     const gl = this.gl = renderer.gl;
     this.program = renderer.program(vs,fs);
     this.u = Object.fromEntries(['canvas','ring','origin','scale','bg','empty','dim','strength','over']
       .map(k=>[k,gl.getUniformLocation(this.program,'u_'+k)]));
-    this.max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    this.limit = surfaceBudget;
+    this.maxSide = maxSide;
+    this.max = Math.min(maxSide, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    this.limit = budget;
     this.bytes = 0;
   }
   releaseBackdrop() {

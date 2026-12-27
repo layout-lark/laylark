@@ -2,7 +2,7 @@
 use crate::envelope::{
     self, ApprovedHttpsFetcher, EnvelopeOptions, RemoteFetcher, WorkspaceEnvelope,
 };
-use crate::{DesignOptions, EntryError, config::EntrySource};
+use crate::{DesignOptions, EntryError, config::EntrySource, planner::LayoutInventoryExt as _};
 use crate::{Feed, Scene, snapshot::Snapshot};
 use laylark_raster::{
     Budget, Error, Result,

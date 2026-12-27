@@ -295,6 +295,11 @@ export async function residency(pageAt,site,ready) {
   const page = await pageAt(site + '/?bitmap=1');
   try {
     await page.waitForSelector('#desktopWelcome:not([hidden])');
+    // Force the non-RGBA per-layer CoveragePool fallback to test legacy slot residency & coarse preview.
+    await page.evaluate(async () => {
+      const { Wasm } = await import('/assets/shells/wasm.js');
+      Object.defineProperty(Wasm.prototype, 'supportsRgbaStream', { get: () => false, configurable: true });
+    });
     await page.setInputFiles('#files', { name: 'main.lyk', mimeType: 'text/plain', buffer: Buffer.from(sample) });
     await ready(page,true);
     await page.evaluate(async () => {
@@ -486,7 +491,7 @@ export async function parallelPreview(pageAt,site) {
       const {inventory} = await import('/assets/render/scene.js');
       const {Renderer} = await import('/assets/render/renderer.js');
       const session = Object.assign(new Wasm(),{
-        desktop:true, supportsParallelRender:true, start:async()=>({}), opened:{kind:'file'},
+        desktop:true, supportsParallelRender:true, supportsRgbaStream:false, start:async()=>({}), opened:{kind:'file'},
         syncMenu:async()=>{}, setMenuEnabled(){}, setDirty(){}, setTitle(){}
       });
       let shell, renderer, interrupt=false, restored=false, degrade=false;
@@ -609,7 +614,7 @@ export async function desktopSurround(pageAt,site) {
       const {Wasm}=await import('/assets/shells/wasm.js');
       const {Renderer}=await import('/assets/render/renderer.js');
       const session=Object.assign(new Wasm(),{
-        desktop:true, supportsParallelRender:true, start:async()=>({}), opened:{kind:'file'},
+        desktop:true, supportsParallelRender:true, supportsRgbaStream:false, start:async()=>({}), opened:{kind:'file'},
         syncMenu:async()=>{}, setMenuEnabled(){}, setDirty(){}, setTitle(){}
       });
       const commit=Renderer.prototype.setScene;
@@ -737,7 +742,7 @@ export async function atomicDesktop(pageAt, site) {
       const {inventory} = await import('/assets/render/scene.js');
       const {Renderer} = await import('/assets/render/renderer.js');
       const session = Object.assign(new Wasm(), {
-        desktop:true, supportsParallelRender:true, start:async()=>({}), opened:{kind:'file'},
+        desktop:true, supportsParallelRender:true, supportsRgbaStream:false, start:async()=>({}), opened:{kind:'file'},
         syncMenu:async()=>{}, setMenuEnabled(){}, setDirty(){}, setTitle(){},
         savePerformanceSettings:async settings=>settings
       });

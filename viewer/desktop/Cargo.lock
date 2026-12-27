@@ -1890,6 +1890,8 @@ dependencies = [
 name = "laylark-raster"
 version = "0.2.0"
 dependencies = [
+ "laylark-gds",
+ "laylark-num",
  "laylark-record",
  "laylark-view",
 ]
