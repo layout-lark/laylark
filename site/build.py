@@ -39,6 +39,7 @@ import re
 import shutil
 import sys
 import time
+import tomllib
 from fractions import Fraction
 from urllib.parse import urlencode
 
@@ -1082,6 +1083,18 @@ class Context:
     def m_viewer_lang(self):
         return "zh" if self.text_code == "zh" else "en"
 
+    def m_viewer_version(self):
+        return self.site.viewer_version
+
+    def m_viewer_tag(self):
+        return f"viewer-v{self.site.viewer_version}"
+
+    def m_core_version(self):
+        return self.site.core_version
+
+    def m_core_tag(self):
+        return f"core-v{self.site.core_version}"
+
     # -- code and layouts
     def _example(self, name):
         """The run of example NAME in this language: NAME.<lang>, else NAME.en, else NAME."""
@@ -1456,8 +1469,40 @@ def _read_page(name):
     return head, text[m.end():]
 
 
+_SEMVER = re.compile(r"\d+\.\d+\.\d+")
+
+
+def _cargo_version(rel_path):
+    """Read package or workspace version X.Y.Z from a Cargo.toml inside REPO."""
+    data = tomllib.loads((Path(REPO) / rel_path).read_text(encoding="utf-8"))
+    ver = (data.get("package") or {}).get("version") or (data.get("workspace") or {}).get("package", {}).get("version")
+    if not isinstance(ver, str) or not _SEMVER.fullmatch(ver):
+        raise BuildError(f"{rel_path}: expected semver X.Y.Z version, got {ver!r}")
+    return ver
+
+
+def newest_release_version(prefix, fallback_cargo):
+    """Newest stable `<prefix>X.Y.Z` git tag in REPO, falling back to the crate Cargo.toml version."""
+    pat = re.compile(rf"{re.escape(prefix)}(\d+)\.(\d+)\.(\d+)")
+    try:
+        listed = subprocess.run(
+            ["git", "tag", "--list", f"{prefix}*"],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        listed = ""
+    versions = [tuple(int(n) for n in m.groups()) for m in map(pat.fullmatch, listed.split()) if m]
+    if versions:
+        return "%d.%d.%d" % max(versions)
+    return _cargo_version(fallback_cargo)
+
+
 class Site:
-    def __init__(self, toolchain, cases_index, out, codes, publish=False, spec_dir=None):
+    def __init__(self, toolchain, cases_index, out, codes, publish=False, spec_dir=None,
+                 viewer_version=None, core_version=None):
         self.toolchain = toolchain
         self.cases_index = cases_index      # (project, entry) -> (view, styles)
         self.out = out
@@ -1466,6 +1511,12 @@ class Site:
         self.spec_dir = os.path.abspath(spec_dir) if spec_dir else SPEC_DIR
         cand_pyi = os.path.join(self.spec_dir, "laylark_builtins.pyi")
         self.builtins_pyi = cand_pyi if os.path.isfile(cand_pyi) else BUILTINS_PYI
+        self.viewer_version = viewer_version or newest_release_version("viewer-v", "viewer/desktop/Cargo.toml")
+        self.core_version = core_version or newest_release_version("core-v", "impl/Cargo.toml")
+        if not _SEMVER.fullmatch(self.viewer_version):
+            raise BuildError(f"invalid viewer version {self.viewer_version!r} (expected X.Y.Z)")
+        if not _SEMVER.fullmatch(self.core_version):
+            raise BuildError(f"invalid core version {self.core_version!r} (expected X.Y.Z)")
         self.files = check_texts()
         self.cases = json.loads(read_src("cases.json"))
         self.timeline = json.loads(read_src("timeline.json"))
@@ -2510,6 +2561,8 @@ def main(argv):
     ap.add_argument("--laylark-bin", help="Laylark CLI (default LAYLARK_BIN or local release/PATH)")
     ap.add_argument("--wasm", help="Wasm module (default LAYLARK_WASM or local wasm/release)")
     ap.add_argument("--spec-dir", help="Override docs/spec directory (for testing dual-mode spec trees)")
+    ap.add_argument("--viewer-version", help="Desktop viewer release version X.Y.Z (default newest viewer-v* tag or Cargo.toml)")
+    ap.add_argument("--core-version", help="Core CLI release version X.Y.Z (default newest core-v* tag or Cargo.toml)")
     a = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="backslashreplace")
@@ -2520,7 +2573,11 @@ def main(argv):
             check_texts()
             print_status(status(), verbose=True)
             return 0
-        site = Site(None, None, os.path.abspath(a.out), codes, publish=a.publish, spec_dir=a.spec_dir)
+        site = Site(
+            None, None, os.path.abspath(a.out), codes,
+            publish=a.publish, spec_dir=a.spec_dir,
+            viewer_version=a.viewer_version, core_version=a.core_version,
+        )
         site.check_sources()
         if a.check:
             for _, file, _ in PAGES:

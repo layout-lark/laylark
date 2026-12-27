@@ -310,6 +310,37 @@ class Sources(unittest.TestCase):
             self.assertIn(required, pairs)
         tools_src = build.read_src("tools.html")
         self.assertGreaterEqual(tools_src.count('href="../viewer/index.html?lang={{viewer-lang}}"'), 2)
+        # Viewer sections precede CLI and headless rendering on the Tools page (RNL-style layout)
+        order = [tools_src.index(f'id="{sid}"') for sid in ("viewer", "web", "desktop", "cli", "render", "artifacts")]
+        self.assertEqual(order, sorted(order))
+
+    def test_tools_page_downloads_and_version_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = build.Site(None, None, tmp, ["en", "zh"], publish=True,
+                              viewer_version="0.2.9", core_version="0.2.8")
+            site._brand_cache["24"] = "<svg/>"
+            site._brand_cache["22"] = "<svg/>"
+            for code in ("en", "zh"):
+                page = site.render_page("tools", "tools.html", code)
+                self.assertEqual(build.check_leaks(page, f"tools.html ({code})", code), [])
+                for asset in (
+                    "releases/tag/viewer-v0.2.9",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-windows-x64-setup.exe",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-windows-x64.msi",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-windows-x64.exe",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-linux-x86_64.AppImage",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-linux-x86_64.deb",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-macos-arm64.dmg",
+                    "releases/download/viewer-v0.2.9/Laylark-Viewer-0.2.9-macos-x86_64.dmg",
+                    "releases/download/viewer-v0.2.9/SHA256SUMS.txt",
+                    "releases/latest/download/laylark-x86_64-pc-windows-msvc.zip",
+                    "releases/latest/download/laylark-x86_64-unknown-linux-musl.tar.gz",
+                    "releases/latest/download/laylark-aarch64-apple-darwin.tar.gz",
+                    "releases/latest/download/laylark-x86_64-apple-darwin.tar.gz",
+                    "releases/latest/download/SHA256SUMS.txt",
+                ):
+                    self.assertIn(asset, page, msg=f"{code}/tools.html missing {asset}")
+                self.assertIn("Laylark Core 0.2.8", page)
 
 
     def test_homepage_advantage_tabs_and_panels(self):
