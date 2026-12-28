@@ -1,6 +1,6 @@
 //! Exact unit-scale GDS placements. Rows and columns are signed unit vectors.
 use crate::{Error, Result};
-use laylark_gds::real8::Real8;
+use laylark_gds::{ReadPolicy, real8::Real8};
 use laylark_num::Num;
 use laylark_record::Transform;
 
@@ -55,8 +55,11 @@ impl Orientation {
         if t == Transform::default() {
             return Ok(self);
         }
-        let real =
-            |bytes| Real8::from_bytes(bytes).and_then(|r| r.to_num()).map_err(|_| Error::Reduce);
+        let real = |bytes| {
+            Real8::from_bytes_with_policy(bytes, ReadPolicy::TapeoutCompat)
+                .and_then(|r| r.to_num())
+                .map_err(|_| Error::Reduce)
+        };
         if let Some(bits) = t.mag
             && real(bits)? != Num::ONE
         {

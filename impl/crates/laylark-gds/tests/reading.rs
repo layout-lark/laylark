@@ -209,3 +209,189 @@ fn range_offsets_and_logical_strings_are_lossless()
     record_equal!("reader/absolute-offset.bin", &offset.to_le_bytes())?;
     Ok(())
 }
+
+#[test]
+fn tapeout_compat_whitelist_and_strict_rejections() -> Result<()> {
+    use laylark_gds::{
+        CompatWarnings, ReadPolicy,
+        reader::index_library_with_policy,
+        real8::Real8,
+    };
+
+    let text_with_mag = |mag: &[u8], angle: Option<&[u8]>, with_strans: bool| {
+        let mut e = [
+            rec(0x0c, 0, &[]),
+            rec(0x0d, 2, &1u16.to_be_bytes()),
+            rec(0x16, 2, &0u16.to_be_bytes()),
+        ]
+        .concat();
+        if with_strans {
+            e.extend(rec(0x1a, 1, &0u16.to_be_bytes()));
+        }
+        e.extend(rec(0x1b, 5, mag));
+        if let Some(a) = angle {
+            e.extend(rec(0x1c, 5, a));
+        }
+        e.extend(rec(0x10, 3, &[0; 8]));
+        e.extend(rec(0x19, 6, b"L0"));
+        e.extend(rec(0x11, 0, &[]));
+        e
+    };
+    let sref_with = |mag: Option<&[u8]>, angle: Option<&[u8]>| {
+        let mut e = [
+            rec(0x0a, 0, &[]),
+            rec(0x12, 6, b"C\0"),
+            rec(0x1a, 1, &0u16.to_be_bytes()),
+        ]
+        .concat();
+        if let Some(m) = mag {
+            e.extend(rec(0x1b, 5, m));
+        }
+        if let Some(a) = angle {
+            e.extend(rec(0x1c, 5, a));
+        }
+        e.extend(rec(0x10, 3, &[0; 8]));
+        e.extend(rec(0x11, 0, &[]));
+        e
+    };
+    let aref_with = |mag: &[u8]| {
+        [
+            rec(0x0b, 0, &[]),
+            rec(0x12, 6, b"C\0"),
+            rec(0x1a, 1, &0u16.to_be_bytes()),
+            rec(0x1b, 5, mag),
+            rec(0x13, 2, &[0, 1, 0, 1]),
+            rec(0x10, 3, &[0; 24]),
+            rec(0x11, 0, &[]),
+        ]
+        .concat()
+    };
+
+    // Real8 unit checks
+    assert_eq!(
+        Real8::from_bytes_with_policy([0x40, 0, 0, 0, 0, 0, 0, 0], ReadPolicy::TapeoutCompat)?,
+        Real8::ZERO
+    );
+    assert_eq!(
+        Real8::from_bytes_with_policy([0x80, 0, 0, 0, 0, 0, 0, 0], ReadPolicy::TapeoutCompat)?,
+        Real8::ZERO
+    );
+    assert!(matches!(
+        Real8::from_bytes_with_policy([0x40, 0, 0, 0, 0, 0, 0, 0], ReadPolicy::Strict),
+        Err(GdsError::Invalid { code, .. }) if code.id() == "E10-4"
+    ));
+    assert!(matches!(
+        Real8::from_bytes_with_policy([0x41, 0x01, 0, 0, 0, 0, 0, 0], ReadPolicy::TapeoutCompat),
+        Err(GdsError::Invalid { code, .. }) if code.id() == "E10-4"
+    ));
+
+    // Positive TapeoutCompat cases: TEXT MAG=0, TEXT MAG=0x4000..., TEXT MAG=0x8000..., SREF ANGLE=0x4000...
+    let ok_gds = library([
+        structure(b"C\0", Vec::new()),
+        structure(
+            b"T\0",
+            [
+                text_with_mag(&[0x00, 0, 0, 0, 0, 0, 0, 0], None, true),
+                text_with_mag(&[0x40, 0, 0, 0, 0, 0, 0, 0], None, true),
+                text_with_mag(
+                    &[0x80, 0, 0, 0, 0, 0, 0, 0],
+                    Some(&[0x40, 0, 0, 0, 0, 0, 0, 0]),
+                    true,
+                ),
+                sref_with(None, Some(&[0x40, 0, 0, 0, 0, 0, 0, 0])),
+            ]
+            .concat(),
+        ),
+    ]);
+    assert!(index_library(Input::Slice(&ok_gds), LIMITS).is_err(), "Strict default must reject");
+    let (index, warnings) =
+        index_library_with_policy(Input::Slice(&ok_gds), LIMITS, ReadPolicy::TapeoutCompat)?;
+    assert_eq!(index.structures.len(), 2);
+    assert_eq!(
+        warnings,
+        CompatWarnings { non_normalized_zero_real8: 4, zero_text_mag: 3 }
+    );
+
+    // Negative cases: MUST STILL REJECT under TapeoutCompat
+    let rejected_cases: &[(&str, Vec<u8>, &str)] = &[
+        (
+            "SREF MAG=0",
+            library([
+                structure(b"C\0", Vec::new()),
+                structure(b"T\0", sref_with(Some(&[0; 8]), None)),
+            ]),
+            "E10-3",
+        ),
+        (
+            "SREF MAG=0x4000...",
+            library([
+                structure(b"C\0", Vec::new()),
+                structure(b"T\0", sref_with(Some(&[0x40, 0, 0, 0, 0, 0, 0, 0]), None)),
+            ]),
+            "E10-3",
+        ),
+        (
+            "AREF MAG=0",
+            library([structure(b"C\0", Vec::new()), structure(b"T\0", aref_with(&[0; 8]))]),
+            "E10-3",
+        ),
+        (
+            "TEXT negative MAG",
+            library([structure(
+                b"T\0",
+                text_with_mag(&[0xc1, 0x10, 0, 0, 0, 0, 0, 0], None, true),
+            )]),
+            "E10-3",
+        ),
+        (
+            "TEXT non-zero unnormalized MAG",
+            library([structure(
+                b"T\0",
+                text_with_mag(&[0x41, 0x01, 0, 0, 0, 0, 0, 0], None, true),
+            )]),
+            "E10-4",
+        ),
+        (
+            "SREF non-zero unnormalized ANGLE",
+            library([
+                structure(b"C\0", Vec::new()),
+                structure(b"T\0", sref_with(None, Some(&[0x41, 0x01, 0, 0, 0, 0, 0, 0]))),
+            ]),
+            "E10-4",
+        ),
+        (
+            "TEXT MAG without STRANS",
+            library([structure(b"T\0", text_with_mag(&[0; 8], None, false))]),
+            "E10-4",
+        ),
+        (
+            "TEXT MAG bad payload length",
+            library([structure(b"T\0", text_with_mag(&[0; 4], None, true))]),
+            "E10-4",
+        ),
+    ];
+    for (label, gds, expected_code) in rejected_cases {
+        let err = index_library_with_policy(Input::Slice(gds), LIMITS, ReadPolicy::TapeoutCompat)
+            .expect_err(label);
+        assert!(
+            matches!(&err, GdsError::Invalid { code, .. } if code.id() == *expected_code),
+            "{label}: expected {expected_code}, got {err:?}"
+        );
+    }
+
+    // UNITS with non-normalized zero must still reject in TapeoutCompat
+    let mut bad_units = [
+        rec(0, 2, &600i16.to_be_bytes()),
+        rec(1, 2, &[0; 24]),
+        rec(2, 6, b"L\0"),
+        rec(3, 5, &[0x40, 0, 0, 0, 0, 0, 0, 0, 0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b, 0x5a, 0x53]),
+        rec(4, 0, &[]),
+    ]
+    .concat();
+    assert!(
+        index_library_with_policy(Input::Slice(&bad_units), LIMITS, ReadPolicy::TapeoutCompat)
+            .is_err()
+    );
+    bad_units.clear();
+    Ok(())
+}

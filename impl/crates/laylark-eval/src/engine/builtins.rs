@@ -2,12 +2,12 @@ use super::*;
 use crate::Event;
 use laylark_diag::{Context, Diagnostic, OtherCode};
 
-fn named_arg(named: &[(String, Id)], key: &str) -> Option<Id> {
+fn named_arg(named: &[Kw<'_>], key: &str) -> Option<Id> {
     named.iter().find_map(|(k, id)| (k == key).then_some(*id))
 }
 
 // Bind x and an optional second parameter without filling an omitted grid.
-fn numeric_args(args: &[Id], named: &[(String, Id)], second: &str) -> Result<(Id, Option<Id>)> {
+fn numeric_args(args: &[Id], named: &[Kw<'_>], second: &str) -> Result<(Id, Option<Id>)> {
     let mut slots = [None, None];
     if args.len() > 2 || (second.is_empty() && args.len() > 1) {
         return Err(signature());
@@ -59,12 +59,13 @@ fn parse_num(s: &str, bits: u64) -> Result<Num> {
 }
 
 impl Engine<'_, '_> {
-    pub(super) fn builtin(
+    pub(super) fn builtin_mode(
         &mut self,
         name: &str,
         args: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
+        discard: bool,
     ) -> Result<Id> {
         if self.in_data_root
             && !matches!(
@@ -128,7 +129,7 @@ impl Engine<'_, '_> {
                 }
                 "place" | "set_bbox" | "gds_file" | "pin" | "device" | "anchor" | "obstruction"
                 | "texts" | "netlist" | "tech" | "arg_hash" => {
-                    return self.layout_call(name, args, kw, span);
+                    return self.layout_call_mode(name, args, kw, span, discard);
                 }
                 "layer" | "layer_map" | "name_layer" | "box" | "polygon" | "path" | "text"
                 | "region" | "grid_sites" | "encloses" | "boundary_rec" | "path_rec"
@@ -159,7 +160,7 @@ impl Engine<'_, '_> {
                             && name != "place"
                             && !(name == "gds_file"
                                 && matches!(
-                                    k.as_str(),
+                                    k.as_ref(),
                                     "config"
                                         | "root"
                                         | "rename"
@@ -348,10 +349,10 @@ impl Engine<'_, '_> {
             ("isinstance", [v, t]) => {
                 let kind = self.data(*v).kind();
                 Data::Bool(match self.data(*t) {
-                    Data::Builtin(n) if n == "str" => kind == "string",
+                    Data::Builtin(n) if n.as_ref() == "str" => kind == "string",
                     Data::Builtin(n)
                         if matches!(
-                            n.as_str(),
+                            n.as_ref(),
                             "int"
                                 | "num"
                                 | "bool"
@@ -363,7 +364,7 @@ impl Engine<'_, '_> {
                                 | "set"
                         ) =>
                     {
-                        n == kind
+                        n.as_ref() == kind
                     }
                     Data::Class(_) => matches!(self.data(*v), Data::Class(c) if c.mro.contains(t)),
                     _ => return Err(invalid()),
@@ -391,7 +392,7 @@ impl Engine<'_, '_> {
         self.alloc(value)
     }
 
-    fn numeric_builtin(&mut self, name: &str, args: &[Id], kw: &[(String, Id)]) -> Result<Id> {
+    fn numeric_builtin(&mut self, name: &str, args: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
         let second = match name {
             "num" | "name_num" => "",
             "fixed_num_str" => "digits",

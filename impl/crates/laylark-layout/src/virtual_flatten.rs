@@ -94,6 +94,7 @@ pub(crate) struct DonorMeta {
     pub(crate) dbu_bounds: Option<[[i32; 2]; 2]>,
     /// Exact unrounded implicit bbox of this cell (independent of `set_bbox`).
     pub(crate) implicit_bbox: Option<Box2>,
+    pub(crate) implicit_dbu_bbox: Option<[i64; 4]>,
     pub(crate) implicit_unavailable: bool,
     /// Layers containing non-pin text labels (including from sub-references).
     pub(crate) non_pin_text_layers: BTreeSet<Layer>,
@@ -263,10 +264,40 @@ pub(crate) fn union_extent(a: Extent, b: Extent) -> Extent {
     }
 }
 
+pub(crate) fn map_dbu_box_i64(
+    orient: Orient,
+    origin: [i64; 2],
+    array: Option<(u16, u16, [i64; 2], [i64; 2])>,
+    b: [i64; 4],
+) -> Option<[i64; 4]> {
+    let p0 = apply_orient_i64(orient, origin, [b[0], b[1]])?;
+    let p1 = apply_orient_i64(orient, origin, [b[2], b[3]])?;
+    let base = [p0[0].min(p1[0]), p0[1].min(p1[1]), p0[0].max(p1[0]), p0[1].max(p1[1])];
+    let Some((cols, rows, col_step, row_step)) = array else {
+        return Some(base);
+    };
+    let mut out = base;
+    for (i, j) in [(cols - 1, 0), (0, rows - 1), (cols - 1, rows - 1)] {
+        let dx = i64::from(i)
+            .checked_mul(col_step[0])?
+            .checked_add(i64::from(j).checked_mul(row_step[0])?)?;
+        let dy = i64::from(i)
+            .checked_mul(col_step[1])?
+            .checked_add(i64::from(j).checked_mul(row_step[1])?)?;
+        let lo_x = base[0].checked_add(dx)?;
+        let lo_y = base[1].checked_add(dy)?;
+        let hi_x = base[2].checked_add(dx)?;
+        let hi_y = base[3].checked_add(dy)?;
+        out[0] = out[0].min(lo_x);
+        out[1] = out[1].min(lo_y);
+        out[2] = out[2].max(hi_x);
+        out[3] = out[3].max(hi_y);
+    }
+    Some(out)
+}
+
 pub(crate) fn offset_to_dbu(grid: &Grid, p: &Point) -> Option<[i64; 2]> {
-    let x = p.x.div(grid.dbu()).ok()?.to_i64()?;
-    let y = p.y.div(grid.dbu()).ok()?.to_i64()?;
-    Some([x, y])
+    grid.xy_i64(p)
 }
 
 pub(crate) fn dbu_to_transform(grid: &Grid, orient: Orient, offset: [i64; 2]) -> Transform {

@@ -5,17 +5,93 @@ use laylark_syntax::StringPart;
 
 impl Engine<'_, '_> {
     pub(super) fn expr(&mut self, id: ExprId) -> Result<Id> {
+        self.expr_mode(id, false)
+    }
+
+    pub(super) fn expr_discard(&mut self, id: ExprId) -> Result<()> {
+        self.expr_mode(id, true).map(|_| ())
+    }
+
+    fn is_ephemeral_expr(&self, id: ExprId) -> bool {
+        match &self.ast.expression(id).kind {
+            Expr::None
+            | Expr::Bool(_)
+            | Expr::Number(_)
+            | Expr::String(_)
+            | Expr::Bytes(_)
+            | Expr::Name(_) => true,
+            Expr::Group(x) | Expr::Unary(_, x) => self.is_ephemeral_expr(*x),
+            Expr::Binary(op, a, b) => {
+                matches!(*op, "+" | "-" | "*" | "/" | "//")
+                    && self.is_ephemeral_expr(*a)
+                    && self.is_ephemeral_expr(*b)
+            }
+            Expr::Tuple(xs) => xs.iter().all(|&x| self.is_ephemeral_expr(x)),
+            Expr::Call { function, args } => {
+                let func_id = ungroup_id(self.ast, *function);
+                let Expr::Name(n) = &self.ast.expression(func_id).kind else {
+                    return false;
+                };
+                if !matches!(
+                    self.resolution.tree(self.tree).reference(func_id),
+                    Some(Reference::Predeclared(_))
+                ) || n.text(self.cst) != "box"
+                {
+                    return false;
+                }
+                args.iter().all(|a| match a {
+                    Argument::Positional(x) | Argument::Named(_, x) => self.is_ephemeral_expr(*x),
+                    Argument::Star(_) | Argument::DoubleStar(_) => false,
+                })
+            }
+            _ => false,
+        }
+    }
+
+    fn expr_mode(&mut self, id: ExprId, discard: bool) -> Result<Id> {
         let node = self.ast.expression(id);
         let _depth = self.run.budget.enter().map_err(|e| e.at(|| self.location(node.head.span)))?;
         let previous = std::mem::replace(&mut self.current, node.head.span);
         let result = if let Expr::Call { function, args } = &node.kind {
             let callee = self.expr(*function)?;
-            self.call_expr(callee, args, node.head.span)
+            let ephemeral = discard
+                && !self.run.job.recording
+                && self.run.job.query.is_none()
+                && matches!(self.data(callee), Data::Builtin(n) if n.as_ref() == "place")
+                && args.iter().all(|a| match a {
+                    Argument::Positional(x) | Argument::Named(_, x) => self.is_ephemeral_expr(*x),
+                    Argument::Star(_) | Argument::DoubleStar(_) => false,
+                });
+            let (mark, epoch) = if ephemeral {
+                (self.run.objects.len(), self.run.intern_epoch)
+            } else {
+                (0, 0)
+            };
+            let res = self.call_expr_mode(callee, args, node.head.span, discard);
+            if ephemeral
+                && let Ok(ret) = res
+                && self.run.intern_epoch == epoch
+                && ret < mark
+            {
+                self.run.objects.truncate(mark);
+            }
+            res
         } else {
             self.evaluate(id, &node.kind, node.head.span)
         };
         self.current = previous;
         result.map_err(|e| e.at(|| self.location(node.head.span)))
+    }
+
+    fn intern_unit(&mut self, slot: usize, make: impl FnOnce() -> Result<Num>) -> Result<Id> {
+        if let Some(id) = self.run.intern.units[slot] {
+            return Ok(id);
+        }
+        let id = self.alloc(Data::Num(make()?))?;
+        self.run.objects[id].frozen = true;
+        self.run.intern.units[slot] = Some(id);
+        self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
+        Ok(id)
     }
 
     // Both forms evaluate the value before testing the key. Failure at
@@ -54,15 +130,42 @@ impl Engine<'_, '_> {
         let data = match node {
             Expr::Name(name) => {
                 let name = name.text(self.cst);
-                match self.resolution.tree(self.tree).reference(id) {
+                let predeclared_id = match self.resolution.tree(self.tree).reference(id) {
+                    Some(Reference::Local(slot)) if self.tree == TreeId::MODULE => {
+                        debug_assert_eq!(
+                            self.resolution.tree(self.tree).name_scope(id),
+                            Some(self.run.envs[self.env].scope)
+                        );
+                        return self.run.envs[self.env].slots[slot.index()].ok_or_else(|| {
+                            error(codes::E3_2, format!("{name} used before assignment"))
+                        });
+                    }
+                    Some(Reference::Module(slot)) => {
+                        let module_env = self.run.envs[self.env].module_env;
+                        return self.run.envs[module_env].slots[slot.index()].ok_or_else(|| {
+                            error(codes::E3_2, format!("{name} used before assignment"))
+                        });
+                    }
+                    Some(Reference::Captured(cap)) if self.tree == TreeId::MODULE => {
+                        return self.lookup_captured(cap, name);
+                    }
                     Some(Reference::Class(access)) => {
                         if let Some(v) = self.class_local(access, name)? {
                             return Ok(v);
                         }
+                        None
                     }
-                    Some(Reference::Predeclared(_)) => {}
+                    Some(Reference::Predeclared(pid)) => {
+                        if self.tree == TreeId::MODULE
+                            && let Some(cached) =
+                                self.run.predeclared_cache[self.program.module_id][pid.index()]
+                        {
+                            return Ok(cached);
+                        }
+                        Some(pid)
+                    }
                     _ => return self.lookup(id, name),
-                }
+                };
                 if self.in_data_root
                     && !matches!(
                         name,
@@ -111,29 +214,71 @@ impl Engine<'_, '_> {
                         ),
                     ));
                 }
-                match name {
-                    "DBU" | "GRID" if self.run.job.grid.is_some() => Data::Num(self.unit(name)?),
+                let resolved = match name {
+                    "DBU" | "GRID" if self.run.job.grid.is_some() => {
+                        return self.alloc(Data::Num(self.unit(name)?));
+                    }
                     "DBU" | "GRID" => {
                         return Err(error(
                             codes::E3_11,
                             "cannot read DBU/GRID during module loading",
                         ));
                     }
-                    "BaseTech" => return self.base_tech(),
-                    "um" => Data::Num(Num::ONE),
-                    "nm" => Data::Num(Num::ratio(1, 1000)?),
-                    "mm" => Data::Num(Num::from(1000)),
+                    "BaseTech" => self.base_tech()?,
+                    "um" => self.intern_unit(0, || Ok(Num::ONE))?,
+                    "nm" => self.intern_unit(1, || Ok(Num::ratio(1, 1000)?))?,
+                    "mm" => self.intern_unit(2, || Ok(Num::from(1000)))?,
                     "sel" if self.run.job.enabled => return self.domain(Domain::Sel),
                     "sel" => return Err(EvalError::NotImplemented("selection namespace")),
-                    _ if name.starts_with(char::is_uppercase) => Data::Type(name.into()),
-                    _ => Data::Builtin(name.into()),
+                    _ if name.starts_with(char::is_uppercase) => {
+                        if let Some(&cached) = self.run.intern.types.get(name) {
+                            cached
+                        } else {
+                            self.alloc(Data::Type(Arc::from(name)))?
+                        }
+                    }
+                    _ => {
+                        if let Some(&cached) = self.run.intern.builtins.get(name) {
+                            cached
+                        } else {
+                            self.alloc(Data::Builtin(Arc::from(name)))?
+                        }
+                    }
+                };
+                if self.tree == TreeId::MODULE
+                    && let Some(pid) = predeclared_id
+                {
+                    self.run.predeclared_cache[self.program.module_id][pid.index()] =
+                        Some(resolved);
+                    self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
                 }
+                return Ok(resolved);
             }
             Expr::None => Data::None,
             Expr::Bool(b) => Data::Bool(*b),
             Expr::Number(n) => {
+                let cache_slot = if self.tree == TreeId::MODULE {
+                    self.program.lit_slot(self.ast.expression(id).head.first_token)
+                } else {
+                    None
+                };
+                if let Some(slot) = cache_slot
+                    && let Some((is_int, value)) = &self.run.lit_cache[self.program.module_id][slot]
+                {
+                    let data = if *is_int {
+                        Data::Int(value.clone())
+                    } else {
+                        Data::Num(value.clone())
+                    };
+                    return self.alloc(data);
+                }
                 let value = n.value(self.cst, self.run.budget.limits.number_bits)?;
-                if n.is_int_literal(self.cst) { Data::Int(value) } else { Data::Num(value) }
+                let is_int = n.is_int_literal(self.cst);
+                if let Some(slot) = cache_slot {
+                    self.run.lit_cache[self.program.module_id][slot] = Some((is_int, value.clone()));
+                }
+                let data = if is_int { Data::Int(value) } else { Data::Num(value) };
+                return self.alloc(data);
             }
             Expr::String(s) => Data::Str(s.to_string()),
             Expr::Bytes(b) => Data::Bytes(b.to_vec()),
@@ -204,7 +349,7 @@ impl Engine<'_, '_> {
                 }
                 if let Expr::Name(name) = ungroup(self.ast, *base)
                     && matches!(name.text(self.cst), "list" | "tuple" | "dict" | "set")
-                    && matches!(self.data(base_value),Data::Builtin(s) if s==name.text(self.cst))
+                    && matches!(self.data(base_value), Data::Builtin(s) if s.as_ref() == name.text(self.cst))
                 {
                     let t = self.type_expr(id, false, true)?;
                     Data::Constructor(t)

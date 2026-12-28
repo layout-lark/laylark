@@ -892,3 +892,354 @@ waiver("area review",cls="area",params={"target":A,"min_area":4,"max_area":10},r
         error_code(&probe(bad_waiver), "E16-4");
     }
 }
+
+#[test]
+fn pre_template_cache_and_streaming_json_match_uncached_and_dom_bit_for_bit() {
+    let src = r#"
+@cell(name="leaf_{w}_{arg_hash()}", tech=T)
+def Leaf(w):
+    _ = int(num(w))
+    place(box((0, 0), (w, 2)), layer=A)
+    assert_width(A, 1, name="w_leaf")
+
+@cell(name="mid_{n}_{arg_hash()}", tech=T)
+def Mid(n):
+    for i in range(n):
+        place(Leaf(1), x=i * 3, y=0)
+        place(Leaf(2), x=i * 3, y=4)
+
+@cell(name="TOP", tech=T)
+def Top():
+    place(Mid(2), x=0, y=0)
+    place(Mid(2), x=0, y=10)
+    place(Leaf(1), x=20, y=0, cols=2, rows=2, col_step=(4, 0), row_step=(0, 4))
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(Top())
+"#;
+    let cold = job(src, GenerateOptions { cache: false, ..Default::default() }, &[]);
+    let warm = job(src, GenerateOptions { cache: true, ..Default::default() }, &[]);
+    let cold_g = cold.outcome.unwrap();
+    let warm_g = warm.outcome.unwrap();
+    assert!(warm_g.cache_hits >= 4, "expected pre-template hits, got {}", warm_g.cache_hits);
+    assert_eq!(cold_g.gds, warm_g.gds);
+    assert_eq!(cold_g.gds_md5, warm_g.gds_md5);
+    assert_eq!(cold_g.evaluation.warnings.len(), warm_g.evaluation.warnings.len());
+    assert_eq!(cold_g.evaluation.events, warm_g.evaluation.events);
+    assert_eq!(cold_g.evaluation.usage.steps, warm_g.evaluation.usage.steps);
+
+    let cold_m = cold.manifest.unwrap();
+    let warm_m = warm.manifest.unwrap();
+    assert_eq!(cold_m.encode(), warm_m.encode());
+    assert_eq!(cold_m.md5().unwrap(), warm_m.md5().unwrap());
+    // Prove streaming canonical bytes match full schema decode + DOM re-encoding identically.
+    let decoded_m = StructureManifest::decode(&warm_m.encode(), Default::default()).unwrap();
+    assert_eq!(decoded_m.encode(), warm_m.encode());
+    assert_eq!(decoded_m.md5().unwrap(), warm_m.md5().unwrap());
+    let roundtrip_m =
+        StructureManifest::from_fields(warm_m.clone().into_fields(), Default::default()).unwrap();
+    assert_eq!(roundtrip_m.encode(), warm_m.encode());
+
+    let cold_e = cold.evidence.unwrap();
+    let warm_e = warm.evidence.unwrap();
+    assert_eq!(cold_e.encode(), warm_e.encode());
+    assert_eq!(cold_e.md5().unwrap(), warm_e.md5().unwrap());
+    let decoded_e = CheckEvidence::decode(&warm_e.encode(), Default::default()).unwrap();
+    assert_eq!(decoded_e.encode(), warm_e.encode());
+    assert_eq!(decoded_e.md5().unwrap(), warm_e.md5().unwrap());
+    let roundtrip_e =
+        CheckEvidence::from_fields(warm_e.clone().into_fields(), Default::default()).unwrap();
+    assert_eq!(roundtrip_e.encode(), warm_e.encode());
+
+    assert_eq!(cold.report.encode(), warm.report.encode());
+}
+
+#[test]
+fn artifact_mask_gds_only_and_evidence_only_preserve_exact_bytes() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let src = format!(
+        "{HEAD}@cell(name='C_{{arg_hash()}}',tech=T)\ndef C(w):\n    place(box((0,0),(w,1)),layer=A)\n@cell(name='TOP',tech=T)\ndef TOP():\n    for i in range(4):\n        place(C(1),x=i*2,y=0)\n@entry(tech=T,dbu=nm,grid=nm)\ndef main():\n    place(TOP())\n"
+    );
+    host.insert_file(&VPath::new(root, "top.lyk").unwrap(), src).unwrap();
+    let cfg_json = br#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"workspace":{"path":"."}},"entry_root":"workspace","entry_file":"top.lyk"}"#;
+    let resolve = |_: &str| Some(VPath::root_dir(root));
+
+    let mut full_gds = Vec::new();
+    let full = laylark_eval::deliver_config_to_with_options(
+        &host,
+        cfg_json,
+        &resolve,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::ALL,
+            skip_placements: false,
+        },
+        Some(&mut full_gds),
+    )
+    .unwrap();
+    let full_out = full.outcome.unwrap();
+    assert!(!full_out.placements.is_empty());
+    assert!(full.manifest.is_some());
+    assert!(full.evidence.is_some());
+    assert!(full.report.is_some());
+
+    let mut gds_only_buf = Vec::new();
+    let gds_only = laylark_eval::deliver_config_to_with_options(
+        &host,
+        cfg_json,
+        &resolve,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        Some(&mut gds_only_buf),
+    )
+    .unwrap();
+    let gds_only_out = gds_only.outcome.unwrap();
+    assert_eq!(gds_only_buf, full_gds);
+    assert_eq!(gds_only_out.gds_md5, full_out.gds_md5);
+    assert!(gds_only_out.placements.is_empty());
+    assert!(gds_only.manifest.is_none());
+    assert!(gds_only.evidence.is_none());
+    assert!(gds_only.report.is_none());
+
+    let mut ev_only_buf = Vec::new();
+    let ev_only = laylark_eval::deliver_config_to_with_options(
+        &host,
+        cfg_json,
+        &resolve,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::EVIDENCE_ONLY,
+            skip_placements: true,
+        },
+        Some(&mut ev_only_buf),
+    )
+    .unwrap();
+    let ev_only_out = ev_only.outcome.unwrap();
+    assert_eq!(ev_only_buf, full_gds);
+    assert_eq!(ev_only_out.gds_md5, full_out.gds_md5);
+    assert!(ev_only.manifest.is_none());
+    assert!(ev_only.report.is_none());
+    assert_eq!(ev_only.evidence.unwrap().encode(), full.evidence.unwrap().encode());
+}
+
+#[test]
+fn cached_trial_does_not_shift_conflict_diagnostic_site() {
+    for src in [
+        // Second placed cell `b = S(2)` hits cache populated by unplaced `trial = S(2)`.
+        r#"
+@cell(name="S", tech=T)
+def S(v):
+    place(box((0, 0), (v, 1)), layer=A)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    trial = S(2)
+    a = S(1)
+    b = S(2)
+    place(a)
+    place(b)
+"#,
+        // First placed cell `a = S(1)` hits cache populated by unplaced `trial = S(1)`.
+        r#"
+@cell(name="S", tech=T)
+def S(v):
+    place(box((0, 0), (v, 1)), layer=A)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    trial = S(1)
+    a = S(1)
+    b = S(2)
+    place(a)
+    place(b)
+"#,
+    ] {
+        let cold = job(src, GenerateOptions { cache: false, ..Default::default() }, &[]);
+        let warm = job(src, GenerateOptions { cache: true, ..Default::default() }, &[]);
+        let Err(EvalError::Diagnostic(cold_diag)) = &cold.outcome else {
+            panic!("expected E11-1 in cold run");
+        };
+        let Err(EvalError::Diagnostic(warm_diag)) = &warm.outcome else {
+            panic!("expected E11-1 in warm run");
+        };
+        assert_eq!(cold_diag.code.as_str(), "E11-1");
+        assert_eq!(warm_diag.code.as_str(), "E11-1");
+        assert_eq!(warm_diag.loc, cold_diag.loc, "E11-1 primary location must match cold run");
+        assert_eq!(
+            warm_diag.related, cold_diag.related,
+            "E11-1 related locations must match cold run"
+        );
+        assert_eq!(warm_diag.context, cold_diag.context, "E11-1 context must match cold run");
+        assert_eq!(warm.report.encode(), cold.report.encode());
+    }
+}
+
+#[test]
+fn bounded_memory_spilled_plain_array_matches_in_memory_gds_md5() {
+    // 25k unmasked plain boxes on B (fast PlainBoxRun + ~1.5 MB GDS exceeding 1 MiB spill threshold)
+    // plus masked & net-tagged boxes on A to test both paths under real disk spilling.
+    let src = format!(
+        r#"{HEAD}
+@cell(name="BIG", tech=T)
+def Big():
+    for i in range(25000):
+        x = i * 2
+        place(box((x, 0), (x + 1, 1)), layer=B)
+    place(box((0, 10), (4, 12)), layer=A, net="VDD")
+    place(box((2, 10), (4, 12)), layer=A.neg)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(Big())
+"#
+    );
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    host.insert_file(&VPath::new(root, "top.lyk").unwrap(), src).unwrap();
+    let cfg_json = br#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"workspace":{"path":"."}},"entry_root":"workspace","entry_file":"top.lyk"}"#;
+    let resolve = |_: &str| Some(VPath::root_dir(root));
+
+    let mut mem_gds = Vec::new();
+    let mem = laylark_eval::deliver_config_to_with_options(
+        &host,
+        cfg_json,
+        &resolve,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: false,
+        },
+        Some(&mut mem_gds),
+    )
+    .unwrap();
+    let mem_out = mem.outcome.unwrap();
+    assert_eq!(mem_out.placements.len(), 1);
+    assert_eq!(mem_out.placements[0].len(), 25_002);
+
+    // First verify that the 64 KiB threshold genuinely forces disk spilling by capping
+    // max_disk_bytes below the spilled page footprint and asserting limit:spill_disk.
+    let tiny_disk = laylark_eval::SpillConfig {
+        memory_threshold_bytes: 64 << 10,
+        chunk_bytes: 64 << 10,
+        max_disk_bytes: 1 << 10,
+        ..Default::default()
+    };
+    let mut abort_gds = Vec::new();
+    let spill_abort = laylark_eval::deliver_config_spilled_to_with_options(
+        &host,
+        cfg_json,
+        &resolve,
+        tiny_disk,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: false,
+        },
+        Some(&mut abort_gds),
+    )
+    .unwrap();
+    assert!(
+        matches!(spill_abort.outcome, Err(EvalError::Diagnostic(ref d)) if d.code.as_str() == "limit:spill_disk"),
+        "expected limit:spill_disk to confirm real disk spilling occurred, got {:?}",
+        spill_abort.outcome.as_ref().err()
+    );
+
+    let spill = laylark_eval::SpillConfig {
+        memory_threshold_bytes: 64 << 10,
+        chunk_bytes: 64 << 10,
+        ..Default::default()
+    };
+    let mut spilled_gds = Vec::new();
+    let spilled = laylark_eval::deliver_config_spilled_to_with_options(
+        &host,
+        cfg_json,
+        &resolve,
+        spill,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: false,
+        },
+        Some(&mut spilled_gds),
+    )
+    .unwrap();
+    let spilled_out = spilled.outcome.unwrap();
+    assert_eq!(spilled_out.gds_md5, mem_out.gds_md5, "spilled GDS MD5 must match in-memory run");
+    assert_eq!(spilled_gds, mem_gds, "spilled GDS bytes must match in-memory run bit-for-bit");
+    assert_eq!(spilled_out.placements, mem_out.placements);
+}
+
+#[test]
+fn artifact_mask_report_on_error_emits_valid_report() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let fail_path = VPath::new(root, "fail.lyk").unwrap();
+    host.insert_file(
+        &fail_path,
+        format!(
+            "{HEAD}@cell(name='C',tech=T)\ndef C():\n    x = 1 / 0\n    place(box((0,0),(1,1)),layer=A)\n@entry(tech=T,dbu=nm,grid=nm)\ndef main():\n    place(C())\n"
+        ),
+    )
+    .unwrap();
+    let ok_path = VPath::new(root, "ok.lyk").unwrap();
+    host.insert_file(
+        &ok_path,
+        format!(
+            "{HEAD}@cell(name='C',tech=T)\ndef C():\n    place(box((0,0),(1,1)),layer=A)\n@entry(tech=T,dbu=nm,grid=nm)\ndef main():\n    place(C())\n"
+        ),
+    )
+    .unwrap();
+    let opts = laylark_eval::DeliveryOptions {
+        cache: true,
+        artifacts: laylark_eval::ArtifactMask::REPORT_ON_ERROR,
+        skip_placements: false,
+    };
+
+    // Typed entry on failure must produce a valid E.4 report (not EvalError::Internal).
+    let fail_cfg = Config::new(fail_path);
+    let mut sink = std::io::sink();
+    let delivered = laylark_eval::deliver_to_with_options(
+        &host,
+        &fail_cfg,
+        &GenerateOptions::default(),
+        opts,
+        &mut sink,
+    )
+    .unwrap();
+    assert!(matches!(delivered.outcome, Err(EvalError::Diagnostic(_))));
+    assert!(delivered.manifest.is_none());
+    assert!(delivered.evidence.is_none());
+    let report = delivered.report.expect("REPORT_ON_ERROR must emit EvalReport on error");
+    assert_eq!(report.fields()["status"].as_str(), Some("error"));
+    assert_eq!(report.fields()["completed"], Value::Bool(false));
+    assert!(!report.fields()["diagnostics"].as_array().unwrap().is_empty());
+
+    // Configured entry on failure must also produce a valid E.4 report.
+    let cfg_json = br#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"workspace":{"path":"."}},"entry_root":"workspace","entry_file":"fail.lyk"}"#;
+    let resolve = |_: &str| Some(VPath::root_dir(root));
+    let cfg_delivered =
+        laylark_eval::deliver_config_to_with_options(&host, cfg_json, &resolve, opts, None)
+            .unwrap();
+    assert!(matches!(cfg_delivered.outcome, Err(EvalError::Diagnostic(_))));
+    let cfg_report = cfg_delivered.report.expect("configured REPORT_ON_ERROR report");
+    assert_eq!(cfg_report.fields()["status"].as_str(), Some("error"));
+
+    // Succeeding run with REPORT_ON_ERROR skips all JSON artifacts.
+    let ok_delivered = laylark_eval::deliver_to_with_options(
+        &host,
+        &Config::new(ok_path),
+        &GenerateOptions::default(),
+        opts,
+        &mut sink,
+    )
+    .unwrap();
+    assert!(ok_delivered.outcome.is_ok());
+    assert!(ok_delivered.manifest.is_none());
+    assert!(ok_delivered.evidence.is_none());
+    assert!(ok_delivered.report.is_none());
+}

@@ -231,7 +231,7 @@ pub(super) fn draw(
         bands.emit(out, p, v, i);
     }
     out.push_str("</g>\n");
-    let required = overlay::finish(&mut svg, v, o, s, g, used)?;
+    let required = overlay::finish(&mut svg, v, o, s, g, &[], used)?;
     svg.0.push_str("</g></svg>\n");
     Ok((svg.0.into_bytes(), required))
 }

@@ -377,16 +377,21 @@ The owner polls every 500 ms between requests. It retains each source's
 logical and canonical disk spellings to match deletion notifications
 through junctions or case aliases. Changes to the document,
 loaded sources, external GDS, netlists, include files, physical identities
-or prior resolution answers trigger one full reload. E.5 uses W15
-`deliver_config` for validation and the typed `record` API for the sidecar.
-The resolver authorizes directories when W15 requests them, including
-netlist roots at step 6. Missing or denied directories and malformed
-documents retain W15 diagnostic codes through `EvaluationFailure`.
-The E.5 projection uses the I-05 limits of 96 levels and 2,000,000
-values within the native 4 MiB input cap. It preserves number spellings
-for W15's integer checks. The sidecar and HTTP codecs keep their own
+or prior resolution answers trigger one full reload. E.5 and WorkspaceEnvelope
+use single-pass `record_config_spilled_light` (`ArtifactMask::GDS_ONLY`,
+`skip_placements: true`), and loose `.lyk` uses `record_spilled_light`, so open
+and hot reload produce the GDS, binary sidecar, and compact `RecordingMeta`
+with zero E.2/E.3/E.4 JSON construction. The resolver authorizes directories
+when W15 requests them, including netlist roots at step 6. Missing or denied
+directories and malformed documents retain W15 diagnostic codes through
+`EvaluationFailure`. The E.5 projection uses the I-05 limits of 96 levels and
+2,000,000 values within the native 4 MiB input cap. It preserves number
+spellings for W15's integer checks. The sidecar and HTTP codecs keep their own
 64-level limit.
-Both passes share captured inputs and must produce the same GDS. Replay
-has no disk access. Each snapshot allows 256 MiB of captured files and
-100000 directory entries and identity comparisons. W15 evaluation and
-recording are separate from the engine budget.
+Full `manifest`, `evidence`, and `report` JSON documents are lazily
+materialized and cached once per `Snapshot` against frozen captured inputs on
+the first `/manifest`, `/evidence`, `/report`, or `/check` request, rejecting
+any GDS MD5/length or evidence digest drift with HTTP `409`. Replay has no disk
+access. Each snapshot allows 256 MiB of captured files and 100000 directory
+entries and identity comparisons. W15 evaluation and recording are separate
+from the engine budget.

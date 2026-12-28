@@ -284,9 +284,8 @@ impl Engine<'_, '_> {
             };
             self.run.objects[copy].data = data;
         }
-        for (n, id) in params {
+        for (_, id) in params {
             *id = memo[id];
-            self.run.envs[self.env].slots.insert(n.clone(), *id);
         }
         Ok(net_views)
     }

@@ -1,7 +1,7 @@
 use laylark_diag::codes;
 
 use crate::{
-    GdsError, Result,
+    CompatWarnings, GdsError, ReadPolicy, Result,
     error::invalid,
     real8::Real8,
     record::{Record, RecordKind},
@@ -43,6 +43,17 @@ fn bits(record: Record<'_>, mask: u16) -> Result<()> {
 }
 
 pub(super) fn validate(record: Record<'_>, kind: RecordKind) -> Result<()> {
+    let mut warnings = CompatWarnings::default();
+    validate_with_policy(record, kind, None, ReadPolicy::Strict, &mut warnings)
+}
+
+pub(super) fn validate_with_policy(
+    record: Record<'_>,
+    kind: RecordKind,
+    element_kind: Option<RecordKind>,
+    policy: ReadPolicy,
+    warnings: &mut CompatWarnings,
+) -> Result<()> {
     use RecordKind::*;
     match kind {
         Header if !matches!(short(record)?, 3..=5 | 600) => {
@@ -102,13 +113,21 @@ pub(super) fn validate(record: Record<'_>, kind: RecordKind) -> Result<()> {
         Presentation => bits(record, 0x003f),
         Transform => bits(record, 0x8006),
         Angle | Magnification => {
-            let value = Real8::from_bytes(fixed(record)?).map_err(|err| err.at(record.offset()))?;
+            let value = Real8::from_bytes_with_warnings(fixed(record)?, policy, warnings)
+                .map_err(|err| err.at(record.offset()))?;
             if kind == Magnification && !value.is_positive() {
-                return Err(GdsError::invalid(
-                    codes::E10_3,
-                    record.offset(),
-                    "MAG must be positive",
-                ));
+                if value == Real8::ZERO
+                    && policy == ReadPolicy::TapeoutCompat
+                    && element_kind == Some(Text)
+                {
+                    warnings.zero_text_mag = warnings.zero_text_mag.saturating_add(1);
+                } else {
+                    return Err(GdsError::invalid(
+                        codes::E10_3,
+                        record.offset(),
+                        "MAG must be positive",
+                    ));
+                }
             }
             Ok(())
         }

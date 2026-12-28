@@ -1,20 +1,17 @@
 //! Shared OS-free RGBA contract and Mode A direct layer-bitmap kernel.
 //! Patch rows and rects are y-up and relative to the immutable anchor.
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
-)]
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
 use crate::{
     ALL_PLANES, Budget, ElementFilter, Error, Layer, Raster, Result, Shape, Spec, Tile,
-    engine::{LocalPage, Orientation, Page, Part, paint_filtered},
+    engine::{LocalPage, Orientation, Page, Part, SizeFilter, paint_filtered},
     planner::{
         CellInfo, Disk, Layout, Stats, Template, collapse_frame_array, is_standalone_gds, skip_px,
     },
     project,
     rgba::{
-        CellFrameStyle, Pixel, ResolvedPass, StyleSnapshot, background, compose, padded_width,
+        CellFrameStyle, Pixel, ResolvedPass, StyleSnapshot, background, compose_ink, padded_width,
+        tile_has_ink,
     },
 };
 use laylark_record::{
@@ -33,7 +30,10 @@ use std::{
     collections::BTreeSet,
     io,
     ops::Range,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub const SCRATCH: u64 = 24 << 20;
@@ -68,6 +68,13 @@ pub struct RgbaRenderRequest {
     pub precision_px: u8,
     pub stage: RgbaStage,
     pub engine_mode: EngineMode,
+    /// Strict exact-coverage contract (used by headless CLI `laylark render`):
+    /// enforces `precision_px == 0`, disables `subpixel_limit` folding, and propagates
+    /// `Reduce`/`Capacity`/`Unsupported` as hard errors instead of silent layer drops.
+    pub exact_strict: bool,
+    /// Optional explicit projection viewport (e.g. half-DBU center and non-centered
+    /// device box from `laylark-render`). When `None`, derived from `anchor_dbu`/`dbu_per_px`.
+    pub viewport_override: Option<Viewport>,
     pub object_filter: ObjectFilter,
     pub style: StyleSnapshot,
 }
@@ -90,6 +97,8 @@ pub struct RgbaStreamSummary {
     pub cancelled: bool,
     pub unsupported: bool,
     pub degraded_layers: BTreeSet<Layer>,
+    /// Physical layers that actually produced visible ink in the output surface.
+    pub drawn_layers: BTreeSet<Layer>,
     pub active_engine: &'static str,
     pub mask_cache_bytes: u64,
     pub folded_count: u64,
@@ -158,18 +167,14 @@ impl RgbaRenderRequest {
         self.object_filter.normalize_for_standalone_gds(is_standalone_gds(graph))
     }
 
-    pub fn pass_active(
-        pass: &ResolvedPass,
-        filter: ObjectFilter,
-        draw_text_origins: bool,
-    ) -> bool {
+    pub fn pass_active(pass: &ResolvedPass, filter: ObjectFilter, draw_text_origins: bool) -> bool {
         if pass.layers.is_empty() {
             return false;
         }
         let allow_shapes = filter.shapes || filter.pins;
         let allow_text = filter.text && draw_text_origins;
-        let has_shapes = allow_shapes
-            && (pass.fill.is_some() || pass.frame.is_some() || pass.cross.is_some());
+        let has_shapes =
+            allow_shapes && (pass.fill.is_some() || pass.frame.is_some() || pass.cross.is_some());
         has_shapes || (allow_text && pass.text.is_some())
     }
 
@@ -213,6 +218,9 @@ impl RgbaRenderRequest {
     }
 
     pub fn viewport(&self) -> Viewport {
+        if let Some(vp) = self.viewport_override {
+            return vp;
+        }
         Viewport {
             grid: Grid {
                 center: self.anchor_dbu.map(|num| Ratio { num, den: 1 }),
@@ -231,7 +239,8 @@ impl RgbaRenderRequest {
     pub fn dimensions(&self) -> io::Result<[usize; 2]> {
         let [x, y, r, t] = self.rect_rel_px;
         let size = [r.saturating_sub(x), t.saturating_sub(y)];
-        if !matches!(self.precision_px, 0 | 1 | 2 | 16 | 64 | 254)
+        if (self.exact_strict && self.precision_px != 0)
+            || !matches!(self.precision_px, 0 | 1 | 2 | 16 | 64 | 254)
             || !(1..=32).contains(&self.ks)
             || self.dbu_per_px.num <= 0
             || self.dbu_per_px.den == 0
@@ -246,13 +255,15 @@ impl RgbaRenderRequest {
     }
 }
 
+type LeafSlot = Option<(Hash, u32, Option<Arc<LocalPage>>)>;
+
 /// Request-local direct-mapped cache. A small decoded leaf can be instanced
 /// millions of times. The larger mixed-page table is capped independently of its slot count.
 #[derive(Default)]
 pub struct Leaves {
     capacity: usize,
     bytes: usize,
-    slots: Vec<Option<(Hash, u32, Option<LocalPage>)>>,
+    slots: Vec<LeafSlot>,
 }
 
 impl Leaves {
@@ -269,8 +280,8 @@ impl Leaves {
         if self.slots[slot].as_ref().is_some_and(|v| (v.0, v.1) == (p.segment, p.page)) {
             return;
         }
-        let leaf = LocalPage::mixed(budget, p, store).ok();
-        let bytes = |l: &Option<LocalPage>| l.as_ref().map_or(0, LocalPage::allocated_bytes);
+        let leaf = LocalPage::mixed(budget, p, store).ok().map(Arc::new);
+        let bytes = |l: &Option<Arc<LocalPage>>| l.as_ref().map_or(0, |v| v.allocated_bytes());
         if let Some((_, _, old)) = self.slots[slot].take() {
             self.bytes -= bytes(&old);
         }
@@ -283,13 +294,14 @@ impl Leaves {
     }
 
     fn slot(&self, p: Page) -> usize {
-        let h = u32::from_le_bytes([p.segment.0[0], p.segment.0[1], p.segment.0[2], p.segment.0[3]]);
+        let h =
+            u32::from_le_bytes([p.segment.0[0], p.segment.0[1], p.segment.0[2], p.segment.0[3]]);
         (h.wrapping_mul(31).wrapping_add(p.page) as usize) % self.slots.len()
     }
 
-    pub fn get(&self, p: Page) -> Option<&LocalPage> {
+    pub fn get(&self, p: Page) -> Option<Arc<LocalPage>> {
         let (seg, page, leaf) = self.slots[self.slot(p)].as_ref()?;
-        if (p.segment, p.page) == (*seg, *page) { leaf.as_ref() } else { None }
+        if (p.segment, p.page) == (*seg, *page) { leaf.as_ref().map(Arc::clone) } else { None }
     }
 
     pub fn prepare(
@@ -310,7 +322,7 @@ impl Leaves {
         };
         if entry.element_count <= 32 && entry.byte_length <= 4096 {
             self.slots[slot] =
-                Some((p.segment, p.page, LocalPage::prepare(budget, p, store).ok()));
+                Some((p.segment, p.page, LocalPage::prepare(budget, p, store).ok().map(Arc::new)));
         }
     }
 }
@@ -452,8 +464,27 @@ impl DirectPass<'_> {
         band: usize,
         bits: u128,
         chunk_done: &mut dyn FnMut(),
-        [x, y, r, t]: [i32; 4],
+        rect: [i32; 4],
     ) -> Result<(Option<Tile<'b>>, u64)> {
+        let (tile, folded, _) =
+            self.mask_with_layers(src, q, budget, band, bits, chunk_done, rect)?;
+        Ok((tile, folded))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "shared direct pass mask entry with active layers"
+    )]
+    pub fn mask_with_layers<'b, S: LayerSource>(
+        &self,
+        src: &S,
+        q: &RgbaRenderRequest,
+        budget: &'b Budget<'b>,
+        band: usize,
+        bits: u128,
+        chunk_done: &mut dyn FnMut(),
+        [x, y, r, t]: [i32; 4],
+    ) -> Result<(Option<Tile<'b>>, u64, Vec<Layer>)> {
         let halo = i32::from(self.halo);
         let origin = [x - halo, y - halo];
         let covered_box =
@@ -463,7 +494,15 @@ impl DirectPass<'_> {
         let mut view = src.view();
         view.grid.cross_width = self.stroke;
         let mut raster = None;
+        let mut combined: Option<Tile<'b>> = None;
         let mut folded = 0;
+        let mut active_layers = Vec::new();
+        // Split per-layer ink accounting for multi-layer passes in headless CLI renders
+        // (`exact_strict` or explicit `viewport_override`) so halo-only or folded-away
+        // layers are never falsely reported into `drawn_layers` / `--legend`, while
+        // keeping single-layer passes and interactive viewers on the zero-overhead path.
+        let split_ink_check =
+            (q.exact_strict || q.viewport_override.is_some()) && self.layers.len() > 1;
         let eff_filter = q.effective_filter(scene.graph);
         let ef = ElementFilter {
             shapes: eff_filter.shapes,
@@ -472,12 +511,6 @@ impl DirectPass<'_> {
         };
         let need_prov = ef.needs_provenance() && !scene.index.provenance.is_empty();
         let use_leaves = !need_prov;
-        let limits = Limits {
-            unit_scale: true,
-            frame_bytes: 65536,
-            path_scratch: 1 << 20,
-            work: PAGE_WORK,
-        };
         for &(layer, bands) in &self.layers {
             check_cancel(cancel)?;
             if bands & bits == 0 {
@@ -499,87 +532,152 @@ impl DirectPass<'_> {
                 },
             };
             let mut leaves = Leaves::new();
-            folded += src.with_layer_workers(band, layer, q.attempt, budget, |planner, pages| {
-                let layout = Layout {
-                    graph: scene.graph,
-                    index: scene.index,
-                    cells: scene.cells,
-                    stats: scene.stats,
-                    store: planner,
-                    disk: planner.disk(),
-                    sidecar: scene.sidecar,
-                };
-                layout.stream(
-                    begin,
-                    view,
-                    budget,
-                    cancel,
-                    q.precision_px,
-                    q.root,
-                    q.max_depth,
-                    eff_filter,
-                    chunk_done,
-                    &mut |part| {
-                        pages.check_cancel()?;
-                        let target = match &mut raster {
-                            Some(mask) => mask,
-                            None => {
-                                let mut fresh = Raster::new(
-                                    budget,
-                                    Spec {
-                                        revision: begin.key.stamp.revision,
-                                        view: begin.key.stamp.view,
-                                        layer,
-                                        group: 0,
-                                        origin,
-                                        width: padded_width((r - x) as u16, self.halo)?,
-                                        height: (t - y) as u16 + 2 * self.halo,
-                                        step: 1,
-                                        planes: ALL_PLANES,
-                                        k: self.stroke,
-                                        cross_width: self.stroke,
-                                    },
-                                    // A taller traversal replaces multiple independent
-                                    // 64-row work accounts, not their aggregate cap.
-                                    5_000_000_000 * (t - y).unsigned_abs().div_ceil(64) as u64,
-                                )?;
-                                fresh.set_subpixel_limit(2 * u64::from(q.ks));
-                                fresh.set_element_filter(ef);
-                                raster.insert(fresh)
-                            }
-                        };
-                        pages.clear_active();
-                        if let Part::Page(p) = part {
-                            if use_leaves
-                                && let Some(local) = leaves.get(p)
-                            {
-                                return local.paint(target, view, p, layer);
-                            }
-                            // The streaming decoder requests external blobs on demand.
-                            // Avoid decoding and verifying the page twice per instance.
-                            pages.load_page(p, need_prov)?;
-                            if use_leaves && q.skip() == 0 {
-                                leaves.prepare(p, budget, pages, planner);
-                            }
-                            if use_leaves
-                                && let Some(local) = leaves.get(p)
-                            {
-                                return local.paint(target, view, p, layer);
-                            }
-                        }
-                        loop {
+            let mut touched = false;
+            let mut layer_raster = None;
+            folded +=
+                src.with_layer_workers(band, layer, q.attempt, budget, |planner, pages| {
+                    let layout = Layout {
+                        graph: scene.graph,
+                        index: scene.index,
+                        cells: scene.cells,
+                        stats: scene.stats,
+                        store: planner,
+                        disk: planner.disk(),
+                        sidecar: scene.sidecar,
+                    };
+                    layout.stream(
+                        begin,
+                        view,
+                        budget,
+                        cancel,
+                        q.precision_px,
+                        q.root,
+                        q.max_depth,
+                        eff_filter,
+                        chunk_done,
+                        &mut |part| {
                             pages.check_cancel()?;
-                            match paint_filtered(target, layer, view, part, pages, limits, q.skip())
-                            {
-                                Err(Error::MissingBlob(h)) if pages.supply_blob(h)? => {}
-                                result => return result,
+                            touched = true;
+                            let slot =
+                                if split_ink_check { &mut layer_raster } else { &mut raster };
+                            let target = match slot {
+                                Some(mask) => mask,
+                                None => {
+                                    let work_limit = if q.exact_strict {
+                                        u64::MAX / 4
+                                    } else {
+                                        // A taller traversal replaces multiple independent
+                                        // 64-row work accounts, not their aggregate cap.
+                                        5_000_000_000 * (t - y).unsigned_abs().div_ceil(64) as u64
+                                    };
+                                    let mut fresh = Raster::new(
+                                        budget,
+                                        Spec {
+                                            revision: begin.key.stamp.revision,
+                                            view: begin.key.stamp.view,
+                                            layer,
+                                            group: 0,
+                                            origin,
+                                            width: padded_width((r - x) as u16, self.halo)?,
+                                            height: (t - y) as u16 + 2 * self.halo,
+                                            step: 1,
+                                            planes: ALL_PLANES,
+                                            k: self.stroke,
+                                            cross_width: self.stroke,
+                                        },
+                                        work_limit,
+                                    )?;
+                                    if !q.exact_strict {
+                                        fresh.set_subpixel_limit(2 * u64::from(q.ks));
+                                    }
+                                    fresh.set_element_filter(ef);
+                                    slot.insert(fresh)
+                                }
+                            };
+                            pages.clear_active();
+                            if let Part::Page(p) = part {
+                                if use_leaves && let Some(local) = leaves.get(p) {
+                                    return local.paint_filtered(
+                                        target,
+                                        view,
+                                        p,
+                                        layer,
+                                        &mut SizeFilter::new(q.skip()),
+                                    );
+                                }
+                                // The streaming decoder requests external blobs on demand.
+                                // Avoid decoding and verifying the page twice per instance.
+                                pages.load_page(p, need_prov)?;
+                                if use_leaves {
+                                    leaves.prepare(p, budget, pages, planner);
+                                }
+                                if use_leaves && let Some(local) = leaves.get(p) {
+                                    return local.paint_filtered(
+                                        target,
+                                        view,
+                                        p,
+                                        layer,
+                                        &mut SizeFilter::new(q.skip()),
+                                    );
+                                }
                             }
-                        }
-                    },
-                )
-            })?;
+                            // Cap single-page decode work strictly below the remaining band work so
+                            // `decode_page`'s upfront reservation never underflows after `Raster::allocate`.
+                            let page_work = if q.exact_strict {
+                                (target.tile.work / 2).min(1u64 << 40)
+                            } else {
+                                PAGE_WORK
+                            };
+                            let limits = Limits {
+                                unit_scale: true,
+                                frame_bytes: 65536,
+                                path_scratch: 1 << 20,
+                                work: page_work,
+                            };
+                            loop {
+                                pages.check_cancel()?;
+                                match paint_filtered(
+                                    target,
+                                    layer,
+                                    view,
+                                    part,
+                                    pages,
+                                    limits,
+                                    q.skip(),
+                                ) {
+                                    Err(Error::MissingBlob(h)) if pages.supply_blob(h)? => {}
+                                    result => return result,
+                                }
+                            }
+                        },
+                    )
+                })?;
+            if split_ink_check {
+                if let Some(tile) = layer_raster.map(Raster::finish).transpose()? {
+                    if tile_has_ink(
+                        &tile,
+                        self.style,
+                        &q.style,
+                        q.anchor_world_px,
+                        q.ks,
+                        self.halo,
+                        (r - x) as usize,
+                        cancel,
+                    )? {
+                        active_layers.push(layer);
+                    }
+                    match &mut combined {
+                        Some(acc) => acc.union_from(tile),
+                        None => combined = Some(tile),
+                    }
+                }
+            } else if touched {
+                active_layers.push(layer);
+            }
         }
-        Ok((raster.map(Raster::finish).transpose()?, folded))
+        let tile =
+            if split_ink_check { combined } else { raster.map(Raster::finish).transpose()? };
+        Ok((tile, folded, active_layers))
     }
 }
 
@@ -865,8 +963,7 @@ pub fn rasterize_cell_frames<'b, S: LayerSource>(
                     for (i, step) in steps.iter_mut().enumerate() {
                         let n = i64::from(dims[i]);
                         for (axis, v) in step.iter_mut().enumerate() {
-                            let span =
-                                i64::from(raw.points[i + 1][axis]) - i64::from(origin[axis]);
+                            let span = i64::from(raw.points[i + 1][axis]) - i64::from(origin[axis]);
                             if n == 0 || span % n != 0 {
                                 return Err(Error::Unsupported {
                                     ordinal: 0,
@@ -910,7 +1007,8 @@ pub fn rasterize_cell_frames<'b, S: LayerSource>(
                 return Ok(());
             }
             let is_ext = self.is_ext_node(node);
-            let child_mode = if level > 0 { self.eff.child_mode(is_ext) } else { CellDisplay::Full };
+            let child_mode =
+                if level > 0 { self.eff.child_mode(is_ext) } else { CellDisplay::Full };
             match resolve_cell_action(level, self.q.max_depth, child_mode) {
                 CellAction::Hide => return Ok(()),
                 CellAction::Frame => {
@@ -964,14 +1062,7 @@ pub fn rasterize_cell_frames<'b, S: LayerSource>(
                                     refs.templates[id as usize];
                                 let ch_off = linear.apply(offset, origin.map(i64::from))?;
                                 if dims != [1, 1] {
-                                    self.emit_array(
-                                        ch,
-                                        ch_lin,
-                                        ch_off,
-                                        child_level,
-                                        dims,
-                                        steps,
-                                    )?;
+                                    self.emit_array(ch, ch_lin, ch_off, child_level, dims, steps)?;
                                 } else {
                                     let cinfo = graph.node(ch).ok_or(Error::Stale)?;
                                     if !self.hits_frame(cinfo.layer_words) {
@@ -1089,7 +1180,8 @@ pub fn render_band_direct<S: LayerSource>(
     let [x, y, r, t] = rect;
     let w = (r - x) as usize;
     let h = (t - y) as usize;
-    let mut rgba = alloc_pixels(w * h, background(q.style.background))?;
+    let bg = if q.style.transparent_bg { [0, 0, 0, 0] } else { background(q.style.background) };
+    let mut rgba = alloc_pixels(w * h, bg)?;
     let band_bits = 1u128 << band;
     for pass in passes {
         check_cancel(cancel)?;
@@ -1099,7 +1191,7 @@ pub fn render_band_direct<S: LayerSource>(
         match pass.mask(src, q, budget, band, band_bits, &mut || {}, rect) {
             Ok((Some(tile), count)) => {
                 *folded_count += count;
-                compose(
+                let _ = compose_ink(
                     &tile,
                     pass.style,
                     &q.style,
@@ -1113,7 +1205,7 @@ pub fn render_band_direct<S: LayerSource>(
             Ok((None, count)) => {
                 *folded_count += count;
             }
-            Err(Error::Reduce | Error::Capacity | Error::Unsupported { .. }) => {
+            Err(Error::Reduce | Error::Capacity | Error::Unsupported { .. }) if !q.exact_strict => {
                 degraded.extend(&pass.style.layers);
             }
             Err(e) => return Err(e),
@@ -1126,7 +1218,7 @@ pub fn render_band_direct<S: LayerSource>(
         for (slot, tile) in frame_tiles.into_iter().enumerate() {
             if let Some(tile) = tile {
                 let fp = cf.pass(slot == 1);
-                compose(
+                let _ = compose_ink(
                     &tile,
                     &fp,
                     &q.style,

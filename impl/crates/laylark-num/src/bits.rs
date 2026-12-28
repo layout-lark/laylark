@@ -15,7 +15,7 @@ impl Num {
         match self.repr() {
             Repr::Small(v) => Ok(Num::from(!v)),
             Repr::Big(b) => Ok(Num::from_ibig(!IBig::clone(b))),
-            Repr::Ratio(_) => Err(NumError::NotIntegerOperand),
+            Repr::SmallRatio(..) | Repr::Ratio(_) => Err(NumError::NotIntegerOperand),
         }
     }
 

@@ -29,13 +29,26 @@ pub struct OpenProgress {
     pub cells_total: u64,
     pub cache_hit: bool,
 }
-#[derive(Default, Clone)]
+#[derive(Clone)]
 pub struct GdsOptions {
     pub workers: Option<usize>,
     pub page_cache_bytes: Option<u64>,
     pub cache: Option<GdsCacheConfig>,
+    pub read_policy: laylark_gds::ReadPolicy,
     pub cancel: Option<Arc<AtomicBool>>,
     pub progress: Option<Arc<dyn Fn(OpenProgress) + Send + Sync>>,
+}
+impl Default for GdsOptions {
+    fn default() -> Self {
+        Self {
+            workers: None,
+            page_cache_bytes: None,
+            cache: None,
+            read_policy: laylark_gds::ReadPolicy::TapeoutCompat,
+            cancel: None,
+            progress: None,
+        }
+    }
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CacheStats {
@@ -57,16 +70,21 @@ pub(super) struct Monitor<'a> {
 }
 impl<'a> Monitor<'a> {
     pub(super) fn new(options: &'a GdsOptions, total: u64) -> Self {
-        Self {
-            options,
-            abort: AtomicBool::new(false),
-            total,
-            workers: options
+        let workers = if total < (1 << 20) && options.workers.is_none() {
+            1
+        } else {
+            options
                 .workers
                 .unwrap_or_else(|| {
                     std::thread::available_parallelism().map_or(1, usize::from).min(16)
                 })
-                .clamp(1, 64),
+                .clamp(1, 64)
+        };
+        Self {
+            options,
+            abort: AtomicBool::new(false),
+            total,
+            workers,
             cells: AtomicU64::new(0),
             done: AtomicU64::new(0),
             bytes: AtomicU64::new(0),

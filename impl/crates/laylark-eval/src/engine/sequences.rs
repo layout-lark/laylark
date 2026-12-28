@@ -110,6 +110,68 @@ impl Engine<'_, '_> {
         result
     }
 
+    pub(super) fn for_each_iter<T>(
+        &mut self,
+        source: Id,
+        default: T,
+        mut f: impl FnMut(&mut Self, u64, Id) -> Result<std::ops::ControlFlow<T>>,
+    ) -> Result<T> {
+        if let Data::Range { start, step, len, .. } = self.data(source) {
+            if len.is_zero() {
+                return Ok(default);
+            }
+            let (start, step, len) = (start.clone(), step.clone(), len.clone());
+            self.run.objects[source].iterators += 1;
+            let result = (|| -> Result<T> {
+                if let (Some(start_i), Some(step_i), Some(count)) =
+                    (start.to_i64(), step.to_i64(), len.to_i64())
+                    && count > 0
+                    && let Some(span) = i128::from(step_i).checked_mul(i128::from(count - 1))
+                    && let Some(last) = i128::from(start_i).checked_add(span)
+                    && i64::try_from(last).is_ok()
+                {
+                    let mut cur = start_i;
+                    for index in 0..count.cast_unsigned() {
+                        self.run.budget.step()?;
+                        let value = self.alloc_int_i64(cur)?;
+                        match f(self, index, value)? {
+                            std::ops::ControlFlow::Continue(()) => {}
+                            std::ops::ControlFlow::Break(out) => return Ok(out),
+                        }
+                        cur = cur.wrapping_add(step_i);
+                    }
+                    return Ok(default);
+                }
+                let mut cur = start;
+                let mut remaining = len;
+                let mut index = 0u64;
+                while remaining.is_positive() {
+                    self.run.budget.step()?;
+                    let value = self.alloc(Data::Int(cur.clone()))?;
+                    match f(self, index, value)? {
+                        std::ops::ControlFlow::Continue(()) => {}
+                        std::ops::ControlFlow::Break(out) => return Ok(out),
+                    }
+                    cur = cur.add(&step);
+                    remaining = remaining.sub(&Num::ONE);
+                    index = index.checked_add(1).ok_or_else(|| limit("steps"))?;
+                }
+                Ok(default)
+            })();
+            self.run.objects[source].iterators -= 1;
+            return result;
+        }
+        self.iterating(source, |vm, items| {
+            for (index, value) in items.into_iter().enumerate() {
+                match f(vm, index as u64, value)? {
+                    std::ops::ControlFlow::Continue(()) => {}
+                    std::ops::ControlFlow::Break(out) => return Ok(out),
+                }
+            }
+            Ok(default)
+        })
+    }
+
     pub(super) fn comprehension(
         &mut self,
         id: ExprId,
@@ -141,41 +203,39 @@ impl Engine<'_, '_> {
     ) -> Result<()> {
         let _depth = self.run.budget.enter()?;
         let (first, rest) = clauses.split_first().ok_or_else(invalid)?;
-        self.iterating(source, |vm, items| {
-            for (index, v) in items.into_iter().enumerate() {
-                vm.run.budget.step()?;
-                let captured = vm.capture_iteration(index as u64)?;
-                vm.assign(
-                    first.target,
-                    v,
-                    None,
-                    vm.ast.expression(first.target).head.span,
-                    captured,
-                )?;
-                let result = (|| -> Result<()> {
-                    for &filter in &first.filters {
-                        let test = vm.expr(filter)?;
-                        if !vm.truth(test)? {
-                            return Ok(());
-                        }
+        self.for_each_iter(source, (), |vm, index, v| {
+            vm.run.budget.step()?;
+            let captured = vm.capture_iteration(index)?;
+            vm.assign(
+                first.target,
+                v,
+                None,
+                vm.ast.expression(first.target).head.span,
+                captured,
+            )?;
+            let result = (|| -> Result<()> {
+                for &filter in &first.filters {
+                    let test = vm.expr(filter)?;
+                    if !vm.truth(test)? {
+                        return Ok(());
                     }
-                    if let Some(next) = rest.first() {
-                        let seq = vm.expr(next.iter)?;
-                        vm.clause(seq, rest, element, value, out)?;
-                    } else if let Some(expr) = value {
-                        vm.dict_entry(out, element, expr, false)?;
-                    } else {
-                        let item = vm.expr(element)?;
-                        vm.append(out, item)?;
-                    }
-                    Ok(())
-                })();
-                if captured && let Some(q) = &mut vm.run.job.query {
-                    q.end_iteration();
                 }
-                result?;
+                if let Some(next) = rest.first() {
+                    let seq = vm.expr(next.iter)?;
+                    vm.clause(seq, rest, element, value, out)?;
+                } else if let Some(expr) = value {
+                    vm.dict_entry(out, element, expr, false)?;
+                } else {
+                    let item = vm.expr(element)?;
+                    vm.append(out, item)?;
+                }
+                Ok(())
+            })();
+            if captured && let Some(q) = &mut vm.run.job.query {
+                q.end_iteration();
             }
-            Ok(())
+            result?;
+            Ok(std::ops::ControlFlow::Continue(()))
         })
     }
 

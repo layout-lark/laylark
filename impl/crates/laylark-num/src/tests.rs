@@ -88,20 +88,27 @@ fn fixed_decimal_limits() {
 
 #[test]
 fn a_number_is_two_words() {
-    assert!(std::mem::size_of::<Num>() <= 16);
+    assert_eq!(std::mem::size_of::<Num>(), 16);
 }
 
 /// F.1.3: integers stay integers, and every result folds back to its smallest form.
 #[test]
 fn each_value_has_one_form() {
     assert!(matches!(q(4, 2).0, Repr::Small(2)));
-    assert!(matches!(q(1, 3).0, Repr::Ratio(_)));
+    assert!(matches!(q(1, 3).0, Repr::SmallRatio(1, d) if d.get() == 3));
+    assert!(matches!(q(i64::from(i32::MAX) + 1, 3).0, Repr::Ratio(_)));
     let max = Num::from(i64::MAX);
     let over = max.add(&Num::ONE);
     assert!(matches!(over.0, Repr::Big(_)));
     assert!(matches!(over.sub(&Num::ONE).0, Repr::Small(i64::MAX)));
     assert!(matches!(Num::from(i64::MIN).neg().neg().0, Repr::Small(i64::MIN)));
     assert!(matches!(q(1, 3).mul(&Num::from(3)).0, Repr::Small(1)));
+    assert!(matches!(q(i64::from(i32::MIN), 3).0, Repr::SmallRatio(i32::MIN, d) if d.get() == 3));
+    assert!(matches!(q(i64::from(i32::MIN), 3).neg().0, Repr::Ratio(_)));
+    assert!(matches!(
+        q(i64::from(i32::MIN), 3).neg().neg().0,
+        Repr::SmallRatio(i32::MIN, d) if d.get() == 3
+    ));
     assert_eq!(Num::from(u64::MAX).to_string(), "18446744073709551615");
     assert_eq!(over.to_i64(), None);
     assert_eq!(max.to_i64(), Some(i64::MAX));
@@ -326,4 +333,153 @@ fn error_codes() {
     assert_eq!(id(NumError::BadBase), "E2-10");
     assert_eq!(id(NumError::BadLiteral), "E1-2");
     assert_eq!(id(NumError::TooLarge), "limit:number-size");
+}
+
+fn assert_canonical_and_matches_rbig(actual: &Num, expected: &RBig, ctx: &str) {
+    assert_eq!(actual.to_rbig(), *expected, "value mismatch: {ctx}");
+    // Verify canonical uniqueness against from_rbig.
+    let via_rbig = Num::from_rbig(expected.clone());
+    assert_eq!(actual, &via_rbig, "equality mismatch: {ctx}");
+    assert_eq!(
+        std::mem::discriminant(&actual.0),
+        std::mem::discriminant(&via_rbig.0),
+        "non-canonical form: {ctx}"
+    );
+    assert_eq!(actual.to_string(), via_rbig.to_string(), "display mismatch: {ctx}");
+    assert_eq!(actual.bit_size(), via_rbig.bit_size(), "bit_size mismatch: {ctx}");
+    assert_eq!(actual.signum(), via_rbig.signum(), "signum mismatch: {ctx}");
+    assert_eq!(actual.is_integer(), via_rbig.is_integer(), "is_integer mismatch: {ctx}");
+    assert_eq!(actual.numerator(), via_rbig.numerator(), "numerator mismatch: {ctx}");
+    assert_eq!(actual.denominator(), via_rbig.denominator(), "denominator mismatch: {ctx}");
+    assert_eq!(actual.to_exact(), via_rbig.to_exact(), "to_exact mismatch: {ctx}");
+    let mut h1 = std::collections::hash_map::DefaultHasher::new();
+    let mut h2 = std::collections::hash_map::DefaultHasher::new();
+    actual.hash(&mut h1);
+    via_rbig.hash(&mut h2);
+    assert_eq!(h1.finish(), h2.finish(), "hash mismatch: {ctx}");
+}
+
+#[test]
+fn small_ratio_differential_edges_and_randomized() {
+    use dashu_int::UBig;
+    use dashu_int::ops::Abs;
+
+    let mut samples: Vec<Num> = vec![
+        Num::ZERO,
+        Num::ONE,
+        Num::from(-1),
+        Num::from(2),
+        Num::from(-2),
+        Num::from(1000),
+        Num::from(-1000),
+        Num::from(i32::MIN),
+        Num::from(i32::MAX),
+        Num::from(i64::MIN),
+        Num::from(i64::MAX),
+        Num::from(i64::MAX).add(&Num::ONE),
+        Num::from(i64::MIN).sub(&Num::ONE),
+        q(1, 2),
+        q(-1, 2),
+        q(3, 2),
+        q(-3, 2),
+        q(1, 3),
+        q(-1, 3),
+        q(2, 3),
+        q(-2, 3),
+        q(1, 1000),
+        q(-1, 1000),
+        q(600, 1000),
+        q(-600, 1000),
+        q(1, 10),
+        q(2, 10),
+        q(3, 10),
+        q(i64::from(i32::MIN), 3),
+        q(i64::from(i32::MIN), 5),
+        q(i64::from(i32::MAX), 2),
+        q(i64::from(i32::MAX), i64::from(u32::MAX)),
+        q(i64::from(i32::MIN), i64::from(u32::MAX)),
+        q(1, i64::from(u32::MAX)),
+        q(-1, i64::from(u32::MAX)),
+        q(1, 1 << 31),
+        q(-1, 1 << 31),
+        q(1, 1_220_703_125), // 5^13
+        q(i64::from(i32::MAX) + 1, 3),
+        q(i64::from(i32::MIN) - 1, 3),
+        q(1, i64::from(u32::MAX) + 1),
+    ];
+
+    // Deterministic LCG for pseudo-random coverage across small, boundary and promoted rationals.
+    let mut seed: u64 = 0x5eed_cafe_1234_5678;
+    let mut next_u64 = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed
+    };
+    let dens = [1i64, 2, 3, 4, 5, 7, 8, 10, 12, 100, 1000, 65535, 65536, 1_000_000_000, i64::from(u32::MAX)];
+    for _ in 0..48 {
+        let r = next_u64();
+        let d = dens[usize::try_from(r % (dens.len() as u64)).unwrap()];
+        let raw_n = i64::from_ne_bytes(next_u64().to_ne_bytes());
+        let raw_i32 = i32::from_ne_bytes(next_u64().to_ne_bytes()[..4].try_into().unwrap());
+        let n = match r % 4 {
+            0 => raw_n % 10_000,
+            1 => i64::from(raw_i32),
+            2 => raw_n,
+            _ => i64::from(i32::MIN) + i64::from(raw_i32.unsigned_abs() % 5),
+        };
+        samples.push(q(n, d));
+    }
+
+    // Confirm 0.1 + 0.2 == 0.3 stays exact in SmallRatio.
+    assert_eq!(n("0.1").add(&n("0.2")), n("0.3"));
+    assert!(matches!(n("0.3").0, Repr::SmallRatio(3, d) if d.get() == 10));
+
+    let half = RBig::from_parts(IBig::ONE, UBig::from(2u8));
+    let grids = [q(1, 1000), q(5, 1000), q(1, 2), q(2, 3), Num::ONE, Num::from(10), q(1, i64::from(u32::MAX))];
+
+    for a in &samples {
+        let ra = a.to_rbig();
+        assert_canonical_and_matches_rbig(&a.neg(), &(-ra.clone()), "neg");
+        assert_canonical_and_matches_rbig(&a.abs(), &ra.clone().abs(), "abs");
+        assert_canonical_and_matches_rbig(&a.floor(), &RBig::from(ra.floor()), "floor");
+        assert_canonical_and_matches_rbig(&a.ceil(), &RBig::from(ra.ceil()), "ceil");
+        assert_canonical_and_matches_rbig(
+            &a.round_half_up(),
+            &RBig::from((ra.clone() + half.clone()).floor()),
+            "round_half_up",
+        );
+        for g in &grids {
+            let rg = g.to_rbig();
+            assert_canonical_and_matches_rbig(
+                &a.floor_to(g).unwrap(),
+                &(RBig::from((ra.clone() / rg.clone()).floor()) * rg.clone()),
+                "floor_to",
+            );
+            assert_canonical_and_matches_rbig(
+                &a.ceil_to(g).unwrap(),
+                &(RBig::from((ra.clone() / rg.clone()).ceil()) * rg.clone()),
+                "ceil_to",
+            );
+            assert_canonical_and_matches_rbig(
+                &a.round_to(g).unwrap(),
+                &(RBig::from((ra.clone() / rg.clone() + half.clone()).floor()) * rg),
+                "round_to",
+            );
+        }
+        for b in &samples {
+            let rb = b.to_rbig();
+            assert_eq!(a.cmp(b), ra.cmp(&rb), "cmp({a}, {b})");
+            assert_eq!(a == b, ra == rb, "eq({a}, {b})");
+            assert_canonical_and_matches_rbig(&a.add(b), &(ra.clone() + rb.clone()), "add");
+            assert_canonical_and_matches_rbig(&a.sub(b), &(ra.clone() - rb.clone()), "sub");
+            assert_canonical_and_matches_rbig(&a.mul(b), &(ra.clone() * rb.clone()), "mul");
+            if !b.is_zero() {
+                let q_rb = ra.clone() / rb.clone();
+                assert_canonical_and_matches_rbig(&a.div(b).unwrap(), &q_rb, "div");
+                let fl = q_rb.floor();
+                assert_canonical_and_matches_rbig(&a.floor_div(b).unwrap(), &RBig::from(fl.clone()), "floor_div");
+                let rem_rb = ra.clone() - RBig::from(fl) * rb.clone();
+                assert_canonical_and_matches_rbig(&a.rem(b).unwrap(), &rem_rb, "rem");
+            }
+        }
+    }
 }

@@ -41,6 +41,8 @@ pub(crate) struct Actions {
     pub(crate) fail: Option<String>,
     pub(crate) cache_dir: Option<String>,
     pub(crate) cache: bool,
+    pub(crate) no_cache: bool,
+    pub(crate) verify_cache: bool,
     pub(crate) input_files: Vec<String>,
     pub(crate) record: Option<String>,
     pub(crate) public_roots: BTreeSet<String>,
@@ -128,7 +130,10 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
             || (command == "check" && key == "--deep")
             || (matches!(command, "check" | "build" | "deliver") && key == "--production")
             || (matches!(command, "build" | "deliver")
-                && matches!(key, "--check" | "--force" | "--cache"))
+                && matches!(
+                    key,
+                    "--check" | "--force" | "--cache" | "--no-cache" | "--verify-cache"
+                ))
         {
             if inline.is_some() {
                 return Err(Failure::usage(format!("{key} takes no value")));
@@ -142,7 +147,10 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
                     opts.fields.insert("production".into(), Value::Bool(true));
                 }
                 "--force" => opts.actions.force = true,
-                _ => opts.actions.cache = true,
+                "--cache" => opts.actions.cache = true,
+                "--no-cache" => opts.actions.no_cache = true,
+                "--verify-cache" => opts.actions.verify_cache = true,
+                _ => unreachable!(),
             }
             continue;
         }
@@ -379,6 +387,12 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
         if mode == Some("conservative") || (mode.is_none() && opts.config.is_none()) {
             return Err(Failure::usage("--lenient-config requires lenient mode"));
         }
+    }
+    if opts.actions.cache && opts.actions.no_cache {
+        return Err(Failure::usage("--cache conflicts with --no-cache"));
+    }
+    if opts.actions.no_cache && opts.actions.verify_cache {
+        return Err(Failure::usage("--no-cache conflicts with --verify-cache"));
     }
     if command == "deliver" && opts.actions.dir.is_none() {
         return Err(Failure::usage("deliver requires --out-dir DIR"));

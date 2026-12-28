@@ -77,6 +77,7 @@ impl Engine<'_, '_> {
         &mut self,
         f: &Closure,
         c: &Cell,
+        bound: Vec<(usize, Id, Option<Ty>)>,
         explicit: Option<Id>,
         site: Option<Loc>,
     ) -> Result<Id> {
@@ -88,10 +89,14 @@ impl Engine<'_, '_> {
             .iter()
             .try_fold(0u64, |n, p| n.checked_add(32)?.checked_add(p.name.len() as u64));
         self.run.budget.reserve(bytes.ok_or_else(|| limit("memory"))?)?;
-        params.try_reserve_exact(f.params.len()).map_err(|_| limit("memory"))?;
-        params.extend(
-            f.params.iter().map(|p| (p.name.clone(), self.run.envs[self.env].slots[&p.name])),
-        );
+        params.try_reserve_exact(bound.len()).map_err(|_| limit("memory"))?;
+        let mut bound_types = Vec::new();
+        for (formal, (slot, id, ty)) in f.params.iter().zip(bound) {
+            if let Some(t) = ty {
+                bound_types.push((slot, t));
+            }
+            params.push((formal.name.clone(), id));
+        }
         let mut key = Vec::new();
         let mut nets = Vec::new();
         // A cached body must never bypass the caller's placement restrictions.
@@ -101,9 +106,9 @@ impl Engine<'_, '_> {
             && self.run.job.naming.is_none();
         let mut slots = BTreeMap::new();
         let mut net_views = self.snapshot(&mut params, &mut key, &mut nets, cache, &mut slots)?;
-        let bound = self.run.job.bound.ok_or_else(bad_tech_call)?;
-        self.check_cell_tech(c, bound)?;
-        if c.owner.is_some() && params.first().is_none_or(|p| p.1 != bound) {
+        let bound_tech = self.run.job.bound.ok_or_else(bad_tech_call)?;
+        self.check_cell_tech(c, bound_tech)?;
+        if c.owner.is_some() && params.first().is_none_or(|p| p.1 != bound_tech) {
             let actual = match params.first() {
                 Some((_, id)) => match self.data(*id) {
                     Data::Class(_) => self.class_description(*id),
@@ -118,12 +123,114 @@ impl Engine<'_, '_> {
                     c.source.definition,
                     c.source.root.0,
                     c.source.module,
-                    self.class_description(bound),
+                    self.class_description(bound_tech),
                     actual
                 ),
             ));
         }
         let site = site.unwrap_or_else(|| c.site.clone());
+        let depth = self.run.budget.depth.get();
+        let pre_key = if cache {
+            Some(PreCellKey {
+                definition: c.identity,
+                source: c.source.clone(),
+                check_flatten: c.flat,
+                explicit_name: explicit.clone(),
+                dependencies: self.run.dependencies.clone(),
+                arguments: key.clone(),
+                nets: nets.clone(),
+            })
+        } else {
+            None
+        };
+        if let Some(pk) = &pre_key
+            && let Some(hit) = self.run.job.pre_cache.get(pk)
+            && depth <= hit.depth
+            && self.matches_net_views(&hit.net_views, &net_views)
+            && hit.routes.iter().all(|r| r.matches(&self.run.dependencies))
+            && let Some(total) = self.run.budget.usage.steps.checked_add(hit.total_work)
+            && total <= self.run.budget.limits.steps
+        {
+            let geom_work = hit.total_geometry_work;
+            let hit_name = hit.name.clone();
+            let hit_marks = hit.marks.clone();
+            let children = hit.children.clone();
+            let cell = hit.cell.clone();
+            let warnings = hit.warnings.clone();
+            let owners = hit.warning_owners.clone();
+            let prefix = hit.prefix;
+            let routes = hit.routes.clone();
+            let relaxations = hit.relaxations.clone();
+            if self.run.job.geom.work(geom_work).is_ok() {
+                let hit_res = (|| {
+                    self.run.budget.reserve(hit_name.len() as u64)?;
+                    self.run.job.trials.push((hit_name, site.clone()));
+                    self.run.job.routes.extend(routes);
+                    self.run.job.trace.relaxations.extend(relaxations);
+                    self.run.budget.usage.steps = total;
+                    self.run.job.hits += 1;
+                    let body_warnings = self.run.warnings.len();
+                    if !warnings.is_empty() {
+                        self.run.job.frames.push(Frame::new(&c.source.definition, Some(site.clone())));
+                        let replay_res: Result<()> = (|| {
+                            for mut warning in warnings {
+                                self.run.budget.reserve(256)?;
+                                if let Some(Context::Generation(frames)) = &mut warning.context {
+                                    let tail = frames.split_off(prefix.min(frames.len()));
+                                    frames.clone_from(&self.run.job.frames);
+                                    frames.extend(tail);
+                                }
+                                let index = self.run.warnings.len();
+                                self.run.warnings.push(warning);
+                                self.run.emit(crate::Event::Warning(index))
+                            }
+                            Ok(())
+                        })();
+                        self.run.job.frames.pop();
+                        replay_res?;
+                    }
+                    if !owners.is_empty() {
+                        let offset = self
+                            .run
+                            .job
+                            .next
+                            .checked_add(1)
+                            .and_then(|n| n.checked_sub(children.start))
+                            .ok_or_else(|| limit("steps"))?;
+                        for (i, id) in owners {
+                            self.run.job.trace.warning_owners.insert(
+                                body_warnings + i,
+                                id.checked_add(offset).ok_or_else(|| limit("steps"))?,
+                            );
+                        }
+                    }
+                    self.replay_calls(children)?;
+                    self.register(cell, hit_marks, site.clone(), params)
+                })();
+                return hit_res.map_err(|mut e| {
+                    if let EvalError::Diagnostic(d) = &mut e
+                        && d.context.is_none()
+                    {
+                        self.run.job.frames.push(Frame::new(&c.source.definition, Some(site.clone())));
+                        d.context = Some(Context::Generation(self.run.job.frames.clone()));
+                        self.run.job.frames.pop();
+                    }
+                    e
+                });
+            }
+        }
+        // Cold miss (or budget fallback): materialize the lexical cell Env and run template + body.
+        let env = self.child(f.scope, f.parent)?;
+        self.env = env;
+        {
+            let frame = &mut self.run.envs[env];
+            for (formal, (_, id)) in f.params.iter().zip(&params) {
+                frame.slots[formal.slot] = Some(*id);
+            }
+            for (slot, ty) in bound_types {
+                frame.set_type(&mut self.run.budget, slot, ty)?;
+            }
+        }
         self.run.job.frames.push(Frame::new(&c.source.definition, Some(site.clone())));
         let capture = if let Some(q) = self.run.job.query.as_mut() { q.begin()? } else { false };
         self.run.job.active.push(Active {
@@ -145,6 +252,10 @@ impl Engine<'_, '_> {
         // Its child calls, work and warnings belong to the same cold interval.
         let before_template = self.run.job.next;
         let generation_start = self.run.budget.usage.steps;
+        let template_geom_start = self.run.job.geom.usage().work;
+        let events_before = self.run.events.len();
+        let relaxations_before = self.run.job.trace.relaxations.len();
+        let routes_before = self.run.job.routes.len();
         let extra = self.run.job.query.as_ref().map_or(0, |q| q.steps);
         let warning_start = self.run.warnings.len();
         let naming = self.run.job.naming.take();
@@ -167,6 +278,7 @@ impl Engine<'_, '_> {
             let mut key_name = String::new();
             key_name.try_reserve_exact(name.len()).map_err(|_| limit("memory"))?;
             key_name.push_str(&name);
+            let cached_name = name.clone();
             let key = CellKey {
                 definition: c.identity,
                 source: c.source.clone(),
@@ -181,7 +293,13 @@ impl Engine<'_, '_> {
             // template's producers. A template is always evaluated exactly once.
             let cache =
                 cache && self.run.job.active.last().is_some_and(|a| a.marks.reads.is_empty());
-            let depth = self.run.budget.depth.get();
+            let template_pure = cache
+                && pre_key.is_some()
+                && self.run.events.len() == events_before
+                && self.run.warnings.len() == warning_start
+                && self.run.job.next == before_template
+                && self.run.job.trace.relaxations.len() == relaxations_before
+                && self.run.job.routes.len() == routes_before;
             if cache
                 && let Some(hit) = self.run.job.cache.get(&key)
                 && depth <= hit.depth
@@ -269,6 +387,13 @@ impl Engine<'_, '_> {
                 job.trace.warning_owners.entry(index).or_insert(job.next);
             }
             if cache {
+                // Keep provenance views for pre-template caching whenever a template
+                // evaluated over netlist views (whose name could depend on provenance).
+                let pre_net_views = if !has_explicit_name && !net_views.is_empty() {
+                    net_views.clone()
+                } else {
+                    Vec::new()
+                };
                 // register replaces this call's arguments on every hit.
                 // A leaf without bound observations can therefore still share
                 // its body across equivalent relative views. Rounding needs
@@ -279,29 +404,61 @@ impl Engine<'_, '_> {
                 {
                     net_views = Vec::new();
                 }
-                let warning_owners = job
+                let warning_owners: Vec<(usize, u64)> = job
                     .trace
                     .warning_owners
                     .range(warnings..)
                     .map(|(&i, &id)| (i - warnings, id))
                     .collect();
                 let work = self.run.budget.usage.steps - start;
-                let warnings = self.run.warnings[warnings..].to_vec();
+                let total_work = self.run.budget.usage.steps - generation_start;
+                let geometry_work = self.run.job.geom.usage().work - geometry_start;
+                let total_geometry_work = self.run.job.geom.usage().work - template_geom_start;
+                let warning_list = self.run.warnings[warnings..].to_vec();
+                let routes = self.run.job.routes[first_route..].to_vec();
+                let relaxations = self.run.job.trace.relaxations[observed..].to_vec();
+                let children = first_child..self.run.job.next;
+                let prefix = self.run.job.frames.len();
+                if template_pure && let Some(pk) = pre_key {
+                    let pre_views = if !pre_net_views.is_empty() {
+                        pre_net_views
+                    } else {
+                        net_views.clone()
+                    };
+                    self.run.job.pre_cache.insert(
+                        pk,
+                        CachedPre {
+                            name: cached_name,
+                            net_views: pre_views,
+                            children: children.clone(),
+                            marks: marks.clone(),
+                            cell: cell.clone(),
+                            total_work,
+                            total_geometry_work,
+                            depth,
+                            prefix,
+                            warnings: warning_list.clone(),
+                            warning_owners: warning_owners.clone(),
+                            routes: routes.clone(),
+                            relaxations: relaxations.clone(),
+                        },
+                    );
+                }
                 self.run.job.cache.insert(
                     key,
                     Cached {
                         net_views,
-                        children: first_child..self.run.job.next,
+                        children,
                         marks,
                         cell,
                         work,
-                        geometry_work: self.run.job.geom.usage().work - geometry_start,
+                        geometry_work,
                         depth,
-                        prefix: self.run.job.frames.len(),
-                        warnings,
+                        prefix,
+                        warnings: warning_list,
                         warning_owners,
-                        routes: self.run.job.routes[first_route..].to_vec(),
-                        relaxations: self.run.job.trace.relaxations[observed..].to_vec(),
+                        routes,
+                        relaxations,
                     },
                 );
             }
@@ -363,15 +520,19 @@ impl Engine<'_, '_> {
         let blobs = &job.blobs;
         let mut load = |h| load_page(pages, blobs, h);
         let mut read = layout::ReadContext::new(&mut job.geom, &mut load);
+        let mut budget_err = None;
         let cell = builder
             .freeze_with_loader(&mut read, |h, b| {
                 let charge = if pages.is_spilled() { 64 } else { b.len() as u64 };
-                self.run.budget.reserve(charge).map_err(|_| RecordError::Capacity)?;
+                if let Err(err) = self.run.budget.reserve(charge) {
+                    budget_err = Some(err);
+                    return Err(RecordError::Limit);
+                }
                 pages.insert(h, b)?;
                 Ok(())
             })
             .map_err(|err| {
-                let mut err = EvalError::from(err);
+                let mut err = budget_err.unwrap_or_else(|| EvalError::from(err));
                 if let EvalError::Diagnostic(d) = &mut err
                     && d.loc.is_none()
                 {
@@ -386,7 +547,7 @@ impl Engine<'_, '_> {
             })?;
         // A flattened event and its donor can each have many copies with
         // the same place_seq. Join only by the complete sealed placement ID.
-        for item in cell.items() {
+        for item in cell.full_items() {
             if let Some(copy) = item.donor
                 && item.special.is_none()
                 && let Some((id, t)) = ac.marks.donors.get(&item.place_seq)

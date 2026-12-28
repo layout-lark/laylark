@@ -3,20 +3,20 @@ use super::*;
 use laylark_geom::{ContentEnvelope, LayerItem};
 use rules::Node;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Block {
     pub conductor: usize,
     pub area: Region,
     pub bbox: Box2,
     pub component: usize,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Join {
     pub rule: usize,
     pub via: Region,
     pub blocks: Vec<usize>,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Component {
     pub blocks: Vec<usize>,
     pub bbox: Box2,
@@ -26,12 +26,12 @@ pub struct Component {
     /// A participating conductor occurs in an unevaluable rule.
     pub incomplete: bool,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Attachment {
     pub components: Vec<usize>,
     pub certain: bool,
 }
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Graph {
     pub(crate) items: Vec<LayerItem>,
     pub blocks: Vec<Block>,
@@ -73,18 +73,34 @@ impl Interval {
     fn exact(r: Region) -> Self {
         Self { lo: r.clone(), hi: Some(r), unavailable: false }
     }
+    fn same_bounds(&self) -> bool {
+        self.hi.as_ref().is_some_and(|h| self.lo.ptr_eq(h))
+    }
+    fn is_exact(&self) -> bool {
+        !self.unavailable && self.same_bounds()
+    }
     fn cut(&self, c: &mut GeomContext, b: &Self) -> Result<Self> {
+        let unavailable = self.unavailable || b.unavailable;
+        if self.same_bounds() && b.same_bounds() {
+            let r = self.lo.difference(c, &b.lo)?;
+            return Ok(Self { lo: r.clone(), hi: Some(r), unavailable });
+        }
         Ok(Self {
             lo: match &b.hi {
                 Some(h) => self.lo.difference(c, h)?,
                 None => Region::default(),
             },
             hi: self.hi.as_ref().map(|h| h.difference(c, &b.lo)).transpose()?,
-            unavailable: self.unavailable || b.unavailable,
+            unavailable,
         })
     }
     fn combine(&self, c: &mut GeomContext, b: &Self, and: bool) -> Result<Self> {
         let op = if and { Region::intersection } else { Region::union };
+        let unavailable = self.unavailable || b.unavailable;
+        if self.same_bounds() && b.same_bounds() {
+            let r = op(&self.lo, c, &b.lo)?;
+            return Ok(Self { lo: r.clone(), hi: Some(r), unavailable });
+        }
         Ok(Self {
             lo: op(&self.lo, c, &b.lo)?,
             hi: match (&self.hi, &b.hi) {
@@ -92,7 +108,7 @@ impl Interval {
                 (a, b) if and => a.clone().or_else(|| b.clone()),
                 _ => None,
             },
-            unavailable: self.unavailable || b.unavailable,
+            unavailable,
         })
     }
     fn endpoint(&self, upper: bool) -> Option<&Region> {
@@ -212,10 +228,15 @@ fn evaluate(c: &mut GeomContext, r: &Rules, s: &Scene) -> Result<Evaluation> {
                 inherit(*input)?;
                 let a = &values[*input];
                 let op = if *grow { Region::grow } else { Region::shrink };
-                Interval {
-                    lo: op(&a.lo, c, x, Some(y))?,
-                    hi: a.hi.as_ref().map(|r| op(r, c, x, Some(y))).transpose()?,
-                    unavailable: a.unavailable,
+                if a.same_bounds() {
+                    let r = op(&a.lo, c, x, Some(y))?;
+                    Interval { lo: r.clone(), hi: Some(r), unavailable: a.unavailable }
+                } else {
+                    Interval {
+                        lo: op(&a.lo, c, x, Some(y))?,
+                        hi: a.hi.as_ref().map(|r| op(r, c, x, Some(y))).transpose()?,
+                        unavailable: a.unavailable,
+                    }
                 }
             }
             Node::And(a, b) | Node::Or(a, b) => {
@@ -232,8 +253,13 @@ fn evaluate(c: &mut GeomContext, r: &Rules, s: &Scene) -> Result<Evaluation> {
         // instead of carrying every path to its descendants into each user.
         // Difference with the empty region materializes contours without overlay.
         if active[i] > 1 {
-            v.lo = v.lo.difference(c, &Region::default())?;
-            v.hi = v.hi.map(|a| a.difference(c, &Region::default())).transpose()?;
+            if v.same_bounds() {
+                v.lo = v.lo.difference(c, &Region::default())?;
+                v.hi = Some(v.lo.clone());
+            } else {
+                v.lo = v.lo.difference(c, &Region::default())?;
+                v.hi = v.hi.map(|a| a.difference(c, &Region::default())).transpose()?;
+            }
         }
         src.sort_unstable();
         src.dedup();
@@ -518,11 +544,31 @@ fn pair(c: &mut GeomContext, s: &Scene, lo: &mut Graph, hi: &mut Graph) -> Resul
 }
 pub fn extract_scene(c: &mut GeomContext, r: &Rules, s: &Scene) -> Result<Connectivity> {
     let e = evaluate(c, r, s)?;
-    let mut known = construct(c, r, s, &e, false)?;
-    let mut optimistic = construct(c, r, s, &e, true)?;
-    if !r.conductors.is_empty() {
-        pair(c, s, &mut known, &mut optimistic)?
-    }
+    let all_exact = r.conductors.iter().all(|&id| e.values[id].is_exact())
+        && r.cuts.iter().flatten().all(|&id| e.values[id].is_exact())
+        && r.vias.iter().all(|v| {
+            e.values[v.via].is_exact()
+                && v.within.is_none_or(|id| e.values[id].is_exact())
+                && v.stop.is_none_or(|id| e.values[id].is_exact())
+        })
+        && s.declarations.iter().all(|d| matches!(d.site, Site::Area(_) | Site::Point(_)));
+    let (known, optimistic) = if all_exact {
+        let mut known = construct(c, r, s, &e, false)?;
+        if !r.conductors.is_empty() {
+            for (i, k) in known.components.iter_mut().enumerate() {
+                k.counterpart = Some(i);
+            }
+        }
+        let optimistic = known.clone();
+        (known, optimistic)
+    } else {
+        let mut known = construct(c, r, s, &e, false)?;
+        let mut optimistic = construct(c, r, s, &e, true)?;
+        if !r.conductors.is_empty() {
+            pair(c, s, &mut known, &mut optimistic)?
+        }
+        (known, optimistic)
+    };
     let uncertain_sources = e.sources;
     Ok(Connectivity {
         positive: e.positive,

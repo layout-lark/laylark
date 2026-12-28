@@ -186,6 +186,10 @@ impl GeomContext {
         Ok(())
     }
 
+    pub fn limits(&self) -> GeomLimits {
+        self.limits
+    }
+
     pub fn usage(&self) -> GeomUsage {
         self.usage
     }
@@ -199,7 +203,7 @@ impl GeomContext {
         charge(self.usage.work, units, self.limits.work, "limit:geometry-work")
     }
 
-    pub(crate) fn vertices(&mut self, count: u64) -> GeomResult<()> {
+    pub fn vertices(&mut self, count: u64) -> GeomResult<()> {
         let vertices =
             charge(self.usage.vertices, count, self.limits.vertices, "limit:geometry-vertices")?;
         self.admit(|u| u.vertices = vertices)
@@ -292,7 +296,7 @@ impl GeomContext {
         Ok(value)
     }
 
-    pub(crate) fn point(&mut self, p: &Point) -> GeomResult<()> {
+    pub fn point(&mut self, p: &Point) -> GeomResult<()> {
         self.bits(p.x.bit_size())?;
         self.bits(p.y.bit_size())
     }

@@ -11,7 +11,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-const CACHE_FORMAT_VERSION: u32 = 4;
+const CACHE_FORMAT_VERSION: u32 = 5;
 static DIRECTORY: Mutex<()> = Mutex::new(());
 
 fn entries(dir: &Path) -> io::Result<Vec<(SystemTime, PathBuf, u64)>> {
@@ -100,6 +100,7 @@ impl<'a> Key<'a> {
         cfg: &'a GdsCacheConfig,
         file: &FileSource,
         assets: Option<&Path>,
+        policy: laylark_gds::ReadPolicy,
     ) -> io::Result<Self> {
         if cfg.max_bytes == 0 {
             return Err(bad());
@@ -110,8 +111,13 @@ impl<'a> Key<'a> {
             return Err(bad());
         }
         let (len, time) = file.stamp;
+        let policy_tag: u8 = match policy {
+            laylark_gds::ReadPolicy::Strict => 0,
+            laylark_gds::ReadPolicy::TapeoutCompat => 1,
+        };
         let mut header = b"LLIX".to_vec();
         header.extend(CACHE_FORMAT_VERSION.to_le_bytes());
+        header.push(policy_tag);
         number(&mut header, len);
         header.extend(
             time.duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_nanos().to_le_bytes(),

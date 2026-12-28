@@ -303,15 +303,41 @@ fn query<'a>(
         }
         Start::Placed(p) => stack.push(Frame::Members(p.clone(), identity, 0, 0)),
         Start::Active(c) => {
+            use crate::cell::PendingEntry;
             let mut mask = Region::default();
             let negative =
                 if layer.kind() == LayerKind::Ordinary { Some(layer.negative()?) } else { None };
-            for item in &c.pending {
+            for entry in &c.pending {
+                let PendingEntry::Full(item) = entry else { continue };
                 if negative.is_some() && item.event.layer == negative {
                     mask = mask.union(read.geom, item.area.as_ref().expect("negative area"))?;
                 }
             }
-            for item in &c.pending {
+            for (seq, entry) in c.pending.iter().enumerate() {
+                let item = match entry {
+                    PendingEntry::PlainBox { layer_idx, coords: [x0, y0, x1, y1] } => {
+                        read.geom.work(1)?;
+                        if &c.plain_layers[*layer_idx as usize] == layer {
+                            let b = c.grid.dbu_to_box2(
+                                read.geom,
+                                [i64::from(*x0), i64::from(*y0), i64::from(*x1), i64::from(*y1)],
+                            )?;
+                            q.shape(
+                                read.geom,
+                                identity.as_ref(),
+                                PlacementId {
+                                    place_seq: seq as u64,
+                                    flatten_copy: None,
+                                    member: None,
+                                },
+                                Shape::Box(b),
+                                Some(&mask),
+                            )?;
+                        }
+                        continue;
+                    }
+                    PendingEntry::Full(item) => item,
+                };
                 if let Some(vf) = &item.virtual_flatten {
                     for inst in &vf.instances {
                         reserve(&mut stack, 1)?;
@@ -347,8 +373,11 @@ fn query<'a>(
                     }
                     continue;
                 }
-                let slice =
-                    if item.copies.is_empty() { std::slice::from_ref(item) } else { &item.copies };
+                let slice = if item.copies.is_empty() {
+                    std::slice::from_ref(item.as_ref())
+                } else {
+                    &item.copies
+                };
                 for sub in slice {
                     read.geom.work(1)?;
                     if let Some(r) = &sub.event.instance {

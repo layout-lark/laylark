@@ -127,17 +127,46 @@ pub(super) struct Binding {
     pub hcell: Option<(String, Loc)>,
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum LocKey {
+    Text(VPath, u32, u32, u32, u32, u32, u32),
+    Binary(VPath, u64),
+    File(VPath),
+    Config(String),
+    Other(String),
+}
+
+fn loc_key(loc: &Loc) -> LocKey {
+    match loc {
+        Loc::Text(t) => LocKey::Text(
+            t.path.clone(),
+            t.span.start,
+            t.span.end,
+            t.start.line,
+            t.start.col,
+            t.end.line,
+            t.end.col,
+        ),
+        Loc::Binary { path, offset, .. } => LocKey::Binary(path.clone(), *offset),
+        Loc::File(path) => LocKey::File(path.clone()),
+        Loc::Config { item, .. } => LocKey::Config(item.clone()),
+        other => LocKey::Other(format!("{other:?}")),
+    }
+}
+
 /// Interned, run-length-encoded list of placement source locations.
 /// Repeated loop iterations at the same `place(...)` site compress to a single run.
 #[derive(Default)]
 pub(super) struct SiteList {
-    intern: std::collections::HashMap<Loc, u32>,
+    intern: BTreeMap<LocKey, u32>,
     unique: Vec<Loc>,
     runs: Vec<(u32, u64)>,
     len: u64,
+    last_key: Option<(usize, Span)>,
 }
 impl SiteList {
     pub(super) fn push(&mut self, loc: Loc) -> Result<(bool, bool)> {
+        self.last_key = None;
         if let Some(last) = self.runs.last_mut()
             && self.unique.get(last.0 as usize) == Some(&loc)
         {
@@ -145,19 +174,36 @@ impl SiteList {
             last.1 = self.len;
             return Ok((false, false));
         }
-        let (id, new_unique) = if let Some(&id) = self.intern.get(&loc) {
+        let key = loc_key(&loc);
+        let (id, new_unique) = if let Some(&id) = self.intern.get(&key) {
             (id, false)
         } else {
             let id = u32::try_from(self.unique.len()).map_err(|_| limit("memory"))?;
             self.unique.try_reserve(1).map_err(|_| limit("memory"))?;
-            self.unique.push(loc.clone());
-            self.intern.insert(loc, id);
+            self.unique.push(loc);
+            self.intern.insert(key, id);
             (id, true)
         };
         self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
         self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
         self.runs.push((id, self.len));
         Ok((new_unique, true))
+    }
+    pub(super) fn push_lazy(
+        &mut self,
+        key: (usize, Span),
+        make: impl FnOnce() -> Loc,
+    ) -> Result<(bool, bool)> {
+        if self.last_key == Some(key)
+            && let Some(last) = self.runs.last_mut()
+        {
+            self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
+            last.1 = self.len;
+            return Ok((false, false));
+        }
+        let res = self.push(make())?;
+        self.last_key = Some(key);
+        Ok(res)
     }
     pub(super) fn get(&self, index: usize) -> Option<&Loc> {
         let target = u64::try_from(index).ok()?;
@@ -178,14 +224,14 @@ impl SiteList {
         self.runs.len()
     }
     pub(super) fn len(&self) -> usize {
-        self.len as usize
+        usize::try_from(self.len).unwrap_or(usize::MAX)
     }
 }
 
 /// Interned, run-length-encoded list of call stacks for recorded placements.
 #[derive(Default)]
 pub(super) struct StackList {
-    intern: std::collections::HashMap<Vec<Loc>, u32>,
+    intern: BTreeMap<Vec<LocKey>, u32>,
     unique: Vec<Vec<Loc>>,
     runs: Vec<(u32, u64)>,
     len: u64,
@@ -207,14 +253,17 @@ impl StackList {
         let mut row = Vec::new();
         row.try_reserve(count).map_err(|_| limit("memory"))?;
         row.extend(frames.cloned());
-        let (id, new_unique_len) = if let Some(&id) = self.intern.get(&row) {
+        let mut key = Vec::new();
+        key.try_reserve(count).map_err(|_| limit("memory"))?;
+        key.extend(row.iter().map(loc_key));
+        let (id, new_unique_len) = if let Some(&id) = self.intern.get(&key) {
             (id, 0)
         } else {
             let id = u32::try_from(self.unique.len()).map_err(|_| limit("memory"))?;
             self.unique.try_reserve(1).map_err(|_| limit("memory"))?;
             let n = row.len();
-            self.unique.push(row.clone());
-            self.intern.insert(row, id);
+            self.unique.push(row);
+            self.intern.insert(key, id);
             (id, n)
         };
         self.len = self.len.checked_add(1).ok_or_else(|| limit("steps"))?;
@@ -364,9 +413,10 @@ impl Trace {
             Some(i)
         };
         let occurrence = d.loc.as_mut().and_then(resolve);
-        for related in &mut d.related {
-            resolve(&mut related.loc);
-        }
+        let related_tokens: Vec<Option<usize>> =
+            d.related.iter_mut().map(|related| resolve(&mut related.loc)).collect();
+        let mut related_resolved: Vec<bool> =
+            related_tokens.iter().map(Option::is_none).collect();
         let name = d.extra.iter().find_map(|(k, v)| match v {
             laylark_diag::Value::Str(s) if k == "structure" => Some(s),
             _ => None,
@@ -382,14 +432,30 @@ impl Trace {
                 continue;
             }
             let call = self.calls.get(&id);
-            if name.is_none_or(|n| n == &cell.info().name)
+            if let Some(c) = call {
+                for (i, tok) in related_tokens.iter().enumerate() {
+                    if !related_resolved[i] && *tok == Some(c.marks.assembly_site) {
+                        d.related[i].loc = c.site.clone();
+                        related_resolved[i] = true;
+                    }
+                }
+            }
+            if d.context.is_none()
+                && name.is_none_or(|n| n == &cell.info().name)
                 && occurrence.map_or_else(
                     || d.loc.is_none() || call.is_some_and(|c| Some(&c.site) == d.loc.as_ref()),
                     |i| call.is_some_and(|c| c.marks.assembly_site == i),
                 )
             {
-                d.context = Some(laylark_diag::Context::placement(root, path));
-                break;
+                if occurrence.is_some()
+                    && let Some(c) = call
+                {
+                    d.loc = Some(c.site.clone());
+                }
+                d.context = Some(laylark_diag::Context::placement(root.clone(), path.clone()));
+                if related_resolved.iter().all(|&done| done) {
+                    break;
+                }
             }
             for p in cell.instances().rev() {
                 let seq = p.id().place_seq;
@@ -435,6 +501,9 @@ impl Engine<'_, '_> {
     // Occurrence numbers are local postorder IDs. A hit shares sealed
     // geometry but copies the cold interval, excluding argument structures.
     pub(super) fn replay_calls(&mut self, range: std::ops::Range<u64>) -> Result<()> {
+        if range.is_empty() {
+            return Ok(());
+        }
         let job = &mut self.run.job;
         let offset = job
             .next

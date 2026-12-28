@@ -2,6 +2,8 @@
 //! reads, bounded LRU page caching, Virtual Flatten compatibility, and fail-closed
 //! disk ceiling cleanup.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use laylark_raster::{
     Budget,
     engine::{Engine, Progress},
@@ -197,6 +199,8 @@ fn render_rgba_bytes_filtered(
         precision_px: 1,
         stage: RgbaStage::Center,
         engine_mode: EngineMode::Direct,
+        exact_strict: false,
+        viewport_override: None,
         object_filter,
         style: StyleSnapshot {
             style_revision: 1,
@@ -209,6 +213,7 @@ fn render_rgba_bytes_filtered(
             }],
             draw_text_origins: false,
             cell_frames: None,
+            ..Default::default()
         },
     };
     let collected = Mutex::new(Vec::<([i32; 4], Vec<u8>)>::new());
@@ -1183,4 +1188,538 @@ fn bench_large_hand_drawn_500k_spilled() {
         dir: None,
     };
     bench_large_hand_drawn(cfg, "spilled");
+}
+
+#[test]
+fn snapshot_meta_and_deferred_artifacts_on_spilled_lyk_and_config_reload() {
+    let work = TempDir::new("meta-work");
+    let spill_dir = TempDir::new("meta-spill");
+    fs::create_dir_all(work.0.join("app")).unwrap();
+    work.write(
+        "app/main.lyk",
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="unit", tech=T)
+def unit(w=4):
+    place(box((0, 0), (w, 4)), layer=M1)
+@cell(name="top", tech=T)
+def top():
+    for i in range(400):
+        place(unit(4), x=i * 10, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#,
+    );
+    let cfg_path = work.write(
+        "eval-config.json",
+        r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "app": { "path": "app" } },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "main"
+}"#,
+    );
+    let spill_cfg = SpillConfig {
+        memory_threshold_bytes: 16 * 1024,
+        max_disk_bytes: 32 << 20,
+        chunk_bytes: 64 * 1024,
+        page_cache_bytes: 256 * 1024,
+        dir: Some(spill_dir.0.clone()),
+    };
+    let b = budget(128 << 20);
+    let mut design = Design::open_config(
+        &b,
+        cfg_path,
+        DesignOptions { spill: Some(spill_cfg), ..Default::default() },
+    )
+    .unwrap();
+    assert!(design.is_sidecar_spilled());
+
+    let Json::Object(load) = Json::parse(&req_json(&mut design, "/load")).unwrap() else {
+        panic!("expected /load object");
+    };
+    assert_eq!(load.get("has_inventory"), Some(&Json::Bool(true)));
+    assert_eq!(load.get("deferred_artifacts"), Some(&Json::Bool(true)));
+    assert_eq!(load.get("entry_name"), Some(&Json::String("main".into())));
+    let Some(Json::Object(meta)) = load.get("meta") else {
+        panic!("expected compact meta in /load for spilled design");
+    };
+    assert!(matches!(meta.get("logical_roots"), Some(Json::Array(roots)) if !roots.is_empty()));
+    assert!(meta.contains_key("effective_dbu_um"));
+    assert!(meta.contains_key("effective_grid_um"));
+    assert!(meta.contains_key("source_inputs"));
+
+    // `/file` reads via SnapshotMeta::sources without touching evidence DOM.
+    let Response::Json(file_json) =
+        design.request("/file", br#"{"root":"app","file":"main.lyk"}"#).unwrap()
+    else {
+        panic!("expected /file JSON");
+    };
+    assert!(file_json.contains("def top():"));
+
+    // Full deferred endpoints remain valid and consistent.
+    let manifest_json = req_json(&mut design, "/manifest");
+    let evidence_json = req_json(&mut design, "/evidence");
+    let report_json = req_json(&mut design, "/report");
+    assert!(manifest_json.contains("logical_roots"));
+    assert!(evidence_json.contains("effective_dbu_um"));
+    assert!(report_json.contains("main"));
+    let Json::Object(evidence_obj) = Json::parse(&evidence_json).unwrap() else {
+        panic!("expected /evidence object");
+    };
+    assert_eq!(meta.get("source_inputs"), evidence_obj.get("source_inputs"));
+    let Some(Json::Object(src_inputs)) = meta.get("source_inputs") else {
+        panic!("expected source_inputs object in /load.meta");
+    };
+    let Some(Json::Array(srcs)) = src_inputs.get("sources") else {
+        panic!("expected sources array in /load.meta.source_inputs");
+    };
+    assert!(!srcs.is_empty());
+    assert!(srcs.iter().all(|row| matches!(
+        row,
+        Json::Object(m) if matches!(m.get("md5"), Some(Json::String(s)) if s.len() == 32)
+    )));
+
+    // Hot reload (`refresh(true)`) preserves clean evaluation, SnapshotMeta, and spill cleanup.
+    assert!(design.refresh(true, &mut |_, _| Ok(())).unwrap());
+    assert!(design.is_sidecar_spilled());
+    let Json::Object(load2) = Json::parse(&req_json(&mut design, "/load")).unwrap() else {
+        panic!("expected /load object after reload");
+    };
+    assert_eq!(load2.get("deferred_artifacts"), Some(&Json::Bool(true)));
+    drop(design);
+    assert_dir_empty(&spill_dir.0);
+}
+
+#[test]
+#[ignore = "release .lyk open/reload microbenchmark; run with --release -- --ignored --nocapture"]
+fn bench_lyk_config_open_and_reload() {
+    use std::time::Instant;
+    let work = TempDir::new("bench-lyk-reload");
+    fs::create_dir_all(work.0.join("app")).unwrap();
+    work.write(
+        "app/main.lyk",
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+M2 = layer(2, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="tile", tech=T)
+def tile():
+    for r in range(8):
+        for c in range(8):
+            x = c * 10
+            y = r * 10
+            place(box((x, y), (x + 6, y + 6)), layer=M1 if (r + c) % 2 == 0 else M2)
+@cell(name="bank", tech=T)
+def bank():
+    for r in range(20):
+        for c in range(25):
+            place(tile(), x=c * 100, y=r * 100)
+@cell(name="chip", tech=T)
+def chip():
+    for b in range(6):
+        place(bank(), x=b * 2600, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(chip())
+"#,
+    );
+    let cfg_path = work.write(
+        "eval-config.json",
+        r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "app": { "path": "app" } },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "main",
+  "resource_limits": { "steps": 50000000, "memory_bytes": 536870912 }
+}"#,
+    );
+    let b = budget(512 << 20);
+    let mut limits = laylark_eval::Limits::default();
+    limits.steps = 50_000_000;
+    limits.memory_bytes = 512 << 20;
+    let opts = DesignOptions { limits: Some(limits), ..Default::default() };
+
+    let t0 = Instant::now();
+    let mut design = Design::open_config(&b, cfg_path, opts).unwrap();
+    let open_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    let t_reload = Instant::now();
+    assert!(design.refresh(true, &mut |_, _| Ok(())).unwrap());
+    let reload_ms = t_reload.elapsed().as_secs_f64() * 1000.0;
+
+    let t_load = Instant::now();
+    let load_json = req_json(&mut design, "/load");
+    let inv_json = req_json(&mut design, "/inventory");
+    let fast_meta_ms = t_load.elapsed().as_secs_f64() * 1000.0;
+
+    let t_heavy = Instant::now();
+    let man_json = req_json(&mut design, "/manifest");
+    let ev_json = req_json(&mut design, "/evidence");
+    let rep_json = req_json(&mut design, "/report");
+    let heavy_meta_ms = t_heavy.elapsed().as_secs_f64() * 1000.0;
+
+    eprintln!(
+        "BENCH_LYK_CONFIG open={open_ms:.1}ms reload={reload_ms:.1}ms fast_load_inv={fast_meta_ms:.2}ms (load={}B inv={}B) heavy_artifacts={heavy_meta_ms:.2}ms (manifest={}B evidence={}B report={}B)",
+        load_json.len(),
+        inv_json.len(),
+        man_json.len(),
+        ev_json.len(),
+        rep_json.len()
+    );
+}
+
+#[test]
+fn single_pass_light_config_with_netlist_map_replay_trace_check_and_envelope() {
+    use laylark_record::sidecar::{ExportId, Sidecar};
+    use laylark_serve::envelope::{EnvelopeOptions, OfflineFetcher};
+    use laylark_serve::sha256_hex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static CHECK_CALLS: AtomicUsize = AtomicUsize::new(0);
+    CHECK_CALLS.store(0, Ordering::SeqCst);
+
+    let work = TempDir::new("light-netlist-env");
+    fs::create_dir_all(work.0.join("app")).unwrap();
+    let lyk = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    connectivity = connectivity([M1])
+@cell(name="TOP", tech=T)
+def top():
+    for i in range(4):
+        place(box((i * 10, 0), (i * 10 + 4, 4)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"nl": "missing.sp"})
+def main():
+    nl = netlist("nl")
+    place(top(), subckt=nl.subckts["TOP"])
+"#;
+    let sp = ".subckt TOP A B\nR1 A B 1k\n.ends\n";
+    work.write("app/main.lyk", lyk);
+    work.write("app/top.sp", sp);
+    let cfg_text = r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "app": { "path": "app" } },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "main",
+  "netlist_map": { "nl": { "path": "top.sp", "format": "spice" } }
+}"#;
+    let cfg_path = work.write("eval-config.json", cfg_text);
+
+    let checker: laylark_serve::OfflineChecker = |input| {
+        assert!(!input.evidence.is_empty());
+        assert!(!input.gds.is_empty());
+        assert!(std::str::from_utf8(input.evidence).unwrap().contains("connectivity_rules"));
+        CHECK_CALLS.fetch_add(1, Ordering::SeqCst);
+        Ok(r#"{"status":"ok","findings":[]}"#.to_owned())
+    };
+    let b = budget(128 << 20);
+    let mut design = Design::open_config(
+        &b,
+        cfg_path,
+        DesignOptions { checker: Some(checker), ..Default::default() },
+    )
+    .unwrap();
+    assert!(design.verified_inputs().complete_evidence);
+    assert!(design.verified_inputs().identity_map);
+    assert!(design.verified_inputs().connectivity_rules);
+
+    // 1. /replay and /replay_interval succeed directly on LightRecording before any JSON materialization.
+    assert!(req_json(&mut design, "/replay").contains(r#""verified":true"#));
+    let record_bytes = req_bytes(&mut design, "/record");
+    let slice = record_bytes.as_slice();
+    let limit = slice.len() as u64;
+    let side = Sidecar::open(&slice, limit).unwrap();
+    let index = side.content_index(limit).unwrap().unwrap();
+    let stored = side.load_graph(limit).unwrap();
+    let ids = stored.identities(limit).unwrap().unwrap();
+    let row = ids.rows[&ExportId::Generation(0)];
+    let seg = stored.graph().node(row.node).unwrap().segment.unwrap();
+    let prov = laylark_record::Hash::of(
+        &side.block_bytes(index.provenance[&row.node] as usize, limit).unwrap(),
+    );
+    let trace_body = format!(
+        r#"{{"node":"{}","cold":"{}","start":"0","end":"1","segment":"{seg}","default_provenance":"{prov}"}}"#,
+        row.node,
+        row.cold.unwrap()
+    );
+    let Response::Data(trace_bytes) =
+        design.request("/replay_interval", trace_body.as_bytes()).unwrap()
+    else {
+        panic!("expected binary /replay_interval response");
+    };
+    assert!(!trace_bytes.is_empty());
+
+    // 2. /check and lazy /manifest, /evidence, /report all materialize cleanly and stay consistent.
+    let Response::Json(check_json) = design.request("/check", b"").unwrap() else {
+        panic!("expected /check JSON");
+    };
+    assert!(check_json.contains(r#""status":"ok""#));
+    assert_eq!(CHECK_CALLS.load(Ordering::SeqCst), 1);
+    let manifest_a = req_json(&mut design, "/manifest");
+    let evidence_a = req_json(&mut design, "/evidence");
+    let report_a = req_json(&mut design, "/report");
+    assert_eq!(manifest_a, req_json(&mut design, "/manifest"));
+    assert_eq!(evidence_a, req_json(&mut design, "/evidence"));
+    assert_eq!(report_a, req_json(&mut design, "/report"));
+    assert!(evidence_a.contains("top.sp"));
+
+    // 3. Single-pass WorkspaceEnvelope produces identical GDS, artifacts, and replay.
+    let env_json = format!(
+        r#"{{
+  "schema": "laylark.workspace_envelope",
+  "schema_version": "0.1",
+  "eval_config": {},
+  "directories": {{
+    "app": {{
+      "files": {{
+        "main.lyk": {{ "size": {}, "sha256": "{}", "text": {} }},
+        "top.sp": {{ "size": {}, "sha256": "{}", "text": {} }}
+      }}
+    }}
+  }}
+}}"#,
+        Json::String(cfg_text.into()).encode().unwrap(),
+        lyk.len(),
+        sha256_hex(lyk.as_bytes()),
+        Json::String(lyk.into()).encode().unwrap(),
+        sp.len(),
+        sha256_hex(sp.as_bytes()),
+        Json::String(sp.into()).encode().unwrap(),
+    );
+    let prepared = laylark_serve::PreparedDesign::open_envelope_with_fetcher(
+        env_json.as_bytes(),
+        DesignOptions { checker: Some(checker), ..Default::default() },
+        EnvelopeOptions::default(),
+        &OfflineFetcher,
+    )
+    .unwrap();
+    let b_env = budget(128 << 20);
+    let mut env_design = Design::from_prepared(&b_env, prepared);
+    assert_eq!(req_bytes(&mut env_design, "/gds"), req_bytes(&mut design, "/gds"));
+    assert!(req_json(&mut env_design, "/replay").contains(r#""verified":true"#));
+    assert_eq!(req_json(&mut env_design, "/manifest"), manifest_a);
+    assert_eq!(req_json(&mut env_design, "/evidence"), evidence_a);
+    assert_eq!(req_json(&mut env_design, "/report"), report_a);
+}
+
+#[test]
+fn spilled_deferred_load_preserves_multi_root_md5s_netlists_and_external_gds() {
+    let work = TempDir::new("deferred-meta-parity");
+    let spill_dir = TempDir::new("deferred-meta-spill");
+    fs::create_dir_all(work.0.join("app")).unwrap();
+    fs::create_dir_all(work.0.join("lib_a")).unwrap();
+    fs::create_dir_all(work.0.join("lib_b")).unwrap();
+    fs::create_dir_all(work.0.join("ext_gds")).unwrap();
+
+    // Create a minimal valid external GDS via Laylark itself.
+    let seed_lyk = work.write(
+        "seed.lyk",
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class S(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="EXT_CELL", tech=S)
+def ext_cell():
+    place(box((0, 0), (6, 6)), layer=M1)
+@entry(tech=S, dbu=nm, grid=nm)
+def main():
+    place(ext_cell())
+"#,
+    );
+    let seed_b = budget(64 << 20);
+    let mut seed = Design::open(&seed_b, seed_lyk, Default::default()).unwrap();
+    let ext_gds_bytes = req_bytes(&mut seed, "/gds");
+    fs::write(work.0.join("ext_gds/macro.gds"), &ext_gds_bytes).unwrap();
+
+    // Two distinct logical roots both define `common.lyk` with different contents.
+    work.write("lib_a/common.lyk", "from __future__ import laylark_0_2\nW_A = 4\n");
+    work.write("lib_b/common.lyk", "from __future__ import laylark_0_2\nW_B = 8\n");
+    work.write("app/top.sp", ".subckt TOP A B\nR1 A B 1k\n.ends\n");
+    work.write(
+        "app/main.lyk",
+        r#"from __future__ import laylark_0_2
+load("@lib_a/common.lyk", "W_A")
+load("@lib_b/common.lyk", "W_B")
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="TOP", tech=T)
+def top():
+    for r in range(80):
+        for c in range(40):
+            x = c * 12
+            y = r * 12
+            place(box((x, y), (x + W_A, y + W_B)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"nl": "missing.sp"})
+def main():
+    nl = netlist("nl")
+    place(top(), subckt=nl.subckts["TOP"])
+    place(gds_file("macro.gds", layers={(1, 0): M1}))
+"#,
+    );
+    let cfg_path = work.write(
+        "eval-config.json",
+        r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": {
+    "app": { "path": "app", "mounts": { "lib_a": "lib_a", "lib_b": "lib_b" } },
+    "lib_a": { "path": "lib_a" },
+    "lib_b": { "path": "lib_b" }
+  },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "main",
+  "gds_search_paths": ["ext_gds"],
+  "netlist_map": { "nl": { "path": "top.sp", "format": "spice" } }
+}"#,
+    );
+    let spill_cfg = SpillConfig {
+        memory_threshold_bytes: 16 * 1024,
+        max_disk_bytes: 32 << 20,
+        chunk_bytes: 64 * 1024,
+        page_cache_bytes: 256 * 1024,
+        dir: Some(spill_dir.0.clone()),
+    };
+    let b = budget(128 << 20);
+    let mut design = Design::open_config(
+        &b,
+        cfg_path,
+        DesignOptions { spill: Some(spill_cfg), ..Default::default() },
+    )
+    .unwrap();
+    assert!(design.is_sidecar_spilled());
+
+    let Json::Object(load) = Json::parse(&req_json(&mut design, "/load")).unwrap() else {
+        panic!("expected /load object");
+    };
+    assert_eq!(load.get("deferred_artifacts"), Some(&Json::Bool(true)));
+    let Some(Json::Object(meta)) = load.get("meta") else {
+        panic!("expected /load.meta");
+    };
+    let Some(load_source_inputs) = meta.get("source_inputs") else {
+        panic!("expected /load.meta.source_inputs");
+    };
+    let Json::Object(evidence) = Json::parse(&req_json(&mut design, "/evidence")).unwrap() else {
+        panic!("expected /evidence object");
+    };
+    assert_eq!(Some(load_source_inputs), evidence.get("source_inputs"));
+
+    let Json::Object(si) = load_source_inputs else { panic!("expected source_inputs object") };
+    let Some(Json::Array(sources)) = si.get("sources") else { panic!("expected sources array") };
+    let find_md5 = |root: &str, file: &str| -> String {
+        sources
+            .iter()
+            .find_map(|row| {
+                let Json::Object(m) = row else { return None };
+                if m.get("root") == Some(&Json::String(root.into()))
+                    && m.get("file") == Some(&Json::String(file.into()))
+                {
+                    match m.get("md5") {
+                        Some(Json::String(h)) => Some(h.clone()),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| panic!("missing md5 for {root}/{file}"))
+    };
+    let md5_a = find_md5("lib_a", "common.lyk");
+    let md5_b = find_md5("lib_b", "common.lyk");
+    assert_eq!(md5_a.len(), 32);
+    assert_eq!(md5_b.len(), 32);
+    assert_ne!(md5_a, md5_b, "multi-root same-name files must retain distinct MD5s");
+    assert!(
+        matches!(si.get("external_gds"), Some(Json::Array(xs)) if !xs.is_empty()),
+        "deferred /load.meta.source_inputs must retain external_gds"
+    );
+    assert!(
+        matches!(si.get("netlists"), Some(Json::Array(xs)) if !xs.is_empty()),
+        "deferred /load.meta.source_inputs must retain netlists"
+    );
+
+    drop(design);
+    assert_dir_empty(&spill_dir.0);
+}
+
+#[test]
+fn loose_spilled_lyk_check_manifest_and_refresh_without_duplicate_sidecar() {
+    let work = TempDir::new("loose-spilled-work");
+    let spill_dir = TempDir::new("loose-spilled-dir");
+    let entry = work.write(
+        "main.lyk",
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    connectivity = connectivity([M1])
+@cell(name="TOP", tech=T)
+def top():
+    for r in range(100):
+        for c in range(60):
+            x = c * 10
+            y = r * 10
+            place(box((x, y), (x + 4, y + 4)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#,
+    );
+    let checker: laylark_serve::OfflineChecker = |input| {
+        assert!(!input.evidence.is_empty());
+        assert!(!input.gds.is_empty());
+        Ok(r#"{"status":"ok","findings":[]}"#.to_owned())
+    };
+    let spill_cfg = SpillConfig {
+        memory_threshold_bytes: 16 * 1024,
+        max_disk_bytes: 32 << 20,
+        chunk_bytes: 64 * 1024,
+        page_cache_bytes: 256 * 1024,
+        dir: Some(spill_dir.0.clone()),
+    };
+    let b = budget(128 << 20);
+    let mut design = Design::open(
+        &b,
+        entry,
+        DesignOptions { spill: Some(spill_cfg), checker: Some(checker), ..Default::default() },
+    )
+    .unwrap();
+    assert!(design.is_sidecar_spilled());
+
+    let Response::Json(check_json) = design.request("/check", b"").unwrap() else {
+        panic!("expected /check JSON");
+    };
+    assert!(check_json.contains(r#""status":"ok""#));
+    assert!(req_json(&mut design, "/manifest").contains("logical_roots"));
+    assert!(req_json(&mut design, "/evidence").contains("effective_dbu_um"));
+    assert!(req_json(&mut design, "/report").contains("main"));
+
+    assert!(design.refresh(true, &mut |_, _| Ok(())).unwrap());
+    assert!(design.is_sidecar_spilled());
+    let Response::Json(check2) = design.request("/check", b"").unwrap() else {
+        panic!("expected /check JSON after refresh");
+    };
+    assert!(check2.contains(r#""status":"ok""#));
+
+    drop(design);
+    assert_dir_empty(&spill_dir.0);
 }

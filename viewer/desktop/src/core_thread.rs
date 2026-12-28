@@ -1252,8 +1252,10 @@ fn prepare_candidate(
             let cache = shared.gds_cache_config(&perf);
             let progress_shared = Arc::clone(shared);
             let file_name = target.display_name.clone();
+            let auto_small = perf.workers == 0
+                && std::fs::metadata(&file).is_ok_and(|m| m.len() < (1 << 20));
             let options = GdsOptions {
-                workers: Some(perf.effective_workers()),
+                workers: Some(if auto_small { 1 } else { perf.effective_workers() }),
                 page_cache_bytes: Some(perf.page_cache_bytes()),
                 cache,
                 cancel,
@@ -1297,6 +1299,7 @@ fn prepare_candidate(
                         indeterminate: !determinate,
                     });
                 })),
+                ..Default::default()
             };
             let d = PreparedGds::prepare(file.clone(), options, memory_limit)
                 .map_err(format_open_error)?;

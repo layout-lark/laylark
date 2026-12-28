@@ -18,7 +18,14 @@ use laylark_record::{
     blob::{BlobInfo, BlobStage, BlobStore, ReadAt},
 };
 
-use crate::{FrozenCell, Grid, Layer, LayoutError, Limits, Result, Shape, Usage};
+use crate::{
+    FrozenCell, Grid, Layer, LayoutError, Limits, Result, Shape, Usage, grid::CheckedBox,
+};
+
+pub(crate) enum RefDbu {
+    SRef([i32; 2]),
+    ARef([[i32; 2]; 3]),
+}
 
 pub(crate) struct Elements<'a, S> {
     pub(crate) grid: &'a Grid,
@@ -70,7 +77,22 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
         Ok(())
     }
 
-    pub(crate) fn reference(&mut self, r: &Instance) -> Result<()> {
+    pub(crate) fn boundary_dbu(
+        &mut self,
+        layer: PhysicalLayer,
+        points: &[[i32; 2]],
+        fields: &RecordFields,
+    ) -> Result<()> {
+        self.charge(points.len() as u64)?;
+        if *fields != RecordFields::default() {
+            return self
+                .raw(ElementBody::Boundary { layer: (layer.0, layer.1), points }, fields);
+        }
+        self.builder.push_compact(CompactElement::Boundary { layer, points })?;
+        Ok(())
+    }
+
+    pub(crate) fn reference(&mut self, r: &Instance) -> Result<RefDbu> {
         let spec = r.reference();
         let p = &spec.pose;
         let target = r.target().name_bytes();
@@ -95,7 +117,7 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
             let [s, c, b] = a.native_points(&p.origin);
             let points = [self.grid.xy(&s)?, self.grid.xy(&c)?, self.grid.xy(&b)?];
             if !compact {
-                return self.raw(
+                self.raw(
                     ElementBody::ARef {
                         target,
                         points,
@@ -104,7 +126,8 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
                         transform: native,
                     },
                     &spec.fields,
-                );
+                )?;
+                return Ok(RefDbu::ARef(points));
             }
             self.builder.push_compact(CompactElement::ARef {
                 name: target,
@@ -113,16 +136,17 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
                 rows: a.rows,
                 transform,
             })?;
+            Ok(RefDbu::ARef(points))
         } else {
             self.charge(1)?;
             let origin = self.grid.xy(&p.origin)?;
             if !compact {
-                return self
-                    .raw(ElementBody::SRef { target, origin, transform: native }, &spec.fields);
+                self.raw(ElementBody::SRef { target, origin, transform: native }, &spec.fields)?;
+                return Ok(RefDbu::SRef(origin));
             }
             self.builder.push_compact(CompactElement::SRef { name: target, origin, transform })?;
+            Ok(RefDbu::SRef(origin))
         }
-        Ok(())
     }
 
     // I-03 validates elements inside library scope. Stage only one exceptional
@@ -187,6 +211,7 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
         layer: &Layer,
         shape: &Shape,
         area: Option<&Region>,
+        checked_box: Option<CheckedBox>,
         fields: &RecordFields,
     ) -> Result<()> {
         let (l, d) = layer.physical().expect("ordinary output layer");
@@ -315,17 +340,27 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
                     fields,
                 )
             }
-            Shape::Box(b) => self.boundary(
-                layer,
-                &[
-                    b.lower_left().clone(),
-                    Point::new(b.x1().clone(), b.y0().clone()),
-                    b.upper_right().clone(),
-                    Point::new(b.x0().clone(), b.y1().clone()),
-                ],
-                true,
-                fields,
-            ),
+            Shape::Box(b) => {
+                if let Some(CheckedBox([x0, y0, x1, y1])) = checked_box {
+                    self.boundary_dbu(
+                        layer,
+                        &[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]],
+                        fields,
+                    )
+                } else {
+                    self.boundary(
+                        layer,
+                        &[
+                            b.lower_left().clone(),
+                            Point::new(b.x1().clone(), b.y0().clone()),
+                            b.upper_right().clone(),
+                            Point::new(b.x0().clone(), b.y1().clone()),
+                        ],
+                        true,
+                        fields,
+                    )
+                }
+            }
             Shape::Polygon(p) if p.points().len() < usize::from(MAX_BOUNDARY_POINTS) => {
                 self.boundary(layer, p.points(), true, fields)
             }
@@ -457,9 +492,12 @@ impl Assembly<'_> {
 }
 
 fn find_own_event(cell: &FrozenCell, gds_ordinal: u64) -> Result<&Event> {
-    let events = cell.events();
-    let idx = events.partition_point(|e| e.physical.end <= gds_ordinal);
-    let evt = events.get(idx).ok_or(RecordError::Format("missing layout event"))?;
+    let runs = cell.event_runs();
+    let idx = runs.partition_point(|r| r.phys_end() <= gds_ordinal);
+    let run = runs.get(idx).ok_or(RecordError::Format("missing layout event"))?;
+    let evt = run
+        .as_full()
+        .ok_or(RecordError::Format("unexpected compact box event for raw element"))?;
     if evt.kind == EventKind::Flatten {
         let cidx = evt.copies.partition_point(|e| e.physical.end <= gds_ordinal);
         evt.copies

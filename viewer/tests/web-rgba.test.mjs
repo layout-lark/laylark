@@ -521,6 +521,12 @@ test('Render mode popover keeps 3-option Web menu (Auto/Vector/Bitmap) and 4-opt
   const degradedBtns = menu.children[0].querySelectorAll('button');
   assert.match(degradedBtns[2].title, /Compatibility bitmap/i);
 
+  // Embedded Web RGBA (website gallery iframe / @laylark/viewer): same 3 engine options + 4 precision buttons.
+  createCacheSettingsController({ session: { supportsRgbaStream: true }, desktop: false, embedded: true, precisionAvailable: true });
+  const embedEngineBtns = menu.children[0].querySelectorAll('button');
+  assert.deepEqual(embedEngineBtns.map((b) => b.dataset.engine), ['auto', 'vectors', 'direct']);
+  assert.match(embedEngineBtns[2].title, /Single-canvas layer bitmap/i);
+
   // Desktop RGBA: full 4 engine options (auto / vectors / direct / cached) preserved.
   createCacheSettingsController({ session: { supportsRgbaStream: true }, desktop: true, embedded: false, precisionAvailable: true });
   const deskEngineBtns = menu.children[0].querySelectorAll('button');
@@ -537,8 +543,8 @@ test('workbench.js and commands.js wire Web RGBA Direct engine, viewportTexts, f
     'Web RGBA must always request Mode A (engineMode: direct)');
   assert.ok(wb.includes('createScheduler(desktop || !native ? () => !!pending?.rgba && !!session.supportsRgbaStream : null)'),
     'Scheduler must allow query lane during Web RGBA streaming without deadlocking view()');
-  assert.ok(wb.includes('return (desktop || !native) && !!session.supportsRgbaStream && !panelMode && !channel && !!renderer.ringTexture;'),
-    'Web RGBA must gate on supportsRgbaStream, WebGL2 ringTexture, and non-panel/non-embed mode');
+  assert.ok(wb.includes('return (desktop || !native) && !!session.supportsRgbaStream && !!renderer.ringTexture;'),
+    'Web RGBA must gate on supportsRgbaStream and WebGL2 ringTexture across standalone, embed, and panel modes');
   assert.ok(wb.includes('if (stats) stats.bitmapUnavailable=true;'),
     'Web RGBA unsupported fallback must tolerate null desktop stats');
   assert.ok(wb.includes("Object.assign(target, cloneSceneShell(target), {coverage:false,"),

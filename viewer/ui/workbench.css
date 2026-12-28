@@ -1991,6 +1991,21 @@ aside > section,
   color: var(--mut);
   white-space: nowrap;
 }
+.artifacts-status-cue:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 18px;
+  border-radius: 9px;
+  font-size: 11px;
+  background: var(--tab);
+  border: 1px solid var(--line);
+  color: var(--blue);
+  white-space: nowrap;
+}
+.artifacts-status-cue[data-state="error"]:not([hidden]) {
+  color: var(--mut);
+}
 #p4 .layer {
   height: clamp(36px, 5.4vh, 52px);
   gap: 12px;

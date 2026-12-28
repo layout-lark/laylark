@@ -572,8 +572,12 @@ fn build_from_bytes(
         max_record_bytes: u16::MAX,
         max_reference_depth: 512,
     };
-    let index =
-        reader::index_library(GdsInput::Slice(bytes), limits).map_err(|e| map_gds_err(e, share))?;
+    let (index, _) = reader::index_library_with_policy(
+        GdsInput::Slice(bytes),
+        limits,
+        laylark_gds::ReadPolicy::TapeoutCompat,
+    )
+    .map_err(|e| map_gds_err(e, share))?;
     let (_, dbu) = index
         .units
         .identified_values()

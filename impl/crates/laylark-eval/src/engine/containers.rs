@@ -83,7 +83,7 @@ impl Engine<'_, '_> {
         base: Id,
         name: &str,
         args: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
     ) -> Result<Id> {
         if let Data::Domain(v) = self.data(base) {
@@ -200,7 +200,7 @@ impl Engine<'_, '_> {
         &mut self,
         base: Id,
         source: Option<Id>,
-        named: &[(String, Id)],
+        named: &[Kw<'_>],
     ) -> Result<()> {
         let mut pairs = Vec::new();
         if let Some(src) = source {
@@ -224,7 +224,7 @@ impl Engine<'_, '_> {
             self.resolve_entry(v)?;
         }
         for (name, v) in named {
-            pairs.push((self.alloc(Data::Str(name.clone()))?, *v));
+            pairs.push((self.alloc(Data::Str(name.as_ref().to_owned()))?, *v));
         }
         // Stage typed writes before modifying the original dictionary.
         if self.run.objects[base].tag.is_some() {
@@ -244,7 +244,7 @@ impl Engine<'_, '_> {
         base: Id,
         name: &str,
         args: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
     ) -> Result<Id> {
         match (name, args) {
             ("clear", []) => {

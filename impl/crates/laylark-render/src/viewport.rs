@@ -119,6 +119,46 @@ impl View {
                 as u32
         })
     }
+    /// Exact world-pixel origin corresponding to plot pixel `(0, 0)` for V2 RGBA pattern/dash phase.
+    pub(super) fn world_origin(&self, passes: &[Pass]) -> [i64; 2] {
+        let grid = self.viewport.grid;
+        let scale = grid.dbu_per_pixel;
+        let num = i128::from(scale.num);
+        let gcd = |mut a: u128, mut b: u128| {
+            while b != 0 {
+                let t = a % b;
+                a = b;
+                b = t;
+            }
+            a
+        };
+        let lcm = |a: u128, b: u128| {
+            if a == 0 || b == 0 {
+                a.max(b)
+            } else {
+                (a / gcd(a, b)).saturating_mul(b)
+            }
+        };
+        let mut period = [1u128; 2];
+        for p in passes {
+            period[0] = lcm(period[0], p.rows[0].len() as u128 * u128::from(self.k));
+            period[1] = lcm(period[1], p.rows.len() as u128 * u128::from(self.k));
+            let d = p.dash.len() as u128 * u128::from(p.period(self.k));
+            period[0] = lcm(period[0], d);
+            period[1] = lcm(period[1], d);
+        }
+        std::array::from_fn(|i| {
+            let center = i128::from(grid.center[i].num) * i128::from(scale.den);
+            let size = i128::from(self.viewport.device_box.max[i]);
+            let raw = (center - size * num + num).div_euclid(2 * num);
+            if raw.unsigned_abs() < (1u128 << 50) {
+                raw as i64
+            } else {
+                let p = period[i].clamp(1, 1u128 << 50).cast_signed();
+                raw.rem_euclid(p) as i64
+            }
+        })
+    }
     pub(super) fn point(&self, p: [i64; 2]) -> Result<[i64; 2]> {
         laylark_raster::project(self.viewport, p).map_err(err)
     }

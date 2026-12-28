@@ -461,27 +461,35 @@ impl Engine<'_, '_> {
                         },
                     );
                 }
-                let mut ids = PlacementList::default();
-                for evt in cell.events() {
-                    if let Some(span_idx) = evt.virtual_span {
-                        let span = &cell.virtual_flattens()[span_idx];
-                        self.run.budget.reserve(40)?;
-                        ids.push_flatten_span(span.place_seq, span.copy_count)?;
-                    } else if evt.kind == layout::EventKind::Flatten {
-                        self.run.budget.reserve(
-                            (evt.copies.len() as u64)
-                                .checked_mul(40)
-                                .ok_or_else(|| limit("memory"))?,
-                        )?;
-                        for copy in &evt.copies {
-                            ids.push_single(copy.id())?;
+                if !job.skip_placements {
+                    let mut ids = PlacementList::default();
+                    for run in cell.event_runs() {
+                        if let Some((first_seq, _, count)) = run.plain_span() {
+                            self.run.budget.reserve(40)?;
+                            ids.push_single_range(first_seq, count)?;
+                            continue;
                         }
-                    } else {
-                        self.run.budget.reserve(40)?;
-                        ids.push_single(evt.id())?;
+                        let evt = run.as_full().expect("full event");
+                        if let Some(span_idx) = evt.virtual_span {
+                            let span = &cell.virtual_flattens()[span_idx];
+                            self.run.budget.reserve(40)?;
+                            ids.push_flatten_span(span.place_seq, span.copy_count)?;
+                        } else if evt.kind == layout::EventKind::Flatten {
+                            self.run.budget.reserve(
+                                (evt.copies.len() as u64)
+                                    .checked_mul(40)
+                                    .ok_or_else(|| limit("memory"))?,
+                            )?;
+                            for copy in &evt.copies {
+                                ids.push_single(copy.id())?;
+                            }
+                        } else {
+                            self.run.budget.reserve(40)?;
+                            ids.push_single(evt.id())?;
+                        }
                     }
+                    placements.push(ids);
                 }
-                placements.push(ids);
             }
             let structures =
                 plan.structures().iter().map(|c| c.name_bytes().to_vec()).collect::<Vec<_>>();
@@ -740,7 +748,7 @@ impl Engine<'_, '_> {
                     call.and_then(|g| usize::try_from(seq).ok().and_then(|i| g.marks.sites.get(i)))
                         .cloned()
                 };
-                for e in cell.items() {
+                for e in cell.full_items() {
                     if let (Some(net), Some(layer)) = (&e.net, &e.layer)
                         && layer.datatype() >= 0
                         && (!e.physical.is_empty() || e.special.is_some())

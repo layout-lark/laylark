@@ -4,7 +4,7 @@ mod build;
 mod header;
 mod stream;
 
-pub use build::SegmentBuilder;
+pub use build::{SegmentBuilder, SegmentScratch};
 pub use header::{PageEntry, Segment};
 pub use stream::ElementAppender;
 

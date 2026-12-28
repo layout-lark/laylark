@@ -15,9 +15,9 @@ mod validate;
 mod value;
 
 pub use schema::*;
-pub use value::{Object, Value};
+pub use value::{Object, Value, write_json_string, write_value};
 
 pub use digest::{Md5Digest, Md5State};
 pub use error::{EvidenceError, LimitKind, Result};
-pub use exact::{ExactFields, ExactLimits, decode_exact, write_exact};
+pub use exact::{ExactFields, ExactLimits, decode_exact, write_exact, write_exact_canonical};
 pub use logical_bytes::{ByteField, decode_logical_bytes, write_logical_bytes};

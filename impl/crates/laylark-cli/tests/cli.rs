@@ -362,6 +362,41 @@ fn drive_relative_workspace_precedes_config_io() {
     }
 }
 
+#[test]
+fn build_cache_flags_default_no_cache_and_verify_cache() {
+    let c = Case::new();
+    let src = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+    def render_pin(self, p): pass
+@cell(name="leaf_{arg_hash()}", tech=T)
+def Leaf(w):
+    place(box((0, 0), (w, 1)), layer=T.M1)
+@cell(name="TOP", tech=T)
+def Top():
+    for i in range(6):
+        place(Leaf(1), x=i * 2, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(Top())
+"#;
+    fs::write(c.0.join("top.lyk"), src).unwrap();
+    c.run(&["build", "top.lyk", "-o", "default.gds"], 0);
+    c.run(&["build", "top.lyk", "--cache", "-o", "cached.gds"], 0);
+    c.run(&["build", "top.lyk", "--no-cache", "-o", "nocache.gds"], 0);
+    c.run(&["build", "top.lyk", "--verify-cache", "--out-dir", "verified"], 0);
+    let g_default = fs::read(c.0.join("default.gds")).unwrap();
+    assert_eq!(g_default, fs::read(c.0.join("cached.gds")).unwrap());
+    assert_eq!(g_default, fs::read(c.0.join("nocache.gds")).unwrap());
+    assert_eq!(g_default, fs::read(c.0.join("verified/layout.gds")).unwrap());
+    let (_, err1) = c.run(&["build", "top.lyk", "--cache", "--no-cache"], 4);
+    assert!(err1.contains("--cache conflicts with --no-cache"), "{err1}");
+    let (_, err2) = c.run(&["build", "top.lyk", "--no-cache", "--verify-cache"], 4);
+    assert!(err2.contains("--no-cache conflicts with --verify-cache"), "{err2}");
+}
+
 #[path = "cli/files.rs"]
 mod files;
 

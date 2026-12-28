@@ -2,8 +2,49 @@ use super::*;
 
 use std::collections::BTreeMap;
 
-use crate::wire::{put_var, size, u32_size};
+use crate::wire::{size, u32_size};
 use crate::{CompactElement, Hash, Layer, LayerBounds, PathEnds, Result, Transform};
+
+/// Inline stack buffer for per-row encoded metadata fields.
+/// Largest encoded row metadata is `EXTERNAL` (10-byte varint + 32-byte hash = 42 bytes) or
+/// `AREF` (10-byte varint + 4-byte colrow + 19-byte transform = 33 bytes); 48 bytes fits all.
+struct InlineFields {
+    buf: [u8; 48],
+    len: usize,
+}
+
+impl InlineFields {
+    const fn new() -> Self {
+        Self { buf: [0; 48], len: 0 }
+    }
+
+    fn push(&mut self, byte: u8) {
+        self.buf[self.len] = byte;
+        self.len += 1;
+    }
+
+    fn extend_from_slice(&mut self, bytes: &[u8]) {
+        let end = self.len + bytes.len();
+        self.buf[self.len..end].copy_from_slice(bytes);
+        self.len = end;
+    }
+
+    fn put_var(&mut self, mut value: u64) {
+        while value >= 128 {
+            self.push(value.to_le_bytes()[0] | 0x80);
+            value >>= 7;
+        }
+        self.push(value.to_le_bytes()[0]);
+    }
+
+    fn as_slice(&self) -> &[u8] {
+        &self.buf[..self.len]
+    }
+
+    const fn len(&self) -> usize {
+        self.len
+    }
+}
 
 enum Points<'a> {
     Borrowed(&'a [Point]),
@@ -22,7 +63,7 @@ impl Points<'_> {
 pub(crate) struct Row<'a> {
     tag: u8,
     layer: u32,
-    fields: Vec<u8>,
+    fields: InlineFields,
     points: Points<'a>,
     raw: &'a [u8],
 }
@@ -33,41 +74,41 @@ impl<'a> Row<'a> {
         layer: u32,
         dictionary: u32,
     ) -> Result<Self> {
-        let mut fields = Vec::new();
+        let mut fields = InlineFields::new();
         let (tag, points) = match element {
             CompactElement::Boundary { points, .. } => {
                 if let Some((min, max, orientation)) = rectangle(points) {
                     (RECT | orientation << 3, Points::Inline([min, max, [0, 0]], 2))
                 } else {
                     let open = &points[..points.len() - 1];
-                    put_var(size(open.len())?, &mut fields);
+                    fields.put_var(size(open.len())?);
                     (POLYGON, Points::Borrowed(open))
                 }
             }
             CompactElement::Path { points, width, ends, .. } => {
-                put_var(size(points.len())?, &mut fields);
-                fields.extend(width.to_le_bytes());
+                fields.put_var(size(points.len())?);
+                fields.extend_from_slice(&width.to_le_bytes());
                 fields.push(ends.code());
                 if let PathEnds::Extended { start, end } = ends {
-                    fields.extend(start.to_le_bytes());
-                    fields.extend(end.to_le_bytes());
+                    fields.extend_from_slice(&start.to_le_bytes());
+                    fields.extend_from_slice(&end.to_le_bytes());
                 }
                 (PATH, Points::Borrowed(points))
             }
             CompactElement::SRef { origin, transform, .. } => {
-                put_var(u64::from(dictionary), &mut fields);
+                fields.put_var(u64::from(dictionary));
                 put_transform(transform, &mut fields);
                 (SREF, Points::Inline([origin, [0, 0], [0, 0]], 1))
             }
             CompactElement::ARef { points, columns, rows, transform, .. } => {
-                put_var(u64::from(dictionary), &mut fields);
-                fields.extend(columns.to_le_bytes());
-                fields.extend(rows.to_le_bytes());
+                fields.put_var(u64::from(dictionary));
+                fields.extend_from_slice(&columns.to_le_bytes());
+                fields.extend_from_slice(&rows.to_le_bytes());
                 put_transform(transform, &mut fields);
                 (AREF, Points::Inline(points, 3))
             }
             CompactElement::Text { origin, .. } => {
-                put_var(u64::from(dictionary), &mut fields);
+                fields.put_var(u64::from(dictionary));
                 (TEXT, Points::Inline([origin, [0, 0], [0, 0]], 1))
             }
         };
@@ -75,22 +116,22 @@ impl<'a> Row<'a> {
     }
 
     pub(crate) fn raw(layer: Option<u32>, raw: &'a [u8]) -> Result<Self> {
-        let mut fields = Vec::new();
-        put_var(size(raw.len())?, &mut fields);
+        let mut fields = InlineFields::new();
+        fields.put_var(size(raw.len())?);
         let tag = RAW | if layer.is_some() { RAW_HAS_LAYER } else { 0 };
         Ok(Self { tag, layer: layer.unwrap_or(0), fields, points: Points::Borrowed(&[]), raw })
     }
 
     pub(crate) fn externalize(&mut self, hash: Hash) {
         self.tag = EXTERNAL | (self.tag & RAW_HAS_LAYER);
-        self.fields.extend(hash.0);
+        self.fields.extend_from_slice(&hash.0);
         self.raw = &[];
     }
 
     pub(crate) fn external(layer: Option<u32>, length: u64, hash: Hash) -> Self {
-        let mut fields = Vec::new();
-        put_var(length, &mut fields);
-        fields.extend(hash.0);
+        let mut fields = InlineFields::new();
+        fields.put_var(length);
+        fields.extend_from_slice(&hash.0);
         let tag = EXTERNAL | if layer.is_some() { RAW_HAS_LAYER } else { 0 };
         Self { tag, layer: layer.unwrap_or(0), fields, points: Points::Borrowed(&[]), raw: &[] }
     }
@@ -125,12 +166,12 @@ fn rectangle(points: &[Point]) -> Option<(Point, Point, u8)> {
     Some((min, max, orientation))
 }
 
-fn put_transform(transform: Transform, out: &mut Vec<u8>) {
+fn put_transform(transform: Transform, out: &mut InlineFields) {
     let Transform { flags, mag, angle } = transform.canonical();
-    out.extend(flags.to_le_bytes());
+    out.extend_from_slice(&flags.to_le_bytes());
     out.push(u8::from(mag.is_some()) | (u8::from(angle.is_some()) << 1));
     for bytes in mag.into_iter().chain(angle) {
-        out.extend(bytes);
+        out.extend_from_slice(&bytes);
     }
 }
 
@@ -155,6 +196,29 @@ impl PageBuffer {
         self.tags.len()
     }
 
+    pub(crate) fn clear(&mut self) {
+        self.tags.clear();
+        self.layers.clear();
+        self.fields.clear();
+        self.points.clear();
+        self.raw.clear();
+        self.wide_layer = false;
+        self.bounds.clear();
+        self.uncullable = false;
+    }
+
+    pub(crate) fn reset_and_take_bounds(&mut self) -> (Vec<LayerBounds>, bool) {
+        self.tags.clear();
+        self.layers.clear();
+        self.fields.clear();
+        self.points.clear();
+        self.raw.clear();
+        self.wide_layer = false;
+        let uncullable = std::mem::take(&mut self.uncullable);
+        let bounds = std::mem::take(&mut self.bounds).into_values().collect();
+        (bounds, uncullable)
+    }
+
     pub(crate) fn fits(&self, row: &Row<'_>) -> bool {
         let width = layer_width(self.wide_layer || row.needs_wide_layer());
         HEADER_SIZE
@@ -170,7 +234,7 @@ impl PageBuffer {
         self.wide_layer |= row.needs_wide_layer();
         self.tags.push(row.tag);
         self.layers.push(row.layer);
-        self.fields.extend(row.fields);
+        self.fields.extend_from_slice(row.fields.as_slice());
         self.points.extend_from_slice(row.points.as_slice());
         self.raw.extend_from_slice(row.raw);
         if let Some(entry) = bounds {
@@ -185,14 +249,14 @@ impl PageBuffer {
         self.uncullable |= uncullable;
     }
 
-    pub(crate) fn encode(&self) -> Result<Vec<u8>> {
-        let mut bytes = Vec::with_capacity(
-            HEADER_SIZE
-                + self.count() * (1 + layer_width(self.wide_layer))
-                + self.fields.len()
-                + self.points.len() * 8
-                + self.raw.len(),
-        );
+    pub(crate) fn encode_into(&self, bytes: &mut Vec<u8>) -> Result<()> {
+        let total = HEADER_SIZE
+            + self.count() * (1 + layer_width(self.wide_layer))
+            + self.fields.len()
+            + self.points.len() * 8
+            + self.raw.len();
+        bytes.clear();
+        bytes.reserve(total);
         for length in [self.count(), self.fields.len(), self.points.len(), self.raw.len()] {
             bytes.extend(u32_size(length)?.to_le_bytes());
         }
@@ -213,6 +277,6 @@ impl PageBuffer {
             bytes.extend(y.to_le_bytes());
         }
         bytes.extend_from_slice(&self.raw);
-        Ok(bytes)
+        Ok(())
     }
 }

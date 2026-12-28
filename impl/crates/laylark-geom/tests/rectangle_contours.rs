@@ -195,6 +195,43 @@ fn logical_budgets_precede_target_capacity() -> Test {
             .as_str(),
         "limit:geometry-capacity"
     );
+
+    // Binary orthogonal ops must also enforce logical work/scratch budgets before unfolding DAGs.
+    type BinOp = fn(&Region, &mut GeomContext, &Region) -> laylark_geom::GeomResult<Region>;
+    let other_box = Box2::new(ctx, Point::new(0, 0), Point::new(2, 2))?;
+    let other = Region::from_box(ctx, other_box)?;
+    let ops: [(&str, BinOp); 3] = [
+        ("intersection", Region::intersection),
+        ("difference", Region::difference),
+        ("xor", Region::xor),
+    ];
+    for (op_name, run_op) in ops {
+        for (limits, code) in [
+            (
+                GeomLimits { work: 12, scratch_bytes: 1, ..Default::default() },
+                "limit:geometry-work",
+            ),
+            (GeomLimits { scratch_bytes: 1, ..Default::default() }, "limit:geometry-scratch"),
+        ] {
+            let mut limited = GeomContext::new(limits);
+            let d = run_op(&current, &mut limited, &other)
+                .unwrap_err()
+                .into_diagnostic()
+                .unwrap();
+            assert_eq!((d.kind, d.code.as_str()), (Kind::ResourceAbort, code), "{op_name}");
+            assert_eq!(limited.usage().peak_scratch_bytes, 0, "{op_name}");
+        }
+        assert_eq!(
+            run_op(&current, &mut GeomContext::default(), &other)
+                .unwrap_err()
+                .diagnostic()
+                .unwrap()
+                .code
+                .as_str(),
+            "limit:geometry-capacity",
+            "{op_name}"
+        );
+    }
     Ok(())
 }
 

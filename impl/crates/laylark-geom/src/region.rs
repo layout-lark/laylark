@@ -94,6 +94,65 @@ impl Region {
         Ok(Self { bins: vec![Some(Arc::new(Node::Batch(input)))], len: count(len) })
     }
 
+    /// O(1) structural identity check: true when both regions share the exact same Arc roots.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        self.len == other.len
+            && self.bins.len() == other.bins.len()
+            && self.bins.iter().zip(&other.bins).all(|(a, b)| match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            })
+    }
+
+    /// Collect all leaf boxes and canonical regions if every canonical leaf is purely orthogonal.
+    /// Returns `Ok(None)` if any canonical leaf contains a diagonal edge.
+    pub(crate) fn collect_orthogonal(
+        &self,
+        ctx: &mut GeomContext,
+    ) -> GeomResult<Option<rect_sweep::OrthogonalInputs<'_>>> {
+        if self.len == 0 {
+            return Ok(Some(rect_sweep::OrthogonalInputs::default()));
+        }
+        ctx.work(self.len)?;
+        ctx.scratch_count(self.len, 8)?;
+        let stack_slots = self.bins.len() * 2;
+        ctx.scratch_items(stack_slots, 8)?;
+        let len = usize::try_from(self.len).map_err(|_| GeomContext::capacity_error())?;
+        let mut boxes = buffer::with_capacity(len)?;
+        let mut regions = Vec::new();
+        let mut stack = buffer::with_capacity(stack_slots)?;
+        stack.extend(self.bins.iter().flatten().map(Arc::as_ref));
+        while let Some(node) = stack.pop() {
+            match node {
+                Node::One(b) => boxes.push(b),
+                Node::Batch(batch) => boxes.extend(batch),
+                Node::Canonical(value) => {
+                    ctx.scratch_items(1, 16)?;
+                    let mut scanned = 0_u64;
+                    let mut orthogonal = true;
+                    for (a, b) in value.edges() {
+                        scanned += 1;
+                        if a.x != b.x && a.y != b.y {
+                            orthogonal = false;
+                            break;
+                        }
+                    }
+                    ctx.work(scanned)?;
+                    if !orthogonal {
+                        return Ok(None);
+                    }
+                    buffer::push(&mut regions, value)?;
+                }
+                Node::Pair(left, right) => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+        Ok(Some(rect_sweep::OrthogonalInputs { boxes, regions }))
+    }
+
     /// Ordinary binary union, including repeated r = r.union(box_region). Shared snapshots
     /// stay usable. Insertions into occupied bins carry a pair up one rank.
     pub fn union(&self, ctx: &mut GeomContext, rhs: &Self) -> GeomResult<Self> {
@@ -101,13 +160,7 @@ impl Region {
         ctx.work(count(ranks) + 1)?;
         // A cloned snapshot shares every occupied root, including in a multi-bin forest.
         // Recognize it before adding the logical leaf counts or creating any pair nodes.
-        if self.bins.len() == rhs.bins.len()
-            && self.bins.iter().zip(&rhs.bins).all(|(a, b)| match (a, b) {
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                (None, None) => true,
-                _ => false,
-            })
-        {
+        if self.ptr_eq(rhs) {
             let mut bins = buffer::with_capacity(ranks)?;
             bins.extend_from_slice(&self.bins);
             return Ok(Self { bins, len: self.len });
@@ -173,6 +226,12 @@ impl Region {
             }
             if regions.is_empty() {
                 return rect_sweep::run(ctx, &boxes);
+            }
+            if regions.iter().all(|c| c.edges().all(|(a, b)| a.x == b.x || a.y == b.y)) {
+                return rect_sweep::run_orthogonal(
+                    ctx,
+                    &rect_sweep::OrthogonalInputs { boxes, regions },
+                );
             }
             let rectangular = if boxes.is_empty() {
                 CanonicalRegion::default()

@@ -504,14 +504,14 @@ impl<'a> Semantics<'a> {
             }
             children.sort_unstable();
             let mut nets = Vec::new();
-            if c.items().any(|e| e.net.is_some()) {
+            if c.full_items().any(|e| e.net.is_some()) {
                 let mut groups = BTreeMap::<u64, (&Event, Region)>::new();
                 c.visit(read, |ctx, e, value| {
                     if e.net.is_some()
                         && let Some(shape) = value
                         && let Some(r) = shape.area(ctx)?
                     {
-                        let event = &c.events()[usize::try_from(e.place_seq).expect("seq")];
+                        let event = c.event_at_seq(e.place_seq).expect("net event");
                         let (_, area) =
                             groups.entry(e.place_seq).or_insert_with(|| (event, Region::default()));
                         *area = area.union(ctx, &r)?;

@@ -127,7 +127,7 @@ impl Engine<'_, '_> {
         }
     }
 
-    pub(super) fn derived(&mut self, name: &str, a: &[Id], kw: &[(String, Id)]) -> Result<Id> {
+    pub(super) fn derived(&mut self, name: &str, a: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
         use domain::bind;
         let node = match name {
             "derive_layer" => {

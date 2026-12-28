@@ -167,7 +167,7 @@ impl Engine<'_, '_> {
     pub(super) fn optional_number(&self, v: Option<Id>) -> Result<Option<Num>> {
         self.opt(v).map(|i| self.number(i)).transpose()
     }
-    fn record(&mut self, n: &str, a: &[Id], kw: &[(String, Id)]) -> Result<g::RecordShape> {
+    fn record(&mut self, n: &str, a: &[Id], kw: &[Kw<'_>]) -> Result<g::RecordShape> {
         if n == "text_rec" {
             let [p, s, pres, pt, w, r, am, aa, mag, ang, e, plex, props] = bind(
                 [
@@ -240,7 +240,7 @@ impl Engine<'_, '_> {
         &mut self,
         n: &str,
         a: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
     ) -> Result<Id> {
         let shape = match n {
@@ -476,7 +476,7 @@ impl Engine<'_, '_> {
         s: &Shape,
         n: &str,
         a: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
     ) -> Result<Id> {
         if matches!(n, "moved" | "oriented" | "to_local") {

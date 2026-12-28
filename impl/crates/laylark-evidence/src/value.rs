@@ -135,7 +135,7 @@ impl Value {
         })
     }
 
-    pub(crate) fn write(&self, out: &mut impl fmt::Write) -> fmt::Result {
+    pub(crate) fn write(&self, out: &mut (impl fmt::Write + ?Sized)) -> fmt::Result {
         for token in self.tokens() {
             match token {
                 Token::Null => out.write_str("null")?,
@@ -178,7 +178,15 @@ impl Value {
     }
 }
 
-fn quoted(out: &mut impl fmt::Write, text: &str) -> fmt::Result {
+pub fn write_value(value: &Value, out: &mut (impl fmt::Write + ?Sized)) -> fmt::Result {
+    value.write(out)
+}
+
+pub fn write_json_string(out: &mut (impl fmt::Write + ?Sized), text: &str) -> fmt::Result {
+    quoted(out, text)
+}
+
+fn quoted(out: &mut (impl fmt::Write + ?Sized), text: &str) -> fmt::Result {
     out.write_char('"')?;
     write_escaped(out, text)?;
     out.write_char('"')

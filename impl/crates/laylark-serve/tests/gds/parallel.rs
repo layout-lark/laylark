@@ -557,10 +557,10 @@ fn review_r1_tampered_checksum_valid_cache_metadata_is_rejected_and_rebuilt() {
 
     let cache_path = dir.paths().pop().unwrap();
     let orig = fs::read(&cache_path).unwrap();
-    // Header layout: "LLIX"(4) + version(4) + len(8) + mtime_nanos(16) + fingerprint(32) = 64 bytes,
-    // followed by 32-byte BLAKE3 checksum, followed by payload starting at offset 96.
-    let header = &orig[..64];
-    let payload_orig = &orig[96..];
+    // Header layout: "LLIX"(4) + version(4) + policy_tag(1) + len(8) + mtime_nanos(16)
+    // + fingerprint(32) = 65 bytes, followed by 32-byte BLAKE3 checksum, payload at offset 97.
+    let header = &orig[..65];
+    let payload_orig = &orig[97..];
 
     // Parse payload offsets up to `stats.non_d4`:
     // base(32) + md5(16) + bytes(u64+len) + 3 docs(u64+len each) -> stats.non_d4 (u64)
@@ -587,7 +587,7 @@ fn review_r1_tampered_checksum_valid_cache_metadata_is_rejected_and_rebuilt() {
 
     // Also tamper cells[1].reachable (flip 1 -> 0) and re-sign -> must also be rejected and rebuilt!
     let orig2 = fs::read(&cache_path).unwrap();
-    let payload2 = &orig2[96..];
+    let payload2 = &orig2[97..];
     // Advance past stats (4*8) + blob ranges count (u64) + cells count (u64) + cells[0] + cells[1] extents & safe -> reachable
     let mut p2 = stats_offset + 32;
     let blobs =
@@ -615,7 +615,7 @@ fn review_r1_tampered_checksum_valid_cache_metadata_is_rejected_and_rebuilt() {
     tampered2[reachable_off] = 0;
     let new_sum2 = laylark_record::Hash::of(&tampered2);
     let mut signed2 = Vec::with_capacity(orig2.len());
-    signed2.extend_from_slice(&orig2[..64]);
+    signed2.extend_from_slice(&orig2[..65]);
     signed2.extend_from_slice(&new_sum2.0);
     signed2.extend_from_slice(&tampered2);
     fs::write(&cache_path, &signed2).unwrap();
@@ -698,8 +698,8 @@ fn review_r2_chunked_cache_metadata_tampering_rejected_and_rebuilt() {
 
     let cache_path = dir.paths().pop().unwrap();
     let orig = fs::read(&cache_path).unwrap();
-    let header = &orig[..64];
-    let payload_orig = &orig[96..];
+    let header = &orig[..65];
+    let payload_orig = &orig[97..];
 
     // Parse payload offsets:
     // base(32) + md5(16) + 4 byte/string blobs -> stats (4 * u64) -> blobs -> cells[0..3].
@@ -1486,6 +1486,8 @@ fn rgba_shared_grid_streams_paths_polygons_and_hollow_folds() {
         precision_px: 0,
         stage: RgbaStage::Center,
         engine_mode: EngineMode::Direct,
+        exact_strict: false,
+        viewport_override: None,
         object_filter: laylark_serve::ObjectFilter::default(),
         style: StyleSnapshot { passes: vec![pass(1), pass(2)], ..Default::default() },
     };

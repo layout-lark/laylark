@@ -3,16 +3,18 @@ use crate::{
     check::Policy,
     config::{EntrySource, Setup},
 };
-use laylark_eval::{Config, GenerateOptions, Recording};
-use laylark_host::{Blob, Entry, Host, HostError, HostErrorKind, VPath};
+use laylark_eval::{ArtifactMask, Config, DeliveryOptions, GenerateOptions, LightRecording};
+use laylark_evidence::{CheckEvidence, EvalReport, StructureManifest};
+use laylark_host::{Blob, Entry, Host, HostError, HostErrorKind, RootId, VPath};
 use laylark_host_fs::FsHost;
-use laylark_record::Hash;
+use laylark_record::{Hash, sidecar::Json};
 use laylark_view::session::SourceFile;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 const CAP: u64 = 256 << 20;
@@ -50,6 +52,113 @@ fn disk(fs: &FsHost, p: &VPath, cap: u64) -> Result<Blob, HostError> {
     }
     Ok(data)
 }
+
+fn is_host_absolute(value: &str) -> bool {
+    let value = value.trim_start();
+    value.starts_with(['/', '\\'])
+        || matches!(value.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+}
+
+/// Lightweight metadata extracted directly from `LightRecording::meta` and the binary
+/// `Sidecar::header` so open, reload, `/file`, `/load`, `/check`, and `PreparedData::new`
+/// construct and parse 0 bytes of E.2/E.3/E.4 JSON documents.
+#[derive(Clone, Debug)]
+pub(crate) struct SnapshotMeta {
+    pub(crate) sources: Vec<(String, String)>,
+    pub(crate) gen_ids: Vec<u64>,
+    pub(crate) logical_roots: Option<Vec<String>>,
+    pub(crate) entry_target: Option<String>,
+    pub(crate) has_connectivity: bool,
+    pub(crate) gds_md5: [u8; 16],
+    pub(crate) complete_evidence: bool,
+    pub(crate) effective_dbu_um: Option<Json>,
+    pub(crate) effective_grid_um: Option<Json>,
+    pub(crate) bound_tech_impl: Option<Json>,
+    pub(crate) source_inputs: Option<Json>,
+}
+
+fn evidence_value_to_json(value: &laylark_evidence::Value) -> Json {
+    use laylark_evidence::Value;
+    match value {
+        Value::Null => Json::Null,
+        Value::Bool(b) => Json::Bool(*b),
+        Value::Integer(n) => Json::Number(n.clone()),
+        Value::String(s) => Json::String(s.clone()),
+        Value::Array(items) => Json::Array(items.iter().map(evidence_value_to_json).collect()),
+        Value::Object(map) => {
+            Json::Object(map.iter().map(|(k, v)| (k.clone(), evidence_value_to_json(v))).collect())
+        }
+    }
+}
+
+impl SnapshotMeta {
+    pub(crate) fn from_light(recording: &LightRecording) -> Self {
+        let meta = &recording.meta;
+        Self {
+            sources: meta.sources.clone(),
+            gen_ids: meta.gen_ids.clone(),
+            logical_roots: Some(meta.logical_roots.clone()),
+            entry_target: meta.entry_target.clone(),
+            has_connectivity: meta.has_connectivity,
+            gds_md5: recording.generated.gds_md5,
+            complete_evidence: false,
+            effective_dbu_um: None,
+            effective_grid_um: None,
+            bound_tech_impl: None,
+            source_inputs: None,
+        }
+    }
+
+    pub(crate) fn load_meta_json(&self) -> Json {
+        let mut fields = BTreeMap::new();
+        if let Some(roots) = &self.logical_roots {
+            fields.insert(
+                "logical_roots".into(),
+                Json::Array(roots.iter().map(|id| Json::String(id.clone())).collect()),
+            );
+        }
+        if let Some(dbu) = &self.effective_dbu_um {
+            fields.insert("effective_dbu_um".into(), dbu.clone());
+        }
+        if let Some(grid) = &self.effective_grid_um {
+            fields.insert("effective_grid_um".into(), grid.clone());
+        }
+        if let Some(tech) = &self.bound_tech_impl {
+            fields.insert("bound_tech_impl".into(), tech.clone());
+        }
+        if let Some(inputs) = &self.source_inputs {
+            fields.insert("source_inputs".into(), inputs.clone());
+        }
+        fields.insert("has_connectivity".into(), Json::Bool(self.has_connectivity));
+        Json::Object(fields)
+    }
+}
+
+/// Frozen E.5 document retained strictly for on-demand artifact materialization
+/// against the already-frozen snapshot host (performs zero live filesystem I/O).
+enum FrozenConfig {
+    Validation { bytes: Blob, root_count: usize },
+    Envelope { bytes: Blob, paths: BTreeMap<String, VPath> },
+}
+
+pub(crate) struct CachedArtifacts {
+    pub(crate) manifest: StructureManifest,
+    pub(crate) evidence: CheckEvidence,
+    pub(crate) report: EvalReport,
+}
+
+impl CachedArtifacts {
+    fn as_ref(&self) -> ArtifactsRef<'_> {
+        ArtifactsRef { manifest: &self.manifest, evidence: &self.evidence, report: &self.report }
+    }
+}
+
+pub(crate) struct ArtifactsRef<'a> {
+    pub(crate) manifest: &'a StructureManifest,
+    pub(crate) evidence: &'a CheckEvidence,
+    pub(crate) report: &'a EvalReport,
+}
+
 pub(crate) struct Snapshot {
     host: Frozen,
     memory: Option<laylark_host::MemHost>,
@@ -59,9 +168,13 @@ pub(crate) struct Snapshot {
     sources: Vec<VPath>,
     source_names: BTreeSet<PathBuf>,
     config_digest: Option<Hash>,
+    frozen_config: Option<FrozenConfig>,
     pub(crate) opts: GenerateOptions,
     pub(crate) spill: laylark_eval::SpillConfig,
-    pub(crate) recording: std::sync::Arc<Recording>,
+    pub(crate) recording: Arc<LightRecording>,
+    artifacts: OnceLock<CachedArtifacts>,
+    artifacts_init: Mutex<()>,
+    pub(crate) meta: SnapshotMeta,
     pub(crate) digest: Hash,
     pub(crate) saved: Hash,
     // Keep the caller's .lyk spelling across reloads even on case-folding volumes.
@@ -85,28 +198,247 @@ fn source_path(cfg: &Config, row: SourceFile<'_>) -> laylark_view::Result<VPath>
     root.host_root.join(row.file).map_err(|_| Error::Protocol("invalid source file"))
 }
 
-pub(crate) struct HashWriter(blake3::Hasher);
+impl Snapshot {
+    /// Populate compact display metadata from the binary `Sidecar::header`, `RecordingMeta`,
+    /// and `Config` without constructing or parsing E.2/E.3/E.4 JSON documents.
+    pub(crate) fn populate_header_meta(
+        &mut self,
+        header: &laylark_record::sidecar::Header,
+    ) -> io::Result<()> {
+        let bad = || io::Error::from(io::ErrorKind::InvalidData);
+        // For in-process `LightRecording` (`ArtifactMask::GDS_ONLY`), evaluation has already
+        // completed cleanly without error or resource abort (`status == "success"`), while
+        // `/check` still enforces full `gds_md5` and `check_evidence_md5` verification (409 on
+        // drift) via `artifacts()` before running the offline checker.
+        self.meta.complete_evidence =
+            if let (Some(ev), Some(rep)) = (&self.recording.evidence, &self.recording.report) {
+                let mut digest = String::new();
+                ev.md5().map_err(|_| bad())?.write_hex(&mut digest).map_err(|_| bad())?;
+                rep.fields()
+                    .get("outputs")
+                    .and_then(|v| v.get("check_evidence_md5"))
+                    .and_then(|v| v.as_str())
+                    == Some(digest.as_str())
+            } else {
+                matches!(
+                    header.evaluation.as_ref(),
+                    Some(Json::Object(m))
+                        if m.get("status") == Some(&Json::String("success".into()))
+                )
+            };
+        self.meta.effective_dbu_um = header
+            .dbu_um
+            .as_ref()
+            .map(|n| evidence_value_to_json(&laylark_evidence::Value::from(n)));
+        self.meta.effective_grid_um =
+            header.grid.as_ref().map(|n| evidence_value_to_json(&laylark_evidence::Value::from(n)));
+        self.meta.bound_tech_impl = header.technology.clone();
 
-impl HashWriter {
-    pub(crate) fn new() -> Self {
-        Self(blake3::Hasher::new())
-    }
-    pub(crate) fn finish(self) -> Hash {
-        Hash(*self.0.finalize().as_bytes())
-    }
-}
-
-impl Write for HashWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.update(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
+        let md5_by_path: BTreeMap<&str, [u8; 16]> =
+            header.sources.iter().flatten().map(|row| (row.path.as_str(), row.md5)).collect();
+        let roots_json = Json::Array(
+            self.cfg
+                .roots
+                .iter()
+                .map(|(id, root)| {
+                    let label = root.label.as_deref().filter(|s| !is_host_absolute(s));
+                    let mut row = BTreeMap::from([
+                        ("id".into(), Json::String(id.clone())),
+                        ("label".into(), label.map_or(Json::Null, |s| Json::String(s.to_owned()))),
+                        (
+                            "mounts".into(),
+                            Json::Object(
+                                root.mounts
+                                    .iter()
+                                    .map(|(s, t)| (s.clone(), Json::String(t.clone())))
+                                    .collect(),
+                            ),
+                        ),
+                        (
+                            "gds_names".into(),
+                            Json::Array(
+                                root.gds_names
+                                    .iter()
+                                    .map(|g| {
+                                        Json::Object(BTreeMap::from([
+                                            ("pattern".into(), Json::String(g.pattern.clone())),
+                                            ("template".into(), Json::String(g.template.clone())),
+                                        ]))
+                                    })
+                                    .collect(),
+                            ),
+                        ),
+                    ]);
+                    if root.kind != laylark_eval::MountKind::Module {
+                        row.insert("kind".into(), Json::String(root.kind.as_str().into()));
+                    }
+                    if root.maturity != laylark_eval::MountMaturity::Release {
+                        row.insert("maturity".into(), Json::String(root.maturity.as_str().into()));
+                    }
+                    Json::Object(row)
+                })
+                .collect(),
+        );
+        let sources_json = Json::Array(
+            self.meta
+                .sources
+                .iter()
+                .enumerate()
+                .map(|(idx, (root, file))| {
+                    let md5_hex =
+                        self.recording.meta.source_md5s.get(idx).cloned().or_else(|| {
+                            let logical = format!("{root}/{file}");
+                            md5_by_path
+                                .get(logical.as_str())
+                                .copied()
+                                .or_else(|| {
+                                    self.sources.get(idx).and_then(|p| {
+                                        md5_by_path.get(p.rel()).copied().or_else(|| {
+                                            self.host().canonical(p).ok().flatten().and_then(
+                                                |real| md5_by_path.get(real.rel()).copied(),
+                                            )
+                                        })
+                                    })
+                                })
+                                .map(|bytes| bytes.map(|b| format!("{b:02x}")).concat())
+                        });
+                    let mut row = BTreeMap::from([
+                        ("root".into(), Json::String(root.clone())),
+                        ("file".into(), Json::String(file.clone())),
+                        ("lang_version".into(), Json::String("0.2".into())),
+                    ]);
+                    if let Some(hex) = md5_hex {
+                        row.insert("md5".into(), Json::String(hex));
+                    }
+                    Json::Object(row)
+                })
+                .collect(),
+        );
+        let external_gds_json = Json::Array(
+            self.recording.meta.external_gds.iter().map(evidence_value_to_json).collect(),
+        );
+        let netlists_json =
+            Json::Array(self.recording.meta.netlists.iter().map(evidence_value_to_json).collect());
+        self.meta.source_inputs = Some(Json::Object(BTreeMap::from([
+            ("roots".into(), roots_json),
+            ("sources".into(), sources_json),
+            ("external_gds".into(), external_gds_json),
+            ("netlists".into(), netlists_json),
+        ])));
         Ok(())
     }
-}
 
-impl Snapshot {
+    /// Lazily materialize and cache `StructureManifest`, `CheckEvidence`, and `EvalReport`
+    /// once per `Snapshot` against the frozen host, rejecting any GDS digest/length drift with 409.
+    pub(crate) fn artifacts(&self) -> Result<ArtifactsRef<'_>, u16> {
+        if let (Some(manifest), Some(evidence), Some(report)) = (
+            self.recording.manifest.as_ref(),
+            self.recording.evidence.as_ref(),
+            self.recording.report.as_ref(),
+        ) {
+            return Ok(ArtifactsRef { manifest, evidence, report });
+        }
+        if let Some(cached) = self.artifacts.get() {
+            return Ok(cached.as_ref());
+        }
+        let _guard = self.artifacts_init.lock().map_err(|_| 503u16)?;
+        if let Some(cached) = self.artifacts.get() {
+            return Ok(cached.as_ref());
+        }
+        let built = self.materialize_artifacts()?;
+        let _ = self.artifacts.set(built);
+        self.artifacts.get().map(CachedArtifacts::as_ref).ok_or(503u16)
+    }
+
+    fn materialize_artifacts(&self) -> Result<CachedArtifacts, u16> {
+        let host = self.host();
+        let (generated, manifest, evidence, report) = match &self.frozen_config {
+            Some(FrozenConfig::Validation { bytes, root_count }) => {
+                let mut sink = io::sink();
+                let delivery_opts = DeliveryOptions {
+                    cache: true,
+                    artifacts: ArtifactMask::ALL,
+                    skip_placements: true,
+                };
+                let delivery = laylark_eval::deliver_config_spilled_to_with_options(
+                    host,
+                    bytes,
+                    &|name| {
+                        let index = name.strip_prefix("grant_")?.parse::<usize>().ok()?;
+                        if index >= *root_count {
+                            return None;
+                        }
+                        let id = RootId(u32::try_from(index).ok()?);
+                        host.roots().iter().any(|r| r.id == id).then(|| VPath::root_dir(id))
+                    },
+                    self.spill.clone(),
+                    delivery_opts,
+                    Some(&mut sink),
+                )
+                .map_err(|_| 503u16)?;
+                let generated = delivery.outcome.map_err(|_| 503u16)?;
+                (generated, delivery.manifest, delivery.evidence, delivery.report)
+            }
+            Some(FrozenConfig::Envelope { bytes, paths }) => {
+                let mut sink = io::sink();
+                let delivery_opts = DeliveryOptions {
+                    cache: true,
+                    artifacts: ArtifactMask::ALL,
+                    skip_placements: true,
+                };
+                let delivery = laylark_eval::deliver_config_spilled_to_with_options(
+                    host,
+                    bytes,
+                    &|name| paths.get(name).cloned(),
+                    self.spill.clone(),
+                    delivery_opts,
+                    Some(&mut sink),
+                )
+                .map_err(|_| 503u16)?;
+                let generated = delivery.outcome.map_err(|_| 503u16)?;
+                (generated, delivery.manifest, delivery.evidence, delivery.report)
+            }
+            None => {
+                let mut sink = io::sink();
+                let delivery_opts = DeliveryOptions {
+                    cache: self.opts.cache,
+                    artifacts: ArtifactMask::ALL,
+                    skip_placements: true,
+                };
+                let delivery = laylark_eval::deliver_spilled_to_with_options(
+                    host,
+                    &self.cfg,
+                    &self.opts,
+                    self.spill.clone(),
+                    delivery_opts,
+                    &mut sink,
+                )
+                .map_err(|_| 503u16)?;
+                let generated = delivery.outcome.map_err(|_| 503u16)?;
+                (generated, delivery.manifest, delivery.evidence, delivery.report)
+            }
+        };
+        let expected = &self.recording.generated;
+        if generated.gds_md5 != expected.gds_md5 || generated.gds_length != expected.gds_length {
+            return Err(409);
+        }
+        let (Some(manifest), Some(evidence), Some(report)) = (manifest, evidence, report) else {
+            return Err(503);
+        };
+        let mut ev_md5 = String::new();
+        evidence.md5().map_err(|_| 503u16)?.write_hex(&mut ev_md5).map_err(|_| 503u16)?;
+        if report
+            .fields()
+            .get("outputs")
+            .and_then(|v| v.get("check_evidence_md5"))
+            .and_then(|v| v.as_str())
+            != Some(ev_md5.as_str())
+        {
+            return Err(409);
+        }
+        Ok(CachedArtifacts { manifest, evidence, report })
+    }
+
     pub(crate) fn gds_bytes(&self) -> std::result::Result<std::borrow::Cow<'_, [u8]>, u16> {
         let g = &self.recording.generated;
         if !g.gds.is_empty() || g.gds_length == 0 {
@@ -155,19 +487,14 @@ impl Snapshot {
     pub(crate) fn host(&self) -> &dyn Host {
         if let Some(h) = &self.memory { h } else { &self.host }
     }
-    fn source_paths(recording: &Recording, cfg: &Config) -> io::Result<Vec<VPath>> {
+    fn source_paths_from_meta(
+        meta_sources: &[(String, String)],
+        cfg: &Config,
+    ) -> io::Result<Vec<VPath>> {
         let bad = || io::Error::from(io::ErrorKind::InvalidData);
-        let mut sources = Vec::new();
-        let inputs = recording
-            .evidence
-            .fields()
-            .get("source_inputs")
-            .and_then(|v| v.get("sources"))
-            .and_then(|v| v.as_array())
-            .ok_or_else(bad)?;
-        for row in inputs {
-            let field = |k| row.get(k).and_then(|v| v.as_str()).ok_or_else(bad);
-            let logical = SourceFile::new(field("root")?, field("file")?).map_err(|_| bad())?;
+        let mut sources = Vec::with_capacity(meta_sources.len());
+        for (root, file) in meta_sources {
+            let logical = SourceFile::new(root, file).map_err(|_| bad())?;
             sources.push(source_path(cfg, logical).map_err(|_| bad())?);
         }
         Ok(sources)
@@ -185,25 +512,36 @@ impl Snapshot {
             }
         };
         cancelled()?;
-        let expected = w.generate_gds_hash(&spill)?;
+        let mut sink = io::sink();
+        let delivery_opts = DeliveryOptions {
+            cache: true,
+            artifacts: ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        };
+        let recording = laylark_eval::record_config_spilled_light(
+            &w.host,
+            w.config.as_bytes(),
+            &|s| w.resolve(s),
+            spill.clone(),
+            delivery_opts,
+            Some(&mut sink),
+        )
+        .map_err(|e| evaluation(e, &Default::default()))?;
         cancelled()?;
         let Setup { cfg, opts, policy, .. } = Setup::workspace(&w)?;
         cancelled()?;
-        let mut gds_hasher = HashWriter::new();
-        let recording =
-            laylark_eval::record_spilled_to(&w.host, &cfg, &opts, spill.clone(), &mut gds_hasher)
-                .map_err(|e| evaluation(e, &cfg))?;
-        cancelled()?;
-        if expected != gds_hasher.finish() {
-            return Err(io::Error::other("recording differs from E.5 delivery"));
-        }
         let entry_path = cfg.entry_path();
         let digest = if let Some(p) = &entry_path {
             Hash::of(&w.host.read(p).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?)
         } else {
             Hash::of(w.config.as_bytes())
         };
-        let sources = Self::source_paths(&recording, &cfg)?;
+        let meta = SnapshotMeta::from_light(&recording);
+        let sources = Self::source_paths_from_meta(&meta.sources, &cfg)?;
+        let frozen_config = Some(FrozenConfig::Envelope {
+            bytes: Blob::from(w.config.into_bytes()),
+            paths: w.paths,
+        });
         Ok(Self {
             host: Frozen::default(),
             memory: Some(w.host),
@@ -212,12 +550,16 @@ impl Snapshot {
             spill,
             policy,
             recording: recording.into(),
+            artifacts: OnceLock::new(),
+            artifacts_init: Mutex::new(()),
+            meta,
             entry_path,
             digest,
             saved: digest,
             sources,
             source_names: Default::default(),
             config_digest: None,
+            frozen_config,
             logical_entry: None,
             entry: None,
             roots: Vec::new(),
@@ -238,20 +580,29 @@ impl Snapshot {
         let roots = std::mem::take(&mut setup.roots);
         let planned = setup.document.as_ref().map_or(&[][..], |doc| doc.roots.as_slice());
         let capture = Capture::new(fs, roots, planned);
-        let expected = setup
-            .document
-            .as_ref()
-            .map(|doc| doc.validate(&capture, assets, &setup.cfg, &spill))
-            .transpose()?;
-        setup.decode()?;
+        let recording = if let Some(doc) = setup.document.as_ref() {
+            let rec = doc.record_light(&capture, assets, &setup.cfg, &spill)?;
+            setup.decode()?;
+            rec
+        } else {
+            setup.decode()?;
+            let mut sink = io::sink();
+            let delivery_opts = DeliveryOptions {
+                cache: setup.opts.cache,
+                artifacts: ArtifactMask::GDS_ONLY,
+                skip_placements: true,
+            };
+            laylark_eval::record_spilled_light(
+                &capture,
+                &setup.cfg,
+                &setup.opts,
+                spill.clone(),
+                delivery_opts,
+                Some(&mut sink),
+            )
+            .map_err(|e| evaluation(e, &setup.cfg))?
+        };
         let Setup { cfg, opts, policy, document, .. } = setup;
-        let mut gds_hasher = HashWriter::new();
-        let recording =
-            laylark_eval::record_spilled_to(&capture, &cfg, &opts, spill.clone(), &mut gds_hasher)
-                .map_err(|e| evaluation(e, &cfg))?;
-        if expected.is_some_and(|digest| digest != gds_hasher.finish()) {
-            return Err(io::Error::other("recording differs from E.5 delivery"));
-        }
         let entry_path = cfg.entry_path();
         let (entry, digest) = if let Some(p) = &entry_path {
             let real = capture.canonical(p).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?;
@@ -261,7 +612,8 @@ impl Snapshot {
             // Route 1 has no editable entry. Bind its status to the config.
             (None, document.as_ref().ok_or(io::ErrorKind::InvalidData)?.digest)
         };
-        let sources = Self::source_paths(&recording, &cfg)?;
+        let meta = SnapshotMeta::from_light(&recording);
+        let sources = Self::source_paths_from_meta(&meta.sources, &cfg)?;
         let bad = || io::Error::from(io::ErrorKind::InvalidData);
         let (host, fs, roots) = capture.finish()?;
         let entry = entry.map(|path| native(&roots, &path));
@@ -274,6 +626,13 @@ impl Snapshot {
             source_names.insert(native(&roots, &real));
         }
         let watched = host.files.iter().map(|(p, b)| (p.clone(), Hash::of(b))).collect();
+        let (config_digest, frozen_config) = match document {
+            Some(d) => (
+                Some(d.digest),
+                Some(FrozenConfig::Validation { bytes: d.validation, root_count: d.roots.len() }),
+            ),
+            None => (None, None),
+        };
         Ok(Self {
             host,
             cfg,
@@ -281,11 +640,15 @@ impl Snapshot {
             spill,
             policy,
             recording: recording.into(),
+            artifacts: OnceLock::new(),
+            artifacts_init: Mutex::new(()),
+            meta,
             digest,
             entry_path,
             sources,
             source_names,
-            config_digest: document.map(|d| d.digest),
+            config_digest,
+            frozen_config,
             logical_entry: Some(logical_entry),
             memory: None,
             roots,
@@ -407,5 +770,103 @@ impl Snapshot {
         result?;
         self.saved = Hash::of(bytes);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            static SEQ: AtomicU64 = AtomicU64::new(0);
+            let n = SEQ.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir()
+                .join(format!("laylark-serve-snap-{label}-{}-{n}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const SAMPLE_LYK: &str = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="leaf", tech=T)
+def leaf():
+    place(box((0, 0), (4, 4)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(leaf())
+"#;
+
+    #[test]
+    fn light_open_constructs_zero_json_caches_lazy_artifacts_and_rejects_drift_with_409() {
+        let dir = TempDir::new("lazy-artifacts");
+        fs::create_dir_all(dir.0.join("app")).unwrap();
+        let lyk_path = dir.0.join("app/main.lyk");
+        fs::write(&lyk_path, SAMPLE_LYK).unwrap();
+        let cfg_path = dir.0.join("eval-config.json");
+        fs::write(
+            &cfg_path,
+            r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "app": { "path": "app" } },
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "main"
+}"#,
+        )
+        .unwrap();
+
+        for source in [EntrySource::File(lyk_path), EntrySource::Config(cfg_path)] {
+            let mut opts = crate::DesignOptions::default();
+            let mut snap = Snapshot::open(source, &mut opts, None).unwrap();
+
+            // 1. Single-pass open constructs 0 bytes of E.2/E.3/E.4 JSON and leaves cache empty.
+            assert!(snap.recording.manifest.is_none());
+            assert!(snap.recording.evidence.is_none());
+            assert!(snap.recording.report.is_none());
+            assert!(snap.artifacts.get().is_none());
+
+            // 2. replay_light succeeds without materializing heavy JSON artifacts.
+            laylark_eval::replay_light(snap.host(), &snap.cfg, &snap.opts, &snap.recording)
+                .unwrap();
+            assert!(snap.artifacts.get().is_none());
+
+            // 3. Mismatched gds_md5 / gds_length rejects lazy materialization with 409 and
+            // does not populate the cache.
+            let orig_md5 = snap.recording.generated.gds_md5;
+            Arc::get_mut(&mut snap.recording).unwrap().generated.gds_md5[0] ^= 0xff;
+            assert_eq!(snap.artifacts().err(), Some(409));
+            assert!(snap.artifacts.get().is_none());
+            Arc::get_mut(&mut snap.recording).unwrap().generated.gds_md5 = orig_md5;
+
+            let orig_len = snap.recording.generated.gds_length;
+            Arc::get_mut(&mut snap.recording).unwrap().generated.gds_length = orig_len + 1;
+            assert_eq!(snap.artifacts().err(), Some(409));
+            assert!(snap.artifacts.get().is_none());
+            Arc::get_mut(&mut snap.recording).unwrap().generated.gds_length = orig_len;
+
+            // 4. First valid artifacts() call materializes and caches all 3 documents;
+            // subsequent calls hit the exact cached allocation.
+            let first_ptr = {
+                let first = snap.artifacts().unwrap();
+                assert!(snap.artifacts.get().is_some());
+                first.evidence as *const CheckEvidence
+            };
+            let second_ptr = snap.artifacts().unwrap().evidence as *const CheckEvidence;
+            assert_eq!(first_ptr, second_ptr);
+        }
     }
 }

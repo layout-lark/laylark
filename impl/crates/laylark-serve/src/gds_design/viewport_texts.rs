@@ -869,4 +869,180 @@ def main():
             "T-R3: layer 2/0 (20um) and non-MAG layer 3/0 (fixed px) survive while 1/0 (1um) and explicit tiny MAG prune"
         );
     }
+
+    #[test]
+    fn tapeout_compat_gds_opens_decodes_caches_and_preserves_bytes() {
+        use crate::{GdsCacheConfig, GdsOptions, Scene};
+        use laylark_gds::ReadPolicy;
+        use laylark_view::budget::{Budget, Usage};
+
+        fn rec(code: u8, ty: u8, payload: &[u8]) -> Vec<u8> {
+            let len = (4 + payload.len()) as u16;
+            [&len.to_be_bytes()[..], &[code, ty], payload].concat()
+        }
+        fn cell_rec(name: &[u8], body: Vec<u8>) -> Vec<u8> {
+            [rec(5, 2, &[0; 24]), rec(6, 6, name), body, rec(7, 0, &[])].concat()
+        }
+        fn make_text(layer: u16, x: i32, y: i32, mag: [u8; 8], text: &[u8]) -> Vec<u8> {
+            let mut xy = [0u8; 8];
+            xy[0..4].copy_from_slice(&x.to_be_bytes());
+            xy[4..8].copy_from_slice(&y.to_be_bytes());
+            [
+                rec(0x0c, 0, &[]),
+                rec(0x0d, 2, &layer.to_be_bytes()),
+                rec(0x16, 2, &0u16.to_be_bytes()),
+                rec(0x1a, 1, &0u16.to_be_bytes()),
+                rec(0x1b, 5, &mag),
+                rec(0x10, 3, &xy),
+                rec(0x19, 6, text),
+                rec(0x11, 0, &[]),
+            ]
+            .concat()
+        }
+        let units: [u8; 16] = [
+            0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b,
+            0x5a, 0x53,
+        ];
+        // Child has TEXT with MAG=0.0 and TEXT with non-normalized zero MAG=0x4000...
+        let child_body = [
+            make_text(1, 100, 200, [0x00, 0, 0, 0, 0, 0, 0, 0], b"ZERO_MAG"),
+            make_text(1, 300, 400, [0x40, 0, 0, 0, 0, 0, 0, 0], b"DENORM_MAG"),
+        ]
+        .concat();
+        // Top places CHILD with SREF having non-normalized zero ANGLE=0x4000...
+        let top_body = [
+            rec(0x0a, 0, &[]),
+            rec(0x12, 6, b"CH"),
+            rec(0x1a, 1, &0u16.to_be_bytes()),
+            rec(0x1c, 5, &[0x40, 0, 0, 0, 0, 0, 0, 0]),
+            rec(0x10, 3, &[0; 8]),
+            rec(0x11, 0, &[]),
+        ]
+        .concat();
+        let mut gds = Vec::new();
+        gds.extend(rec(0, 2, &600u16.to_be_bytes()));
+        gds.extend(rec(1, 2, &[0; 24]));
+        gds.extend(rec(2, 6, b"TP"));
+        gds.extend(rec(3, 5, &units));
+        gds.extend(cell_rec(b"CH", child_body));
+        gds.extend(cell_rec(b"TP", top_body));
+        gds.extend(rec(4, 0, &[]));
+
+        let dir = std::env::temp_dir().join(format!(
+            "laylark_tapeout_compat_vt_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache_dir = dir.join("cache");
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        let gds_path = dir.join("tapeout.gds");
+        std::fs::write(&gds_path, &gds).unwrap();
+
+        let budget = Budget::new(Usage { limit: 64 << 20, ..Default::default() }, None).unwrap();
+        let cache_cfg = GdsCacheConfig { dir: cache_dir.clone(), max_bytes: 16 << 20 };
+
+        // 1. Default (TapeoutCompat) opens cleanly, populates .llcache, preserves exact GDS bytes.
+        let mut design = GdsDesign::open_with_options(
+            &budget,
+            gds_path.clone(),
+            GdsOptions { cache: Some(cache_cfg.clone()), ..Default::default() },
+        )
+        .expect("TapeoutCompat must open commercial tapeout GDS");
+        let crate::Response::Data(downloaded) = design.request("/gds", &[]).unwrap() else {
+            panic!("expected /gds bytes");
+        };
+        assert_eq!(downloaded.as_ref(), gds.as_slice(), "original GDS bytes must be unmodified");
+
+        // 2. /inventory and lazy exact decode succeed without E10-3/E10-4, and viewport_texts returns both labels.
+        let crate::Response::Json(inv) = design.request("/inventory", &[]).unwrap() else {
+            panic!("expected /inventory json");
+        };
+        assert!(inv.contains(r#""name":"CH""#) && inv.contains(r#""name":"TP""#));
+        let cancel = AtomicBool::new(false);
+        let req = ViewportTextRequest {
+            root: None,
+            max_depth: None,
+            window: Bounds { min: [-100, -100], max: [1000, 1000] },
+            layers: vec![Layer(1, 0)],
+            object_filter: ObjectFilter::default(),
+            limit: 16,
+            min_height_dbu: Some(500.0), // 0.5 um < default 1.0 um -> both visible
+            default_text_height_dbu: None,
+            fixed_px_layers: Vec::new(),
+            layer_default_height_dbu: Vec::new(),
+        };
+        let reply = design.text_snapshot()(&req, &cancel).unwrap();
+        let names: BTreeSet<&str> = reply.items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(names, BTreeSet::from(["ZERO_MAG", "DENORM_MAG"]));
+        // Lazy exact inspect of both TEXT elements (ordinal 0 and 1 in child node) must succeed.
+        let child_node = reply.items[0].path[0].child;
+        let offer = laylark_view::session::Offer {
+            lldb_version: 1,
+            vectors: laylark_view::session::VECTOR_KINDS,
+            planes: laylark_view::session::ALL_PLANES,
+            filter_groups: true,
+            electrical: Default::default(),
+        };
+        let mut session = laylark_view::session::Session::open(
+            &budget,
+            laylark_view::session::Viewport {
+                grid: laylark_view::session::Grid {
+                    center: [laylark_view::session::Ratio { num: 0, den: 1 }; 2],
+                    offset: [0, 0],
+                    dbu_per_pixel: laylark_view::session::Ratio { num: 1, den: 1 },
+                    dpr: laylark_view::session::Ratio { num: 1, den: 1 },
+                    cross_width: 1,
+                    halo: true,
+                },
+                device_box: Bounds { min: [0, 0], max: [64, 64] },
+                credit: u64::MAX,
+            },
+            offer,
+            offer,
+            laylark_record::display::VerifiedInputs::default(),
+        )
+        .unwrap();
+        let Some(crate::QuerySource::Live(feed)) = design.query_source() else {
+            panic!("expected live query source");
+        };
+        let mut req_id = 0u64;
+        for ord in [0u64, 1] {
+            loop {
+                req_id += 1;
+                let ticket = laylark_view::query::Ticket {
+                    stamp: session.stamp(),
+                    request: req_id,
+                    group: 0,
+                };
+                let res = session.with_query(ticket, |s| {
+                    let q = s.query(ticket, feed.snapshot(ticket.stamp.revision))?;
+                    q.exact_with_work(child_node, ord, 100_000, |e| {
+                        let raw = e.raw.as_ref().expect("raw TEXT must be decoded");
+                        assert_eq!(raw.kind_name(), "text");
+                        Ok(())
+                    })
+                });
+                match res {
+                    Ok(()) => break,
+                    Err(laylark_view::Error::Need(need)) => feed.supply_query(need).unwrap(),
+                    Err(e) => panic!("lazy exact decode failed for ordinal {ord}: {e:?}"),
+                }
+            }
+        }
+
+        // 3. Same cache dir under Strict policy MUST NOT hit the TapeoutCompat cache and MUST reject.
+        let strict_res = GdsDesign::open_with_options(
+            &budget,
+            gds_path.clone(),
+            GdsOptions {
+                cache: Some(cache_cfg),
+                read_policy: ReadPolicy::Strict,
+                ..Default::default()
+            },
+        );
+        assert!(strict_res.is_err(), "Strict policy must reject and bypass TapeoutCompat cache");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

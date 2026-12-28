@@ -382,6 +382,8 @@ fn wasm_and_serve_direct_are_pixel_for_pixel_identical() {
                 precision_px: precision,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Direct,
+                exact_strict: false,
+                viewport_override: None,
                 object_filter: ObjectFilter {
                     shapes: true,
                     text: true,
@@ -402,6 +404,7 @@ fn wasm_and_serve_direct_are_pixel_for_pixel_identical() {
                         dash: Vec::new(),
                         visible_layers: vec![Layer(1, 0), Layer(2, 0), Layer(3, 0), Layer(4, 0)],
                     }),
+                    ..Default::default()
                 },
             };
             let serve_px = render_serve_direct(design.rgba_snapshot(), &req);
@@ -516,6 +519,8 @@ def main():
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Direct,
+                exact_strict: false,
+                viewport_override: None,
                 object_filter: ObjectFilter {
                     shapes,
                     text: true,
@@ -552,6 +557,7 @@ def main():
                         },
                     ],
                     cell_frames: None,
+                    ..Default::default()
                 },
             };
             let serve_px = render_serve_direct(design.rgba_snapshot().unwrap(), &req);

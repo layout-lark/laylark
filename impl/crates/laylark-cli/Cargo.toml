@@ -31,5 +31,8 @@ laylark-serve.workspace = true
 laylark-render.workspace = true
 laylark-syntax.workspace = true
 
+[target.'cfg(all(target_os = "linux", not(target_arch = "wasm32")))'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
 [lints]
 workspace = true

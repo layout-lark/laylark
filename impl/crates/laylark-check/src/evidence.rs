@@ -2,6 +2,7 @@
 use super::*;
 use effect::{Effect, from_rings};
 use physical::{Geometry, Master, PathData, Reference, Shape, Slot, angle, bytes, copy};
+use std::collections::{BTreeMap, VecDeque};
 pub(crate) mod checks;
 #[cfg(test)]
 mod tests;
@@ -63,10 +64,32 @@ fn prepare<T>(
             .map_err(|_| Invalid("missing physical master"))?;
         let mut cell = Cell::decode(&mut c, g, &masters[i], &grid).map_err(tag)?;
         let mut used = flags(masters[i].refs.len()).map_err(tag)?;
+        let mut ref_index = if masters[i].refs.len() > 16 {
+            let mut map = BTreeMap::<&Reference, VecDeque<usize>>::new();
+            for (idx, item) in masters[i].refs.iter().enumerate() {
+                c.work(1).map_err(|e| tag(e.into()))?;
+                map.entry(item).or_default().push_back(idx);
+            }
+            Some(map)
+        } else {
+            None
+        };
         for p in arr(field(g, "placements")?)? {
             let child = lookup(field(p, "target_gen_id")?)?;
             let r = reference(p, field(&rows[child], "final_strname")?).map_err(tag)?;
-            let id = consume(&mut c, &masters[i].refs, &mut used, |a| a == &r).map_err(tag)?;
+            let id = if let Some(index) = &mut ref_index {
+                c.work(1).map_err(|e| tag(e.into()))?;
+                let id = index
+                    .get_mut(&r)
+                    .and_then(VecDeque::pop_front)
+                    .ok_or(Invalid("master record mismatch"))
+                    .map_err(tag)?;
+                debug_assert_eq!(&masters[i].refs[id], &r);
+                used[id] = true;
+                id
+            } else {
+                consume(&mut c, &masters[i].refs, &mut used, |a| a == &r).map_err(tag)?
+            };
             push(
                 &mut cell.children,
                 Child { target: child, record: &masters[i].refs[id], placement: p },
@@ -261,11 +284,36 @@ impl<'a> Cell<'a> {
         c.work(master.opaque.len() as u64)?;
         let mut opaque_sites = vec_for(master.opaque.len())?;
         let mut used = flags(master.opaque.len())?;
+        let mut opaque_index = if master.opaque.len() > 16 {
+            let mut map = BTreeMap::<(&Layer, &[Point]), Vec<usize>>::new();
+            for (idx, (shape, _)) in master.opaque.iter().enumerate() {
+                c.work(1)?;
+                map.entry((&shape.layer, shape.points.as_slice())).or_default().push(idx);
+            }
+            Some(map)
+        } else {
+            None
+        };
         for a in arr(field(row, "opaque_shapes")?)? {
             let evidence = shape(a)?;
-            let i = consume(c, &master.opaque, &mut used, |(shape, _)| {
-                shape.matches_record(&evidence)
-            })?;
+            let i = if let Some(index) = &mut opaque_index {
+                let mut found = None;
+                if let Some(bucket) = index.get(&(&evidence.layer, evidence.points.as_slice())) {
+                    for &idx in bucket {
+                        c.work(1)?;
+                        if !used[idx] && master.opaque[idx].0.matches_record(&evidence) {
+                            used[idx] = true;
+                            found = Some(idx);
+                            break;
+                        }
+                    }
+                }
+                found.ok_or(Invalid("master record mismatch"))?
+            } else {
+                consume(c, &master.opaque, &mut used, |(shape, _)| {
+                    shape.matches_record(&evidence)
+                })?
+            };
             let (_, slot) = master.opaque.get(i).ok_or(Invalid("opaque record"))?;
             opaque_sites.push((*slot, a));
         }

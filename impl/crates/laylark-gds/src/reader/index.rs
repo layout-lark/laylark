@@ -9,7 +9,7 @@ use super::{
     Event, Input, LibraryIndex, ReadLimits, Reader, ReferenceTarget, Scope, StructureInfo,
 };
 use crate::{
-    ByteRange, GdsError, LimitKind, Result,
+    ByteRange, CompatWarnings, GdsError, LimitKind, ReadPolicy, Result,
     error::{invalid, limit},
     record::RecordKind,
     validate::payload,
@@ -17,11 +17,32 @@ use crate::{
 
 /// Check the entire library, including duplicate structure names, and retain its index.
 pub fn index_library(input: Input<'_>, limits: ReadLimits) -> Result<LibraryIndex> {
-    let mut reader = Reader::new(input, Scope::Library, limits);
+    index_library_with_policy(input, limits, ReadPolicy::Strict).map(|(index, _)| index)
+}
+
+/// Check the entire library under `policy`, returning the index and any compatibility warnings.
+pub fn index_library_with_policy(
+    input: Input<'_>,
+    limits: ReadLimits,
+    policy: ReadPolicy,
+) -> Result<(LibraryIndex, CompatWarnings)> {
+    index_library_with_window(input, limits, policy, super::DEFAULT_WINDOW_BYTES)
+}
+
+/// Check the entire library under `policy` using a custom sequential read window (e.g. 4 MiB for
+/// large files), returning the index and any compatibility warnings.
+pub fn index_library_with_window(
+    input: Input<'_>,
+    limits: ReadLimits,
+    policy: ReadPolicy,
+    window_bytes: usize,
+) -> Result<(LibraryIndex, CompatWarnings)> {
+    let mut reader = Reader::new_with_window(input, Scope::Library, limits, policy, window_bytes);
     let mut units = None;
     let mut structures = Vec::new();
     let mut names = BTreeSet::new();
     let mut seen_targets = BTreeSet::<Arc<[u8]>>::new();
+    let mut last_target: Option<Arc<[u8]>> = None;
     let mut current = None::<StructureInfo>;
     while let Some(event) = reader.next_event()? {
         let Event::Record { record, structure_offset, .. } = event else { continue };
@@ -39,12 +60,20 @@ pub fn index_library(input: Input<'_>, limits: ReadLimits) -> Result<LibraryInde
             }
             Some(RecordKind::ReferenceName) => {
                 let name = payload::name(record)?;
-                if !seen_targets.contains(name) {
-                    let target = intern_name(&mut names, name);
-                    seen_targets.insert(Arc::clone(&target));
-                    let structure =
-                        current.as_mut().ok_or_else(|| invalid(at, "SNAME outside a structure"))?;
-                    structure.references.push(ReferenceTarget { name: target, first_offset: at });
+                if last_target.as_deref() != Some(name) {
+                    if let Some(existing) = seen_targets.get(name) {
+                        last_target = Some(Arc::clone(existing));
+                    } else {
+                        let target = intern_name(&mut names, name);
+                        seen_targets.insert(Arc::clone(&target));
+                        last_target = Some(Arc::clone(&target));
+                        let structure = current
+                            .as_mut()
+                            .ok_or_else(|| invalid(at, "SNAME outside a structure"))?;
+                        structure
+                            .references
+                            .push(ReferenceTarget { name: target, first_offset: at });
+                    }
                 }
             }
             Some(RecordKind::EndStructure) => {
@@ -53,12 +82,14 @@ pub fn index_library(input: Input<'_>, limits: ReadLimits) -> Result<LibraryInde
                 structure.range.end = at + 4;
                 structures.push(structure);
                 seen_targets.clear();
+                last_target = None;
             }
             _ => {}
         }
     }
     let units = units.ok_or_else(|| invalid(0, "library has no UNITS record"))?;
-    Ok(LibraryIndex { units, structures })
+    let warnings = reader.warnings();
+    Ok((LibraryIndex { units, structures }, warnings))
 }
 
 fn intern_name(names: &mut BTreeSet<Arc<[u8]>>, name: &[u8]) -> Arc<[u8]> {

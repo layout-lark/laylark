@@ -122,7 +122,10 @@ impl Engine<'_, '_> {
                 .filter(|&v| matches!(self.data(v), Data::Class(c) if c.name == name));
             match self.resolution.type_reference(id) {
                 Some(TypeReference::Class(a))
-                    if current.is_none() || self.run.envs[self.env].slots.contains_key(name) =>
+                    if current.is_none()
+                        || self.run.envs[self.env].slots
+                            [self.resolution.class_accesses[a.index()].slot.slot.index()]
+                            .is_some() =>
                 {
                     self.class_local(a, name)?
                 }
@@ -186,7 +189,7 @@ impl Engine<'_, '_> {
             };
         }
         match self.data(v) {
-            Data::Type(t) => Ok(Ty::Simple(t.clone())),
+            Data::Type(t) => Ok(Ty::Simple(t.to_string())),
             Data::Class(_) => Ok(Ty::Class(v)),
             _ => Err(invalid()),
         }

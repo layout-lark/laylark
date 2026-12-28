@@ -2,7 +2,7 @@ use laylark_diag::codes;
 
 use super::payload;
 use crate::{
-    GdsError, Result,
+    CompatWarnings, GdsError, ReadPolicy, Result,
     error::invalid,
     record::{Record, RecordKind as Kind},
 };
@@ -115,6 +115,8 @@ impl Element {
         record: Record<'_>,
         kind: Kind,
         seen: &mut Attributes,
+        policy: ReadPolicy,
+        warnings: &mut CompatWarnings,
     ) -> Result<bool> {
         let at = record.offset();
         if accept(self.fields, &mut self.next, kind, at)? {
@@ -124,7 +126,7 @@ impl Element {
             if matches!(kind, Magnification | Angle) && !self.transform {
                 return Err(invalid(at, "MAG and ANGLE require STRANS"));
             }
-            payload::validate(record, kind)?;
+            payload::validate_with_policy(record, kind, Some(self.kind), policy, warnings)?;
             match kind {
                 Xy => check_points(record, self.kind)?,
                 PathType => self.custom_path = payload::short(record)? == 4,

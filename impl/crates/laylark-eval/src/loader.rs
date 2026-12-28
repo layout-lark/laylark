@@ -88,18 +88,20 @@ pub(crate) struct Loaded {
 pub(crate) struct InternPool {
     pub(crate) none: Option<Id>,
     pub(crate) bools: [Option<Id>; 2],
+    pub(crate) units: [Option<Id>; 3],
     pub(crate) small_ints: [Option<Id>; 273],
-    pub(crate) builtins: std::collections::HashMap<String, Id>,
-    pub(crate) types: std::collections::HashMap<String, Id>,
+    pub(crate) builtins: BTreeMap<Arc<str>, Id>,
+    pub(crate) types: BTreeMap<Arc<str>, Id>,
 }
 impl Default for InternPool {
     fn default() -> Self {
         Self {
             none: None,
             bools: [None; 2],
+            units: [None; 3],
             small_ints: [None; 273],
-            builtins: std::collections::HashMap::new(),
-            types: std::collections::HashMap::new(),
+            builtins: BTreeMap::new(),
+            types: BTreeMap::new(),
         }
     }
 }
@@ -114,6 +116,9 @@ pub(crate) struct Run<'a> {
     pub(crate) budget: Budget<'a>,
     pub(crate) objects: Vec<Object>,
     pub(crate) intern: InternPool,
+    pub(crate) lit_cache: Vec<Vec<Option<(bool, laylark_num::Num)>>>,
+    pub(crate) predeclared_cache: Vec<Vec<Option<Id>>>,
+    pub(crate) intern_epoch: u64,
     pub(crate) warnings: Vec<Diagnostic>,
     pub(crate) modules: Vec<Loaded>,
     pub(crate) stack: Vec<Frame>,
@@ -128,6 +133,7 @@ pub(crate) struct Run<'a> {
     pub(crate) entry_root: String,
     logical: bool,
     pub(crate) pending: Option<crate::config::Deferred<'a>>,
+    pub(crate) decoded_netlist_map: Option<BTreeMap<String, crate::NetlistOverride>>,
 }
 
 pub(crate) enum Mode<'a> {
@@ -165,6 +171,9 @@ pub(crate) fn run(
         budget,
         objects: Vec::new(),
         intern: InternPool::default(),
+        lit_cache: Vec::new(),
+        predeclared_cache: Vec::new(),
+        intern_epoch: 0,
         warnings: Vec::new(),
         modules: Vec::new(),
         stack: Vec::new(),
@@ -179,11 +188,13 @@ pub(crate) fn run(
         entry_root: String::new(),
         logical: options.is_some(),
         pending: None,
+        decoded_netlist_map: None,
     };
     if sources.is_some() {
         run.job.enabled = true;
     }
     run.job.recording = docs.as_ref().is_some_and(|d| d.recording);
+    run.job.skip_placements = docs.as_ref().is_some_and(|d| d.skip_placements);
     let mut docs = docs;
     if let (Some(d), Some(opts)) = (docs.as_mut(), options)
         && d.recording
@@ -244,6 +255,28 @@ pub(crate) fn run(
         Ok((index, output))
     })();
     if let (Some(docs), Some(options)) = (docs, options) {
+        if evaluated.is_ok()
+            && docs.recording
+            && let Some(netlist_map) = run.decoded_netlist_map.take()
+            && !netlist_map.is_empty()
+        {
+            let net_paths: usize = netlist_map
+                .values()
+                .map(|n| n.roots.as_ref().map_or(0, Vec::len))
+                .sum();
+            run.budget.reserve(
+                (net_paths as u64).checked_mul(48).ok_or_else(|| limit("memory"))?,
+            )?;
+            let mut full_cfg = config.clone();
+            full_cfg.netlist_map = netlist_map;
+            docs.logical_roots.clear();
+            docs.policy = Some(crate::integrity::policy(
+                host,
+                &full_cfg,
+                options,
+                &mut docs.logical_roots,
+            )?);
+        }
         engine::delivery::publish(&mut run, config, options, &evaluated, docs)?;
     }
     let (index, output) = evaluated?;

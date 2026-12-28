@@ -1,6 +1,7 @@
 use crate::canonical::{Group, least_rotation, pack};
 use crate::meter::count;
 use crate::overlay::{self, Rule};
+use crate::rect_sweep::{self, BinaryOp};
 use crate::{
     Box2, CanonicalRegion, ContourInput, GeomContext, GeomError, GeomResult, MAX_BOUNDARY_POINTS,
     Point, Polygon, Region, SegmentLocation, Transform, coverage::locate,
@@ -56,6 +57,7 @@ impl Region {
         ctx: &mut GeomContext,
         other: &Self,
         op: Rule,
+        need_contact: bool,
     ) -> GeomResult<(CanonicalRegion, bool)> {
         let empty_a = self.is_empty(ctx)?;
         let empty_b = other.is_empty(ctx)?;
@@ -69,18 +71,56 @@ impl Region {
             };
             return Ok((result, false));
         }
+        if self.ptr_eq(other) {
+            return Ok(match op {
+                Rule::Difference | Rule::Xor => (CanonicalRegion::default(), false),
+                Rule::Intersection | Rule::Union | Rule::Validate => (self.contours(ctx)?, false),
+            });
+        }
+        if !need_contact
+            && let Some(sweep_op) = match op {
+                Rule::Union => Some(BinaryOp::Union),
+                Rule::Intersection => Some(BinaryOp::Intersection),
+                Rule::Difference => Some(BinaryOp::Difference),
+                Rule::Xor => Some(BinaryOp::Xor),
+                Rule::Validate => None,
+            }
+            && let Some(result) = ctx.with_scratch(0, |ctx| {
+                let Some(a_in) = self.collect_orthogonal(ctx)? else {
+                    return Ok(None);
+                };
+                let Some(b_in) = other.collect_orthogonal(ctx)? else {
+                    return Ok(None);
+                };
+                rect_sweep::binary(ctx, &a_in, &b_in, sweep_op).map(Some)
+            })?
+        {
+            return Ok((result, false));
+        }
         let a = self.contours(ctx)?;
         let b = other.contours(ctx)?;
         overlay::analyze(ctx, a.rings().map(|r| (r, 0)).chain(b.rings().map(|r| (r, 1))), op)
     }
     pub fn intersection(&self, ctx: &mut GeomContext, rhs: &Self) -> GeomResult<Self> {
-        Ok(Self::from_canonical(self.binary(ctx, rhs, Rule::Intersection)?.0))
+        if self.ptr_eq(rhs) {
+            ctx.work(1)?;
+            return Ok(self.clone());
+        }
+        Ok(Self::from_canonical(self.binary(ctx, rhs, Rule::Intersection, false)?.0))
     }
     pub fn difference(&self, ctx: &mut GeomContext, rhs: &Self) -> GeomResult<Self> {
-        Ok(Self::from_canonical(self.binary(ctx, rhs, Rule::Difference)?.0))
+        if self.ptr_eq(rhs) {
+            ctx.work(1)?;
+            return Ok(Self::default());
+        }
+        Ok(Self::from_canonical(self.binary(ctx, rhs, Rule::Difference, false)?.0))
     }
     pub fn xor(&self, ctx: &mut GeomContext, rhs: &Self) -> GeomResult<Self> {
-        Ok(Self::from_canonical(self.binary(ctx, rhs, Rule::Xor)?.0))
+        if self.ptr_eq(rhs) {
+            ctx.work(1)?;
+            return Ok(Self::default());
+        }
+        Ok(Self::from_canonical(self.binary(ctx, rhs, Rule::Xor, false)?.0))
     }
 
     pub fn contains_point(&self, ctx: &mut GeomContext, p: &Point) -> GeomResult<bool> {
@@ -93,10 +133,17 @@ impl Region {
         rhs.difference(ctx, self)?.is_empty(ctx)
     }
     pub fn intersects(&self, ctx: &mut GeomContext, rhs: &Self) -> GeomResult<bool> {
-        Ok(self.binary(ctx, rhs, Rule::Intersection)?.0.components().len() != 0)
+        if self.ptr_eq(rhs) {
+            return Ok(!self.is_empty(ctx)?);
+        }
+        Ok(self.binary(ctx, rhs, Rule::Intersection, false)?.0.components().len() != 0)
     }
     pub fn touches(&self, ctx: &mut GeomContext, rhs: &Self) -> GeomResult<bool> {
-        let (common, contact) = self.binary(ctx, rhs, Rule::Intersection)?;
+        if self.ptr_eq(rhs) {
+            ctx.work(1)?;
+            return Ok(false);
+        }
+        let (common, contact) = self.binary(ctx, rhs, Rule::Intersection, true)?;
         Ok(contact && common.components().len() == 0)
     }
 

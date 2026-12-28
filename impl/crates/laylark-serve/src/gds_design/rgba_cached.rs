@@ -15,7 +15,97 @@ use laylark_record::{
     prov::OriginKind,
 };
 use laylark_view::query::{CellAction, CellDisplay, ObjectFilter, resolve_cell_action};
-use std::{sync::atomic::AtomicU64, time::Instant};
+use std::{
+    collections::VecDeque,
+    sync::atomic::AtomicU64,
+    time::Instant,
+};
+
+const LEAF_SHARDS: usize = 16;
+
+struct LeafShard {
+    entries: BTreeMap<(Hash, u32), Option<Arc<laylark_raster::engine::LocalPage>>>,
+    order: VecDeque<((Hash, u32), usize)>,
+    bytes: usize,
+}
+
+enum LeafLookup {
+    Hit(Arc<laylark_raster::engine::LocalPage>),
+    Uncacheable,
+    Miss,
+}
+
+/// Sharded, budget-bounded decoded `LocalPage` cache shared across stripes, worker threads,
+/// and coarse/detail passes within a single render.
+struct SharedLeaves {
+    per_shard_cap: usize,
+    shards: [Mutex<LeafShard>; LEAF_SHARDS],
+    #[cfg(test)]
+    hits: AtomicU64,
+}
+
+impl SharedLeaves {
+    fn new(total_cap: usize) -> Self {
+        let per_shard_cap = (total_cap / LEAF_SHARDS).max(65_536);
+        Self {
+            per_shard_cap,
+            shards: std::array::from_fn(|_| {
+                Mutex::new(LeafShard {
+                    entries: BTreeMap::new(),
+                    order: VecDeque::new(),
+                    bytes: 0,
+                })
+            }),
+            #[cfg(test)]
+            hits: AtomicU64::new(0),
+        }
+    }
+
+    fn shard_idx(p: Page) -> usize {
+        let h = u32::from_le_bytes([p.segment.0[0], p.segment.0[1], p.segment.0[2], p.segment.0[3]]);
+        (h.wrapping_mul(31).wrapping_add(p.page) as usize) & (LEAF_SHARDS - 1)
+    }
+
+    fn get(&self, p: Page) -> LeafLookup {
+        let shard = self.shards[Self::shard_idx(p)].lock().unwrap();
+        match shard.entries.get(&(p.segment, p.page)) {
+            Some(Some(local)) => {
+                #[cfg(test)]
+                self.hits.fetch_add(1, Ordering::Relaxed);
+                LeafLookup::Hit(Arc::clone(local))
+            }
+            Some(None) => LeafLookup::Uncacheable,
+            None => LeafLookup::Miss,
+        }
+    }
+
+    fn insert(&self, p: Page, mut leaf: Option<Arc<laylark_raster::engine::LocalPage>>) {
+        const NEGATIVE_ENTRY_COST: usize = 128;
+        let key = (p.segment, p.page);
+        if leaf.as_ref().is_some_and(|v| v.allocated_bytes() > self.per_shard_cap) {
+            leaf = None;
+        }
+        let cost = leaf
+            .as_ref()
+            .map_or(NEGATIVE_ENTRY_COST, |v| v.allocated_bytes().max(NEGATIVE_ENTRY_COST));
+        let mut shard = self.shards[Self::shard_idx(p)].lock().unwrap();
+        if shard.entries.contains_key(&key) {
+            return;
+        }
+        while shard.bytes.saturating_add(cost) > self.per_shard_cap {
+            let Some((old_key, old_cost)) = shard.order.pop_front() else {
+                shard.entries.clear();
+                shard.bytes = 0;
+                break;
+            };
+            shard.entries.remove(&old_key);
+            shard.bytes = shard.bytes.saturating_sub(old_cost);
+        }
+        shard.order.push_back((key, cost));
+        shard.bytes = shard.bytes.saturating_add(cost);
+        shard.entries.insert(key, leaf);
+    }
+}
 
 fn leaf_bytes(worker_bytes: u64) -> usize {
     if worker_bytes < 40 << 20 { 1 << 20 } else { 4 << 20 }
@@ -55,6 +145,8 @@ type Block = [u64; 64];
 pub(super) struct CachedProgressiveEngine {
     center: Mutex<Option<Center>>,
     resident: Arc<AtomicU64>,
+    #[cfg(test)]
+    last_leaf_hits: AtomicU64,
 }
 
 #[derive(PartialEq, Eq)]
@@ -78,6 +170,8 @@ struct Center {
     degraded_layers: BTreeSet<Layer>,
     bands: Vec<Band>,
     bytes: u64,
+    #[cfg(test)]
+    last_leaf_hits: u64,
 }
 
 #[derive(Default)]
@@ -206,7 +300,7 @@ impl CachedProgressiveEngine {
             .min(bytes.saturating_mul(n) / 2)
             .min(MAX_MASK_BYTES);
         let [x, y, r, t] = q.rect_rel_px;
-        if r - x < 2048 {
+        if r - x < 1024 {
             return available;
         }
         let area = (r - x) as u64 * (t - y) as u64;
@@ -245,11 +339,15 @@ impl CachedProgressiveEngine {
             degraded_layers: BTreeSet::new(),
             bands: (rect[1]..rect[3]).step_by(64).map(|_| Band::default()).collect(),
             bytes: 0,
+            #[cfg(test)]
+            last_leaf_hits: 0,
         });
         self.resident.store(center.bytes, Ordering::Relaxed);
         match center.render(ctx, request, publish, self.resident.clone()) {
             Ok(summary) => {
                 self.resident.store(center.bytes, Ordering::Relaxed);
+                #[cfg(test)]
+                self.last_leaf_hits.store(center.last_leaf_hits, Ordering::Relaxed);
                 *slot = Some(center);
                 Ok(summary)
             }
@@ -282,10 +380,14 @@ impl CachedProgressiveEngine {
     }
 }
 
-fn parallel(ctx: &RgbaContext<'_>, run: impl Fn() -> Result<()> + Sync) -> Result<()> {
+fn parallel(ctx: &RgbaContext<'_>, jobs: usize, run: impl Fn() -> Result<()> + Sync) -> Result<()> {
+    let n = ctx.workers.min(jobs).max(1);
+    if n == 1 {
+        return run();
+    }
     std::thread::scope(|s| {
-        let jobs: Vec<_> = (0..ctx.workers).map(|_| s.spawn(&run)).collect();
-        for job in jobs {
+        let handles: Vec<_> = (0..n).map(|_| s.spawn(&run)).collect();
+        for job in handles {
             job.join().map_err(|_| Error::Stale)??;
         }
         Ok(())
@@ -310,7 +412,7 @@ impl Center {
             ((a - x + 3) as usize / 64..((c - x + 3) as usize).div_ceil(64)).collect();
         let order = center_order(((d - b) as usize).div_ceil(64));
         let next = AtomicUsize::new(0);
-        parallel(ctx, || {
+        parallel(ctx, order.len(), || {
             loop {
                 if ctx.cancelled() {
                     return Err(Error::Stale);
@@ -448,6 +550,13 @@ impl Center {
             };
             let mut pending: Vec<_> =
                 (0..band_count.div_ceil(rows)).map(|_| Continuation::default()).collect();
+            let stripe_count = pending.len();
+            let active_workers = workers.min(stripe_count).max(1);
+            let shared_leaves = SharedLeaves::new(
+                leaf_bytes(worker_bytes).saturating_mul(active_workers).min(16 << 20),
+            );
+            #[cfg(test)]
+            let leaf_hits_ref = &shared_leaves.hits;
             for detail in [false, true] {
                 if detail && q.precision_px == 64 {
                     break;
@@ -457,6 +566,8 @@ impl Center {
                 let run = || -> Result<()> {
                     let budget =
                         Budget::new(Usage { limit: worker_bytes, ..Default::default() }, None)?;
+                    let _leaves =
+                        budget.reserve(Class::Scratch, leaf_bytes(worker_bytes) as u64)?;
                     let mut diag = LayerDiagnostics::default();
                     let mut worker = ctx.scene.worker(
                         0,
@@ -497,9 +608,8 @@ impl Center {
                             })
                             .collect();
                         let mut output = Stripe { rect, q, parts };
-                        let _leaves =
-                            budget.reserve(Class::Scratch, leaf_bytes(worker_bytes) as u64)?;
-                        Walk::new(ctx, &mut worker, &visible, &mut output).run(detail, state)?;
+                        Walk::new(ctx, &mut worker, &visible, &mut output, &shared_leaves)
+                            .run(detail, state)?;
                         if !detail && q.precision_px != 64 {
                             continue;
                         }
@@ -517,7 +627,11 @@ impl Center {
                         }
                     }
                 };
-                parallel(ctx, run)?;
+                parallel(ctx, stripe_count, run)?;
+            }
+            #[cfg(test)]
+            {
+                self.last_leaf_hits = leaf_hits_ref.load(Ordering::Relaxed);
             }
         }
         self.recompose(ctx, q, &passes, frame_passes.as_ref(), &report)?;
@@ -1531,7 +1645,7 @@ struct Walk<'a, 's, 'b, 'o> {
     clock: u64,
     ticks: u32,
     deadline: Option<Instant>,
-    leaves: Leaves,
+    leaves: &'a SharedLeaves,
 }
 
 impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
@@ -1540,8 +1654,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         worker: &'a mut Worker<'s, 'b>,
         visible: &'a Visible,
         out: &'a mut Stripe<'o>,
+        leaves: &'a SharedLeaves,
     ) -> Self {
-        let leaves = Leaves::mixed(leaf_bytes(worker.budget.usage().limit));
         let stroke = i64::from(visible.max_stroke);
         let exact = out.q.precision_px == 0;
         let stripe_bands = out.parts.len();
@@ -2548,7 +2662,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let bytes = u64::from(spec.width) * u64::from(spec.height) * 10 / 8;
         let limit = budget.usage().limit;
         let target = limit - (limit / 3).min(12 << 20);
-        let sparse = r - x >= 2048;
+        let sparse = r - x >= 1024;
         if !sparse {
             self.evict_cold_pens(bytes, target)?;
         }
@@ -2600,7 +2714,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let limit = budget.usage().limit;
         // Leave headroom for page pins, the traversal stack and vector decode.
         let target = limit - (limit / 3).min(12 << 20);
-        let sparse = r - x >= 2048;
+        let sparse = r - x >= 1024 || self.visible.keys.len() > 16;
         if !sparse {
             self.evict_cold_pens(bytes, target)?;
         }
@@ -2728,57 +2842,90 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let ef = self.element_filter();
         let need_prov = ef.needs_provenance() && !scene.index.provenance.is_empty();
         let use_leaves = !need_prov;
-        if !use_leaves || filter.split.is_some() || self.leaves.get(p).is_none() {
-            self.worker.active_pages.clear();
-            self.worker.active_blobs.clear();
-            self.worker.active_pages.insert(entry.hash);
-            if !self.worker.loaded.contains_key(&entry.hash) {
-                // The shared page cache already retains immutable bytes.
-                // Limit duplicate worker pins so later page loads cannot
-                // consume the headroom reserved for vector decoding.
-                let reserve = if self.worker.budget.usage().limit < 48 << 20 {
-                    self.worker.soft_cap().saturating_sub(2 << 20)
-                } else {
-                    0
-                };
-                self.worker.evict_unprotected(len + reserve, &BTreeSet::new());
-                self.worker.load(entry.hash, len, Some((node, p.page)))?;
+        let cached_leaf = if use_leaves {
+            match self.leaves.get(p) {
+                LeafLookup::Hit(local) => Some(local),
+                LeafLookup::Uncacheable => None,
+                LeafLookup::Miss => {
+                    self.worker.active_pages.clear();
+                    self.worker.active_blobs.clear();
+                    self.worker.active_pages.insert(entry.hash);
+                    if !self.worker.loaded.contains_key(&entry.hash) {
+                        // The shared page cache already retains immutable bytes.
+                        // Limit duplicate worker pins so later page loads cannot
+                        // consume the headroom reserved for vector decoding.
+                        let reserve = if self.worker.budget.usage().limit < 48 << 20 {
+                            self.worker.soft_cap().saturating_sub(2 << 20)
+                        } else {
+                            0
+                        };
+                        self.worker.evict_unprotected(len + reserve, &BTreeSet::new());
+                        self.worker.load(entry.hash, len, Some((node, p.page)))?;
+                    }
+                    if len <= 65536 {
+                        let built = laylark_raster::engine::LocalPage::mixed(
+                            self.worker.budget,
+                            p,
+                            self.worker,
+                        )
+                        .ok()
+                        .map(Arc::new);
+                        self.leaves.insert(p, built.clone());
+                        built
+                    } else {
+                        self.leaves.insert(p, None);
+                        None
+                    }
+                }
             }
-            if need_prov {
-                self.worker.ensure_origins_for_segment(node, segment)?;
-            }
-            if use_leaves
-                && filter.split.is_none()
-                && self.out.q.skip() == 0
-                && (entry.element_count <= 32 || entry.layer_bounds.len() > 1)
-                && len <= 65536
-            {
-                self.leaves.prepare_mixed(p, self.worker.budget, self.worker);
-            }
-        }
-        if use_leaves && filter.split.is_none() && self.leaves.get(p).is_some() {
-            // Leave the cache out of the mutable raster borrow.
-            let leaves = std::mem::take(&mut self.leaves);
-            let local = leaves.get(p).unwrap();
+        } else {
+            None
+        };
+        if let Some(local) = cached_leaf {
+            let [x, y, r, t] = self.out.rect.map(i64::from);
             for layer in local.layers() {
                 if let Some(widths) = self.visible.layers.get(&layer) {
-                    let view = self.view;
+                    let mut view = self.view;
                     for &id in widths {
+                        let stroke = self.visible.keys[id].1;
+                        view.grid.cross_width = stroke;
+                        let h = i64::from(stroke.max(3));
+                        if !p.intersects(
+                            entry,
+                            view,
+                            layer,
+                            Bounds { min: [x - h, y - h], max: [r + h, t + h] },
+                        )? {
+                            continue;
+                        }
                         if let Some(raster) = self.raster(id)? {
-                            local.paint(raster, view, p, layer)?;
+                            local.paint_filtered(raster, view, p, layer, filter)?;
                         }
                     }
                 }
             }
-            self.leaves = leaves;
             return Ok(());
+        }
+        self.worker.active_pages.clear();
+        self.worker.active_blobs.clear();
+        self.worker.active_pages.insert(entry.hash);
+        if !self.worker.loaded.contains_key(&entry.hash) {
+            let reserve = if self.worker.budget.usage().limit < 48 << 20 {
+                self.worker.soft_cap().saturating_sub(2 << 20)
+            } else {
+                0
+            };
+            self.worker.evict_unprotected(len + reserve, &BTreeSet::new());
+            self.worker.load(entry.hash, len, Some((node, p.page)))?;
+        }
+        if need_prov {
+            self.worker.ensure_origins_for_segment(node, segment)?;
         }
         let mut complex = BTreeSet::new();
         {
             let _decoded = self.worker.budget.reserve(Class::Decoded, len)?;
-            // Detach the immutable bytes while mutating the raster writers.
-            let bytes =
-                std::mem::take(&mut self.worker.loaded.get_mut(&entry.hash).ok_or(Error::Stale)?.1);
+            // Hold a zero-copy Arc<[u8]> reference while mutating raster writers.
+            let bytes = Arc::clone(&self.worker.loaded.get(&entry.hash).ok_or(Error::Stale)?.1);
             let page = seg.open_page(i, &bytes)?;
             let view = self.view;
             let point =
@@ -2833,7 +2980,6 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     }
                 }
             }
-            self.worker.loaded.get_mut(&entry.hash).unwrap().1 = bytes;
         }
         // A mixed layer may replay an earlier whole rectangle/text. Coverage
         // is OR-only and independent ordinals have distinct mesh seam keys.
@@ -3064,6 +3210,8 @@ mod tests {
             precision_px: 0,
             stage: RgbaStage::Center,
             engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
             object_filter: ObjectFilter::default(),
             style: StyleSnapshot {
                 background: [7, 4, 3],
@@ -4075,6 +4223,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: ObjectFilter::default(),
                     style: StyleSnapshot {
                         background: bg,
@@ -4082,6 +4232,7 @@ mod tests {
                         draw_text_origins: false,
                         style_revision: u64::from(ks),
                         cell_frames: None,
+                        ..Default::default()
                     },
                 };
                 let (ref_px, _) = image(ctx, &q, None);
@@ -4184,6 +4335,8 @@ mod tests {
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                 object_filter: ObjectFilter::default(),
                 style: StyleSnapshot {
                     background: bg,
@@ -4191,6 +4344,7 @@ mod tests {
                     draw_text_origins: false,
                     style_revision: 99,
                     cell_frames: None,
+                    ..Default::default()
                 },
             };
             let (sparse_px, _) = image(ctx, &wide_q, Some(&cached));
@@ -4260,6 +4414,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -4267,6 +4423,7 @@ mod tests {
                         draw_text_origins: filter.text,
                         style_revision: token,
                         cell_frames: None,
+                        ..Default::default()
                     },
                 };
                 let (ref_px, _) = image(ctx, &q, None);
@@ -4364,6 +4521,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -4371,6 +4530,7 @@ mod tests {
                         draw_text_origins: filter.text,
                         style_revision: token,
                         cell_frames: None,
+                        ..Default::default()
                     },
                 };
                 let (ref_px, _) = image(ctx, &q, None);
@@ -4472,6 +4632,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -4479,6 +4641,7 @@ mod tests {
                         draw_text_origins: false,
                         style_revision: token,
                         cell_frames: None,
+                        ..Default::default()
                     },
                 };
                 let (ref_px, _) = image(ctx, &q, None);
@@ -4748,6 +4911,8 @@ mod tests {
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                 object_filter: filter,
                 style: StyleSnapshot {
                     background: bg,
@@ -4755,6 +4920,7 @@ mod tests {
                     draw_text_origins: false,
                     style_revision: token,
                     cell_frames: None,
+                    ..Default::default()
                 },
             };
             let (ref_px, _) = image(&ctx, &q, None);
@@ -4962,6 +5128,8 @@ def main():
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                 object_filter: filter,
                 style: StyleSnapshot {
                     background: bg,
@@ -4969,6 +5137,7 @@ def main():
                     draw_text_origins: false,
                     style_revision: 1,
                     cell_frames,
+                    ..Default::default()
                 },
             };
             let cached = CachedProgressiveEngine::default();
@@ -5138,6 +5307,8 @@ def main():
             precision_px: 0,
             stage: RgbaStage::Center,
             engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
             object_filter: ObjectFilter { shapes: false, pins: true, ..Default::default() },
             style: StyleSnapshot {
                 background: bg,
@@ -5151,6 +5322,7 @@ def main():
                 draw_text_origins: false,
                 style_revision: 1,
                 cell_frames: None,
+                ..Default::default()
             },
         };
         let cached = CachedProgressiveEngine::default();
@@ -5225,6 +5397,8 @@ def main():
                 precision_px: crate::planner::FILL_8,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                 object_filter: ObjectFilter::default(),
                 style: StyleSnapshot {
                     background: bg,
@@ -5232,6 +5406,7 @@ def main():
                     draw_text_origins: false,
                     style_revision: 1,
                     cell_frames: Some(cf),
+                    ..Default::default()
                 },
             };
             let (ref_px, _) = image(ctx, &q, None);
@@ -5353,6 +5528,8 @@ def main():
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -5360,6 +5537,7 @@ def main():
                         draw_text_origins: filter.text,
                         style_revision: token,
                         cell_frames,
+                        ..Default::default()
                     },
                 };
                 let (ref_px, _) = image(ctx, &q, None);
@@ -5486,6 +5664,8 @@ def main():
                 precision_px: crate::planner::FILL_8, // fold_px = 8 >= 4px cell
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                 object_filter: ObjectFilter { text: false, ..Default::default() },
                 style: StyleSnapshot {
                     background: bg,
@@ -5493,6 +5673,7 @@ def main():
                     draw_text_origins: false,
                     style_revision: 1,
                     cell_frames: None,
+                    ..Default::default()
                 },
             };
             let (ref_px, ref_sum) = image(ctx, &q, None);
@@ -5582,6 +5763,8 @@ def main():
                     precision_px: crate::planner::FILL_8,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: ObjectFilter { cells, ..Default::default() },
                     style: StyleSnapshot {
                         background: bg,
@@ -5589,6 +5772,7 @@ def main():
                         draw_text_origins: false,
                         style_revision: token,
                         cell_frames: Some(cf.clone()),
+                        ..Default::default()
                     },
                 };
                 let (ref_px, _) = image(ctx, &q, None);
@@ -5609,6 +5793,121 @@ def main():
                 assert!(cached_px.contains(&[frame_stroke[0], frame_stroke[1], frame_stroke[2], 255]));
             }
         });
+    }
+
+    #[test]
+    fn shared_leaves_hits_and_sparse_threshold_match_direct_and_reference() {
+        // Leaf cell mixing rects, keyhole polygon, bent PATH, and TEXT across layers
+        // repeated in an AREF across multiple 64-row stripes so SharedLeaves is exercised
+        // across coarse/detail passes (filter.split.is_some()) and across stripes.
+        let mut leaf = rect(1, 0, 0, 24, 24);
+        leaf.extend(rect(1, 4, 4, 6, 6)); // tiny sub-split rect deferred to detail pass
+        leaf.extend(shape(
+            8,
+            2,
+            &[0, 0, 20, 0, 20, 20, 0, 20, 0, 0, 6, 6, 6, 14, 14, 14, 14, 6, 6, 6, 0, 0],
+        ));
+        leaf.extend(shape(9, 3, &[2, 10, 18, 10, 18, 22]));
+        leaf.extend(shape(12, 4, &[10, 10]));
+        let mut top = Vec::new();
+        // 8x5 array spanning >128 px vertically (multiple stripes) and >1024 px horizontally
+        top.extend(aref(b"LF", 8, 5, 0, 0, 140, 40));
+
+        let passes: Vec<ResolvedPass> = (1u16..=4)
+            .map(|l| ResolvedPass {
+                layers: vec![Layer(l, 0)],
+                fill: Some(Fill::new([(l * 45) as u8, (l * 70) as u8, 200], 0.5f64.to_bits(), |s, d| {
+                    ((u16::from(s) + u16::from(d)) / 2) as u8
+                })),
+                frame: Some([(l * 50) as u8, 220, (l * 35) as u8]),
+                text: Some([250, 240, 120]),
+                width: 1,
+                ..Default::default()
+            })
+            .collect();
+
+        fixture(vec![cell(b"LF", leaf), cell(b"TP", top)], |ctx| {
+            let direct = DirectLayerEngine;
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }; 2];
+            ctx.batch.view.grid.dpr = Ratio { num: 1, den: 1 };
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 1, den: 1 };
+
+            // Test p=0, p=1, p=2, p=254 (FILL_8) across both narrow (dense) and 1080p-class sparse (>=1024px) rects.
+            let cases = [
+                (0u8, [0, 0, 192, 192]),
+                (1u8, [0, 0, 192, 192]),
+                (2u8, [0, 0, 192, 192]),
+                (crate::planner::FILL_8, [0, 0, 1152, 192]),
+            ];
+            for (i, &(precision_px, rect_rel_px)) in cases.iter().enumerate() {
+                let cached = CachedProgressiveEngine::default();
+                let w = (rect_rel_px[2] - rect_rel_px[0]) as usize;
+                let q = RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: "leaves-parity".into(),
+                    token: i as u64 + 1,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 1, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px,
+                    ks: 1,
+                    precision_px,
+                    stage: RgbaStage::Center,
+                    engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: StyleSnapshot {
+                        background: [15, 20, 28],
+                        passes: passes.clone(),
+                        draw_text_origins: true,
+                        style_revision: i as u64 + 1,
+                        cell_frames: None,
+                        ..Default::default()
+                    },
+                };
+                let (ref_px, _) = image(ctx, &q, None);
+                let (cached_px, _) = image(ctx, &q, Some(&cached));
+                let direct_buf = Mutex::new(vec![[0; 4]; count(rect_rel_px)]);
+                direct
+                    .render(ctx, &q, &|p| {
+                        if p.complete && !p.rgba.is_empty() {
+                            let base = ((p.rect_rel_px[1] - rect_rel_px[1]) as usize) * w;
+                            direct_buf.lock().unwrap()[base..base + p.rgba.len()]
+                                .copy_from_slice(p.rgba);
+                        }
+                    })
+                    .unwrap();
+                let direct_px = direct_buf.into_inner().unwrap();
+                assert_eq!(cached_px, ref_px, "Cached != Reference for p={precision_px} rect={rect_rel_px:?}");
+                assert_eq!(direct_px, ref_px, "Direct != Reference for p={precision_px} rect={rect_rel_px:?}");
+                assert!(
+                    cached.last_leaf_hits.load(Ordering::Relaxed) > 0,
+                    "SharedLeaves must record hits for repeated leaf page at p={precision_px}"
+                );
+            }
+        });
+
+        // Verify negative `None` entries in `SharedLeaves` are budgeted and FIFO-evicted.
+        let leaves = SharedLeaves::new(LEAF_SHARDS * 65_536);
+        for i in 0..20_000u32 {
+            let p = Page {
+                node: 0,
+                segment: Hash([0u8; 32]),
+                page_hash: Hash([0u8; 32]),
+                page: i,
+                transform: Orientation::default(),
+                offset: [0, 0],
+            };
+            leaves.insert(p, None);
+        }
+        for shard in &leaves.shards {
+            let s = shard.lock().unwrap();
+            assert!(s.bytes <= leaves.per_shard_cap, "negative cache exceeded per_shard_cap");
+            assert_eq!(s.entries.len(), s.order.len());
+        }
     }
 
     #[test]
@@ -5682,6 +5981,8 @@ def main():
                     precision_px: crate::planner::FILL_8,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: [12, 16, 22],
@@ -5689,6 +5990,7 @@ def main():
                         draw_text_origins: filter.text,
                         style_revision: 1,
                         cell_frames,
+                        ..Default::default()
                     },
                 };
                 let direct = DirectLayerEngine;

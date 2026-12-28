@@ -38,7 +38,9 @@ impl FileSource {
         // Separate opens avoid the shared FILE_OBJECT lock of duplicated handles.
         // Never reopen by path during rendering: the source can be renamed.
         #[cfg(windows)]
-        let readers = (0..7)
+        let extra_handles = if observed.0 >= (1 << 20) { 15 } else { 3 };
+        #[cfg(windows)]
+        let readers = (0..extra_handles)
             .map_while(|_| {
                 let reader = fs::File::open(path).ok()?;
                 (stamp(reader.metadata().ok()?).ok()? == observed).then_some(reader)
@@ -55,7 +57,7 @@ impl FileSource {
             file,
             blobs: Default::default(),
             id: NEXT.fetch_add(1, Ordering::Relaxed),
-            window: Mutex::new(Window { start: 0, len: 0, bytes: vec![0; 2 << 20] }),
+            window: Mutex::new(Window { start: 0, len: 0, bytes: Vec::new() }),
         })
     }
     pub(super) fn fetch(&self, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
@@ -130,7 +132,8 @@ impl FileSource {
     ) -> io::Result<(laylark_evidence::Md5Digest, Hash)> {
         let mut md5 = Md5State::new().map_err(io::Error::other)?;
         let mut base = blake3::Hasher::new();
-        let mut buf = vec![0; 2 << 20];
+        let buf_len = usize::try_from(self.stamp.0.clamp(4096, 4 << 20)).unwrap_or(4 << 20);
+        let mut buf = vec![0; buf_len];
         let mut at = 0;
         while at < self.stamp.0 {
             monitor.check()?;
@@ -180,10 +183,14 @@ impl FileSource {
             return Ok(0);
         }
         let mut w = self.window.lock().map_err(|_| io::Error::other("GDS reader lock"))?;
-        if offset < w.start || offset - w.start >= w.len as u64 {
+        if w.bytes.is_empty() || offset < w.start || offset - w.start >= w.len as u64 {
             // Align the window so reverse array traversal and adjacent
             // structure reads share a single physical read.
             self.check()?;
+            if w.bytes.is_empty() {
+                let win_len = usize::try_from(self.stamp.0.clamp(1, 2 << 20)).unwrap_or(2 << 20);
+                w.bytes.resize(win_len, 0);
+            }
             let start = offset & !((2u64 << 20) - 1);
             let mut n = self.fetch(start, &mut w.bytes)?;
             while n as u64 <= offset - start {
@@ -352,13 +359,50 @@ impl ReadAt for LocalReader<'_> {
         Ok(ByteSource::read_at(self, at, b)?)
     }
 }
+/// Direct sequential reader for large (> 1 MiB) structures during cold open,
+/// bypassing the 256 KiB thread-local MRU slots to avoid cache thrash and double copies.
+pub(super) struct DirectSeqReader<'a> {
+    pub file: &'a FileSource,
+    pub cancel: Option<&'a AtomicBool>,
+    pub abort: Option<&'a AtomicBool>,
+}
+impl DirectSeqReader<'_> {
+    fn check_stopped(&self) -> io::Result<()> {
+        if self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+            || self.abort.is_some_and(|a| a.load(Ordering::Relaxed))
+        {
+            Err(io::Error::new(io::ErrorKind::Interrupted, "open cancelled"))
+        } else {
+            Ok(())
+        }
+    }
+}
+impl ByteSource for DirectSeqReader<'_> {
+    fn read_at(&self, at: u64, buf: &mut [u8]) -> io::Result<usize> {
+        self.check_stopped()?;
+        if at >= self.file.stamp.0 {
+            return Ok(0);
+        }
+        self.file.check_throttled()?;
+        self.file.fetch(at, buf)
+    }
+}
 pub(super) struct Counting<'a> {
     pub file: &'a FileSource,
     pub monitor: &'a Monitor<'a>,
 }
 impl ByteSource for Counting<'_> {
     fn read_at(&self, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.file.read_at_checked(offset, buf, &|| self.monitor.check())?;
+        let n = if self.file.stamp.0 <= (2 << 20) {
+            self.file.read_at_checked(offset, buf, &|| self.monitor.check())?
+        } else {
+            self.monitor.check()?;
+            if offset >= self.file.stamp.0 {
+                return Ok(0);
+            }
+            self.file.check()?;
+            self.file.fetch(offset, buf)?
+        };
         self.monitor.advance(OpenStage::Indexing, n as u64, 0)?;
         Ok(n)
     }

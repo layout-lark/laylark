@@ -68,13 +68,12 @@ impl Engine<'_, '_> {
     }
 
     pub(super) fn module_slot(&self, name: &str) -> Result<Id> {
-        let mut env = &self.run.envs[self.env];
-        while let Some(parent) = env.parent {
-            env = &self.run.envs[parent];
-        }
-        env.slots
+        let module_env = self.run.envs[self.env].module_env;
+        let slot = self.program.scope_slots[ScopeId::MODULE.index()]
             .get(name)
             .copied()
+            .ok_or_else(|| error(codes::E3_2, format!("{name} used before assignment")))?;
+        self.run.envs[module_env].slots[slot]
             .ok_or_else(|| error(codes::E3_2, format!("{name} used before assignment")))
     }
 
@@ -143,11 +142,12 @@ impl Engine<'_, '_> {
                 _ => return Err(EvalError::Internal("unexpected class member")),
             };
             self.run.budget.reserve(192 + name.len() as u64)?;
+            let slot = self.slot_by_name(scope, name)?;
             let env = &self.run.envs[self.env];
             let member = Member {
-                raw: env.slots[name],
+                raw: env.slots[slot].ok_or(EvalError::Internal("missing class member slot"))?,
                 placeholder: info.placeholder.is_some(),
-                ty: env.types.get(name).cloned(),
+                ty: env.type_at(slot).cloned(),
                 loc: self.location(self.ast.binding_span(self.cst, s)),
             };
             self.class_mut(id).own.insert(name.into(), member);

@@ -187,3 +187,57 @@ fn render_gds_overwrite() {
     assert!(sizes[0] > sizes[1]);
     assert_eq!(sizes[2], sizes[4])
 }
+
+#[test]
+fn render_precision_cli_and_validation() {
+    let c = project();
+    assert!(c.run(&["render", "--help"], 0).0.contains("--precision exact|fine|hd|light|minimal"));
+    for tier in ["exact", "fine", "hd", "light", "minimal"] {
+        let json = c
+            .run(
+                &[
+                    "render",
+                    "main.lyk",
+                    "--precision",
+                    tier,
+                    "--annotate",
+                    "--width",
+                    "256",
+                    "--json",
+                    "-o",
+                    "out.png",
+                ],
+                0,
+            )
+            .0;
+        assert!(json.contains(&format!(r#""precision":"{tier}""#)), "{json}");
+        let data = fs::read(c.0.join("out.png")).unwrap();
+        assert_eq!(&data[..8], b"\x89PNG\r\n\x1a\n");
+    }
+    c.run(&["build", "main.lyk", "--out-dir", "out"], 0);
+    let gds_json = c
+        .run(
+            &[
+                "render",
+                "out/layout.gds",
+                "--precision=hd",
+                "--annotate",
+                "--width",
+                "256",
+                "--json",
+                "-o",
+                "gds_hd.png",
+            ],
+            0,
+        )
+        .0;
+    assert!(gds_json.contains(r#""precision":"hd""#), "{gds_json}");
+    assert_eq!(&fs::read(c.0.join("gds_hd.png")).unwrap()[..8], b"\x89PNG\r\n\x1a\n");
+    for bad_args in [
+        &["render", "main.lyk", "--precision", "bogus", "-o", "out.png"][..],
+        &["render", "main.lyk", "--precision", "hd", "-o", "out.svg"],
+        &["render", "main.lyk", "--precision", "hd", "--depth", "1", "-o", "out.png"],
+    ] {
+        c.run(bad_args, 4);
+    }
+}

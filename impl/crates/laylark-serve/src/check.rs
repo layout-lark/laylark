@@ -91,11 +91,12 @@ macro_rules! offline_checker {
 }
 
 impl Policy {
-    pub(crate) fn run_with_gds_loader<'a>(
+    pub(crate) fn run_with_loaders<'a>(
         &self,
         checker: Option<OfflineChecker>,
-        recording: &laylark_eval::Recording,
+        logical_roots: Option<&[String]>,
         body: &[u8],
+        load_evidence: impl FnOnce() -> Result<&'a laylark_evidence::CheckEvidence, u16>,
         load_gds: impl FnOnce() -> Result<std::borrow::Cow<'a, [u8]>, u16>,
     ) -> Result<String, u16> {
         let mut level = self.level;
@@ -124,22 +125,17 @@ impl Policy {
             }
         }
         let tops = if root.is_some() { &[][..] } else { self.tops.as_slice() };
-        let roots = recording
-            .evidence
-            .fields()
-            .get("logical_roots")
-            .and_then(|v| v.as_array())
-            .ok_or(409u16)?;
+        let roots = logical_roots.ok_or(409u16)?;
         for id in root.iter().chain(tops) {
-            if !roots.iter().any(|r| r.get("logical_root_id").and_then(|v| v.as_str()) == Some(id))
-            {
+            if !roots.iter().any(|r| r == id) {
                 return Err(400);
             }
         }
         let checker = checker.ok_or(503u16)?;
+        let evidence = load_evidence()?;
         let gds = load_gds()?;
         checker(CheckInput {
-            evidence: &recording.evidence.encode(),
+            evidence: &evidence.encode(),
             gds: &gds,
             root: root.as_deref(),
             tops,

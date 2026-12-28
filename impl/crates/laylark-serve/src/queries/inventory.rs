@@ -224,16 +224,17 @@ impl<'a> Data<'a> {
         let expected = RerunIdentity { segment, default_provenance };
         let elements = ordinal..ordinal.checked_add(1).ok_or(BAD)?;
         // Replay is one bounded evaluator run against the same I-01 host.
-        consume(work, input.record.generated.evaluation.usage.steps)?;
+        consume(work, input.record.evaluation_steps())?;
         let _job = budget.reserve(Class::Scratch, input.config.limits.effective().memory_bytes)?;
-        let answer = laylark_eval::replay_interval(
-            input.host,
-            input.config,
-            input.options,
-            input.record,
-            TraceRequest { node, cold, elements, expected },
-        )
-        .map_err(|_| Error::Unavailable("cannot verify replay"))?;
+        let answer = input
+            .record
+            .replay_interval(
+                input.host,
+                input.config,
+                input.options,
+                TraceRequest { node, cold, elements, expected },
+            )
+            .map_err(|_| Error::Unavailable("cannot verify replay"))?;
         let bytes = answer.encode()?;
         let lease = budget.reserve(Class::Pinned, bytes.len() as u64)?;
         self.complete = Some((owner, ordinal, lease, bytes));

@@ -13,6 +13,25 @@ pub mod writer;
 
 pub use error::{GdsError, LimitKind, Result};
 
+/// Validation strictness for GDS streams.
+///
+/// [`ReadPolicy::Strict`] enforces the full normalized GDS specification and remains the default
+/// for validators, writers, and `gds_file` imports. [`ReadPolicy::TapeoutCompat`] adds a narrow,
+/// lossless whitelist for commercial tapeout GDS files opened for read-only viewing and rendering.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum ReadPolicy {
+    #[default]
+    Strict,
+    TapeoutCompat,
+}
+
+/// Counts of non-strict constructs accepted under [`ReadPolicy::TapeoutCompat`].
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct CompatWarnings {
+    pub non_normalized_zero_real8: u64,
+    pub zero_text_mag: u64,
+}
+
 /// A half-open byte interval in the original GDS stream.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ByteRange {

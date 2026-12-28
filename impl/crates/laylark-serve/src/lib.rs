@@ -38,7 +38,7 @@ pub use gds_design::{
 pub use laylark_eval::{SpillConfig, SpillDiskLimit};
 pub use laylark_record::sidecar::Json as ArgumentJson;
 pub use laylark_view::query::{CellAction, CellDisplay, ObjectFilter, resolve_cell_action};
-pub use queries::{Input as QueryInput, QueryFeed, QuerySource, run_source as run_query};
+pub use queries::{Input as QueryInput, QueryFeed, QuerySource, Recorded, run_source as run_query};
 pub use snapshot::EvaluationFailure;
 
 pub use server::{Config, Server};

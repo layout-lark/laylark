@@ -18,9 +18,9 @@ use laylark_evidence::{CheckReport, EvalReport, Object, Value};
 pub(crate) use reports::report;
 use std::path::Path;
 
-pub(crate) const BUILD: &str = "build [FILE] [-o|--out FILE] [--out-dir DIR] [--record FILE] [--check] [--production] [--cache] [--force] [--top root:N] [--cache-dir DIR] [--fail-on violation,unchecked] [--max-check-work N]";
+pub(crate) const BUILD: &str = "build [FILE] [-o|--out FILE] [--out-dir DIR] [--record FILE] [--check] [--production] [--cache|--no-cache] [--verify-cache] [--force] [--top root:N] [--cache-dir DIR] [--fail-on violation,unchecked] [--max-check-work N]";
 pub(crate) const CHECK: &str = "check [FILE] [--deep] [--production] [--config FILE] [--allow-remote] [--allow-origin https://HOST] (load only unless --deep, no writes)";
-pub(crate) const DELIVER: &str = "deliver [FILE] --out-dir DIR [--config FILE] [--production] [--check] [--public-root ID]... [--private-root ID]... [-o|--out FILE] [--cache] [--force] [--top root:N] [--cache-dir DIR] [--fail-on violation,unchecked] [--max-check-work N]";
+pub(crate) const DELIVER: &str = "deliver [FILE] --out-dir DIR [--config FILE] [--production] [--check] [--public-root ID]... [--private-root ID]... [-o|--out FILE] [--cache|--no-cache] [--verify-cache] [--force] [--top root:N] [--cache-dir DIR] [--fail-on violation,unchecked] [--max-check-work N]";
 pub(crate) const ASSERT: &str = "assert GDS EVIDENCE [--top root:0] [--fail-on violation,unchecked] [--max-check-work N] [--out FILE] [--cache-dir DIR] [--force]";
 pub(crate) const REPORT: &str = "report show FILE | report diff A B";
 
@@ -205,7 +205,30 @@ pub(crate) fn evaluate(
         outputs.target(name)?;
     }
     options.preflight(&mut outputs)?;
-    let need_stream = layout.is_some() || a.record.is_some() || a.cache || a.check;
+    let use_cache = !a.no_cache;
+    let final_artifacts = if a.dir.is_some() || is_deliver || a.record.is_some() || a.verify_cache {
+        laylark_eval::ArtifactMask::ALL
+    } else if a.check {
+        laylark_eval::ArtifactMask::EVIDENCE_ONLY
+    } else {
+        laylark_eval::ArtifactMask::GDS_ONLY
+    };
+    let first_artifacts = if a.record.is_some() && !a.verify_cache {
+        if a.dir.is_some() {
+            laylark_eval::ArtifactMask::REPORT_ON_ERROR
+        } else {
+            laylark_eval::ArtifactMask::GDS_ONLY
+        }
+    } else {
+        final_artifacts
+    };
+    let first_delivery = laylark_eval::DeliveryOptions {
+        cache: if a.verify_cache { false } else { use_cache },
+        artifacts: first_artifacts,
+        skip_placements: true,
+    };
+    let need_stream =
+        layout.is_some() || a.record.is_some() || a.verify_cache || a.check;
     let mut gds_stream = if need_stream {
         Some(match &layout {
             Some(path) => crate::publish::StagedStream::for_target(Path::new(path)),
@@ -220,10 +243,11 @@ pub(crate) fn evaluate(
             Some(stream) => stream,
             None => &mut discard,
         };
-        laylark_eval::deliver_config_to(
+        laylark_eval::deliver_config_to_with_options(
             &inputs,
             &doc.bytes,
             &|path| inputs.grant(path),
+            first_delivery,
             Some(writer),
         )
     };
@@ -233,39 +257,96 @@ pub(crate) fn evaluate(
     // evaluation ended before W15 asked for a single netlist grant.
     outputs.protect_declared(&doc)?;
     let mut sidecar = None;
-    if (a.record.is_some() || a.cache)
+    if (a.record.is_some() || a.verify_cache)
         && let Ok(g) = &d.outcome
     {
         // Reuse exactly the grants and immutable bytes captured during validation.
         let (cfg, mut opts) = typed::request(f, inputs.captured()?, true)?;
-        opts.cache = a.cache;
+        opts.cache = if a.verify_cache { true } else { use_cache };
         let reader = gds_stream.as_mut().expect("gds stream for replay").open_reader()?;
         let mut comparer = crate::publish::StreamComparer::new(reader);
         let replay = if a.record.is_some() {
             laylark_eval::record_to(&inputs, &cfg, &opts, &mut comparer).map(|r| {
                 sidecar = Some(r.sidecar);
-                laylark_eval::Delivery {
+                laylark_eval::ConfiguredDelivery {
                     outcome: Ok(r.generated),
                     manifest: Some(r.manifest),
                     evidence: Some(r.evidence),
-                    report: r.report,
+                    report: Some(r.report),
                 }
             })
         } else {
-            laylark_eval::deliver_to(&inputs, &cfg, &opts, &mut comparer)
+            let verify_delivery = laylark_eval::DeliveryOptions {
+                cache: true,
+                artifacts: final_artifacts,
+                skip_placements: true,
+            };
+            laylark_eval::deliver_to_with_options(
+                &inputs,
+                &cfg,
+                &opts,
+                verify_delivery,
+                &mut comparer,
+            )
         };
         inputs.finish(&mut outputs)?;
         let replay = replay.map_err(failure)?;
-        if let Ok(generated) = &replay.outcome
-            && (!comparer.is_equal()?
-                || generated.gds_md5 != g.gds_md5
-                || generated.gds_length != g.gds_length)
+        let mismatch_msg = if a.record.is_some() {
+            "recorded GDS differs from configured evaluation"
+        } else {
+            "cached evaluation differs from uncached evaluation"
+        };
+        let Ok(generated) = &replay.outcome else {
+            return Err(Failure::usage(mismatch_msg));
+        };
+        let doc_mismatch = |a: Option<laylark_evidence::SchemaResult<laylark_evidence::Md5Digest>>,
+                            b: Option<laylark_evidence::SchemaResult<laylark_evidence::Md5Digest>>|
+         -> bool {
+            match (a, b) {
+                (Some(Ok(x)), Some(Ok(y))) => x != y,
+                (None, None) => false,
+                _ => true,
+            }
+        };
+        let manifest_mismatch = a.verify_cache
+            && doc_mismatch(
+                d.manifest.as_ref().map(|doc| doc.md5()),
+                replay.manifest.as_ref().map(|doc| doc.md5()),
+            );
+        let evidence_mismatch = a.verify_cache
+            && doc_mismatch(
+                d.evidence.as_ref().map(|doc| doc.md5()),
+                replay.evidence.as_ref().map(|doc| doc.md5()),
+            );
+        let report_mismatch = a.verify_cache
+            && doc_mismatch(
+                d.report.as_ref().map(|doc| doc.md5()),
+                replay.report.as_ref().map(|doc| doc.md5()),
+            );
+        let events_mismatch = a.verify_cache
+            && (generated.evaluation.events != g.evaluation.events
+                || generated.evaluation.warnings != g.evaluation.warnings);
+        if !comparer.is_equal()?
+            || generated.gds_md5 != g.gds_md5
+            || generated.gds_length != g.gds_length
+            || manifest_mismatch
+            || evidence_mismatch
+            || report_mismatch
+            || events_mismatch
         {
-            return Err(Failure::usage("recorded GDS differs from configured evaluation"));
+            return Err(Failure::usage(mismatch_msg));
         }
         d = replay;
     }
-    let eval = report.as_ref().map(|_| d.report.encode());
+    let eval = report
+        .as_ref()
+        .map(|_| {
+            d.report
+                .as_ref()
+                .ok_or_else(|| Failure::usage("missing report"))
+                .map(|doc| doc.encode())
+        })
+        .transpose()?;
     let mut items = Vec::new();
     if let (Some(name), Some(eval)) = (report.as_deref(), &eval) {
         items.push(paths::Artifact::Bytes(name, eval.as_slice()));
@@ -293,7 +374,7 @@ pub(crate) fn evaluate(
             d.manifest.ok_or_else(|| Failure::usage("missing manifest")).map(|doc| doc.encode())
         })
         .transpose()?;
-    let bytes = if a.check || evidence.is_some() || is_deliver {
+    let evidence_doc = if a.check || evidence.is_some() || is_deliver {
         let doc = d.evidence.ok_or_else(|| Failure::usage("missing evidence"))?;
         if a.check {
             options.validate_roots(&doc)?;
@@ -301,7 +382,12 @@ pub(crate) fn evaluate(
                 options.emit_connectivity_warnings(&doc, sink)?;
             }
         }
-        doc.encode()
+        Some(doc)
+    } else {
+        None
+    };
+    let bytes = if evidence.is_some() || is_deliver {
+        evidence_doc.as_ref().expect("evidence").encode()
     } else {
         Vec::new()
     };
@@ -319,7 +405,7 @@ pub(crate) fn evaluate(
             &a,
             f,
             &snap,
-            &d.report,
+            d.report.as_ref().ok_or_else(|| Failure::usage("missing report"))?,
             &generated.evaluation.active_overrides,
             &manifest::OutputDigests {
                 gds_sha256: &gds_sha,
@@ -370,5 +456,10 @@ pub(crate) fn evaluate(
         Vec::new()
     };
     drop(gds_stream);
-    if a.check { options.run(&gds_for_check, &bytes, outputs, sink) } else { Ok(reply) }
+    if a.check {
+        let doc = evidence_doc.as_ref().expect("evidence");
+        options.run_in_memory(&gds_for_check, doc, outputs, sink)
+    } else {
+        Ok(reply)
+    }
 }

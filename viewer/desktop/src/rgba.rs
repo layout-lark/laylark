@@ -195,6 +195,8 @@ impl Request {
                 "auto" => EngineMode::Auto,
                 _ => return Err("invalid engine".into()),
             },
+            exact_strict: false,
+            viewport_override: None,
             object_filter,
             style: StyleSnapshot {
                 style_revision: self.style_revision,
@@ -205,6 +207,7 @@ impl Request {
                 draw_text_origins: false,
                 passes: self.passes.into_iter().map(Into::into).collect(),
                 cell_frames: self.cell_frames.map(Into::into),
+                ..Default::default()
             },
         })
     }

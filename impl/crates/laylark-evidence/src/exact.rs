@@ -30,6 +30,24 @@ pub fn write_exact(out: &mut (impl fmt::Write + ?Sized), value: &Num) -> Result<
     Ok(())
 }
 
+/// Write one compact E.1 number object in canonical sorted key order (`den`, `num`, `text`).
+pub fn write_exact_canonical(out: &mut (impl fmt::Write + ?Sized), value: &Num) -> fmt::Result {
+    if let Some((num, den)) = value.small_parts() {
+        if den == 1 {
+            write!(out, "{{\"den\":\"1\",\"num\":\"{num}\",\"text\":\"{num}\"}}")
+        } else {
+            write!(out, "{{\"den\":\"{den}\",\"num\":\"{num}\",\"text\":\"{value}\"}}")
+        }
+    } else {
+        let fields = value.to_exact();
+        write!(
+            out,
+            "{{\"den\":\"{}\",\"num\":\"{}\",\"text\":\"{}\"}}",
+            fields.den, fields.num, fields.text
+        )
+    }
+}
+
 /// Decode reduced decimal terms with a positive denominator and canonical `text`.
 pub fn decode_exact(fields: ExactFields<'_>, limits: ExactLimits) -> Result<Num> {
     decode_fields(fields, limits).map_err(|(_, error)| error)

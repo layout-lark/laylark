@@ -34,7 +34,7 @@ pub(crate) fn angle(n: &Num) -> Result<Num> {
     n.rem(&360.into()).map_err(|_| Invalid("angle"))
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Reference {
     pub target: Vec<u8>,
     pub points: Vec<Point>,

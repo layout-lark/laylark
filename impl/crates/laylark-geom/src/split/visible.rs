@@ -4,8 +4,71 @@ use crate::{
     intersect_segments,
 };
 
+const SAFE_INT_BOUND: i64 = 1_i64 << 58;
+
+#[inline]
+fn safe_i64(p: &Point) -> Option<[i64; 2]> {
+    let x = p.x.to_i64()?;
+    let y = p.y.to_i64()?;
+    if x.unsigned_abs() <= SAFE_INT_BOUND as u64 && y.unsigned_abs() <= SAFE_INT_BOUND as u64 {
+        Some([x, y])
+    } else {
+        None
+    }
+}
+
 pub(super) fn mid(ctx: &mut GeomContext, a: &Point, b: &Point) -> GeomResult<Point> {
     Ok(Point::new(midpoint(ctx, &a.x, &b.x)?, midpoint(ctx, &a.y, &b.y)?))
+}
+
+/// Winding number of `mid(h, v)` around `ring`, using exact `2x` `i128` scaling whenever
+/// coordinates fit in `-(1<<58)..=(1<<58)` integers to avoid rational midpoint allocation.
+pub(super) fn winding_mid(
+    ctx: &mut GeomContext,
+    h: &Point,
+    v: &Point,
+    ring: &[Point],
+) -> GeomResult<i64> {
+    if let (Some(hp), Some(vp)) = (safe_i64(h), safe_i64(v)) {
+        let mx2 = i128::from(hp[0]) + i128::from(vp[0]);
+        let my2 = i128::from(hp[1]) + i128::from(vp[1]);
+        let mut w = 0_i64;
+        let mut all_int = true;
+        if let Some(mut prev) = ring.last().and_then(safe_i64) {
+            for p in ring {
+                let Some(cur) = safe_i64(p) else {
+                    all_int = false;
+                    break;
+                };
+                let ay2 = i128::from(prev[1]) * 2;
+                let by2 = i128::from(cur[1]) * 2;
+                if ay2 <= my2 && my2 < by2 {
+                    let c = (i128::from(cur[0]) - i128::from(prev[0])) * (my2 - ay2)
+                        - (i128::from(cur[1]) - i128::from(prev[1]))
+                            * (mx2 - i128::from(prev[0]) * 2);
+                    if c > 0 {
+                        w += 1;
+                    }
+                } else if by2 <= my2 && my2 < ay2 {
+                    let c = (i128::from(cur[0]) - i128::from(prev[0])) * (my2 - ay2)
+                        - (i128::from(cur[1]) - i128::from(prev[1]))
+                            * (mx2 - i128::from(prev[0]) * 2);
+                    if c < 0 {
+                        w -= 1;
+                    }
+                }
+                prev = cur;
+            }
+        } else {
+            all_int = ring.is_empty();
+        }
+        if all_int {
+            ctx.work(crate::meter::count(ring.len()))?;
+            return Ok(w);
+        }
+    }
+    let m = mid(ctx, h, v)?;
+    winding(ctx, &m, ring)
 }
 
 pub(super) fn in_wedge(

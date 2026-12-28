@@ -10,11 +10,24 @@ pub type Pixel = [u8; 4];
 pub struct Fill {
     /// Original binary64 value, losslessly retained without float arithmetic here.
     pub opacity_bits: u64,
+    rgb: Rgb,
+    /// Exact `(opacity * 255.0).round() as u8` decoded from `opacity_bits` without float ops.
+    alpha_u8: u8,
+    /// Fixed-point opacity in `0..=ALPHA_SCALE` (53-bit significand precision) without float ops.
+    alpha_53: u64,
     lut: [[u8; 256]; 3],
 }
 impl Fill {
+    const ALPHA_SCALE: u64 = 1u64 << 53;
+
     pub fn new(rgb: Rgb, opacity_bits: u64, blend: impl Fn(u8, u8) -> u8) -> Self {
-        Self { opacity_bits, lut: rgb.map(|src| std::array::from_fn(|dst| blend(src, dst as u8))) }
+        Self {
+            opacity_bits,
+            rgb,
+            alpha_u8: exact_mul_255_round(opacity_bits),
+            alpha_53: fixed_alpha53_from_bits(opacity_bits),
+            lut: rgb.map(|src| std::array::from_fn(|dst| blend(src, dst as u8))),
+        }
     }
     pub fn over(&self, dst: Pixel) -> Pixel {
         [
@@ -23,6 +36,112 @@ impl Fill {
             self.lut[2][dst[2] as usize],
             255,
         ]
+    }
+    /// Exact integer Porter-Duff source-over for transparent/translucent targets
+    /// (`StyleSnapshot::transparent_bg == true`). Uses zero floating-point ops.
+    pub fn over_alpha(&self, dst: Pixel) -> Pixel {
+        let a = u128::from(self.alpha_53);
+        let scale = u128::from(Self::ALPHA_SCALE);
+        if a >= scale {
+            return [self.rgb[0], self.rgb[1], self.rgb[2], 255];
+        }
+        if a == 0 {
+            return dst;
+        }
+        if dst[3] == 255 {
+            return self.over(dst);
+        }
+        if dst[3] == 0 {
+            return [self.rgb[0], self.rgb[1], self.rgb[2], self.alpha_u8];
+        }
+        let a_255 = a * 255;
+        let back_255 = u128::from(dst[3]) * (scale - a);
+        let sum_255 = a_255 + back_255;
+        if sum_255 == 0 {
+            return dst;
+        }
+        let ch = |i: usize| -> u8 {
+            let num = a_255 * u128::from(self.rgb[i]) + back_255 * u128::from(dst[i]);
+            u8::try_from(((num + (sum_255 / 2)) / sum_255).min(255)).unwrap_or(255)
+        };
+        let alpha = u8::try_from(((round_sig53(sum_255) + (scale / 2)) >> 53).min(255))
+            .unwrap_or(255);
+        [ch(0), ch(1), ch(2), alpha]
+    }
+}
+
+/// Round a positive `u128` fixed-point value to 53 significant bits (IEEE-754 round-to-nearest-even),
+/// mirroring binary64 intermediate rounding before `.round()`.
+fn round_sig53(v: u128) -> u128 {
+    if v == 0 {
+        return 0;
+    }
+    let bits = 128 - v.leading_zeros();
+    if bits <= 53 {
+        return v;
+    }
+    let drop = bits - 53;
+    let q = v >> drop;
+    let rem = v & ((1u128 << drop) - 1);
+    let half = 1u128 << (drop - 1);
+    let rounded = if rem > half || (rem == half && (q & 1) != 0) { q + 1 } else { q };
+    rounded << drop
+}
+
+/// Compute `(f64::from_bits(bits).clamp(0, 1) * 255.0).round() as u8` with pure integer bit math.
+fn exact_mul_255_round(bits: u64) -> u8 {
+    let sign = bits >> 63;
+    let exp_bits = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    if sign != 0 || (exp_bits == 0 && frac == 0) || (exp_bits == 0x7ff && frac != 0) {
+        return 0;
+    }
+    let exp = exp_bits - 1023;
+    if exp >= 0 {
+        return 255;
+    }
+    if exp < -10 {
+        return 0;
+    }
+    let mant = frac | (1u64 << 52);
+    // Exact product mant * 255 scaled by 2^(exp - 52); round to 53 sig bits to match binary64 mul.
+    let p = round_sig53(u128::from(mant) * 255);
+    let shift = u32::try_from(52 - exp).unwrap_or(127);
+    let half = 1u128 << (shift - 1);
+    u8::try_from(((p + half) >> shift).min(255)).unwrap_or(255)
+}
+
+/// Decode an IEEE-754 binary64 opacity in `[0, 1]` to `0..=Fill::ALPHA_SCALE` (53-bit precision)
+/// using pure integer bit math (nearest-even rounded).
+fn fixed_alpha53_from_bits(bits: u64) -> u64 {
+    let sign = bits >> 63;
+    let exp_bits = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    if sign != 0 || (exp_bits == 0 && frac == 0) || (exp_bits == 0x7ff && frac != 0) {
+        return 0;
+    }
+    let exp = exp_bits - 1023;
+    if exp >= 0 {
+        return Fill::ALPHA_SCALE;
+    }
+    if exp < -54 {
+        return 0;
+    }
+    let mant = frac | (1u64 << 52);
+    if exp == -1 {
+        return mant;
+    }
+    let shift = u32::try_from(-1 - exp).unwrap_or(64);
+    if shift >= 64 {
+        return 0;
+    }
+    let q = mant >> shift;
+    let rem = mant & ((1u64 << shift) - 1);
+    let half = 1u64 << (shift - 1);
+    if rem > half || (rem == half && (q & 1) != 0) {
+        (q + 1).min(Fill::ALPHA_SCALE)
+    } else {
+        q
     }
 }
 
@@ -97,6 +216,10 @@ pub struct StyleSnapshot {
     pub passes: Vec<ResolvedPass>,
     pub draw_text_origins: bool,
     pub cell_frames: Option<CellFrameStyle>,
+    /// True when compositing onto a transparent canvas (`[0, 0, 0, 0]`) using Porter-Duff alpha.
+    pub transparent_bg: bool,
+    /// True to omit `Plane::Vertex` dots from frame ink (used by headless CLI PNG export).
+    pub suppress_vertices: bool,
 }
 pub fn background([r, g, b]: Rgb) -> Pixel {
     [r, g, b, 128]
@@ -140,6 +263,20 @@ pub fn compose(
     rgba: &mut [Pixel],
     cancel: &AtomicBool,
 ) -> Result<()> {
+    compose_ink(tile, pass, style, anchor, ks, halo, rgba, cancel).map(|_| ())
+}
+
+#[expect(clippy::too_many_arguments, reason = "matches compose signature with ink tracking")]
+pub fn compose_ink(
+    tile: &Tile<'_>,
+    pass: &ResolvedPass,
+    style: &StyleSnapshot,
+    anchor: Point,
+    ks: u32,
+    halo: u16,
+    rgba: &mut [Pixel],
+    cancel: &AtomicBool,
+) -> Result<bool> {
     let spec = tile.spec();
     let rows = usize::from(spec.height).saturating_sub(2 * usize::from(halo));
     blend(
@@ -194,6 +331,20 @@ impl WaveMask {
         rgba: &mut [Pixel],
         cancel: &AtomicBool,
     ) -> Result<()> {
+        self.compose_rows_ink(pass, style, anchor, ks, halo, rows, rgba, cancel).map(|_| ())
+    }
+    #[expect(clippy::too_many_arguments, reason = "matches compose_rows signature with ink tracking")]
+    pub fn compose_rows_ink(
+        &self,
+        pass: &ResolvedPass,
+        style: &StyleSnapshot,
+        anchor: Point,
+        ks: u32,
+        halo: u16,
+        rows: std::ops::Range<usize>,
+        rgba: &mut [Pixel],
+        cancel: &AtomicBool,
+    ) -> Result<bool> {
         blend(
             self.spec,
             std::array::from_fn(|i| &self.bytes[self.planes[i].clone()]),
@@ -222,7 +373,7 @@ fn blend(
     rows: std::ops::Range<usize>,
     rgba: &mut [Pixel],
     cancel: &AtomicBool,
-) -> Result<()> {
+) -> Result<bool> {
     let width = usize::from(spec.width);
     let height = usize::from(spec.height);
     let h = usize::from(halo);
@@ -256,6 +407,7 @@ fn blend(
         expand(&GRID_8, x, k, &mut grid_x);
     }
     let mut last = None;
+    let mut inked = false;
     let text = style.draw_text_origins.then_some(pass.text).flatten();
     for (j, line) in rgba.chunks_exact_mut(w).enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -291,8 +443,11 @@ fn blend(
             let micro_bits = micro_word(top, col);
             let fill = if pass.fill.is_some() { (get(0) | micro_bits) & pattern[col] } else { 0 };
             let micro_frame = if use_grid { micro_bits & (grid_y | grid_x[col]) } else { 0 };
+            let verts = if style.suppress_vertices { 0 } else { get(5) };
             let frame = if pass.frame.is_some() {
-                ((get(1) | get(2)) & dash[col]) | ((get(3) | get(4)) & vertical) | get(5)
+                ((get(1) | get(2)) & dash[col])
+                    | ((get(3) | get(4)) & vertical)
+                    | verts
                     | micro_frame
             } else {
                 0
@@ -325,6 +480,7 @@ fn blend(
                 let mask = 1u64 << bit;
                 bits &= bits - 1;
                 let Some(px) = line.get_mut((col * 64 + bit).wrapping_sub(h)) else { continue };
+                inked = true;
                 let color = if origins & mask != 0 {
                     text
                 } else if cross & mask != 0 {
@@ -337,12 +493,133 @@ fn blend(
                 if let Some([r, g, b]) = color {
                     *px = [r, g, b, 255]
                 } else if let Some(fill) = &pass.fill {
-                    *px = fill.over(*px)
+                    *px = if style.transparent_bg { fill.over_alpha(*px) } else { fill.over(*px) }
                 }
             }
         }
     }
-    Ok(())
+    Ok(inked)
+}
+
+/// Check whether `tile` produces at least one visible inked pixel inside the cropped
+/// `w x (height - 2 * halo)` viewport under `pass` and `style`, without allocating RGBA output.
+#[expect(clippy::too_many_arguments, reason = "matches compose signature for per-layer ink probing")]
+pub(crate) fn tile_has_ink(
+    tile: &Tile<'_>,
+    pass: &ResolvedPass,
+    style: &StyleSnapshot,
+    anchor: Point,
+    ks: u32,
+    halo: u16,
+    w: usize,
+    cancel: &AtomicBool,
+) -> Result<bool> {
+    let spec = tile.spec();
+    let width = usize::from(spec.width);
+    let height = usize::from(spec.height);
+    let h = usize::from(halo);
+    if ks == 0 || width % 64 != 0 || width <= 2 * h || height <= 2 * h || w == 0 || w + 2 * h > width
+    {
+        return Err(Error::Protocol("invalid RGBA band"));
+    }
+    let rows = height - 2 * h;
+    let planes = PLANES.map(|p| tile.plane(p).unwrap_or_default());
+    let micro = tile.micro();
+    let k = i64::from(ks);
+    let period = if pass.dash_scale { k * i64::from(pass.width.max(1)) } else { k };
+    let x = anchor[0].checked_add(i64::from(spec.origin[0])).ok_or(Error::Reduce)?;
+    let y = anchor[1].checked_add(i64::from(spec.origin[1])).ok_or(Error::Reduce)?;
+    x.checked_add(width as i64).ok_or(Error::Reduce)?;
+    y.checked_add(height as i64).ok_or(Error::Reduce)?;
+    let mut dash = vec![0; width / 64];
+    let mut pattern = vec![0; width / 64];
+    expand(&pass.dash, x, period, &mut dash);
+    let use_grid = pass.fill.is_none() && pass.frame.is_some() && micro.is_some();
+    let mut grid_x = if use_grid { vec![0; width / 64] } else { Vec::new() };
+    if use_grid {
+        expand(&GRID_8, x, k, &mut grid_x);
+    }
+    let mut last = None;
+    let text = style.draw_text_origins.then_some(pass.text).flatten();
+    for j in 0..rows {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Stale);
+        }
+        let gy = y + (j + h) as i64;
+        let row = if pass.pattern.is_empty() {
+            0
+        } else {
+            pass.pattern.len() - 1 - gy.div_euclid(k).rem_euclid(pass.pattern.len() as i64) as usize
+        };
+        if last != Some(row) {
+            expand(pass.pattern.get(row).map_or(&[], Vec::as_slice), x, k, &mut pattern);
+            last = Some(row);
+        }
+        let vertical = if at(&pass.dash, gy, period) { u64::MAX } else { 0 };
+        let grid_y = if use_grid && at(&GRID_8, gy, k) { u64::MAX } else { 0 };
+        let top = height - 1 - h - j;
+        let word = |plane: usize, r: usize, col: usize| {
+            let offset = (r * width / 64 + col) * 8;
+            planes[plane]
+                .get(offset..offset + 8)
+                .map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()))
+        };
+        let micro_word = |r: usize, col: usize| {
+            let Some(data) = micro else { return 0 };
+            let offset = (r * width / 64 + col) * 8;
+            data.get(offset..offset + 8).map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()))
+        };
+        for col in 0..width / 64 {
+            let start = col * 64;
+            let end = start + 64;
+            if end <= h || start >= h + w {
+                continue;
+            }
+            let lo = h.saturating_sub(start);
+            let hi = (h + w).min(end) - start;
+            let col_mask =
+                if hi == 64 { u64::MAX << lo } else { ((1u64 << hi) - 1) & (u64::MAX << lo) };
+            let get = |i| word(i, top, col);
+            let micro_bits = micro_word(top, col);
+            let fill = if pass.fill.is_some() { (get(0) | micro_bits) & pattern[col] } else { 0 };
+            let micro_frame = if use_grid { micro_bits & (grid_y | grid_x[col]) } else { 0 };
+            let verts = if style.suppress_vertices { 0 } else { get(5) };
+            let frame = if pass.frame.is_some() {
+                ((get(1) | get(2)) & dash[col])
+                    | ((get(3) | get(4)) & vertical)
+                    | verts
+                    | micro_frame
+            } else {
+                0
+            };
+            let cross =
+                if pass.cross.is_some() { (get(6) & dash[col]) | (get(7) & vertical) } else { 0 };
+            let mut origins = 0;
+            if text.is_some() {
+                let mid = get(8);
+                for d in 1..=3 {
+                    if top >= d {
+                        origins |= word(8, top - d, col)
+                    }
+                    if top + d < height {
+                        origins |= word(8, top + d, col)
+                    }
+                    origins |= mid << d | mid >> d;
+                    if col > 0 {
+                        origins |= word(8, top, col - 1) >> (64 - d)
+                    }
+                    if col + 1 < width / 64 {
+                        origins |= word(8, top, col + 1) << (64 - d)
+                    }
+                }
+                origins |= mid;
+            }
+            if ((origins | cross | frame | fill) & col_mask) != 0 {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -635,6 +912,77 @@ mod tests {
             assert_eq!(out[15 * 64 + 15], [40, 220, 40, 255], "cross beats fill");
             assert_eq!(out[20 * 64 + 20], [40, 40, 220, 255], "text beats cross");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn transparent_alpha_porter_duff_and_suppress_vertices() -> Result<()> {
+        // 0x3fe0_0000_0000_0000 == 0.5, 0x3ff0_0000_0000_0000 == 1.0, 0 == 0.0
+        let half = Fill::new([18, 52, 86], 0x3fe0_0000_0000_0000, |s, d| {
+            ((u16::from(s) + u16::from(d) + 1) / 2) as u8
+        });
+        let p1 = half.over_alpha([0, 0, 0, 0]);
+        assert_eq!(p1, [18, 52, 86, 128]);
+        // Second 50% layer over [18, 52, 86, 128]:
+        // a=0.5, back=(128/255)*0.5, sum=0.5+64/255=191.5/255 => alpha=192
+        let half2 = Fill::new([200, 100, 0], 0x3fe0_0000_0000_0000, |s, d| {
+            ((u16::from(s) + u16::from(d) + 1) / 2) as u8
+        });
+        let p2 = half2.over_alpha(p1);
+        assert_eq!(p2[3], 192);
+        // Opaque target uses exact LUT
+        assert_eq!(half2.over_alpha([10, 20, 30, 255]), [105, 60, 15, 255]);
+        // Zero opacity leaves target untouched; full opacity overwrites with alpha 255
+        let zero = Fill::new([255, 0, 0], 0, |_, d| d);
+        assert_eq!(zero.over_alpha(p1), p1);
+        let full = Fill::new([9, 8, 7], 0x3ff0_0000_0000_0000, |s, _| s);
+        assert_eq!(full.over_alpha([0, 0, 0, 0]), [9, 8, 7, 255]);
+
+        // Verify exact binary64 alpha rounding across classic decimal opacities:
+        // 0.1 -> 26, 0.3 -> 77, 0.5 -> 128, 0.7 -> 179, 0.9 -> 230
+        for (bits, expected_alpha) in [
+            (0x3fb9_9999_9999_999au64, 26u8), // 0.1
+            (0x3fd3_3333_3333_3333u64, 77u8), // 0.3
+            (0x3fe0_0000_0000_0000u64, 128u8), // 0.5
+            (0x3fe6_6666_6666_6666u64, 179u8), // 0.7
+            (0x3fec_cccc_cccc_cccdu64, 230u8), // 0.9
+        ] {
+            let f = Fill::new([10, 20, 30], bits, |s, _| s);
+            assert_eq!(f.over_alpha([0, 0, 0, 0]), [10, 20, 30, expected_alpha]);
+        }
+
+        // Verify suppress_vertices omits Plane::Vertex dots from frame ink.
+        let b = Budget::new(Usage { limit: 1 << 20, ..Default::default() }, None)?;
+        let mut r = Raster::new(
+            &b,
+            Spec {
+                revision: 1,
+                view: 1,
+                layer: Layer(1, 0),
+                group: 0,
+                origin: [-3, -3],
+                width: padded_width(64, 3)?,
+                height: 70,
+                step: 1,
+                planes: ALL_PLANES,
+                k: 1,
+                cross_width: 1,
+            },
+            1 << 20,
+        )?;
+        r.paint(Shape::Vertex([10, 10]))?;
+        let tile = r.finish()?;
+        let pass = ResolvedPass { frame: Some([255, 0, 0]), width: 1, ..Default::default() };
+        let style = StyleSnapshot {
+            transparent_bg: true,
+            suppress_vertices: true,
+            ..Default::default()
+        };
+        let mut out = vec![[0, 0, 0, 0]; 64 * 64];
+        let inked =
+            compose_ink(&tile, &pass, &style, [0, 0], 1, 3, &mut out, &AtomicBool::new(false))?;
+        assert!(!inked);
+        assert_eq!(out[10 * 64 + 10], [0, 0, 0, 0]);
         Ok(())
     }
 }

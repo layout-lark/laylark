@@ -2,9 +2,10 @@
 //! capability resolver. The interpreter stores the resulting virtual paths.
 use crate::assembly::{pointer, precheck};
 use crate::{
-    AllowOverrides, ArgumentValue as Arg, Config, Delivery, EvalError, GdsName, GenerateOptions,
-    LoadOverride, MountKind, MountMaturity, MountVisibility, MountedRoot, NetlistBinding,
-    NetlistOverride, Result, SingleCell, SpillConfig, Tech, deliver_mode, loader,
+    AllowOverrides, ArgumentValue as Arg, Config, ConfiguredDelivery, Delivery, DeliveryOptions,
+    EvalError, GdsName, GenerateOptions, LightRecording, LoadOverride, MountKind, MountMaturity,
+    MountVisibility, MountedRoot, NetlistBinding, NetlistOverride, Result, SingleCell, SpillConfig,
+    Tech, deliver_configured_mode, deliver_mode, engine, loader, run_record_light,
 };
 use laylark_diag::{VPath, codes};
 use laylark_evidence::{PendingConfig, SchemaError, Value as V};
@@ -34,7 +35,7 @@ pub fn deliver_config_to(
     resolve: Resolve<'_>,
     writer: Option<&mut dyn std::io::Write>,
 ) -> Result<Delivery> {
-    deliver_config_mode(host, json, resolve, None, writer)
+    deliver_config_mode(host, json, resolve, None, None, writer)
 }
 
 /// Stream the GDS to a provisional host destination while allowing large intermediate
@@ -46,23 +47,99 @@ pub fn deliver_config_spilled_to(
     spill: SpillConfig,
     writer: Option<&mut dyn std::io::Write>,
 ) -> Result<Delivery> {
-    deliver_config_mode(host, json, resolve, Some(&spill), writer)
+    deliver_config_mode(host, json, resolve, None, Some(&spill), writer)
+}
+
+/// Run an Appendix E.5 document with trusted host-side caching and artifact selection.
+pub fn deliver_config_to_with_options(
+    host: &dyn Host,
+    json: &[u8],
+    resolve: Resolve<'_>,
+    delivery: DeliveryOptions,
+    writer: Option<&mut dyn std::io::Write>,
+) -> Result<ConfiguredDelivery> {
+    deliver_config_configured(host, json, resolve, delivery, None, writer)
+}
+
+/// Run a spill-capable Appendix E.5 document with trusted host-side options.
+pub fn deliver_config_spilled_to_with_options(
+    host: &dyn Host,
+    json: &[u8],
+    resolve: Resolve<'_>,
+    spill: SpillConfig,
+    delivery: DeliveryOptions,
+    writer: Option<&mut dyn std::io::Write>,
+) -> Result<ConfiguredDelivery> {
+    deliver_config_configured(host, json, resolve, delivery, Some(&spill), writer)
+}
+
+/// Single-pass Appendix E.5 decoding/deferred validation + GDS streaming + binary RLE
+/// `Sidecar` + compact `RecordingMeta`. Honors `delivery.artifacts` so `ArtifactMask::GDS_ONLY`
+/// constructs 0 bytes of E.2/E.3/E.4 JSON documents.
+pub fn record_config_spilled_light(
+    host: &dyn Host,
+    json: &[u8],
+    resolve: Resolve<'_>,
+    spill: SpillConfig,
+    delivery: DeliveryOptions,
+    writer: Option<&mut dyn std::io::Write>,
+) -> Result<LightRecording> {
+    let mut cfg = Config::default();
+    let mut opts = GenerateOptions::default();
+    let pending = decode(json, resolve, &mut cfg, &mut opts);
+    opts.cache = delivery.cache;
+    let mut docs = engine::delivery::Documents {
+        recording: true,
+        artifacts: delivery.artifacts,
+        skip_placements: delivery.skip_placements,
+        spill: Some(spill),
+        ..Default::default()
+    };
+    run_record_light(host, &cfg, loader::Mode::Configured(&opts, pending), &mut docs, writer)
 }
 
 fn deliver_config_mode(
     host: &dyn Host,
     json: &[u8],
     resolve: Resolve<'_>,
+    cache: Option<bool>,
     spill: Option<&SpillConfig>,
     writer: Option<&mut dyn std::io::Write>,
 ) -> Result<Delivery> {
     let mut cfg = Config::default();
     let mut opts = GenerateOptions::default();
     let pending = decode(json, resolve, &mut cfg, &mut opts);
+    if let Some(c) = cache {
+        opts.cache = c;
+    }
     deliver_mode(
         host,
         &cfg,
         loader::Mode::Configured(&opts, pending),
+        &mut |_| true,
+        &mut |_, _| {},
+        writer,
+        spill,
+    )
+}
+
+fn deliver_config_configured(
+    host: &dyn Host,
+    json: &[u8],
+    resolve: Resolve<'_>,
+    delivery: DeliveryOptions,
+    spill: Option<&SpillConfig>,
+    writer: Option<&mut dyn std::io::Write>,
+) -> Result<ConfiguredDelivery> {
+    let mut cfg = Config::default();
+    let mut opts = GenerateOptions::default();
+    let pending = decode(json, resolve, &mut cfg, &mut opts);
+    opts.cache = delivery.cache;
+    deliver_configured_mode(
+        host,
+        &cfg,
+        loader::Mode::Configured(&opts, pending),
+        delivery,
         &mut |_| true,
         &mut |_, _| {},
         writer,

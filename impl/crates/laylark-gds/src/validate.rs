@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use laylark_diag::codes;
 
 use crate::{
-    GdsError, LimitKind, Result,
+    CompatWarnings, GdsError, LimitKind, ReadPolicy, Result,
     error::{invalid, limit},
     record::{ElementPosition, Record, RecordKind as Kind, Scope},
 };
@@ -49,6 +49,8 @@ pub(crate) struct RecordPosition {
 pub(crate) struct Grammar {
     scope: Scope,
     max_structures: u64,
+    policy: ReadPolicy,
+    warnings: CompatWarnings,
     state: State,
     structures: u64,
     names: BTreeMap<std::boxed::Box<[u8]>, u64>,
@@ -60,6 +62,10 @@ pub(crate) struct Grammar {
 
 impl Grammar {
     pub(crate) fn new(scope: Scope, max_structures: u64) -> Self {
+        Self::new_with_policy(scope, max_structures, ReadPolicy::Strict)
+    }
+
+    pub(crate) fn new_with_policy(scope: Scope, max_structures: u64, policy: ReadPolicy) -> Self {
         let state = match scope {
             Scope::Library => State::LibraryHeader(0),
             Scope::Structure(_) => State::LibraryBody,
@@ -67,6 +73,8 @@ impl Grammar {
         Self {
             scope,
             max_structures,
+            policy,
+            warnings: CompatWarnings::default(),
             state,
             structures: 0,
             names: BTreeMap::new(),
@@ -75,6 +83,10 @@ impl Grammar {
             next_element: 0,
             attributes: Attributes::default(),
         }
+    }
+
+    pub(crate) fn warnings(&self) -> CompatWarnings {
+        self.warnings
     }
 
     pub(crate) fn is_done(&self) -> bool {
@@ -130,7 +142,13 @@ impl Grammar {
             }
             State::StructureBody => self.structure_body(record, kind)?,
             State::Element(element) => {
-                if element.read(record, kind, &mut self.attributes)? {
+                if element.read(
+                    record,
+                    kind,
+                    &mut self.attributes,
+                    self.policy,
+                    &mut self.warnings,
+                )? {
                     self.state = State::StructureBody;
                 }
             }

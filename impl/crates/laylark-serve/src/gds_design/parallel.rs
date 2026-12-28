@@ -19,7 +19,7 @@ use laylark_view::{
 };
 use std::sync::{
     Arc, Condvar, Mutex, OnceLock,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     mpsc,
 };
 use std::time::Duration;
@@ -96,92 +96,312 @@ pub enum LayerEvent {
 
 type PageKey = (Hash, Hash, u64);
 
-type Cached<V> = Option<(u64, u64, Arc<V>)>;
-struct Lru<K, V> {
-    entries: BTreeMap<K, Cached<V>>,
+const CACHE_SHARDS: usize = 64;
+
+trait ShardKey: Copy + Ord {
+    fn shard_hash(self) -> u64;
+}
+
+fn splitmix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+impl ShardKey for PageKey {
+    fn shard_hash(self) -> u64 {
+        let a = u64::from_le_bytes(self.0.0[..8].try_into().unwrap());
+        let b = u64::from_le_bytes(self.1.0[..8].try_into().unwrap());
+        splitmix64(a ^ splitmix64(b) ^ self.2)
+    }
+}
+
+impl ShardKey for u64 {
+    fn shard_hash(self) -> u64 {
+        splitmix64(self)
+    }
+}
+
+impl ShardKey for (u64, [i8; 4]) {
+    fn shard_hash(self) -> u64 {
+        let m = u32::from_le_bytes(self.1.map(i8::cast_unsigned));
+        splitmix64(self.0 ^ (u64::from(m) << 32))
+    }
+}
+
+struct Waiter {
+    done: Mutex<bool>,
+    cv: Condvar,
+}
+
+impl Waiter {
+    fn new() -> Arc<Self> {
+        Arc::new(Self { done: Mutex::new(false), cv: Condvar::new() })
+    }
+    fn finish(&self) {
+        let mut done = self.done.lock().unwrap();
+        *done = true;
+        self.cv.notify_all();
+    }
+    fn wait_or_cancel(&self, cancel: &AtomicBool) -> Result<()> {
+        let mut done = self.done.lock().unwrap();
+        while !*done {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Error::Stale);
+            }
+            done = self.cv.wait_timeout(done, Duration::from_millis(1)).unwrap().0;
+        }
+        Ok(())
+    }
+}
+
+enum Slot<V: ?Sized> {
+    InFlight(Arc<Waiter>),
+    Ready { age: u64, size: u64, value: Arc<V> },
+}
+
+struct Shard<K, V: ?Sized> {
+    entries: BTreeMap<K, Slot<V>>,
     age: BTreeMap<u64, K>,
-    clock: u64,
-    cap: u64,
-    remaining: u64,
     // Bounded eviction history distinguishes repeated decoding from compulsory misses.
-    evicted: std::collections::BTreeSet<K>,
+    evicted: BTreeSet<K>,
     hits: u64,
     misses: u64,
     rebuilds: u64,
 }
 
-impl<K: Copy + Ord, V> Lru<K, V> {
-    fn new(cap: u64) -> Self {
+impl<K: Copy + Ord, V: ?Sized> Shard<K, V> {
+    fn new() -> Self {
         Self {
             entries: BTreeMap::new(),
             age: BTreeMap::new(),
-            clock: 0,
-            cap,
-            remaining: cap,
-            evicted: Default::default(),
+            evicted: BTreeSet::new(),
             hits: 0,
             misses: 0,
             rebuilds: 0,
         }
     }
 
-    // In-flight reservations have no age and cannot be evicted.
-    fn reserve(&mut self, key: K, bytes: u64) -> bool {
+    fn pop_oldest(&mut self) -> Option<u64> {
+        let (_, victim) = self.age.pop_first()?;
+        let Some(Slot::Ready { size, .. }) = self.entries.remove(&victim) else {
+            return None;
+        };
+        if self.evicted.len() >= 1024 {
+            self.evicted.clear();
+        }
+        self.evicted.insert(victim);
+        Some(size)
+    }
+}
+
+struct ShardedLru<K, V: ?Sized> {
+    cap: u64,
+    shard_mask: usize,
+    used: AtomicU64,
+    clock: AtomicU64,
+    evict_cursor: AtomicUsize,
+    shards: [Mutex<Shard<K, V>>; CACHE_SHARDS],
+}
+
+impl<K: ShardKey, V: ?Sized> ShardedLru<K, V> {
+    fn new(cap: u64) -> Self {
+        // Use all 64 shards for real caches (>= 64 KiB); keep single-shard exact LRU for tiny test caps.
+        let shard_mask = if cap < (64 << 10) { 0 } else { CACHE_SHARDS - 1 };
+        Self {
+            cap,
+            shard_mask,
+            used: AtomicU64::new(0),
+            clock: AtomicU64::new(0),
+            evict_cursor: AtomicUsize::new(0),
+            shards: std::array::from_fn(|_| Mutex::new(Shard::new())),
+        }
+    }
+
+    fn try_claim(&self, bytes: u64) -> bool {
         if bytes > self.cap {
             return false;
         }
-        while self.remaining < bytes {
-            let Some((_, victim)) = self.age.pop_first() else { return false };
-            let (_, size, _) = self.entries.remove(&victim).unwrap().unwrap();
-            if self.evicted.len() >= 65536 {
-                self.evicted.clear();
+        let mut cur = self.used.load(Ordering::Acquire);
+        loop {
+            let Some(next) = cur.checked_add(bytes) else { return false };
+            if next > self.cap {
+                return false;
             }
-            self.evicted.insert(victim);
-            self.remaining += size;
+            match self.used.compare_exchange_weak(cur, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return true,
+                Err(actual) => cur = actual,
+            }
         }
-        self.remaining -= bytes;
-        self.entries.insert(key, None);
-        true
+    }
+
+    fn evict_cross_shards(&self, skip_idx: usize, bytes: u64) -> bool {
+        let start = self.evict_cursor.fetch_add(1, Ordering::Relaxed);
+        let count = self.shard_mask + 1;
+        loop {
+            let mut freed_any = false;
+            for step in 0..count {
+                let sidx = (start + step) & self.shard_mask;
+                if sidx == skip_idx {
+                    continue;
+                }
+                let mut shard = self.shards[sidx].lock().unwrap();
+                while let Some(sz) = shard.pop_oldest() {
+                    self.used.fetch_sub(sz, Ordering::AcqRel);
+                    freed_any = true;
+                    if self.try_claim(bytes) {
+                        return true;
+                    }
+                }
+            }
+            if !freed_any {
+                return self.try_claim(bytes);
+            }
+        }
+    }
+
+    fn used_bytes(&self) -> u64 {
+        self.used.load(Ordering::Acquire)
+    }
+
+    fn stats(&self) -> (u64, u64, u64) {
+        let (mut hits, mut misses, mut rebuilds) = (0, 0, 0);
+        for shard in &self.shards {
+            let s = shard.lock().unwrap();
+            hits += s.hits;
+            misses += s.misses;
+            rebuilds += s.rebuilds;
+        }
+        (hits, misses, rebuilds)
+    }
+
+    fn get_or_build(
+        &self,
+        key: K,
+        size: u64,
+        cancel: &AtomicBool,
+        rebuild: impl FnOnce() -> Result<Arc<V>>,
+        cost: impl FnOnce(&V) -> u64,
+    ) -> Result<(Arc<V>, bool)> {
+        let idx = usize::try_from(key.shard_hash() & self.shard_mask as u64).unwrap_or(0);
+        let mut flight = loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Error::Stale);
+            }
+            let mut shard = self.shards[idx].lock().unwrap();
+            let shard_ref = &mut *shard;
+            match shard_ref.entries.get_mut(&key) {
+                Some(Slot::Ready { age, value, .. }) => {
+                    let prev_age = *age;
+                    let next_age = self.clock.fetch_add(1, Ordering::Relaxed) + 1;
+                    *age = next_age;
+                    let out = Arc::clone(value);
+                    shard_ref.hits += 1;
+                    shard_ref.age.remove(&prev_age);
+                    shard_ref.age.insert(next_age, key);
+                    return Ok((out, true));
+                }
+                Some(Slot::InFlight(waiter)) => {
+                    let waiter = Arc::clone(waiter);
+                    drop(shard);
+                    waiter.wait_or_cancel(cancel)?;
+                    continue;
+                }
+                None => {
+                    shard.misses += 1;
+                    if size > self.cap {
+                        drop(shard);
+                        break None;
+                    }
+                    let mut claimed = self.try_claim(size);
+                    while !claimed {
+                        let Some(sz) = shard.pop_oldest() else { break };
+                        self.used.fetch_sub(sz, Ordering::AcqRel);
+                        claimed = self.try_claim(size);
+                    }
+                    if claimed {
+                        let waiter = Waiter::new();
+                        shard.entries.insert(key, Slot::InFlight(Arc::clone(&waiter)));
+                        drop(shard);
+                        break Some(Rebuild {
+                            lru: self,
+                            idx,
+                            key,
+                            size,
+                            waiter,
+                            value: None,
+                        });
+                    }
+                    drop(shard);
+                    if self.shard_mask == 0 || !self.evict_cross_shards(idx, size) {
+                        break None;
+                    }
+                    // Space claimed across shards; re-check key in target shard under single lock.
+                    let mut shard = self.shards[idx].lock().unwrap();
+                    if shard.entries.contains_key(&key) {
+                        drop(shard);
+                        self.used.fetch_sub(size, Ordering::AcqRel);
+                        continue;
+                    }
+                    let waiter = Waiter::new();
+                    shard.entries.insert(key, Slot::InFlight(Arc::clone(&waiter)));
+                    drop(shard);
+                    break Some(Rebuild { lru: self, idx, key, size, waiter, value: None });
+                }
+            }
+        };
+        let value = rebuild()?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Stale);
+        }
+        if let Some(flight) = &mut flight {
+            let actual = cost(&value);
+            if actual <= flight.size {
+                if actual < flight.size {
+                    self.used.fetch_sub(flight.size - actual, Ordering::AcqRel);
+                }
+                flight.size = actual;
+                flight.value = Some(Arc::clone(&value));
+            }
+        }
+        Ok((value, false))
     }
 }
 
-struct Pages {
-    entries: Lru<PageKey, Vec<u8>>,
-    chunks: Lru<u64, Vec<Placement>>,
-    refs: Lru<(u64, [i8; 4]), crate::planner::SimpleRefs>,
-}
-
-pub(super) struct PageCache {
-    pages: Mutex<Pages>,
-    changed: Condvar,
-}
-
-struct Rebuild<'a, K: Copy + Ord, V> {
-    cache: &'a PageCache,
-    select: fn(&mut Pages) -> &mut Lru<K, V>,
+struct Rebuild<'a, K: ShardKey, V: ?Sized> {
+    lru: &'a ShardedLru<K, V>,
+    idx: usize,
     key: K,
     size: u64,
+    waiter: Arc<Waiter>,
     value: Option<Arc<V>>,
 }
 
-impl<K: Copy + Ord, V> Drop for Rebuild<'_, K, V> {
+impl<K: ShardKey, V: ?Sized> Drop for Rebuild<'_, K, V> {
     fn drop(&mut self) {
-        // A failed or unwinding producer releases both space and waiters.
-        let mut pages = self.cache.pages.lock().unwrap();
-        let lru = (self.select)(&mut pages);
+        // A failed or unwinding producer releases both space and key-scoped waiters.
+        let mut shard = self.lru.shards[self.idx].lock().unwrap();
         if let Some(value) = self.value.take() {
-            if lru.evicted.remove(&self.key) {
-                lru.rebuilds += 1;
+            if shard.evicted.remove(&self.key) {
+                shard.rebuilds += 1;
             }
-            lru.clock += 1;
-            lru.age.insert(lru.clock, self.key);
-            lru.entries.insert(self.key, Some((lru.clock, self.size, value)));
+            let age = self.lru.clock.fetch_add(1, Ordering::Relaxed) + 1;
+            shard.age.insert(age, self.key);
+            shard.entries.insert(self.key, Slot::Ready { age, size: self.size, value });
         } else {
-            lru.entries.remove(&self.key);
-            lru.remaining += self.size;
+            shard.entries.remove(&self.key);
+            self.lru.used.fetch_sub(self.size, Ordering::AcqRel);
         }
-        self.cache.changed.notify_all();
+        drop(shard);
+        self.waiter.finish();
     }
+}
+
+pub(super) struct PageCache {
+    entries: ShardedLru<PageKey, [u8]>,
+    chunks: ShardedLru<u64, Vec<Placement>>,
+    refs: ShardedLru<(u64, [i8; 4]), crate::planner::SimpleRefs>,
 }
 
 impl PageCache {
@@ -193,18 +413,20 @@ impl PageCache {
     ) -> Result<Arc<Vec<Placement>>> {
         let cancel = AtomicBool::new(false);
         let bytes = (chunk.count * size_of::<Placement>()) as u64 + 128;
-        self.shared(
-            |p| &mut p.chunks,
-            chunk.range.start,
-            bytes,
-            &cancel,
-            || {
-                file.with_chunk(chunk.range.clone(), &cancel, |buf| {
-                    build::read_chunk(laylark_gds::reader::Input::Slice(buf), names, chunk)
-                })
-            },
-        )
-        .map(|p| p.0)
+        self.chunks
+            .get_or_build(
+                chunk.range.start,
+                bytes,
+                &cancel,
+                || {
+                    file.with_chunk(chunk.range.clone(), &cancel, |buf| {
+                        build::read_chunk(laylark_gds::reader::Input::Slice(buf), names, chunk)
+                    })
+                    .map(Arc::new)
+                },
+                |_| bytes,
+            )
+            .map(|p| p.0)
     }
 
     fn new(shared: u64) -> Self {
@@ -212,96 +434,24 @@ impl PageCache {
     }
     fn for_pages_only(shared: u64) -> Self {
         Self {
-            pages: Mutex::new(Pages {
-                entries: Lru::new(shared),
-                chunks: Lru::new(0),
-                refs: Lru::new(0),
-            }),
-            changed: Condvar::new(),
+            entries: ShardedLru::new(shared),
+            chunks: ShardedLru::new(0),
+            refs: ShardedLru::new(0),
         }
     }
     fn with_refs(shared: u64, refs: u64) -> Self {
-        let shared = shared - refs;
-        let chunk_cap = if refs == 0 { shared / 2 } else { (shared / 2).min(32 << 20) };
-        let page_cap = shared - chunk_cap;
+        // Guarantee at least 50% of shared cache capacity for element page `entries`
+        // so `SimpleRefs` / chunk caches cannot thrash decoded pages.
+        let entries_floor = shared.div_ceil(2);
+        let other = shared - entries_floor;
+        let refs_cap = refs.min(other);
+        let chunk_cap = (other - refs_cap).min(32 << 20);
+        let page_cap = shared - refs_cap - chunk_cap;
         Self {
-            pages: Mutex::new(Pages {
-                entries: Lru::new(page_cap),
-                chunks: Lru::new(chunk_cap),
-                refs: Lru::new(refs),
-            }),
-            changed: Condvar::new(),
+            entries: ShardedLru::new(page_cap),
+            chunks: ShardedLru::new(chunk_cap),
+            refs: ShardedLru::new(refs_cap),
         }
-    }
-
-    fn shared<K: Copy + Ord, V>(
-        &self,
-        select: fn(&mut Pages) -> &mut Lru<K, V>,
-        key: K,
-        size: u64,
-        cancel: &AtomicBool,
-        rebuild: impl FnOnce() -> Result<V>,
-    ) -> Result<(Arc<V>, bool)> {
-        self.shared_sized(select, key, size, cancel, rebuild, |_| size)
-    }
-
-    // Reserve the worst case before decoding. Return unused dictionary
-    // space immediately so later flights can retain their compact entries.
-    fn shared_sized<K: Copy + Ord, V>(
-        &self,
-        select: fn(&mut Pages) -> &mut Lru<K, V>,
-        key: K,
-        size: u64,
-        cancel: &AtomicBool,
-        rebuild: impl FnOnce() -> Result<V>,
-        cost: impl FnOnce(&V) -> u64,
-    ) -> Result<(Arc<V>, bool)> {
-        let mut pages = self.pages.lock().unwrap();
-        let mut flight = loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(Error::Stale);
-            }
-            let lru = select(&mut pages);
-            match lru.entries.get_mut(&key) {
-                Some(Some((age, _, value))) => {
-                    lru.hits += 1;
-                    lru.clock += 1;
-                    lru.age.remove(age);
-                    *age = lru.clock;
-                    lru.age.insert(*age, key);
-                    return Ok((Arc::clone(value), true));
-                }
-                Some(None) => {
-                    pages = self.changed.wait_timeout(pages, Duration::from_millis(1)).unwrap().0;
-                }
-                None => {
-                    lru.misses += 1;
-                    break lru.reserve(key, size).then(|| Rebuild {
-                        cache: self,
-                        select,
-                        key,
-                        size,
-                        value: None,
-                    });
-                }
-            }
-        };
-        drop(pages);
-        let value = Arc::new(rebuild()?);
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Error::Stale);
-        }
-        if let Some(flight) = &mut flight {
-            let actual = cost(&value);
-            if actual <= flight.size {
-                if actual != flight.size {
-                    select(&mut self.pages.lock().unwrap()).remaining += flight.size - actual;
-                }
-                flight.size = actual;
-                flight.value = Some(value.clone());
-            }
-        }
-        Ok((value, false))
     }
 
     fn load(
@@ -309,9 +459,8 @@ impl PageCache {
         key: PageKey,
         cancel: &AtomicBool,
         rebuild: impl FnOnce() -> Result<Vec<u8>>,
-    ) -> Result<(Vec<u8>, bool)> {
-        let (page, hit) = self.shared(
-            |p| &mut p.entries,
+    ) -> Result<(Arc<[u8]>, bool)> {
+        self.entries.get_or_build(
             key,
             key.2,
             cancel,
@@ -320,11 +469,10 @@ impl PageCache {
                 if bytes.len() as u64 != key.2 {
                     return Err(Error::Stale);
                 }
-                Ok(bytes)
+                Ok(Arc::from(bytes))
             },
-        )?;
-        // Local pin is already reserved. Copy outside the shared lock.
-        Ok((Arc::unwrap_or_clone(page), hit))
+            |_| key.2,
+        )
     }
 }
 
@@ -939,7 +1087,7 @@ struct Worker<'s, 'b> {
     budget: &'b Budget<'b>,
     cancel: &'s AtomicBool,
     layer: Layer,
-    loaded: BTreeMap<Hash, (Lease<'b>, Vec<u8>)>,
+    loaded: BTreeMap<Hash, (Lease<'b>, Arc<[u8]>)>,
     defaults: BTreeMap<u32, (laylark_record::prov::DefaultProvenance, Hash)>,
     flat_skips: BTreeMap<(u32, Hash), Vec<u64>>,
     active_pages: BTreeSet<Hash>,
@@ -970,8 +1118,7 @@ impl Disk for Worker<'_, '_> {
         // origin and a template index per placement across bands and layers.
         use crate::planner::{SimpleRefs, union};
         let bytes = SimpleRefs::bytes(chunk.count);
-        let (refs, _) = self.cache.shared_sized(
-            |p| &mut p.refs,
+        let (refs, _) = self.cache.refs.get_or_build(
             (chunk.range.start, parent.matrix()),
             bytes,
             self.cancel,
@@ -1035,7 +1182,7 @@ impl Disk for Worker<'_, '_> {
                     compact.entries.push((origin, id));
                 }
                 compact.templates.shrink_to_fit();
-                Ok(compact)
+                Ok(Arc::new(compact))
             },
             SimpleRefs::cost,
         )?;
@@ -1048,8 +1195,7 @@ impl Disk for Worker<'_, '_> {
         // layers often visit the same deferred SREF/AREF range.
         let Source::File(file, _, names, _) = self.scene.source else { return Err(Error::Stale) };
         let bytes = (chunk.count * size_of::<Placement>()) as u64 + 128;
-        let (edges, _) = self.cache.shared(
-            |p| &mut p.chunks,
+        let (edges, _) = self.cache.chunks.get_or_build(
             chunk.range.start,
             bytes,
             self.cancel,
@@ -1060,7 +1206,9 @@ impl Disk for Worker<'_, '_> {
                     edges.shrink_to_fit();
                     Ok(edges)
                 })
+                .map(Arc::new)
             },
+            |_| bytes,
         )?;
         Ok(edges)
     }
@@ -1217,10 +1365,10 @@ impl<'b> Worker<'_, 'b> {
         }
         let lease = self.budget.reserve(Class::Pinned, len)?;
         let index = self.scene.index;
-        let bytes = match self.scene.source {
+        let bytes: Arc<[u8]> = match self.scene.source {
             Source::Packed(src) => {
                 let side = Sidecar::open(&src, src.len() as u64)?;
-                index.packed_bytes(&side, h, len)?
+                Arc::from(index.packed_bytes(&side, h, len)?)
             }
             Source::Spilled(store, blocks, _) => {
                 let (bytes, hit) =
@@ -1267,7 +1415,7 @@ impl<'b> Worker<'_, 'b> {
                     if Hash::of(&bytes) != h {
                         return Err(Error::Stale);
                     }
-                    bytes
+                    Arc::from(bytes)
                 }
             }
         };
@@ -1411,15 +1559,16 @@ mod tests {
         let builds = AtomicUsize::new(0);
         let chunk = |i, size| {
             cache
-                .shared(
-                    |p| &mut p.chunks,
+                .chunks
+                .get_or_build(
                     i,
                     size,
                     &cancel,
                     || {
                         builds.fetch_add(1, Ordering::Relaxed);
-                        Ok(Vec::new())
+                        Ok(Arc::new(Vec::new()))
                     },
+                    |_| size,
                 )
                 .unwrap()
                 .1
@@ -1436,24 +1585,43 @@ mod tests {
         assert!(!chunk(4, 3) && !chunk(4, 3) && chunk(1, 1));
         assert!(!page(3) && page(1) && !page(2));
         assert!(chunk(1, 1));
-        let pages = cache.pages.lock().unwrap();
-        assert_eq!(pages.entries.rebuilds, 1);
-        assert_eq!(pages.chunks.rebuilds, 1);
-        assert!(pages.chunks.hits >= 7);
-        assert!(pages.chunks.misses >= 6);
+        let (_, _, entry_rebuilds) = cache.entries.stats();
+        let (chunk_hits, chunk_misses, chunk_rebuilds) = cache.chunks.stats();
+        assert_eq!(entry_rebuilds, 1);
+        assert_eq!(chunk_rebuilds, 1);
+        assert!(chunk_hits >= 7);
+        assert!(chunk_misses >= 6);
         let split = PageCache::with_refs(4096, 3000);
-        let p = split.pages.lock().unwrap();
-        assert_eq!(p.refs.cap, 3000);
-        assert_eq!(p.entries.cap + p.chunks.cap + p.refs.cap, 4096);
+        assert!(split.entries.cap >= 2048, "entries must have >= 50% floor");
+        assert_eq!(split.entries.cap + split.chunks.cap + split.refs.cap, 4096);
         let pages_only = PageCache::for_pages_only(4096);
-        let po = pages_only.pages.lock().unwrap();
-        assert_eq!(po.entries.cap, 4096);
-        assert_eq!(po.chunks.cap, 0);
-        assert_eq!(po.refs.cap, 0);
-        let mut lru = Lru::<u64, ()>::new(1);
-        assert!(lru.reserve(1, 1));
-        assert!(!lru.reserve(2, 1));
-        assert!(lru.age.is_empty() && lru.entries.contains_key(&1));
+        assert_eq!(pages_only.entries.cap, 4096);
+        assert_eq!(pages_only.chunks.cap, 0);
+        assert_eq!(pages_only.refs.cap, 0);
+
+        // Exercise 64-shard mode (>= 64 KiB cap): zero-copy Arc<[u8]> hits & concurrent safety.
+        let sharded = PageCache::for_pages_only(4 << 20);
+        assert_eq!(sharded.entries.shard_mask, CACHE_SHARDS - 1);
+        let key_a = (Hash::of(b"d"), Hash::of(b"page-a"), 4096);
+        let (first, hit0) = sharded.load(key_a, &cancel, || Ok(vec![0x5a; 4096])).unwrap();
+        assert!(!hit0);
+        let (second, hit1) = sharded.load(key_a, &cancel, || panic!("must hit cache")).unwrap();
+        assert!(hit1);
+        assert!(Arc::ptr_eq(&first, &second), "PageCache::load hit must be zero-copy Arc<[u8]>");
+        std::thread::scope(|s| {
+            for t in 0..8u8 {
+                let sharded = &sharded;
+                let cancel = &cancel;
+                s.spawn(move || {
+                    for p in 0..64u16 {
+                        let k = (Hash::of(b"d"), Hash::of(&p.to_le_bytes()), 1024);
+                        let (buf, _) =
+                            sharded.load(k, cancel, || Ok(vec![t ^ (p as u8); 1024])).unwrap();
+                        assert_eq!(buf.len(), 1024);
+                    }
+                });
+            }
+        });
     }
 
     #[test]
@@ -1487,9 +1655,11 @@ mod tests {
         });
         cancel.store(false, Ordering::Relaxed);
         assert!(matches!(cache.load(key, &cancel, || Err(Error::Stale)), Err(Error::Stale)));
-        let (mut local, hit) = cache.load(key, &cancel, || Ok(vec![b'x'])).unwrap();
+        let (first, hit) = cache.load(key, &cancel, || Ok(vec![b'x'])).unwrap();
         assert!(!hit);
-        local[0] = b'y';
-        assert_eq!(cache.load(key, &cancel, || panic!()).unwrap(), (vec![b'x'], true));
+        let (second, hit2) = cache.load(key, &cancel, || panic!()).unwrap();
+        assert!(hit2);
+        assert_eq!(first.as_ref(), &[b'x']);
+        assert!(Arc::ptr_eq(&first, &second));
     }
 }

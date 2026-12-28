@@ -98,6 +98,7 @@ pub(super) fn finish(
     o: &RenderOptions,
     styles: &Styles,
     g: &Geometry,
+    v2_labels: &[laylark_serve::ViewportTextItem],
     mut used: BTreeSet<Layer>,
 ) -> Result<u32> {
     let ink = if o.style.theme == Theme::Dark { [233, 237, 241] } else { [26, 31, 39] };
@@ -119,17 +120,38 @@ pub(super) fn finish(
         c.rect([x, 0], k, h, [72, 183, 130]);
     }
     if o.overlays.labels {
-        for (&(ld, _, _, _), group) in &g.groups {
-            let Some(color) = styles.layers.iter().find(|l| l.ld == ld).and_then(|l| l.text) else {
-                continue;
-            };
-            for item in &group.items {
-                if let Shape::Text(p, t) = item {
-                    for &tr in &group.instances {
-                        let [x, y] = tr.device(*p, v)?;
-                        if x >= 0 && x < w && y >= 0 && y < h {
-                            c.text([x, y], t, k, color);
-                            used.insert(ld);
+        if !v2_labels.is_empty() {
+            let colors: BTreeMap<Layer, Color> =
+                styles.layers.iter().filter_map(|l| l.visible.then_some((l.ld, l.text?))).collect();
+            for item in v2_labels {
+                let Some(&color) = colors.get(&item.layer) else {
+                    continue;
+                };
+                if !item.world[0].is_finite() || !item.world[1].is_finite() {
+                    continue;
+                }
+                let wx = item.world[0].round() as i64;
+                let wy = item.world[1].round() as i64;
+                let [x, y] = v.point([wx, wy])?;
+                if x >= 0 && x < w && y >= 0 && y < h {
+                    c.text([x, y], &item.text, k, color);
+                    used.insert(item.layer);
+                }
+            }
+        } else {
+            for (&(ld, _, _, _), group) in &g.groups {
+                let Some(color) = styles.layers.iter().find(|l| l.ld == ld).and_then(|l| l.text)
+                else {
+                    continue;
+                };
+                for item in &group.items {
+                    if let Shape::Text(p, t) = item {
+                        for &tr in &group.instances {
+                            let [x, y] = tr.device(*p, v)?;
+                            if x >= 0 && x < w && y >= 0 && y < h {
+                                c.text([x, y], t, k, color);
+                                used.insert(ld);
+                            }
                         }
                     }
                 }

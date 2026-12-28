@@ -24,14 +24,22 @@ pub(super) fn technology(d: &Design<'_>) -> (Names, Tool) {
     let mut names = Names::new();
     let tool = (|| {
         let q = d.query_input()?;
-        let t = q.record.evidence.fields().get("bound_tech_impl")?;
-        let class = t.get("class")?.as_str()?;
-        let root = t.get("root")?.as_str()?;
-        let file = t.get("file")?.as_str()?;
+        let src = q.record.sidecar_source();
+        let header = laylark_record::sidecar::Sidecar::open(&src, MEMORY).ok()?.header;
+        let laylark_record::sidecar::Json::Object(t) = header.technology.as_ref()? else {
+            return None;
+        };
+        let str_field = |key: &str| match t.get(key)? {
+            laylark_record::sidecar::Json::String(s) => Some(s.as_str()),
+            _ => None,
+        };
+        let class = str_field("class")?;
+        let root = str_field("root")?;
+        let file = str_field("file")?;
         let path = q.config.roots.get(root)?.host_root.join(file).ok()?;
         let project;
         let tech = if let Some(v) =
-            q.record.generated.evaluation.module.members().map(|(_, v)| v).find(|v| {
+            q.record.generated().evaluation.module.members().map(|(_, v)| v).find(|v| {
                 v.class_name() == Some(class)
                     && v.class_location().and_then(|l| l.path()) == Some(&path)
             }) {
@@ -59,7 +67,7 @@ pub(super) fn technology(d: &Design<'_>) -> (Names, Tool) {
                 alias(format!("{name}[{i}]"), x)
             }
         }
-        for (name, v) in q.record.generated.evaluation.module.members() {
+        for (name, v) in q.record.generated().evaluation.module.members() {
             alias(name.into(), v)
         }
         let attr = tech.attributes().find(|a| a.name == "tool_config")?;
@@ -266,12 +274,10 @@ impl Geometry {
         s: &mut impl Scene,
         v: &View,
         o: &RenderOptions,
-        standard: bool,
     ) -> Result<()> {
         let mut count = self.frames.len();
         for (&key, g) in &mut self.groups {
-            let labels_only = standard && o.format == RenderFormat::Png;
-            g.items = page(b, s, v.viewport, key, labels_only, &g.skip_own)?;
+            g.items = page(b, s, v.viewport, key, &g.skip_own)?;
             if o.format == RenderFormat::Svg {
                 // Bound visible expansion, even when a page spans the whole chip.
                 let mut kept = Vec::new();
@@ -355,12 +361,235 @@ fn collect_virtual_pages(
     Ok(())
 }
 
+/// Fast bounds-only visibility probe across hierarchy extents and page directories (zero page
+/// decoding). Used to pre-size the `--legend` / `--annotate` gutter in a single pass.
+pub(super) fn predict_visible_layers(
+    s: &PhysicalScene<'_>,
+    root: u32,
+    v: &View,
+    o: &RenderOptions,
+    styles: &Styles,
+    candidates: &BTreeSet<Layer>,
+) -> Result<BTreeSet<Layer>> {
+    let mut remaining = candidates.clone();
+    let mut found = BTreeSet::new();
+    if remaining.is_empty() {
+        return Ok(found);
+    }
+    // Expand the probe window by a conservative stroke+halo margin so thick outlines
+    // whose DBU centerlines lie just outside `v.bounds` are still predicted as visible.
+    let max_stroke =
+        styles.passes.iter().map(|p| v.k.saturating_mul(p.width.max(1))).max().unwrap_or(v.k);
+    let pad_px = u64::from(max_stroke.max(3).saturating_add(max_stroke).saturating_add(2));
+    let scale = v.viewport.grid.dbu_per_pixel;
+    let pad_dbu = i64::try_from(
+        (u128::from(pad_px) * u128::from(scale.num.unsigned_abs()))
+            .div_ceil(u128::from(scale.den))
+            .min(u128::from(i64::MAX.unsigned_abs() / 4)),
+    )
+    .unwrap_or(i64::MAX / 4);
+    let padded = [
+        v.bounds[0].saturating_sub(pad_dbu),
+        v.bounds[1].saturating_sub(pad_dbu),
+        v.bounds[2].saturating_add(pad_dbu),
+        v.bounds[3].saturating_add(pad_dbu),
+    ];
+    let intersects_padded = |a: [i64; 2], b: [i64; 2]| {
+        (0..2).all(|i| a[i].min(b[i]) <= padded[i + 2] && a[i].max(b[i]) >= padded[i])
+    };
+    let visible_padded = |tr: Instance, b: Bounds| -> laylark_view::Result<bool> {
+        Ok(intersects_padded(tr.world(b.min)?, tr.world(b.max)?))
+    };
+
+    let graph = s.graph();
+    let all_layers = graph.layers();
+    let mut mask = vec![0u64; all_layers.len().div_ceil(64)];
+    for &ld in &remaining {
+        if let Ok(idx) = all_layers.binary_search(&ld) {
+            mask[idx / 64] |= 1u64 << (idx % 64);
+        }
+    }
+    let clear_bit = |mask: &mut [u64], ld: Layer| {
+        if let Ok(idx) = all_layers.binary_search(&ld) {
+            mask[idx / 64] &= !(1u64 << (idx % 64));
+        }
+    };
+    let hits = |words: &[u64], mask: &[u64]| words.iter().zip(mask).any(|(a, b)| (a & b) != 0);
+
+    let mut stack = vec![(root, Instance::default(), 0u32)];
+    let mut work = 0usize;
+    const PROBE_BUDGET: usize = 200_000;
+
+    while let Some((node, tr, depth)) = stack.pop() {
+        if remaining.is_empty() {
+            break;
+        }
+        let Some(n) = graph.node(node) else { continue };
+        if !hits(n.layer_words, &mask) {
+            continue;
+        }
+        if let Extent::Known(b) = n.extent {
+            if !visible_padded(tr, b).map_err(err)? {
+                continue;
+            }
+            if o.depth.is_some_and(|max| depth > max) {
+                continue;
+            }
+        }
+        for p in s.pages(node).map_err(err)? {
+            for l in &p.layer_bounds {
+                if remaining.contains(&l.layer)
+                    && (p.uncullable || visible_padded(tr, l.bounds).map_err(err)?)
+                {
+                    remaining.remove(&l.layer);
+                    clear_bit(&mut mask, l.layer);
+                    found.insert(l.layer);
+                }
+            }
+            if remaining.is_empty() {
+                return Ok(found);
+            }
+        }
+        if !graph.virtual_flattens(node).is_empty() {
+            let mut vf_stack = vec![(node, tr)];
+            while let Some((owner, owner_tr)) = vf_stack.pop() {
+                for span in graph.virtual_flattens(owner) {
+                    if remaining.is_empty() {
+                        return Ok(found);
+                    }
+                    if let Extent::Known(b) = span.extent
+                        && !visible_padded(owner_tr, b).map_err(err)?
+                    {
+                        continue;
+                    }
+                    let [a, b, c, d] = owner_tr.rot.matrix();
+                    let [e, f, g, h] = laylark_record::graph::d4_matrix(span.orient);
+                    let rot = Orientation::new([
+                        a * e + b * g,
+                        a * f + b * h,
+                        c * e + d * g,
+                        c * f + d * h,
+                    ])
+                    .map_err(err)?;
+                    let at = owner_tr.world(span.offset_dbu).map_err(err)?;
+                    let child_tr = Instance { rot, at };
+                    let pages = match span.flat_segment {
+                        Some(flat_h) => s.segment_pages(span.donor, flat_h).map_err(err)?,
+                        None => s.pages(span.donor).map_err(err)?,
+                    };
+                    for p in pages {
+                        for l in &p.layer_bounds {
+                            if remaining.contains(&l.layer)
+                                && (p.uncullable
+                                    || visible_padded(child_tr, l.bounds).map_err(err)?)
+                            {
+                                remaining.remove(&l.layer);
+                                clear_bit(&mut mask, l.layer);
+                                found.insert(l.layer);
+                            }
+                        }
+                    }
+                    if !graph.virtual_flattens(span.donor).is_empty() {
+                        vf_stack.push((span.donor, child_tr));
+                    }
+                }
+            }
+        }
+        let mut budget_hit = false;
+        let ref_res = s.references(node, |edge| {
+            if remaining.is_empty() || budget_hit {
+                return Ok(());
+            }
+            if !matches!(edge.elements, PlacementElements::Reference { .. }) {
+                return Ok(());
+            }
+            let Some(child) = graph.node(edge.child) else { return Ok(()) };
+            if !hits(child.layer_words, &mask) {
+                return Ok(());
+            }
+            if let Extent::Known(b) = edge.extent
+                && !visible_padded(tr, b)?
+            {
+                return Ok(());
+            }
+            let PlacementTransform::Gds { origin, transform, array } = edge.transform else {
+                budget_hit = true;
+                return Ok(());
+            };
+            let Ok(rot) = tr.rot.child(transform) else {
+                budget_hit = true;
+                return Ok(());
+            };
+            let dims = array.map_or([1, 1], |a| [a.columns, a.rows]);
+            let mut step = [[0; 2]; 2];
+            if let Some(a) = array {
+                for i in 0..2 {
+                    for (j, x) in step[i].iter_mut().enumerate() {
+                        let span = i64::from(a.points[i + 1][j]) - i64::from(origin[j]);
+                        if span % i64::from(dims[i]) != 0 {
+                            budget_hit = true;
+                            return Ok(());
+                        }
+                        *x = span / i64::from(dims[i]);
+                    }
+                }
+            }
+            let at = |x: u16, y: u16| {
+                tr.world(std::array::from_fn(|i| {
+                    i64::from(origin[i]) + step[0][i] * i64::from(x) + step[1][i] * i64::from(y)
+                }))
+            };
+            let mut blocks = vec![(0u16, 0u16, dims[0], dims[1])];
+            while let Some((x, y, w, h)) = blocks.pop() {
+                if let Extent::Known(b) = child.extent {
+                    let mut lo = [i64::MAX; 2];
+                    let mut hi = [i64::MIN; 2];
+                    for (i, j) in [(x, y), (x + w - 1, y), (x, y + h - 1), (x + w - 1, y + h - 1)] {
+                        let pos = at(i, j)?;
+                        for pt in [b.min, b.max] {
+                            let p = rot.apply(pos, pt)?;
+                            for k in 0..2 {
+                                lo[k] = lo[k].min(p[k]);
+                                hi[k] = hi[k].max(p[k]);
+                            }
+                        }
+                    }
+                    if !intersects_padded(lo, hi) {
+                        continue;
+                    }
+                }
+                if w > 1 && w >= h {
+                    blocks.extend([(x + w / 2, y, w - w / 2, h), (x, y, w / 2, h)]);
+                } else if h > 1 {
+                    blocks.extend([(x, y + h / 2, w, h - h / 2), (x, y, w, h / 2)]);
+                } else {
+                    work += 1;
+                    if work > PROBE_BUDGET {
+                        budget_hit = true;
+                        return Ok(());
+                    }
+                    stack.push((edge.child, Instance { rot, at: at(x, y)? }, depth + 1));
+                }
+            }
+            Ok(())
+        });
+        if ref_res.is_err() {
+            budget_hit = true;
+        }
+        if budget_hit {
+            // Conservatively assume remaining layers may be visible when probe budget trips.
+            found.extend(remaining);
+            break;
+        }
+    }
+    Ok(found)
+}
+
 fn page(
     b: &Budget<'_>,
     s: &mut impl Scene,
     view: Viewport,
     (layer, node, page, _skip_flag): Page,
-    labels_only: bool,
     skip_own: &BTreeSet<u64>,
 ) -> Result<Vec<Shape>> {
     let offer = Offer {
@@ -401,9 +630,6 @@ fn page(
                         let Payload::Vectors { kind, count, data, .. } = block.payload else {
                             return Err(bad("missing vectors"));
                         };
-                        if labels_only && kind != Primitive::Text {
-                            continue;
-                        }
                         let stride = match kind {
                             Primitive::Rect | Primitive::Edge => 16,
                             Primitive::Triangle => 24,

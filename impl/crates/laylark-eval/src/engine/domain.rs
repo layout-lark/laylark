@@ -15,6 +15,52 @@ mod snapshot;
 pub(crate) use names::fill;
 pub(super) use snapshot::{key_part, part};
 
+/// Selects which Appendix E delivery documents are built after generation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ArtifactMask(u8);
+
+impl ArtifactMask {
+    pub const GDS_ONLY: Self = Self(0);
+    pub const MANIFEST: Self = Self(1 << 0);
+    pub const EVIDENCE: Self = Self(1 << 1);
+    pub const REPORT: Self = Self(1 << 2);
+    pub const REPORT_ON_ERROR: Self = Self(1 << 3);
+    pub const EVIDENCE_ONLY: Self = Self(Self::EVIDENCE.0);
+    pub const ALL: Self = Self(Self::MANIFEST.0 | Self::EVIDENCE.0 | Self::REPORT.0);
+
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl Default for ArtifactMask {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+/// Trusted host-side execution options for configured and spilled deliveries.
+#[derive(Clone, Copy, Debug)]
+pub struct DeliveryOptions {
+    pub cache: bool,
+    pub artifacts: ArtifactMask,
+    pub skip_placements: bool,
+}
+
+impl Default for DeliveryOptions {
+    fn default() -> Self {
+        Self { cache: false, artifacts: ArtifactMask::ALL, skip_placements: false }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct GenerateOptions {
     pub lenient: bool,
@@ -113,14 +159,80 @@ pub struct PlacementList {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PlacementRun {
     Single(layout::PlacementId),
+    /// Contiguous run of plain placements (`flatten_copy: None, member: None`), `count >= 2`.
+    SingleRange { first_seq: u64, count: u64 },
     FlattenSpan { place_seq: u64, count: u64 },
 }
 
 impl PlacementList {
     pub(crate) fn push_single(&mut self, id: layout::PlacementId) -> Result<()> {
+        if id.flatten_copy.is_none() && id.member.is_none() {
+            match self.runs.last_mut() {
+                Some(PlacementRun::Single(prev))
+                    if prev.flatten_copy.is_none()
+                        && prev.member.is_none()
+                        && prev.place_seq.checked_add(1) == Some(id.place_seq) =>
+                {
+                    let first_seq = prev.place_seq;
+                    *self.runs.last_mut().expect("last run") =
+                        PlacementRun::SingleRange { first_seq, count: 2 };
+                    self.len = self.len.saturating_add(1);
+                    return Ok(());
+                }
+                Some(PlacementRun::SingleRange { first_seq, count })
+                    if first_seq.checked_add(*count) == Some(id.place_seq) =>
+                {
+                    *count += 1;
+                    self.len = self.len.saturating_add(1);
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
         self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
         self.runs.push(PlacementRun::Single(id));
         self.len = self.len.saturating_add(1);
+        Ok(())
+    }
+
+    pub(crate) fn push_single_range(&mut self, first_seq: u64, count: u64) -> Result<()> {
+        if count == 0 {
+            return Ok(());
+        }
+        if count == 1 {
+            return self.push_single(layout::PlacementId {
+                place_seq: first_seq,
+                flatten_copy: None,
+                member: None,
+            });
+        }
+        match self.runs.last_mut() {
+            Some(PlacementRun::Single(prev))
+                if prev.flatten_copy.is_none()
+                    && prev.member.is_none()
+                    && prev.place_seq.checked_add(1) == Some(first_seq) =>
+            {
+                let start = prev.place_seq;
+                let total = count.checked_add(1).ok_or_else(|| limit("memory"))?;
+                *self.runs.last_mut().expect("last run") =
+                    PlacementRun::SingleRange { first_seq: start, count: total };
+                self.len =
+                    self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
+                return Ok(());
+            }
+            Some(PlacementRun::SingleRange { first_seq: prev_start, count: prev_count })
+                if prev_start.checked_add(*prev_count) == Some(first_seq) =>
+            {
+                *prev_count = prev_count.checked_add(count).ok_or_else(|| limit("memory"))?;
+                self.len =
+                    self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
+                return Ok(());
+            }
+            _ => {}
+        }
+        self.runs.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.runs.push(PlacementRun::SingleRange { first_seq, count });
+        self.len = self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
         Ok(())
     }
 
@@ -147,9 +259,14 @@ impl PlacementList {
     }
 }
 
+enum ActiveRun {
+    Single { next_seq: u64, end_seq: u64 },
+    Flatten { place_seq: u64, next: u64, end: u64 },
+}
+
 pub struct PlacementListIter<'a> {
     runs: std::slice::Iter<'a, PlacementRun>,
-    active: Option<(u64, u64, u64)>,
+    active: Option<ActiveRun>,
 }
 
 impl Iterator for PlacementListIter<'_> {
@@ -157,22 +274,43 @@ impl Iterator for PlacementListIter<'_> {
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            if let Some((place_seq, next, end)) = &mut self.active {
-                if *next < *end {
-                    let copy = *next;
-                    *next += 1;
-                    return Some(layout::PlacementId {
-                        place_seq: *place_seq,
-                        flatten_copy: Some(copy),
-                        member: None,
-                    });
+            match &mut self.active {
+                Some(ActiveRun::Single { next_seq, end_seq }) => {
+                    if *next_seq < *end_seq {
+                        let seq = *next_seq;
+                        *next_seq += 1;
+                        return Some(layout::PlacementId {
+                            place_seq: seq,
+                            flatten_copy: None,
+                            member: None,
+                        });
+                    }
+                    self.active = None;
                 }
-                self.active = None;
+                Some(ActiveRun::Flatten { place_seq, next, end }) => {
+                    if *next < *end {
+                        let copy = *next;
+                        *next += 1;
+                        return Some(layout::PlacementId {
+                            place_seq: *place_seq,
+                            flatten_copy: Some(copy),
+                            member: None,
+                        });
+                    }
+                    self.active = None;
+                }
+                None => {}
             }
             match *self.runs.next()? {
                 PlacementRun::Single(id) => return Some(id),
+                PlacementRun::SingleRange { first_seq, count } => {
+                    self.active = Some(ActiveRun::Single {
+                        next_seq: first_seq,
+                        end_seq: first_seq + count,
+                    });
+                }
                 PlacementRun::FlattenSpan { place_seq, count } => {
-                    self.active = Some((place_seq, 0, count));
+                    self.active = Some(ActiveRun::Flatten { place_seq, next: 0, end: count });
                 }
             }
         }
@@ -351,6 +489,7 @@ pub(crate) struct Job {
     pub(crate) sources: Vec<(layout::CellSource, String, Option<String>)>,
     pub(crate) enabled: bool,
     pub(crate) recording: bool,
+    pub(crate) skip_placements: bool,
     pub(crate) query: Option<Box<delivery::Query>>,
     pub(crate) options: GenerateOptions,
     pub(crate) workspace: VPath,
@@ -377,7 +516,33 @@ pub(crate) struct Job {
     pub(super) trials: Vec<(String, Loc)>,
     pub(super) routes: Vec<Arc<assertions::WaiverRoute>>,
     cache: BTreeMap<CellKey, Cached>,
+    pre_cache: BTreeMap<PreCellKey, CachedPre>,
     hits: u64,
+}
+#[derive(Eq, PartialEq, Ord, PartialOrd)]
+struct PreCellKey {
+    definition: u64,
+    source: layout::CellSource,
+    check_flatten: bool,
+    explicit_name: Option<String>,
+    dependencies: Arc<crate::assembly::Dependencies>,
+    arguments: Vec<u8>,
+    nets: Vec<Keys>,
+}
+struct CachedPre {
+    name: String,
+    net_views: Vec<Id>,
+    children: std::ops::Range<u64>,
+    marks: Arc<delivery::Marks>,
+    cell: Arc<layout::FrozenCell>,
+    total_work: u64,
+    total_geometry_work: u64,
+    depth: u32,
+    prefix: usize,
+    warnings: Vec<laylark_diag::Diagnostic>,
+    routes: Vec<Arc<assertions::WaiverRoute>>,
+    relaxations: Vec<laylark_evidence::Value>,
+    warning_owners: Vec<(usize, u64)>,
 }
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 struct CellKey {
@@ -420,6 +585,7 @@ impl Job {
             sources: Vec::new(),
             enabled: options.is_some(),
             recording: false,
+            skip_placements: false,
             query: None,
             // Single-cell inputs are borrowed and traversed under the depth guard.
             options: options
@@ -476,6 +642,7 @@ impl Job {
             trials: vec![],
             routes: Vec::new(),
             cache: BTreeMap::new(),
+            pre_cache: BTreeMap::new(),
             hits: 0,
         })
     }
@@ -583,7 +750,7 @@ pub(super) fn bind<const N: usize>(
     spec: [&str; N],
     pos: usize,
     args: &[Id],
-    kw: &[(String, Id)],
+    kw: &[Kw<'_>],
 ) -> Result<[Option<Id>; N]> {
     let mut slots = [None; N];
     if args.len() > pos || args.len() > N {

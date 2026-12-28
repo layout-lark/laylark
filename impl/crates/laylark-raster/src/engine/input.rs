@@ -503,6 +503,19 @@ impl LocalPage {
     }
 
     pub fn paint(&self, r: &mut Raster<'_>, view: Viewport, p: Page, layer: Layer) -> Result<()> {
+        self.paint_filtered(r, view, p, layer, &mut SizeFilter::new(0))
+    }
+
+    /// Paint a single layer of this cached local page using the exact same `SizeFilter`
+    /// (`skip`, `split`, `deferred`) and `subpixel_limit` semantics as `paint_sizes`.
+    pub fn paint_filtered(
+        &self,
+        r: &mut Raster<'_>,
+        view: Viewport,
+        p: Page,
+        layer: Layer,
+        filter: &mut SizeFilter,
+    ) -> Result<()> {
         let ef = r.element_filter();
         let draw_shapes = ef.shapes;
         let draw_text = ef.text;
@@ -510,16 +523,21 @@ impl LocalPage {
             return Ok(());
         }
         let limit = r.subpixel_limit();
-        let mut micro_ords = Vec::new();
-        if draw_shapes && limit > 0 && !self.complex_bounds.is_empty() {
+        let has_filter = filter.skip > 0 || filter.split.is_some();
+        let mut skip_ords = Vec::new();
+        if draw_shapes && (limit > 0 || has_filter) && !self.complex_bounds.is_empty() {
             let start = self.complex_bounds.partition_point(|v| v.0 < layer);
             for &(_, ord, lo, hi) in self.complex_bounds[start..].iter().take_while(|v| v.0 == layer)
             {
                 let a = vectors::position(view, p, lo)?;
                 let b = vectors::position(view, p, hi)?;
-                if a[0].abs_diff(b[0]) <= limit && a[1].abs_diff(b[1]) <= limit {
+                let dx = a[0].abs_diff(b[0]);
+                let dy = a[1].abs_diff(b[1]);
+                if has_filter && !filter.accepts(dx.max(dy)) {
+                    skip_ords.push(ord);
+                } else if limit > 0 && dx <= limit && dy <= limit {
                     r.paint_micro(a, b)?;
-                    micro_ords.push(ord);
+                    skip_ords.push(ord);
                 }
             }
         }
@@ -530,15 +548,33 @@ impl LocalPage {
                 if !draw_text {
                     continue;
                 }
+                if has_filter && !filter.accepts(0) {
+                    continue;
+                }
+                vectors::primitive(r, view, p, kind, points, whole)?;
+            } else if kind == Primitive::Rect && whole {
+                if !draw_shapes {
+                    continue;
+                }
+                if has_filter {
+                    let a = vectors::position(view, p, points[0])?;
+                    let b = vectors::position(view, p, points[1])?;
+                    if !filter.accepts(a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1]))) {
+                        continue;
+                    }
+                    r.paint(vectors::rectangle(a, b, true))?;
+                } else {
+                    vectors::primitive(r, view, p, kind, points, whole)?;
+                }
             } else {
                 if !draw_shapes {
                     continue;
                 }
-                if !micro_ords.is_empty() && micro_ords.binary_search(&ord).is_ok() {
+                if !skip_ords.is_empty() && skip_ords.binary_search(&ord).is_ok() {
                     continue;
                 }
+                vectors::primitive(r, view, p, kind, points, whole)?;
             }
-            vectors::primitive(r, view, p, kind, points, whole)?;
         }
         if !draw_shapes {
             return Ok(());
@@ -547,18 +583,18 @@ impl LocalPage {
         let rest = &self.sides[start..];
         let n = rest.partition_point(|v| v.0 == layer);
         if n > 0 {
-            if micro_ords.is_empty() {
+            if skip_ords.is_empty() {
                 let sides = rest[..n].iter().map(|&(_, ord, a, b)| (ord, a, b));
                 vectors::fill_sides(r, view, p, sides, n)?;
             } else {
                 let kept = rest[..n]
                     .iter()
-                    .filter(|(_, ord, _, _)| micro_ords.binary_search(ord).is_err())
+                    .filter(|(_, ord, _, _)| skip_ords.binary_search(ord).is_err())
                     .count();
                 if kept > 0 {
                     let sides = rest[..n]
                         .iter()
-                        .filter(|(_, ord, _, _)| micro_ords.binary_search(ord).is_err())
+                        .filter(|(_, ord, _, _)| skip_ords.binary_search(ord).is_err())
                         .map(|&(_, ord, a, b)| (ord, a, b));
                     vectors::fill_sides(r, view, p, sides, kept)?;
                 }

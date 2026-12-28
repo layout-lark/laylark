@@ -16,7 +16,7 @@ use laylark_record::{
     prov::{DefaultProvenance, OriginKind},
 };
 pub use mesh::Contours;
-use mesh::Mesh;
+use mesh::{Mesh, MeshMode};
 
 #[derive(Clone, Copy)]
 pub struct PageInput<'a> {
@@ -138,7 +138,14 @@ fn decode_inner<'a>(
     {
         return Err(Error::Protocol("missing requested page"));
     }
-    let mut mesh = build_mesh(tx.budget(), &input, limits, Some(scope.layer), None)?;
+    let mut mesh = build_mesh(
+        tx.budget(),
+        &input,
+        limits,
+        MeshMode::VectorTriangles,
+        Some(scope.layer),
+        None,
+    )?;
     mesh.emit(tx, input.node)?;
     Ok((mesh.stats, mesh.contours()))
 }
@@ -152,7 +159,7 @@ pub fn decode_mask<'a>(
     layer: Option<Layer>,
     visit: impl FnMut(Layer, laylark_record::display::Primitive, [Point; 3], bool) -> Result<()>,
 ) -> Result<Contours<'a>> {
-    let mut mesh = build_mesh(budget, &input, limits, layer, None)?;
+    let mut mesh = build_mesh(budget, &input, limits, MeshMode::BitmapCoverage, layer, None)?;
     mesh.visit(visit)?;
     Ok(mesh.contours())
 }
@@ -166,7 +173,7 @@ pub fn decode_mask_ordinals<'a>(
     layer: Option<Layer>,
     visit: impl FnMut(Layer, u64, laylark_record::display::Primitive, [Point; 3], bool) -> Result<()>,
 ) -> Result<Contours<'a>> {
-    let mut mesh = build_mesh(budget, &input, limits, layer, None)?;
+    let mut mesh = build_mesh(budget, &input, limits, MeshMode::BitmapCoverage, layer, None)?;
     mesh.visit_ordinals(visit)?;
     Ok(mesh.contours())
 }
@@ -209,7 +216,14 @@ pub fn stream_mask<'a>(
     layer: Layer,
     mut emit: impl FnMut(MaskChunk<'a>) -> Result<()>,
 ) -> Result<u64> {
-    let mesh = build_mesh(budget, &input, limits, Some(layer), Some(&mut |m| emit(MaskChunk(m))))?;
+    let mesh = build_mesh(
+        budget,
+        &input,
+        limits,
+        MeshMode::BitmapCoverage,
+        Some(layer),
+        Some(&mut |m| emit(MaskChunk(m))),
+    )?;
     let unused = mesh.limits.work;
     emit(MaskChunk(mesh))?;
     Ok(unused)
@@ -219,10 +233,11 @@ fn build_mesh<'a>(
     budget: &'a Budget<'a>,
     input: &Input<'_>,
     limits: Limits,
+    mode: MeshMode,
     layer: Option<Layer>,
     mut flush: Option<&mut dyn FnMut(Mesh<'a>) -> Result<()>>,
 ) -> Result<Mesh<'a>> {
-    let mut mesh = Mesh::new(budget, limits);
+    let mut mesh = Mesh::new_with_mode(budget, limits, mode);
     for item in input.pages {
         let bytes = item.bytes.read(budget)?;
         let _decoded = budget.reserve(Class::Decoded, size(bytes.len())?)?;
@@ -245,7 +260,7 @@ fn build_mesh<'a>(
                 continue;
             };
             if split && group == 512 {
-                let next = Mesh::new(budget, mesh.limits);
+                let next = Mesh::new_with_mode(budget, mesh.limits, mode);
                 flush.as_mut().unwrap()(std::mem::replace(&mut mesh, next))?;
                 group = 0;
             }

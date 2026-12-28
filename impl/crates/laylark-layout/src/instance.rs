@@ -214,6 +214,9 @@ impl Instance {
     pub fn target(&self) -> &FrozenCell {
         &self.target
     }
+    pub fn target_arc(&self) -> &Arc<FrozenCell> {
+        &self.target
+    }
     pub fn reference(&self) -> &Reference {
         &self.spec
     }

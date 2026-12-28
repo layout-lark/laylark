@@ -74,6 +74,94 @@ export function createScheduler(concurrentQueries = null) {
   };
 }
 
+// Low-priority background artifact hydration controller bound to a stable recording
+// identity (`recordingId:generation:revision`), surviving scene shell clones across
+// pan/zoom/drill while yielding to interactive queries and aborting early on reload.
+export function createArtifactsHydrator({
+  scheduler,
+  hydrate,
+  getRecordingKey,
+  onStateChange = () => {},
+  onHydrated = () => {}
+}) {
+  let state = 'idle';
+  let activeToken = 0;
+  let activeKey = null;
+  let activeSnap = null;
+  let promise = null;
+
+  function setState(next) {
+    state = next;
+    onStateChange(next);
+  }
+
+  function reset() {
+    activeToken += 1;
+    activeKey = null;
+    activeSnap = null;
+    promise = null;
+    setState('idle');
+  }
+
+  function start(snap, key) {
+    const token = ++activeToken;
+    activeKey = key;
+    activeSnap = snap;
+    setState('loading');
+    const step = (fn) =>
+      scheduler.step(3, () => {
+        if (token !== activeToken || getRecordingKey() !== key) return undefined;
+        return fn();
+      });
+    const task = Promise.resolve()
+      .then(() => hydrate(snap, step))
+      .then((full) => {
+        if (!full || token !== activeToken || getRecordingKey() !== key) return false;
+        snap.manifest = full.manifest;
+        snap.report = full.report;
+        snap.evidence = full.evidence;
+        snap.deferredArtifacts = false;
+        if (promise === task) promise = null;
+        onHydrated(snap, key);
+        setState('ready');
+        return true;
+      })
+      .catch(() => {
+        if (token !== activeToken || getRecordingKey() !== key) return false;
+        if (promise === task) promise = null;
+        setState('error');
+        return false;
+      });
+    promise = task;
+    return task;
+  }
+
+  function retry() {
+    if (state !== 'error' || !activeSnap || !activeKey || getRecordingKey() !== activeKey) {
+      return null;
+    }
+    return start(activeSnap, activeKey);
+  }
+
+  return {
+    start,
+    retry,
+    reset,
+    get state() {
+      return state;
+    },
+    get key() {
+      return activeKey;
+    },
+    get snap() {
+      return activeSnap;
+    },
+    get promise() {
+      return promise;
+    }
+  };
+}
+
 // Keep the replacement inventory alive until a draw finishes on a stable view.
 // A newer edit owns the next revision and cancels the loop.
 export async function converge(current, view, draw) {

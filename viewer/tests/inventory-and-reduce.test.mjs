@@ -5,6 +5,8 @@ import { Serve } from '../ui/shells/serve.js';
 import { Desktop } from '../ui/shells/desktop.js';
 import { inventory, assemble } from '../ui/render/scene.js';
 import {
+  createArtifactsHydrator,
+  createScheduler,
   occurrence,
   hasUnsupportedBitmapTransforms,
   collectLocalPages,
@@ -109,6 +111,222 @@ test('Desktop.snapshot() fetches inventory and skips record/gds when has_invento
   assert.ok(!called.includes('record'));
   assert.ok(!called.includes('gds'));
   assert.deepEqual(snap.inventory.roots, [1]);
+});
+
+test('Serve.snapshot() defers heavy /manifest /report /evidence when load.deferred_artifacts is true and hydrates them cleanly', async () => {
+  const requested = [];
+  const serve = new Serve(async (url) => {
+    const path = url.replace(/^\//, '');
+    requested.push(path);
+    if (path === 'status') return jsonRes({ generation: '2', base: 'b'.repeat(64), recorded_base: 'b'.repeat(64), stale: false });
+    if (path === 'load') {
+      return jsonRes({
+        modules: [{ root: 'main', file: 'top.lyk', path: 'top.lyk', exports: [] }],
+        entry: 0,
+        entry_name: 'main',
+        has_inventory: true,
+        deferred_artifacts: true,
+        gds_bytes: 32_000_000,
+        meta: {
+          logical_roots: ['TOP'],
+          effective_dbu_um: { num: '1', den: '1000', text: '0.001' },
+          effective_grid_um: { num: '1', den: '1000', text: '0.001' },
+          bound_tech_impl: null,
+          source_inputs: { roots: [], sources: [{ root: 'main', file: 'top.lyk', md5: '0'.repeat(32) }], netlists: [], external_gds: [] },
+          has_connectivity: true
+        }
+      });
+    }
+    if (path === 'inventory') return jsonRes({ roots: [1], layers: [[1, 0]], structs: [] });
+    if (path === 'manifest') return jsonRes({ schema: 'm', logical_roots: [{ logical_root_id: 'TOP' }], master_count: 1, masters: [] });
+    if (path === 'report') return jsonRes({ status: 'ok', completed: true, diagnostics: [], warnings: {} });
+    if (path === 'evidence') return jsonRes({ schema: 'e', effective_dbu_um: { num: '1', den: '1000' }, logical_roots: [{ logical_root_id: 'TOP' }] });
+    throw new Error(`Unexpected request for ${path}`);
+  });
+  const snap = await serve.snapshot();
+  assert.equal(snap.deferredArtifacts, true);
+  assert.ok(requested.includes('inventory'));
+  assert.ok(!requested.includes('manifest'), 'initial snapshot must defer /manifest');
+  assert.ok(!requested.includes('evidence'), 'initial snapshot must defer /evidence');
+  assert.ok(!requested.includes('report'), 'initial snapshot must defer /report');
+  assert.deepEqual(snap.manifest.logical_roots, [{ logical_root_id: 'TOP' }]);
+
+  const full = await serve.hydrateArtifacts(snap);
+  assert.equal(full.manifest.schema, 'm');
+  assert.equal(full.evidence.schema, 'e');
+  assert.equal(full.report.status, 'ok');
+});
+
+test('Desktop.snapshot() defers heavy artifacts when load.deferred_artifacts is true and rejects stale hydration', async () => {
+  const called = [];
+  let gen = '1';
+  const d = new Desktop(
+    async (cmd, args) => {
+      if (cmd === 'load_settings') return { values: { recentFiles: [] } };
+      if (cmd === 'open_target') {
+        return { path: '/tmp/top.lyk', resolvedPath: '/tmp/top.lyk', folder: '/tmp', displayName: 'top.lyk', kind: 'file' };
+      }
+      if (cmd === 'core_call') {
+        called.push(args.path);
+        if (args.path === 'control') {
+          const req = JSON.parse(args.body);
+          return { op: 'reply', request: req.request, revision: gen, view: '1', planes: 511 };
+        }
+        if (args.path === 'status') return { generation: gen, base: 'a'.repeat(64), recorded_base: 'a'.repeat(64), stale: false };
+        if (args.path === 'load') {
+          return {
+            modules: [],
+            entry: 0,
+            entry_name: 'main',
+            has_inventory: true,
+            deferred_artifacts: true,
+            gds_bytes: 24_000_000,
+            meta: {
+              logical_roots: ['CHIP'],
+              effective_dbu_um: { num: '1', den: '1000', text: '0.001' },
+              effective_grid_um: { num: '1', den: '1000', text: '0.001' }
+            }
+          };
+        }
+        if (args.path === 'inventory') return { roots: [1], layers: [[1, 0]], structs: [] };
+        if (args.path === 'manifest' || args.path === 'report' || args.path === 'evidence') return { hydrated: args.path };
+        throw new Error(`Unexpected desktop core_call: ${args.path}`);
+      }
+      return null;
+    },
+    async () => () => {}
+  );
+  await d.openTarget('/tmp/top.lyk');
+  const snap = await d.snapshot();
+  assert.equal(snap.deferredArtifacts, true);
+  assert.ok(!called.includes('manifest') && !called.includes('evidence') && !called.includes('report'));
+  const hydrated = await d.hydrateArtifacts(snap);
+  assert.equal(hydrated.manifest.hydrated, 'manifest');
+  assert.equal(hydrated.evidence.hydrated, 'evidence');
+  assert.equal(hydrated.report.hydrated, 'report');
+
+  gen = '2';
+  await assert.rejects(() => d.hydrateArtifacts(snap), /Recording changed during artifact hydration/);
+});
+
+test('createArtifactsHydrator survives cloneSceneShell redraws, yields to priority-1/exclusive check without deadlock, drops stale file switches, and retries after error', async () => {
+  const scheduler = createScheduler();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let releaseEvidence;
+  const evidenceGate = new Promise((r) => { releaseEvidence = r; });
+  const requested = [];
+  let failOnce = false;
+  let gen = '1';
+
+  const serve = new Serve(async (url) => {
+    const path = url.replace(/^\//, '');
+    requested.push(path);
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      if (path === 'status') return jsonRes({ generation: gen });
+      if (path === 'manifest') {
+        if (failOnce) throw new Error('transient manifest failure');
+        return jsonRes({ schema: 'm', logical_roots: [{ logical_root_id: 'TOP' }], master_count: 1, masters: [] });
+      }
+      if (path === 'report') return jsonRes({ status: 'ok', completed: true, diagnostics: [], warnings: {} });
+      if (path === 'evidence') {
+        await evidenceGate;
+        return jsonRes({ schema: 'e', effective_dbu_um: { num: '1', den: '1000' }, logical_roots: [{ logical_root_id: 'TOP' }] });
+      }
+      if (path === 'check') return jsonRes({ completed: true, tops: [] });
+      throw new Error(`Unexpected request ${path}`);
+    } finally {
+      inFlight -= 1;
+    }
+  });
+
+  // Scene reference starts as initial scene; simulate pan/zoom `cloneSceneShell` replacing object identity!
+  let scene = { recordingId: 'recA', generation: '1', revision: 1, tiles: [] };
+  const keyOf = (s) => (s ? `${s.recordingId}:${s.generation}:${s.revision}` : null);
+  const states = [];
+  let hydratedCount = 0;
+  const hydrator = createArtifactsHydrator({
+    scheduler,
+    hydrate: (snap, step) => serve.hydrateArtifacts(snap, step),
+    getRecordingKey: () => keyOf(scene),
+    onStateChange: (s) => states.push(s),
+    onHydrated: () => { hydratedCount += 1; }
+  });
+
+  const snap1 = { status: { generation: '1' }, deferredArtifacts: true };
+  const h1 = hydrator.start(snap1, keyOf(scene));
+
+  // Wait until /evidence is blocked on evidenceGate, then simulate pan/zoom `cloneSceneShell` AND
+  // an exclusive check() running while hydration is mid-flight (must never deadlock!).
+  await new Promise((r) => setTimeout(r, 10));
+  scene = { ...scene, tiles: ['redrawn'] };
+  const checkPromise = scheduler.exclusive(async () => {
+    // Runs on lane 0 while evidence step finishes or before status step starts; must never await h1!
+    return 'check-done';
+  });
+  releaseEvidence();
+  assert.equal(await checkPromise, 'check-done');
+  assert.equal(await h1, true);
+  assert.equal(maxInFlight, 1, 'hydration steps must keep strictly 1 request in flight via scheduler.step(3)');
+  assert.equal(hydrator.state, 'ready');
+  assert.equal(hydratedCount, 1);
+  assert.equal(snap1.deferredArtifacts, false);
+  assert.equal(snap1.evidence.schema, 'e');
+
+  // Switch to a new recording while an older hydration is queued: stale steps must short-circuit
+  // before issuing /report or /evidence and must NEVER overwrite the new recording's state!
+  let releaseSwitchManifest;
+  const switchGate = new Promise((r) => { releaseSwitchManifest = r; });
+  const switchCalls = [];
+  const slowServe = new Serve(async (url) => {
+    const path = url.replace(/^\//, '');
+    switchCalls.push(path);
+    if (path === 'manifest') {
+      await switchGate;
+      return jsonRes({ schema: 'old-m' });
+    }
+    return jsonRes({ generation: '2' });
+  });
+  scene = { recordingId: 'recB', generation: '2', revision: 2 };
+  const snapOld = { status: { generation: '2' }, deferredArtifacts: true };
+  const hOld = createArtifactsHydrator({
+    scheduler,
+    hydrate: (snap, step) => slowServe.hydrateArtifacts(snap, step),
+    getRecordingKey: () => keyOf(scene),
+    onStateChange: (s) => states.push('sw:' + s),
+    onHydrated: () => { hydratedCount += 100; }
+  });
+  const oldTask = hOld.start(snapOld, keyOf(scene));
+  await new Promise((r) => setTimeout(r, 10));
+  // User switches to recC before old manifest completes!
+  scene = { recordingId: 'recC', generation: '3', revision: 3 };
+  hOld.reset();
+  releaseSwitchManifest();
+  assert.equal(await oldTask, false);
+  assert.equal(hOld.state, 'idle');
+  assert.equal(hydratedCount, 1, 'stale hydration must never fire onHydrated for superseded recording');
+  assert.deepEqual(switchCalls, ['manifest'], 'stale hydration must abort before fetching /report or /evidence');
+
+  // Failure + retry path: transient error moves state to error; retry() succeeds cleanly.
+  gen = '4';
+  scene = { recordingId: 'recD', generation: '4', revision: 4 };
+  failOnce = true;
+  const snapRetry = { status: { generation: '4' }, deferredArtifacts: true };
+  assert.equal(await hydrator.start(snapRetry, keyOf(scene)), false);
+  assert.equal(hydrator.state, 'error');
+  failOnce = false;
+  assert.equal(await hydrator.retry(), true);
+  assert.equal(hydrator.state, 'ready');
+  assert.equal(snapRetry.manifest.schema, 'm');
+
+  // Verify workbench.js invariants against regressions.
+  const wb = readFileSync(new URL('../ui/workbench.js', import.meta.url), 'utf8');
+  assert.ok(wb.includes('createArtifactsHydrator'), 'workbench.js must use createArtifactsHydrator');
+  assert.ok(!wb.includes('await artifactsPromise'), 'check() must never await artifactsPromise inside scheduler.exclusive');
+  assert.ok(wb.includes('if (!force && !el(\'summaryModal\')?.open) return;'), 'syncSummaryModal must skip JSON.stringify while modal is closed');
+  assert.ok(wb.includes('if (!stale && !dirty) {\n        editor.diagnostics('), 'hydration completion must not overwrite stale/dirty diagnostics');
 });
 
 test('inventory() hydrates compact /inventory JSON with sparse structs, AREF vectors, BigInt exact fields, and refsOnDisk', () => {

@@ -1,6 +1,6 @@
 //! Shared, synchronous I-07 adapter for the two W15 recording owners.
 //! Only the owner supplies the recording and the verified rerun callback.
-use laylark_eval::{Recording, TraceRequest};
+use laylark_eval::{LightRecording, Recording, SidecarSource, TraceRequest};
 use laylark_raster::{Budget, Error, Result, engine::Engine};
 use laylark_record::{
     Bounds, Hash, Layer, Segment,
@@ -33,8 +33,137 @@ use inventory::Data;
 pub(crate) const MAX_REPLY: usize = 65536;
 const BAD: Error = Error::Protocol("invalid query");
 
+/// Shared read/replay surface implemented by both `Recording` (Wasm) and `LightRecording` (native).
+pub trait Recorded {
+    #[allow(dead_code)]
+    fn generated(&self) -> &laylark_eval::Generated;
+    fn sidecar_slice(&self) -> Option<&[u8]>;
+    fn sidecar_source(&self) -> SidecarSource<'_>;
+    fn sidecar_len(&self) -> u64;
+    fn evaluation_steps(&self) -> u64;
+    fn replay_interval(
+        &self,
+        host: &dyn laylark_host::Host,
+        config: &laylark_eval::Config,
+        options: &laylark_eval::GenerateOptions,
+        request: TraceRequest,
+    ) -> std::result::Result<laylark_record::prov::CompleteProvenance, laylark_eval::ReplayError>;
+}
+
+impl Recorded for Recording {
+    fn generated(&self) -> &laylark_eval::Generated {
+        &self.generated
+    }
+    fn sidecar_slice(&self) -> Option<&[u8]> {
+        Recording::sidecar_slice(self)
+    }
+    fn sidecar_source(&self) -> SidecarSource<'_> {
+        Recording::sidecar_source(self)
+    }
+    fn sidecar_len(&self) -> u64 {
+        Recording::sidecar_len(self)
+    }
+    fn evaluation_steps(&self) -> u64 {
+        self.generated.evaluation.usage.steps
+    }
+    fn replay_interval(
+        &self,
+        host: &dyn laylark_host::Host,
+        config: &laylark_eval::Config,
+        options: &laylark_eval::GenerateOptions,
+        request: TraceRequest,
+    ) -> std::result::Result<laylark_record::prov::CompleteProvenance, laylark_eval::ReplayError>
+    {
+        laylark_eval::replay_interval(host, config, options, self, request)
+    }
+}
+
+impl Recorded for LightRecording {
+    fn generated(&self) -> &laylark_eval::Generated {
+        &self.generated
+    }
+    fn sidecar_slice(&self) -> Option<&[u8]> {
+        LightRecording::sidecar_slice(self)
+    }
+    fn sidecar_source(&self) -> SidecarSource<'_> {
+        LightRecording::sidecar_source(self)
+    }
+    fn sidecar_len(&self) -> u64 {
+        LightRecording::sidecar_len(self)
+    }
+    fn evaluation_steps(&self) -> u64 {
+        self.generated.evaluation.usage.steps
+    }
+    fn replay_interval(
+        &self,
+        host: &dyn laylark_host::Host,
+        config: &laylark_eval::Config,
+        options: &laylark_eval::GenerateOptions,
+        request: TraceRequest,
+    ) -> std::result::Result<laylark_record::prov::CompleteProvenance, laylark_eval::ReplayError>
+    {
+        laylark_eval::replay_interval_light(host, config, options, self, request)
+    }
+}
+
+impl<T: Recorded + ?Sized> Recorded for Box<T> {
+    fn generated(&self) -> &laylark_eval::Generated {
+        (**self).generated()
+    }
+    fn sidecar_slice(&self) -> Option<&[u8]> {
+        (**self).sidecar_slice()
+    }
+    fn sidecar_source(&self) -> SidecarSource<'_> {
+        (**self).sidecar_source()
+    }
+    fn sidecar_len(&self) -> u64 {
+        (**self).sidecar_len()
+    }
+    fn evaluation_steps(&self) -> u64 {
+        (**self).evaluation_steps()
+    }
+    fn replay_interval(
+        &self,
+        host: &dyn laylark_host::Host,
+        config: &laylark_eval::Config,
+        options: &laylark_eval::GenerateOptions,
+        request: TraceRequest,
+    ) -> std::result::Result<laylark_record::prov::CompleteProvenance, laylark_eval::ReplayError>
+    {
+        (**self).replay_interval(host, config, options, request)
+    }
+}
+
+impl<T: Recorded + ?Sized> Recorded for std::sync::Arc<T> {
+    fn generated(&self) -> &laylark_eval::Generated {
+        (**self).generated()
+    }
+    fn sidecar_slice(&self) -> Option<&[u8]> {
+        (**self).sidecar_slice()
+    }
+    fn sidecar_source(&self) -> SidecarSource<'_> {
+        (**self).sidecar_source()
+    }
+    fn sidecar_len(&self) -> u64 {
+        (**self).sidecar_len()
+    }
+    fn evaluation_steps(&self) -> u64 {
+        (**self).evaluation_steps()
+    }
+    fn replay_interval(
+        &self,
+        host: &dyn laylark_host::Host,
+        config: &laylark_eval::Config,
+        options: &laylark_eval::GenerateOptions,
+        request: TraceRequest,
+    ) -> std::result::Result<laylark_record::prov::CompleteProvenance, laylark_eval::ReplayError>
+    {
+        (**self).replay_interval(host, config, options, request)
+    }
+}
+
 pub struct Input<'a> {
-    pub record: &'a Recording,
+    pub record: &'a dyn Recorded,
     pub host: &'a dyn laylark_host::Host,
     pub config: &'a laylark_eval::Config,
     pub options: &'a laylark_eval::GenerateOptions,
@@ -99,7 +228,10 @@ pub enum QuerySource<'a> {
     Sidecar(&'a [u8]),
 }
 
-#[allow(dead_code, reason = "the Wasm binding uses run_source directly for recordings and standalone GDS")]
+#[allow(
+    dead_code,
+    reason = "the Wasm binding uses run_source directly for recordings and standalone GDS"
+)]
 pub(crate) fn run(
     engine: &mut Engine<'_>,
     budget: &Budget<'_>,

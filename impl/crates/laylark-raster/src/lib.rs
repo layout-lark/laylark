@@ -237,7 +237,7 @@ impl<'a> Raster<'a> {
     }
 }
 
-impl Tile<'_> {
+impl<'a> Tile<'a> {
     pub fn spec(&self) -> Spec {
         self.spec
     }
@@ -250,6 +250,24 @@ impl Tile<'_> {
     /// Optional RGBA micro/subpixel coverage plane (top row first, low bit first).
     pub fn micro(&self) -> Option<&[u8]> {
         (!self.micro.is_empty()).then_some(self.micro.as_slice())
+    }
+
+    pub(crate) fn union_from(&mut self, other: Tile<'a>) {
+        debug_assert_eq!(self.bytes.len(), other.bytes.len());
+        for (dst, src) in self.bytes.iter_mut().zip(&other.bytes) {
+            *dst |= *src;
+        }
+        if !other.micro.is_empty() {
+            if self.micro.is_empty() {
+                self.micro = other.micro;
+                self.micro_lease = other.micro_lease;
+            } else {
+                debug_assert_eq!(self.micro.len(), other.micro.len());
+                for (dst, src) in self.micro.iter_mut().zip(&other.micro) {
+                    *dst |= *src;
+                }
+            }
+        }
     }
 }
 

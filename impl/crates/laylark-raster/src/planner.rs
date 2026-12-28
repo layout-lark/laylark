@@ -219,9 +219,14 @@ pub fn num_to_f64(n: &laylark_num::Num) -> Option<f64> {
     (val.is_finite() && val > 0.0).then_some(val)
 }
 
-/// Decode an 8-byte GDSII Real8 floating-point value to finite `f64`.
+/// Decode an 8-byte GDSII Real8 floating-point value to finite `f64` using
+/// [`laylark_gds::ReadPolicy::TapeoutCompat`] so non-normalized zero words decode consistently.
 pub fn real8_f64(bytes: [u8; 8]) -> Option<f64> {
-    let r = laylark_gds::real8::Real8::from_bytes(bytes).ok()?;
+    let r = laylark_gds::real8::Real8::from_bytes_with_policy(
+        bytes,
+        laylark_gds::ReadPolicy::TapeoutCompat,
+    )
+    .ok()?;
     let [head, a, b, c, d, e, f, g] = r.bytes();
     let mant = u64::from_be_bytes([0, a, b, c, d, e, f, g]);
     if mant == 0 {
@@ -877,23 +882,29 @@ impl PickLinear {
         }
         let mag = match t.mag {
             None => Num::ONE,
-            Some(bits) => laylark_gds::real8::Real8::from_bytes(bits)
-                .and_then(|r| r.to_num())
-                .map_err(|_| Error::Stale)?,
+            Some(bits) => laylark_gds::real8::Real8::from_bytes_with_policy(
+                bits,
+                laylark_gds::ReadPolicy::TapeoutCompat,
+            )
+            .and_then(|r| r.to_num())
+            .map_err(|_| Error::Stale)?,
         };
         if !mag.is_positive() {
             return Err(Error::Unsupported { ordinal: 0, reason: "non-positive MAG" });
         }
         let angle = match t.angle {
             None => 0,
-            Some(bits) => laylark_gds::real8::Real8::from_bytes(bits)
-                .and_then(|r| r.to_num())
-                .map_err(|_| Error::Stale)?
-                .rem(&Num::from(360))
-                .map_err(|_| Error::Unsupported { ordinal: 0, reason: "fractional rotation" })?
-                .to_i64()
-                .ok_or(Error::Unsupported { ordinal: 0, reason: "fractional rotation" })?
-                .rem_euclid(360),
+            Some(bits) => laylark_gds::real8::Real8::from_bytes_with_policy(
+                bits,
+                laylark_gds::ReadPolicy::TapeoutCompat,
+            )
+            .and_then(|r| r.to_num())
+            .map_err(|_| Error::Stale)?
+            .rem(&Num::from(360))
+            .map_err(|_| Error::Unsupported { ordinal: 0, reason: "fractional rotation" })?
+            .to_i64()
+            .ok_or(Error::Unsupported { ordinal: 0, reason: "fractional rotation" })?
+            .rem_euclid(360),
         };
         let (cos, sin): (i8, i8) = match angle {
             0 => (1, 0),
@@ -1338,9 +1349,14 @@ pub fn placed(
         // Under any rotation each component is bounded by the L1 radius.
         // Keep absolute-width geometry covered even under magnification < 1.
         let mag = match t.mag {
-            Some(raw) => {
-                laylark_gds::real8::Real8::from_bytes(raw).ok()?.to_num().ok()?.max(Num::ONE)
-            }
+            Some(raw) => laylark_gds::real8::Real8::from_bytes_with_policy(
+                raw,
+                laylark_gds::ReadPolicy::TapeoutCompat,
+            )
+            .ok()?
+            .to_num()
+            .ok()?
+            .max(Num::ONE),
             None => Num::ONE,
         };
         let radius = |i: usize| Some(b.min[i].checked_abs()?.max(b.max[i].checked_abs()?));
@@ -1695,7 +1711,12 @@ impl LocalFrame {
         let mag = match t.mag {
             None => Num::ONE,
             Some(bits) => {
-                match laylark_gds::real8::Real8::from_bytes(bits).and_then(|r| r.to_num()) {
+                match laylark_gds::real8::Real8::from_bytes_with_policy(
+                    bits,
+                    laylark_gds::ReadPolicy::TapeoutCompat,
+                )
+                .and_then(|r| r.to_num())
+                {
                     Ok(v) if v.is_positive() => v,
                     _ => return Self::Unclipped,
                 }

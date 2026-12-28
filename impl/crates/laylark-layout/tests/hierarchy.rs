@@ -1777,3 +1777,141 @@ fn virtual_flatten_m7_deep_chain_90_iterative_parity() -> Test {
     assert_eq!(g_phys, g_virt, "M7: depth-90 virtual flatten chain must match physical flatten");
     Ok(())
 }
+
+#[test]
+fn dbu_fast_path_respects_tight_number_bits_limit() -> Test {
+    use laylark_geom::GeomLimits;
+    let mut pages = Pages::new();
+    let mut leaf = builder("Leaf");
+    let full = &mut GeomContext::default();
+    // 40_000 fits in 16 bits (< 65_536), so leaf and placement origin are each admissible under 16 bits,
+    // while translated x1 = 40_000 + 40_000 = 80_000 requires 17 bits and must trigger limit:number-size.
+    let leaf_box = Box2::new(full, Point::new(0, 0), Point::new(40_000, 10))?;
+    leaf.place(full, m(), Shape::Box(leaf_box), None)?;
+    let leaf = freeze(leaf, &mut pages)?;
+
+    let tight = GeomLimits { number_bits: 16, ..Default::default() };
+
+    let mut top_ref = builder("TopRef");
+    let mut ctx_ref = GeomContext::new(tight);
+    top_ref.place_ref(&mut ctx_ref, leaf.clone(), reference(Orient::R0, 40_000, 0))?;
+    let err_ref = top_ref
+        .freeze(&mut ctx_ref, |h, b| {
+            pages.insert(h, Arc::from(b));
+            Ok(())
+        })
+        .err()
+        .expect("expected limit:number-size on Bounds::reference");
+    assert_eq!(err_ref.diagnostic().unwrap().code.as_str(), "limit:number-size");
+
+    let mut top_flat = builder("TopFlat");
+    let mut ctx_flat = GeomContext::new(tight);
+    {
+        let mut load = loader(&pages);
+        let mut read = ReadContext::new(&mut ctx_flat, &mut load);
+        top_flat.flatten_arc(&mut read, leaf.clone(), &Pose::new(Orient::R0, Point::new(40_000, 0)))?;
+    }
+    let err_flat = top_flat
+        .freeze(&mut ctx_flat, |h, b| {
+            pages.insert(h, Arc::from(b));
+            Ok(())
+        })
+        .err()
+        .expect("expected limit:number-size on virtual flatten");
+    assert_eq!(err_flat.diagnostic().unwrap().code.as_str(), "limit:number-size");
+    Ok(())
+}
+
+#[test]
+fn compact_plain_box_runs_lazy_area_negative_clip_net_and_readback() -> Test {
+    let ctx = &mut GeomContext::default();
+    let mut pages = Pages::new();
+    let m1 = Layer::new(1, 0)?;
+    let m2 = Layer::new(2, 0)?;
+
+    // 1. Large plain-box cell coalesces into 1 O(1) run (no Vec<Event> retained) and supports readback + lazy events().
+    let mut plain = builder("PlainArray");
+    for i in 0..2000_i32 {
+        plain.place(ctx, m1.clone(), Shape::Box(rect(i * 2, 0, 1, 1)), None)?;
+    }
+    let plain_frozen = freeze(plain, &mut pages)?;
+    assert_eq!(plain_frozen.event_runs().len(), 1, "2000 same-layer boxes must coalesce into 1 run");
+    assert_eq!(plain_frozen.usage().placements, 2000);
+    assert_eq!(plain_frozen.usage().elements, 2000);
+    {
+        let mut load = loader(&pages);
+        let read = &mut ReadContext::new(ctx, &mut load);
+        assert_eq!(plain_frozen.region(read, &m1, Window::All)?.area(read.geom)?, Num::from(2000));
+    }
+    assert_eq!(plain_frozen.events().len(), 2000);
+    assert_eq!(plain_frozen.events()[1999].place_seq, 1999);
+
+    // 2. Alternating layers compress into a single PlainBoxMixed run.
+    let mut mixed = builder("MixedArray");
+    for i in 0..200_i32 {
+        mixed.place(ctx, m1.clone(), Shape::Box(rect(i * 2, 0, 1, 1)), None)?;
+        mixed.place(ctx, m2.clone(), Shape::Box(rect(i * 2, 2, 1, 1)), None)?;
+    }
+    let mixed_frozen = freeze(mixed, &mut pages)?;
+    assert_eq!(mixed_frozen.event_runs().len(), 1, "alternating plain boxes should stay 1 mixed run");
+    {
+        let mut load = loader(&pages);
+        let read = &mut ReadContext::new(ctx, &mut load);
+        assert_eq!(mixed_frozen.region(read, &m1, Window::All)?.area(read.geom)?, Num::from(200));
+        assert_eq!(mixed_frozen.region(read, &m2, Window::All)?.area(read.geom)?, Num::from(200));
+    }
+
+    // 3. Plain boxes on a layer with a negative mask lazily materialize area and clip identically;
+    // nets still enforce E13-1 and negatives still enforce E8-7 eagerly at place() time.
+    let mut clipped = builder("Clipped");
+    error(clipped.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 0, 1)), Some("vdd".into())), "E13-1");
+    let label = Text::new(ctx, Point::new(0, 0), "bad")?;
+    error(clipped.place(ctx, m1.negative()?, Shape::Text(label), None), "E8-7");
+    clipped.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 4, 2)), None)?;
+    clipped.place(ctx, m1.clone(), Shape::Box(rect(10, 0, 2, 2)), Some("sig".into()))?;
+    clipped.place(ctx, m1.negative()?, Shape::Box(rect(2, 0, 2, 2)), None)?;
+    let clipped_frozen = freeze(clipped, &mut pages)?;
+    assert!(clipped_frozen.events()[0].cut);
+    assert_eq!(clipped_frozen.events()[1].net.as_deref(), Some("sig"));
+    {
+        let mut load = loader(&pages);
+        let read = &mut ReadContext::new(ctx, &mut load);
+        assert_eq!(clipped_frozen.region(read, &m1, Window::All)?.area(read.geom)?, Num::from(8));
+    }
+    Ok(())
+}
+
+#[test]
+fn plain_box_enforces_number_bits_at_place_and_transaction_rolls_back_plain_layers() -> Test {
+    // 1. PlainBox fast path must still trigger limit:number-size at place() time under tight number_bits.
+    let tight = laylark_geom::GeomLimits { number_bits: 16, ..Default::default() };
+    let mut ctx_tight = GeomContext::new(tight);
+    let mut cell = builder("TightBox");
+    error(
+        cell.place(&mut ctx_tight, m(), Shape::Box(rect(100_000, 0, 1, 1)), None),
+        "limit:number-size",
+    );
+    assert_eq!(cell.next_sequence(), 0);
+
+    // 2. transaction() rollback truncates newly interned plain_layers along with pending entries.
+    let ctx = &mut GeomContext::default();
+    let mut pages = Pages::new();
+    let m1 = Layer::new(1, 0)?;
+    let m2 = Layer::new(2, 0)?;
+    let mut tx_cell = builder("TxPlain");
+    tx_cell.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 2, 2)), None)?;
+    let aborted: std::result::Result<(), &'static str> = tx_cell.transaction(|b| {
+        b.place(ctx, m2.clone(), Shape::Box(rect(4, 0, 2, 2)), None).unwrap();
+        Err("abort")
+    });
+    assert!(aborted.is_err());
+    assert_eq!(tx_cell.next_sequence(), 1);
+    tx_cell.place(ctx, m2.clone(), Shape::Box(rect(8, 0, 2, 2)), None)?;
+    let frozen = freeze(tx_cell, &mut pages)?;
+    assert_eq!(frozen.usage().elements, 2);
+    let mut load = loader(&pages);
+    let read = &mut ReadContext::new(ctx, &mut load);
+    assert_eq!(frozen.region(read, &m1, Window::All)?.area(read.geom)?, Num::from(4));
+    assert_eq!(frozen.region(read, &m2, Window::All)?.area(read.geom)?, Num::from(4));
+    Ok(())
+}

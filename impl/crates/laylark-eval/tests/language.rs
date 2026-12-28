@@ -406,3 +406,124 @@ x: Interface = Impl
         matches!(evaluate(&host, &cfg),Err(EvalError::Diagnostic(d)) if d.code.as_str()=="E3-10")
     );
 }
+
+#[test]
+fn static_slots_streaming_range_and_literal_cache() {
+    // 1. Nested closures, late-binding capture, shadowing, and cross-frame reads.
+    let out = logs(
+        r#"
+x = 100
+def outer(a):
+    x = a + 1
+    fs = [lambda: (x, i) for i in range(3)]
+    x = a + 2
+    def inner(b):
+        return x + b
+    return (inner(5), [f() for f in fs])
+print(outer(10), x)
+"#,
+    );
+    assert_eq!(out, "(17, [(12, 2), (12, 2), (12, 2)]) 100");
+    // Unbound local still raises E3-2 even when module global has same name.
+    check_err("x = 1\ndef f():\n    y = x\n    x = 2\n    return y\nf()", "E3-2");
+    // Local annotated variable enforces type and rejects conflicting re-annotation.
+    check_err("def f():\n    v: int = 1\n    v = 'bad'\nf()", "E2-2");
+    check_err("def f():\n    v: int = 1\n    v: str = 'ok'\nf()", "E2-2");
+
+    // 2. Streaming range() does not pre-allocate huge ranges and handles boundaries across i64::MAX.
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "w");
+    let mut cfg = Config::new(VPath::new(root, "main.lyk").unwrap());
+    cfg.limits.memory_bytes = 2 * 1024 * 1024;
+    host.insert_file(
+        &cfg.entry_path().unwrap(),
+        format!(
+            "{HEADER}\
+acc = []
+for i in range(1000000000000):
+    if i == 5:
+        break
+    acc.append(i)
+neg = [i for i in range(10, 0, -3)]
+empty = [i for i in range(5, 0, 1)]
+big_start = 2 ** 63 - 2
+across_i64 = [i - big_start for i in range(big_start, big_start + 6, 2)]
+huge_step = [i // (10 ** 18) for i in range(0, 3 * (10 ** 18), 10 ** 18)]
+print(acc, neg, empty, across_i64, huge_step)
+"
+        ),
+    )
+    .unwrap();
+    let ev = evaluate(&host, &cfg).unwrap();
+    assert_eq!(ev.events, [Event::Print("[0, 1, 2, 3, 4] [10, 7, 4, 1] [] [0, 2, 4] [0, 1, 2]".into())]);
+
+    // 3. Literal cache respects custom number_bits and does not fail on dead branches.
+    let mut small_cfg = Config::new(VPath::new(root, "bits.lyk").unwrap());
+    small_cfg.limits.number_bits = 16;
+    host.insert_file(
+        &small_cfg.entry_path().unwrap(),
+        format!(
+            "{HEADER}\
+if False:
+    too_big = 1000000
+total = 0
+for _ in range(4):
+    total += 1000 + 0.25
+print(total, 'ok' == 'ok')
+"
+        ),
+    )
+    .unwrap();
+    let ev = evaluate(&host, &small_cfg).unwrap();
+    assert_eq!(ev.events, [Event::Print("4001 True".into())]);
+
+    host.insert_file(
+        &small_cfg.entry_path().unwrap(),
+        format!("{HEADER}x = 1000000\n"),
+    )
+    .unwrap();
+    assert!(
+        matches!(evaluate(&host, &small_cfg), Err(EvalError::Diagnostic(d)) if d.code.as_str() == "limit:number-size")
+    );
+
+    // 4. Streaming range() charges one step per yielded element (matching materialized items()).
+    // Difference vs `xs = list(range(n))` is a constant 2 steps (1 statement + 1 list() call)
+    // independent of n.
+    for n in [10usize, 100usize] {
+        let range_ev = {
+            let cfg = Config::new(VPath::new(root, &format!("r1_{n}.lyk")).unwrap());
+            host.insert_file(
+                &cfg.entry_path().unwrap(),
+                format!("{HEADER}acc = 0\nfor i in range({n}):\n    acc += i\nprint(acc)\n"),
+            )
+            .unwrap();
+            evaluate(&host, &cfg).unwrap()
+        };
+        let list_ev = {
+            let cfg = Config::new(VPath::new(root, &format!("r2_{n}.lyk")).unwrap());
+            host.insert_file(
+                &cfg.entry_path().unwrap(),
+                format!("{HEADER}xs = list(range({n}))\nacc = 0\nfor i in xs:\n    acc += i\nprint(acc)\n"),
+            )
+            .unwrap();
+            evaluate(&host, &cfg).unwrap()
+        };
+        assert_eq!(range_ev.events, list_ev.events);
+        assert_eq!(list_ev.usage.steps - range_ev.usage.steps, 2);
+    }
+
+    // 5. Static lexical slot frames charge upfront memory for dead-branch local slots.
+    let mut dead_body = String::from("def f():\n    if False:\n");
+    for k in 0..200 {
+        dead_body.push_str(&format!("        v{k} = {k}\n"));
+    }
+    dead_body.push_str("    return 0\nfor _ in range(500):\n    f()\n");
+    let mut tight_cfg = Config::new(VPath::new(root, "dead_slots.lyk").unwrap());
+    tight_cfg.limits.memory_bytes = 512 * 1024;
+    host.insert_file(&tight_cfg.entry_path().unwrap(), format!("{HEADER}{dead_body}")).unwrap();
+    let err = evaluate(&host, &tight_cfg).unwrap_err();
+    assert!(
+        matches!(err, EvalError::Diagnostic(ref d) if d.code.as_str() == "limit:memory"),
+        "dead-branch lexical slots must enforce memory budget, got {err:?}"
+    );
+}

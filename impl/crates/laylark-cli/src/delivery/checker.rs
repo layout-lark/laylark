@@ -204,39 +204,47 @@ impl Options {
         }
         Ok(())
     }
-    pub(super) fn run(
+    pub(super) fn run_in_memory(
         self,
         gds: &[u8],
-        bytes: &[u8],
+        evidence: &laylark_evidence::CheckEvidence,
         outputs: paths::Outputs,
         sink: &mut Sink<'_>,
     ) -> Result<Reply, Failure> {
-        let root = self.tops.first().map(String::as_str);
-        if self.cache.is_none() && self.tops.len() <= 1 {
-            let result = laylark_check::check_offline(bytes, gds, root, self.level, self.limits);
-            return self.finish(result, outputs, sink);
+        let root = self.tops.first().map(String::as_str).unwrap_or_default();
+        let req = laylark_check::Request { evidence, gds, root, limits: self.limits };
+        if let Some(dir) = &self.cache {
+            let key = match laylark_check::cache_key(&req, self.level, b"", b"", b"") {
+                Ok(key) => key,
+                Err(Error::InvalidEvidence(_)) => {
+                    return self.finish(
+                        laylark_check::check_with_incomplete(req, self.level, None),
+                        outputs,
+                        sink,
+                    );
+                }
+                Err(e) => return Err(error(e)),
+            };
+            return self.run_cached(dir, key, outputs, sink);
         }
-        let req = match OfflineRequest::decode(bytes, gds, root.unwrap_or_default(), self.limits) {
-            Ok(req) => req,
-            // Only check_offline can attach W21's undecodable-input E.4.
-            Err(_) => {
-                return self.finish(
-                    laylark_check::check_offline(bytes, gds, root, self.level, self.limits),
-                    outputs,
-                    sink,
-                );
-            }
+        let result = if self.tops.is_empty() {
+            laylark_check::check_all_with_incomplete(req, self.level, None)
+        } else if self.tops.len() == 1 {
+            laylark_check::check_with_incomplete(req, self.level, None)
+        } else {
+            let ids: Vec<&str> = self.tops.iter().map(String::as_str).collect();
+            laylark_check::check_roots(req, &ids, self.level, None)
         };
-        self.run_request(&req, outputs, sink)
+        self.finish(result, outputs, sink)
     }
 
     fn run_request(
         &self,
         req: &OfflineRequest<'_>,
-        mut outputs: paths::Outputs,
+        outputs: paths::Outputs,
         sink: &mut Sink<'_>,
     ) -> Result<Reply, Failure> {
-        let result = if let Some(dir) = &self.cache {
+        if let Some(dir) = &self.cache {
             // Embedded replay needs no external binding identity. The key binds raw E.3.
             let key = match req.cache_key(self.level, b"", b"", b"") {
                 Ok(key) => key,
@@ -247,44 +255,57 @@ impl Options {
                 }
                 Err(e) => return Err(error(e)),
             };
-            let mut digest = String::new();
-            key.digest().write_hex(&mut digest).map_err(|_| Failure::usage("cache digest"))?;
-            let file = paths::child(dir, &format!("{digest}.bin"))?;
-            crate::publish::destination(Path::new(&file))?;
-            let exists = Path::new(&file).try_exists()?;
-            let restored = if exists {
-                match paths::snapshot(&file, DEFAULT_BYTES) {
-                    Ok(bytes) => laylark_check::restore_report(&key, &bytes).map_err(error)?,
-                    Err(e) if e.is_limit() => None,
-                    Err(e) => return Err(e),
-                }
-            } else {
-                None
-            };
-            if let Some(doc) = restored {
-                sink.progress("checker cache hit")?;
-                Ok(doc)
-            } else {
-                sink.progress("checker cache miss")?;
-                match key.evaluate_with_incomplete(None) {
-                    Ok((doc, entry)) => {
-                        if let Some(entry) = entry
-                            && (!exists || outputs.force)
-                        {
-                            outputs.target(&file)?;
-                            outputs.publish(vec![(&file, &entry)], sink)?;
-                        }
-                        Ok(doc)
-                    }
-                    Err(failure) => Err(failure),
-                }
+            return self.run_cached(dir, key, outputs, sink);
+        }
+        let result = if self.tops.is_empty() {
+            req.check_all_with_incomplete(self.level, None)
+        } else if self.tops.len() == 1 {
+            req.check_with_incomplete(self.level, None)
+        } else {
+            let ids: Vec<&str> = self.tops.iter().map(String::as_str).collect();
+            req.check_roots(&ids, self.level, None)
+        };
+        self.finish(result, outputs, sink)
+    }
+
+    fn run_cached(
+        &self,
+        dir: &str,
+        key: laylark_check::CacheKey<'_>,
+        mut outputs: paths::Outputs,
+        sink: &mut Sink<'_>,
+    ) -> Result<Reply, Failure> {
+        let mut digest = String::new();
+        key.digest().write_hex(&mut digest).map_err(|_| Failure::usage("cache digest"))?;
+        let file = paths::child(dir, &format!("{digest}.bin"))?;
+        crate::publish::destination(Path::new(&file))?;
+        let exists = Path::new(&file).try_exists()?;
+        let restored = if exists {
+            match paths::snapshot(&file, DEFAULT_BYTES) {
+                Ok(bytes) => laylark_check::restore_report(&key, &bytes).map_err(error)?,
+                Err(e) if e.is_limit() => None,
+                Err(e) => return Err(e),
             }
         } else {
-            req.check_roots(
-                &self.tops.iter().map(String::as_str).collect::<Vec<_>>(),
-                self.level,
-                None,
-            )
+            None
+        };
+        let result = if let Some(doc) = restored {
+            sink.progress("checker cache hit")?;
+            Ok(doc)
+        } else {
+            sink.progress("checker cache miss")?;
+            match key.evaluate_with_incomplete(None) {
+                Ok((doc, entry)) => {
+                    if let Some(entry) = entry
+                        && (!exists || outputs.force)
+                    {
+                        outputs.target(&file)?;
+                        outputs.publish(vec![(&file, &entry)], sink)?;
+                    }
+                    Ok(doc)
+                }
+                Err(failure) => Err(failure),
+            }
         };
         self.finish(result, outputs, sink)
     }
@@ -401,10 +422,17 @@ pub(crate) fn offline(args: &[String], sink: &mut Sink<'_>) -> Result<Reply, Fai
     opt.preflight(&mut outputs)?;
     let g = paths::snapshot(gds, cap)?;
     let e = paths::snapshot(evidence, cap.saturating_sub(g.len() as u64))?;
-    if let Ok(decoded) = laylark_evidence::CheckEvidence::decode(&e, Default::default())
-        && opt.validate_roots(&decoded).is_ok()
-    {
-        opt.emit_connectivity_warnings(&decoded, sink)?;
+    let root = opt.tops.first().map(String::as_str);
+    match OfflineRequest::decode(&e, &g, root.unwrap_or_default(), opt.limits) {
+        Ok(req) => {
+            if opt.validate_roots(req.evidence()).is_ok() {
+                opt.emit_connectivity_warnings(req.evidence(), sink)?;
+            }
+            opt.run_request(&req, outputs, sink)
+        }
+        Err(_) => {
+            let result = laylark_check::check_offline(&e, &g, root, opt.level, opt.limits);
+            opt.finish(result, outputs, sink)
+        }
     }
-    opt.run(&g, &e, outputs, sink)
 }

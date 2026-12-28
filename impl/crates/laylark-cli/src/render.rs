@@ -4,7 +4,9 @@ use crate::{
     output::{ExitCode, Failure, Reply, Sink},
     publish,
 };
-use laylark_render::{Preset, RenderFormat, RenderInput, RenderOptions, RenderRequest, Theme};
+use laylark_render::{
+    Precision, Preset, RenderFormat, RenderInput, RenderOptions, RenderRequest, Theme,
+};
 
 use std::{
     collections::BTreeSet,
@@ -16,6 +18,7 @@ Write a PNG or SVG, replacing FILE atomically. --json prints one metadata result
   --width PX --height PX (default width 1600) --scale PX_PER_UM --dpr 1..4
   --bbox X0,Y0,X1,Y1 (um) | --bbox-dbu X0,Y0,X1,Y1  --pad 5%|0.05|2um
   --styles FILE --preset stipple|translucent --theme dark|light|print --bg #RRGGBB|transparent
+  --precision exact|fine|hd|light|minimal (default exact, PNG without --depth)
   --layers NAME,L/D,L/*,L --hide-layers SPEC --depth N|all (0 shows child frames)
   --legend --labels --scale-bar --grid --axes --annotate (all except grid)
   --workers N --max-pixels N (67108864) --max-shapes N (250000 for SVG)
@@ -148,6 +151,16 @@ fn parse(args: &[String]) -> Result<(RenderOptions, PathBuf, Vec<String>), Failu
                 o.style.preset = match v {
                     "stipple" => Preset::Stipple,
                     "translucent" => Preset::Translucent,
+                    _ => return Err(invalid()),
+                }
+            }
+            "--precision" => {
+                o.precision = match v {
+                    "exact" => Precision::Exact,
+                    "fine" => Precision::Fine,
+                    "hd" => Precision::Hd,
+                    "light" => Precision::Light,
+                    "minimal" => Precision::Minimal,
                     _ => return Err(invalid()),
                 }
             }

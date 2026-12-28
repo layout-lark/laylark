@@ -50,27 +50,93 @@ pub(super) fn polygon(mesh: &mut Mesh<'_>, source: Source, input: &[Point]) -> R
     // either edges or ears, so reversed intervals cancel in both streams.
     let mut split = Rows::new(mesh.budget, 8);
     let len = ring.len();
-    for i in 0..len {
-        let (a, b) = (ring[i], ring[(i + 1) % len]);
-        mesh.consume(size(len)?)?;
-        if !split.data.is_empty() {
-            split.push(a)?;
+    if len <= 16 {
+        for i in 0..len {
+            let (a, b) = (ring[i], ring[(i + 1) % len]);
+            mesh.consume(size(len)?)?;
+            if !split.data.is_empty() {
+                split.push(a)?;
+            }
+            let mut start = split.data.len();
+            for &p in &ring {
+                if a.min(b) < p && p < a.max(b) && turn(a, b, p) == 0 {
+                    if split.data.is_empty() {
+                        split.room(i + 1)?;
+                        split.data.extend_from_slice(&ring[..=i]);
+                        start = i + 1;
+                    }
+                    split.push(p)?;
+                }
+            }
+            let cuts = &mut split.data[start..];
+            cuts.sort_unstable();
+            if a > b {
+                cuts.reverse();
+            }
         }
-        let mut start = split.data.len();
-        for &p in &ring {
-            if a.min(b) < p && p < a.max(b) && turn(a, b, p) == 0 {
+    } else {
+        // O(V log V) sorted spatial lookup for collinear contact points on large polygons.
+        let _sort_scratch =
+            mesh.budget.reserve(Class::Scratch, size(len)?.checked_mul(16).ok_or(Error::Reduce)?)?;
+        let mut by_x = crate::buffer(len)?;
+        by_x.extend_from_slice(&ring);
+        by_x.sort_unstable();
+        by_x.dedup();
+        let mut by_y = crate::buffer(by_x.len())?;
+        by_y.extend_from_slice(&by_x);
+        by_y.sort_unstable_by_key(|&[x, y]| (y, x));
+        mesh.consume(size(len)?)?;
+        for i in 0..len {
+            let (a, b) = (ring[i], ring[(i + 1) % len]);
+            if !split.data.is_empty() {
+                split.push(a)?;
+            }
+            let mut start = split.data.len();
+            let mut push_cut = |p: Point| -> Result<()> {
+                mesh.consume(1)?;
                 if split.data.is_empty() {
                     split.room(i + 1)?;
                     split.data.extend_from_slice(&ring[..=i]);
                     start = i + 1;
                 }
-                split.push(p)?;
+                split.push(p)
+            };
+            if a[1] == b[1] {
+                let (x_lo, x_hi, y) = (a[0].min(b[0]), a[0].max(b[0]), a[1]);
+                let lo = by_y.partition_point(|&[px, py]| (py, px) <= (y, x_lo));
+                for &p in &by_y[lo..] {
+                    if p[1] != y || p[0] >= x_hi {
+                        break;
+                    }
+                    push_cut(p)?;
+                }
+            } else if a[0] == b[0] {
+                let (y_lo, y_hi, x) = (a[1].min(b[1]), a[1].max(b[1]), a[0]);
+                let lo = by_x.partition_point(|&[px, py]| (px, py) <= (x, y_lo));
+                for &p in &by_x[lo..] {
+                    if p[0] != x || p[1] >= y_hi {
+                        break;
+                    }
+                    push_cut(p)?;
+                }
+            } else {
+                let (x_lo, x_hi) = (a[0].min(b[0]), a[0].max(b[0]));
+                let (y_lo, y_hi) = (a[1].min(b[1]), a[1].max(b[1]));
+                let lo = by_x.partition_point(|&[px, _]| px <= x_lo);
+                for &p in &by_x[lo..] {
+                    if p[0] >= x_hi {
+                        break;
+                    }
+                    if p[1] > y_lo && p[1] < y_hi && turn(a, b, p) == 0 {
+                        push_cut(p)?;
+                    }
+                }
             }
-        }
-        let cuts = &mut split.data[start..];
-        cuts.sort_unstable();
-        if a > b {
-            cuts.reverse();
+            let cuts = &mut split.data[start..];
+            cuts.sort_unstable();
+            if a > b {
+                cuts.reverse();
+            }
         }
     }
     if !split.data.is_empty() {
@@ -79,6 +145,20 @@ pub(super) fn polygon(mesh: &mut Mesh<'_>, source: Source, input: &[Point]) -> R
     }
     for i in 0..ring.len() {
         mesh.edge(source, ring[i], ring[(i + 1) % ring.len()])?;
+    }
+    if mesh.mode == MeshMode::BitmapCoverage {
+        // Bitmap consumers discard all triangles and scan-fill directly from the directed
+        // contour edges. Keep one synthetic bounds row so `filter_elements` sees exact
+        // per-element bounds while skipping the O(V^2) ear-clipping pass completely.
+        let mut lo = ring[0];
+        let mut hi = ring[0];
+        for &p in &ring[1..] {
+            lo[0] = lo[0].min(p[0]);
+            lo[1] = lo[1].min(p[1]);
+            hi[0] = hi[0].max(p[0]);
+            hi[1] = hi[1].max(p[1]);
+        }
+        return mesh.triangle(source, [lo, hi, hi]);
     }
     let mut i = 0;
     let mut tried = 0;

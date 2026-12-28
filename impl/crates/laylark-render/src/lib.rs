@@ -25,7 +25,10 @@ use laylark_record::{
     Bounds,
     display::{DisplayBlock, Encoding, Payload, Plane, Primitive},
 };
-use laylark_serve::{Design, GdsDesign, LayerJob, LayerOutcome, LayerResult, PhysicalScene, Scene};
+use laylark_serve::{
+    Design, GdsDesign, PhysicalScene, PublishRgba, RgbaEngines, RgbaRenderRequest,
+    RgbaStreamSummary, Scene, ViewportTextReply, ViewportTextRequest,
+};
 use laylark_view::{
     budget::{Budget, Usage},
     session::*,
@@ -74,6 +77,29 @@ pub enum Preset {
     Stipple,
     Translucent,
 }
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Precision {
+    #[default]
+    Exact,
+    Fine,
+    Hd,
+    Light,
+    Minimal,
+}
+impl Precision {
+    pub(crate) fn precision_px(self) -> u8 {
+        match self {
+            Self::Exact => 0,
+            Self::Fine => 1,
+            Self::Hd => laylark_raster::planner::FILL_8,
+            Self::Light => 16,
+            Self::Minimal => 64,
+        }
+    }
+    pub(crate) fn is_exact(self) -> bool {
+        self == Self::Exact
+    }
+}
 #[derive(Default, Clone, Debug)]
 pub struct StyleSpec {
     pub file: Option<PathBuf>,
@@ -118,6 +144,7 @@ pub struct RenderOptions {
     pub hide_layers: Option<String>,
     pub depth: Option<u32>,
     pub cell: Option<String>,
+    pub precision: Precision,
     pub overlays: Overlays,
 }
 impl RenderOptions {
@@ -147,6 +174,10 @@ impl RenderOptions {
         }
         if let Some(bg) = self.style.background.as_deref().filter(|s| *s != "transparent") {
             color::parse(bg)?;
+        }
+        if !self.precision.is_exact() && (self.format != RenderFormat::Png || self.depth.is_some())
+        {
+            return Err(bad("--precision requires PNG output without --depth"));
         }
         Ok(())
     }
@@ -199,6 +230,7 @@ impl Default for RenderOptions {
             hide_layers: None,
             depth: None,
             cell: None,
+            precision: Default::default(),
             overlays: Default::default(),
         }
     }
@@ -225,6 +257,7 @@ pub struct RenderMetadata {
     pub cell: String,
     pub preset: Preset,
     pub theme: Theme,
+    pub precision: Precision,
     pub style_files: Vec<String>,
     pub layers: Vec<LayerInfo>,
     pub bytes: usize,
@@ -251,7 +284,7 @@ impl RenderMetadata {
         let files = self.style_files.iter().map(|s| q(s)).collect::<Vec<_>>().join(",");
         let lower = |s: String| q(&s.to_lowercase());
         format!(
-            r#"{{"type":"result","status":"ok","out":{},"format":{},"width":{},"plot_width":{},"height":{},"dpr":{},"bbox_um":{:?},"bbox_dbu":{:?},"dbu_m":{},"scale_px_per_um":{},"cell":{},"preset":{},"theme":{},"style_files":[{files}],"layers":[{layers}],"bytes":{},"elapsed_ms":{}}}"#,
+            r#"{{"type":"result","status":"ok","out":{},"format":{},"width":{},"plot_width":{},"height":{},"dpr":{},"bbox_um":{:?},"bbox_dbu":{:?},"dbu_m":{},"scale_px_per_um":{},"cell":{},"preset":{},"theme":{},"precision":{},"style_files":[{files}],"layers":[{layers}],"bytes":{},"elapsed_ms":{}}}"#,
             q(&out.to_string_lossy()),
             lower(format!("{:?}", self.format)),
             self.width,
@@ -265,6 +298,7 @@ impl RenderMetadata {
             q(&self.cell),
             lower(format!("{:?}", self.preset)),
             lower(format!("{:?}", self.theme)),
+            lower(format!("{:?}", self.precision)),
             self.bytes,
             self.elapsed_ms
         )
@@ -349,13 +383,14 @@ pub fn render_gds(d: &mut GdsDesign<'_>, o: &RenderOptions) -> Result<RenderOutp
 }
 trait Source: Scene {
     fn physical(&mut self) -> Result<PhysicalScene<'_>>;
-    fn parallel(
+    fn render_v2_rgba(
         &mut self,
-        v: Viewport,
-        j: &[LayerJob],
+        engines: &RgbaEngines,
+        request: &RgbaRenderRequest,
         workers: usize,
-        emit: impl FnMut(LayerResult),
-    ) -> Result<()>;
+        publish: &PublishRgba<'_>,
+    ) -> Result<RgbaStreamSummary>;
+    fn viewport_texts(&mut self, request: &ViewportTextRequest) -> Result<ViewportTextReply>;
 }
 macro_rules! source {
     ($t:ident,$f:expr) => {
@@ -363,20 +398,91 @@ macro_rules! source {
             fn physical(&mut self) -> Result<PhysicalScene<'_>> {
                 ($f)(self.physical_scene())
             }
-            fn parallel(
+            fn render_v2_rgba(
                 &mut self,
-                v: Viewport,
-                j: &[LayerJob],
+                engines: &RgbaEngines,
+                request: &RgbaRenderRequest,
                 workers: usize,
-                emit: impl FnMut(LayerResult),
-            ) -> Result<()> {
-                self.render_layers_parallel(v, j, MEMORY, workers, &AtomicBool::new(false), emit)
+                publish: &PublishRgba<'_>,
+            ) -> Result<RgbaStreamSummary> {
+                $t::render_rgba(
+                    self,
+                    engines,
+                    request,
+                    MEMORY,
+                    workers,
+                    &AtomicBool::new(false),
+                    publish,
+                )
+            }
+            fn viewport_texts(
+                &mut self,
+                request: &ViewportTextRequest,
+            ) -> Result<ViewportTextReply> {
+                $t::viewport_texts(self, request, &AtomicBool::new(false))
             }
         }
     };
 }
 source!(Design, |r: laylark_view::Result<_>| r.map_err(err));
 source!(GdsDesign, Ok);
+
+#[cfg(test)]
+std::thread_local! {
+    static LAST_RENDER_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn drawable_legend_layers(o: &RenderOptions, styles: &Styles) -> BTreeSet<Layer> {
+    let mut set = BTreeSet::new();
+    for l in &styles.layers {
+        if !l.visible {
+            continue;
+        }
+        let has_shape_ink = styles.passes.iter().any(|p| {
+            p.layers.contains(&l.ld)
+                && ((p.fill.is_some() && p.opacity > 0.) || p.frame.is_some() || p.cross.is_some())
+        });
+        let has_label_ink = o.overlays.labels && l.text.is_some();
+        if has_shape_ink || has_label_ink {
+            set.insert(l.ld);
+        }
+    }
+    set
+}
+
+fn predict_legend_width(
+    layout: &PhysicalScene<'_>,
+    root: u32,
+    o: &RenderOptions,
+    unit: f64,
+    bounds: Bounds,
+    styles: &Styles,
+) -> Result<u32> {
+    if !o.overlays.legend {
+        return Ok(0);
+    }
+    let candidates = drawable_legend_layers(o, styles);
+    let width_for = |set: &BTreeSet<Layer>| {
+        overlay::legend_width(styles.layers.iter().filter(|l| set.contains(&l.ld)), o.dpr)
+    };
+    let upper = width_for(&candidates);
+    if candidates.is_empty() {
+        return Ok(upper);
+    }
+    let probe_v = View::new(o, unit, bounds, upper)?;
+    let vis1 = scene::predict_visible_layers(layout, root, &probe_v, o, styles, &candidates)?;
+    let w1 = width_for(&vis1);
+    if w1 < probe_v.w - probe_v.plot {
+        let compact_v = View::new(o, unit, bounds, w1)?;
+        let vis2 = scene::predict_visible_layers(layout, root, &compact_v, o, styles, &candidates)?;
+        let w2 = width_for(&vis2);
+        if w2 <= w1 {
+            return Ok(w1);
+        }
+    }
+    Ok(upper)
+}
+
 fn render(
     d: &mut impl Source,
     b: &Budget<'_>,
@@ -384,12 +490,23 @@ fn render(
     mut names: Names,
     tool: Option<(String, Vec<u8>)>,
 ) -> Result<RenderOutput> {
+    o.validate()?;
     let start = Instant::now();
     let unit = scene::unit(d)?;
     let layout = d.physical()?;
     let (root, cell, bounds) = scene::select(&layout, o.cell.as_deref(), o.bbox.is_some())?;
     let graph = layout.graph();
-    let standard = graph.roots() == [root] && o.depth.is_none();
+    // When `--cell` selects a specific cell inside a library whose global stats report
+    // non-D4 or fractional transforms (possibly in unrelated cells), keep the scoped
+    // renderer so clean subcells are not blocked by whole-library V2 checks.
+    let use_v2_png = o.format == RenderFormat::Png
+        && o.depth.is_none()
+        && (o.cell.is_none() || (layout.0.stats.non_d4 == 0 && layout.0.stats.fractional == 0));
+    if !use_v2_png && !o.precision.is_exact() {
+        return Err(bad(
+            "--precision requires V2 PNG rendering (unsupported non-D4 or fractional transform in library)",
+        ));
+    }
     let words = graph.node(root).unwrap().layer_words;
     let names = graph
         .layers()
@@ -400,35 +517,45 @@ fn render(
         .collect();
     let mut styles = style::resolve(&o.style, &names, tool)?;
     filter(o, &names, &mut styles)?;
-    let legend = if o.overlays.legend {
-        overlay::legend_width(styles.layers.iter().filter(|l| l.visible), o.dpr)
-    } else {
-        0
-    };
+    let legend = predict_legend_width(&layout, root, o, unit, bounds, &styles)?;
+    let mut passes_drawn = 0usize;
     let mut draw = |v: &View| {
-        let mut geo = if !standard || o.format == RenderFormat::Svg || o.overlays.labels {
-            Geometry::plan(&d.physical()?, root, v, o, &styles)?
+        passes_drawn += 1;
+        let geo = if !use_v2_png || o.format == RenderFormat::Svg {
+            let mut geo = Geometry::plan(&d.physical()?, root, v, o, &styles)?;
+            geo.load(b, d, v, o)?;
+            geo
         } else {
             Geometry::default()
         };
-        geo.load(b, d, v, o, standard)?;
         match o.format {
-            RenderFormat::Png => png::draw(d, v, o, &styles, &geo, standard),
+            RenderFormat::Png => png::draw(d, root, v, o, &styles, &geo, use_v2_png),
             RenderFormat::Svg => svg::draw(v, o, &styles, &geo),
         }
     };
     let mut v = View::new(o, unit, bounds, legend)?;
     let (mut data, required) = draw(&v)?;
-    // A crop or depth limit can exclude the longest entry. Reclaim that
-    // space once, keeping the original if a wider plot reveals a longer name.
-    if required < v.w - v.plot {
+    // Fallback safety net if actual inked layers shrink further (e.g. sparse stipple
+    // missing every pixel of a layer) or widen beyond the predicted gutter (e.g. thick
+    // halo bleeding into the viewport). Normally bypassed by `predict_legend_width`.
+    let current_gutter = v.w - v.plot;
+    let max_gutter = if o.scale.is_some() && o.width.is_none() { v.plot / 3 } else { v.w / 3 };
+    if required < current_gutter {
         let compact = View::new(o, unit, bounds, required)?;
         let (candidate, needed) = draw(&compact)?;
         if needed <= required {
             v = compact;
             data = candidate;
         }
+    } else if required.min(max_gutter) > current_gutter {
+        let widened = View::new(o, unit, bounds, required)?;
+        let (candidate, _) = draw(&widened)?;
+        v = widened;
+        data = candidate;
     }
+    #[cfg(test)]
+    LAST_RENDER_PASSES.with(|cell| cell.set(passes_drawn));
+    let _ = passes_drawn;
     let metadata = RenderMetadata {
         format: o.format,
         width: v.w,
@@ -442,6 +569,7 @@ fn render(
         cell,
         preset: o.style.preset,
         theme: o.style.theme,
+        precision: o.precision,
         style_files: styles.files,
         layers: styles.layers,
         bytes: data.len(),
@@ -528,15 +656,13 @@ def main():
         .unwrap();
         assert!(design.is_sidecar_spilled());
 
-        let mut png_opts = RenderOptions::default();
-        png_opts.format = RenderFormat::Png;
-        png_opts.width = Some(128);
+        let png_opts =
+            RenderOptions { format: RenderFormat::Png, width: Some(128), ..Default::default() };
         let png = render_design(&mut design, &png_opts).unwrap();
         assert!(png.data.starts_with(b"\x89PNG\r\n\x1a\n"));
 
-        let mut svg_opts = RenderOptions::default();
-        svg_opts.format = RenderFormat::Svg;
-        svg_opts.width = Some(128);
+        let svg_opts =
+            RenderOptions { format: RenderFormat::Svg, width: Some(128), ..Default::default() };
         let svg = render_design(&mut design, &svg_opts).unwrap();
         let svg_text = std::str::from_utf8(&svg.data).unwrap();
         assert!(svg_text.contains("<svg") && svg_text.contains("</svg>"));

@@ -157,7 +157,7 @@ impl Engine<'_, '_> {
         }
         Err(missing_file())
     }
-    pub(super) fn mount(&mut self, a: &[Id], kw: &[(String, Id)], span: Span) -> Result<Id> {
+    pub(super) fn mount(&mut self, a: &[Id], kw: &[Kw<'_>], span: Span) -> Result<Id> {
         let [path, cfg, root, rename, prefix, layers, dbu, md5] = bind(
             ["path", "config?", "root?", "rename?", "prefix?", "layers?", "dbu?", "md5?"],
             1,
@@ -182,7 +182,9 @@ impl Engine<'_, '_> {
         }) {
             return Err(config());
         }
-        let field = |k, v| self.opt(v).or_else(|| self.opt(get(&cfg, k)));
+        let field = |k: &str, v| {
+            self.opt(v).or_else(|| self.opt(cfg.iter().find(|x| x.0 == k).map(|x| x.1)))
+        };
         let mut opts = l::MountOptions::default();
         let bytes = |i| self.string(i).map(|s| s.as_bytes().to_vec());
         opts.root = field("root", root).map(bytes).transpose()?;

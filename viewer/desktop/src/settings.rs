@@ -128,9 +128,11 @@ impl PerformanceSettings {
 
     pub fn effective_workers(&self) -> usize {
         if self.workers == 0 {
+            // Converge default recompute threads to the Wave 1 sweet spot (<= 4T)
+            // before Wave 2 2D tiling unlocks higher core counts cleanly.
             match cpu_cores() as usize {
-                n @ 8.. => (n - 2).min(14),
-                n @ 3.. => n - 1,
+                6.. => 4,
+                n @ 3.. => (n - 1).min(4),
                 _ => 1,
             }
         } else {
@@ -1410,11 +1412,12 @@ mod tests {
         let mut perf = PerformanceSettings::default();
         perf.workers = 0;
         let cores = cpu_cores() as usize;
-        let reserved = if cores >= 8 { 2 } else { 1 };
-        assert_eq!(
-            perf.effective_workers(),
-            cores.saturating_sub(reserved).clamp(1, 14)
-        );
+        let expected = match cores {
+            6.. => 4,
+            n @ 3.. => (n - 1).min(4),
+            _ => 1,
+        };
+        assert_eq!(perf.effective_workers(), expected);
         perf.workers = 31;
         assert_eq!(perf.effective_workers(), 31);
     }

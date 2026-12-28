@@ -69,6 +69,16 @@ pub(crate) fn policy(
                 write!(out, " {ordinal} {root:?} {:?}", path.rel())?;
             }
         }
+        if opts.lenient {
+            write!(out, " lenient")?;
+        }
+        if let Some(binding) = opts.single_cell.as_ref().and_then(|s| s.netlist_binding.as_ref()) {
+            write!(
+                out,
+                " binding {:?} {:?} {:?} {:?}",
+                binding.netlist, binding.subckt, binding.netmap, binding.devmap
+            )?;
+        }
         Ok(())
     })
 }
@@ -80,6 +90,8 @@ pub(super) struct Integrity {
     local: Md5Digest,
     pub(super) streamed: bool,
     pub(super) spill: Option<SpillConfig>,
+    pub(super) skip_placements: bool,
+    pub(super) artifacts: ArtifactMask,
 }
 
 impl Integrity {
@@ -94,6 +106,8 @@ impl Integrity {
         policy: Md5Digest,
         streamed: bool,
         spill: Option<SpillConfig>,
+        skip_placements: bool,
+        artifacts: ArtifactMask,
     ) -> Result<Self> {
         Ok(Self {
             module: g.evaluation.module.identity.clone(),
@@ -101,16 +115,17 @@ impl Integrity {
             local: Self::local(g)?,
             streamed,
             spill,
+            skip_placements,
+            artifacts,
         })
     }
     pub(super) fn check(
         &self,
-        record: &Recording,
+        g: &Generated,
         host: &dyn Host,
         cfg: &Config,
         opts: &GenerateOptions,
     ) -> std::result::Result<(), ReplayError> {
-        let g = &record.generated;
         if !Arc::ptr_eq(&self.module, &g.evaluation.module.identity)
             || (!self.streamed && g.gds.len() as u64 != g.gds_length)
             || self.policy

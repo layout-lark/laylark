@@ -23,10 +23,47 @@ impl fmt::Display for Num {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.repr() {
             Repr::Small(v) => write!(f, "{v}"),
+            Repr::SmallRatio(n, d) => small_ratio_text(*n, d.get(), f),
             Repr::Big(b) => write!(f, "{b}"),
             Repr::Ratio(r) => ratio_text(r.numerator(), r.denominator(), f),
         }
     }
+}
+
+fn small_ratio_text(p: i32, q: u32, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    let mut rest = q;
+    let twos = rest.trailing_zeros();
+    rest >>= twos;
+    let mut fives = 0u32;
+    while rest.is_multiple_of(5) {
+        rest /= 5;
+        fives += 1;
+    }
+    if rest != 1 {
+        return write!(f, "{p}/{q}");
+    }
+    // q = 2^twos * 5^fives <= u32::MAX, so k <= 31 and |p| * 10^k / q <= 2^31 * 5^31 < 10^31 < u128::MAX.
+    let k = twos.max(fives);
+    let scale = (1u128 << (k - twos)) * 5u128.pow(k - fives);
+    let mut scaled = u128::from(p.unsigned_abs()) * scale;
+    let k_usize = k as usize;
+    let mut buf = [b'0'; 40];
+    let mut pos = buf.len();
+    while scaled > 0 {
+        pos -= 1;
+        buf[pos] = b'0' + u8::try_from(scaled % 10).expect("digit");
+        scaled /= 10;
+    }
+    let start = pos.min(buf.len() - k_usize - 1);
+    let split = buf.len() - k_usize;
+    let whole = std::str::from_utf8(&buf[start..split]).expect("ascii");
+    let mut end = buf.len();
+    while end > split && buf[end - 1] == b'0' {
+        end -= 1;
+    }
+    let frac = std::str::from_utf8(&buf[split..end]).expect("ascii");
+    let sign = if p < 0 { "-" } else { "" };
+    write!(f, "{sign}{whole}.{frac}")
 }
 
 fn ratio_text(p: &IBig, q: &UBig, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -155,6 +192,7 @@ impl Num {
     /// The E.1 form: decimal numerator and denominator, and the canonical text.
     pub fn to_exact(&self) -> Exact {
         let (num, den) = match self.repr() {
+            Repr::SmallRatio(n, d) => (n.to_string(), d.get().to_string()),
             Repr::Ratio(r) => (r.numerator().to_string(), r.denominator().to_string()),
             _ => (self.to_string(), "1".to_string()),
         };
@@ -289,6 +327,20 @@ fn decimal(text: &str, max_bits: u64) -> Result<Num, NumError> {
     };
     if scale == 0 {
         return integer(digits, 10).ok_or(NumError::BadLiteral);
+    }
+    if power <= 38
+        && let Ok(m) = digits.parse::<u128>()
+        && let Some(pow10) = 10u128.checked_pow(u32::try_from(power).expect("<= 38"))
+    {
+        if scale > 0 {
+            if let Some(prod) = m.checked_mul(pow10)
+                && let Ok(v) = i128::try_from(prod)
+            {
+                return Ok(Num::from_i128(v));
+            }
+        } else {
+            return Ok(Num::from_ratio_u128(false, m, pow10));
+        }
     }
     let m = UBig::from_str_radix(digits, 10).map_err(|_| NumError::BadLiteral)?;
     let power = UBig::from(10u8).pow(usize::try_from(power).map_err(|_| NumError::TooLarge)?);

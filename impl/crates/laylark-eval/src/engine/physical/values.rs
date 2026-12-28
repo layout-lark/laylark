@@ -348,6 +348,9 @@ impl Engine<'_, '_> {
             }
         };
         self.run.objects[id].data = value;
+        // Materializing a lazy anchors/pins entry writes new child Ids back into an
+        // existing object; advance intern_epoch so ephemeral call truncation never reclaims them.
+        self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
         Ok(id)
     }
     fn interface(&mut self, owner: Id, cell: &l::FrozenCell, pins: bool) -> Result<Id> {
@@ -378,7 +381,7 @@ impl Engine<'_, '_> {
         }
         match d.as_ref() {
             Domain::Sel if assertions::selector(n).is_some() => {
-                self.alloc(Data::Builtin(format!("sel.{n}")))
+                self.alloc(Data::Builtin(Arc::from(format!("sel.{n}"))))
             }
             Domain::Derived(_) if matches!(n, "grow" | "shrink") => {
                 self.alloc(Data::Method(id, n.into()))
@@ -444,7 +447,7 @@ impl Engine<'_, '_> {
         d: Arc<Domain>,
         n: &str,
         a: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
     ) -> Result<Id> {
         if n == "bbox" {

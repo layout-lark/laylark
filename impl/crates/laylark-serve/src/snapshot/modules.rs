@@ -23,20 +23,11 @@ impl Snapshot {
         }
         // Check the exact logical pair before consulting any path. Two
         // grants can alias the same directory without sharing authority.
-        let inputs = self
-            .recording
-            .evidence
-            .fields()
-            .get("source_inputs")
-            .and_then(|v| v.get("sources"))
-            .and_then(|v| v.as_array())
-            .ok_or(500u16)?;
-        let index = inputs
+        let index = self
+            .meta
+            .sources
             .iter()
-            .position(|row| {
-                row.get("root").and_then(|v| v.as_str()) == Some(root)
-                    && row.get("file").and_then(|v| v.as_str()) == Some(file)
-            })
+            .position(|(r, f)| r == root && f == file)
             .ok_or(404u16)?;
         let path = self.sources.get(index).ok_or(500u16)?;
         let bytes = self.host().read(path).map_err(|_| 500u16)?.ok_or(404u16)?;
@@ -121,14 +112,7 @@ impl Snapshot {
         let active = if self.opts.single_cell.is_some() {
             Json::Null
         } else {
-            let target = self
-                .recording
-                .report
-                .fields()
-                .get("entry")
-                .and_then(|entry| entry.get("target"))
-                .and_then(|target| target.as_str())
-                .ok_or(500u16)?;
+            let target = self.meta.entry_target.as_deref().ok_or(500u16)?;
             Json::String(target.into())
         };
         let mut fields = std::collections::BTreeMap::from([
@@ -147,9 +131,14 @@ impl Snapshot {
             }
         }
         let bytes = self.recording.generated.gds_length;
-        if bytes > 16 << 20 {
+        if bytes > 16 << 20
+            || self.recording.is_sidecar_spilled()
+            || self.meta.gen_ids.len() >= 256
+        {
             fields.insert("has_inventory".into(), Json::Bool(true));
             fields.insert("gds_bytes".into(), Json::Number(bytes.to_string()));
+            fields.insert("deferred_artifacts".into(), Json::Bool(true));
+            fields.insert("meta".into(), self.meta.load_meta_json());
         }
         Json::Object(fields).encode().map_err(|_| 503u16)
     }

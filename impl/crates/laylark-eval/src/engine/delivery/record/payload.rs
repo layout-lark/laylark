@@ -35,15 +35,18 @@ pub(super) fn annotation(
     pack: &mut Pack,
     c: &l::FrozenCell,
     m: &Marks,
-    check: Option<&V>,
+    check: Option<&Object>,
     sources: &Sources,
     import: Option<&Loc>,
 ) -> Result<Hash> {
     let mut fields = if let Some(row) = check {
-        charge(&mut run.budget, row)?;
-        let mut fields = row.as_object().ok_or_else(corrupt)?.clone();
-        for name in ["gen_id", "source_loc", "placements", "external_source"] {
-            fields.remove(name);
+        let mut fields = Object::new();
+        for (k, v) in row {
+            if matches!(k.as_str(), "gen_id" | "source_loc" | "placements" | "external_source") {
+                continue;
+            }
+            charge(&mut run.budget, v)?;
+            fields.insert(k.clone(), v.clone());
         }
         fields
     } else {
@@ -67,7 +70,7 @@ pub(super) fn annotation(
     // Empty placements have no default physical run. The stack and position
     // refer to the same source tables as a nonempty placement.
     let mut empty = Vec::new();
-    for parent_evt in c.events() {
+    for parent_evt in c.event_runs().iter().filter_map(l::EventRun::as_full) {
         if let Some(span_idx) = parent_evt.virtual_span {
             let span = &c.virtual_flattens()[span_idx];
             if parent_evt.physical.is_empty() {
@@ -149,7 +152,7 @@ pub(super) fn annotation(
     // Nonphysical copies have no donor element ordinal, so retain their
     // logical source identities here without synthesizing kind-11 rows.
     let mut copies = vec![];
-    for parent_evt in c.events() {
+    for parent_evt in c.event_runs().iter().filter_map(l::EventRun::as_full) {
         if let Some(span_idx) = parent_evt.virtual_span {
             let span = &c.virtual_flattens()[span_idx];
             for sp in &span.specials {

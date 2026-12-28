@@ -4,12 +4,42 @@
 //! big integers when both operands are integers, then big rationals; the result is folded back
 //! to its smallest form.
 
+use std::num::NonZeroU32;
 use std::ops::{Add, Mul, Neg, Sub};
 
 use dashu_int::IBig;
 use dashu_int::ops::DivRem;
 
-use crate::{Num, NumError, Repr};
+use crate::{Num, NumError, Repr, gcd_u32, gcd_u64};
+
+#[inline]
+fn add_same_den(sum: i64, den: NonZeroU32) -> Num {
+    if sum == 0 {
+        return Num::ZERO;
+    }
+    let d = u64::from(den.get());
+    let abs = sum.unsigned_abs();
+    let g = gcd_u64(abs, d);
+    if g == 1
+        && let Ok(n) = i32::try_from(sum)
+    {
+        return Num(Repr::SmallRatio(n, den));
+    }
+    Num::from_reduced_u64(sum < 0, abs / g, d / g)
+}
+
+#[inline]
+fn mul_small_and_ratio(a: i64, bn: i32, bd: NonZeroU32) -> Num {
+    if a == 0 {
+        return Num::ZERO;
+    }
+    let ua = a.unsigned_abs();
+    let d = u64::from(bd.get());
+    let g = gcd_u64(ua, d);
+    let den = d / g;
+    let num = u128::from(ua / g) * u128::from(bn.unsigned_abs());
+    Num::from_reduced_u128((a < 0) ^ (bn < 0), num, u128::from(den))
+}
 
 impl Num {
     /// `-x`.
@@ -18,6 +48,10 @@ impl Num {
             Repr::Small(v) => {
                 v.checked_neg().map_or_else(|| Num::from_i128(-i128::from(*v)), Num::from)
             }
+            Repr::SmallRatio(n, d) => match n.checked_neg() {
+                Some(neg_n) => Num(Repr::SmallRatio(neg_n, *d)),
+                None => Num::from_reduced_u64(false, u64::from(n.unsigned_abs()), u64::from(d.get())),
+            },
             Repr::Big(b) => Num::from_ibig(-IBig::clone(b)),
             Repr::Ratio(_) => Num::from_rbig(-self.to_rbig()),
         }
@@ -34,6 +68,24 @@ impl Num {
             (Repr::Small(a), Repr::Small(b)) => a
                 .checked_add(*b)
                 .map_or_else(|| Num::from_i128(i128::from(*a) + i128::from(*b)), Num::from),
+            (Repr::SmallRatio(an, ad), Repr::SmallRatio(bn, bd)) => {
+                if ad == bd {
+                    add_same_den(i64::from(*an) + i64::from(*bn), *ad)
+                } else {
+                    let num =
+                        i128::from(*an) * i128::from(bd.get()) + i128::from(*bn) * i128::from(ad.get());
+                    let den = u64::from(ad.get()) * u64::from(bd.get());
+                    Num::from_ratio_i128(num, u128::from(den))
+                }
+            }
+            (Repr::Small(a), Repr::SmallRatio(bn, bd))
+            | (Repr::SmallRatio(bn, bd), Repr::Small(a)) => {
+                if *a == 0 {
+                    return Num(Repr::SmallRatio(*bn, *bd));
+                }
+                let num = i128::from(*a) * i128::from(bd.get()) + i128::from(*bn);
+                Num::from_reduced_i128_den(num, *bd)
+            }
             _ => match (self.to_ibig(), other.to_ibig()) {
                 (Some(a), Some(b)) => Num::from_ibig(a + b),
                 _ => Num::from_rbig(self.to_rbig() + other.to_rbig()),
@@ -47,6 +99,27 @@ impl Num {
             (Repr::Small(a), Repr::Small(b)) => a
                 .checked_sub(*b)
                 .map_or_else(|| Num::from_i128(i128::from(*a) - i128::from(*b)), Num::from),
+            (Repr::SmallRatio(an, ad), Repr::SmallRatio(bn, bd)) => {
+                if ad == bd {
+                    add_same_den(i64::from(*an) - i64::from(*bn), *ad)
+                } else {
+                    let num =
+                        i128::from(*an) * i128::from(bd.get()) - i128::from(*bn) * i128::from(ad.get());
+                    let den = u64::from(ad.get()) * u64::from(bd.get());
+                    Num::from_ratio_i128(num, u128::from(den))
+                }
+            }
+            (Repr::Small(a), Repr::SmallRatio(bn, bd)) => {
+                let num = i128::from(*a) * i128::from(bd.get()) - i128::from(*bn);
+                Num::from_reduced_i128_den(num, *bd)
+            }
+            (Repr::SmallRatio(an, ad), Repr::Small(b)) => {
+                if *b == 0 {
+                    return Num(Repr::SmallRatio(*an, *ad));
+                }
+                let num = i128::from(*an) - i128::from(*b) * i128::from(ad.get());
+                Num::from_reduced_i128_den(num, *ad)
+            }
             _ => match (self.to_ibig(), other.to_ibig()) {
                 (Some(a), Some(b)) => Num::from_ibig(a - b),
                 _ => Num::from_rbig(self.to_rbig() - other.to_rbig()),
@@ -60,6 +133,17 @@ impl Num {
             (Repr::Small(a), Repr::Small(b)) => a
                 .checked_mul(*b)
                 .map_or_else(|| Num::from_i128(i128::from(*a) * i128::from(*b)), Num::from),
+            (Repr::Small(a), Repr::SmallRatio(bn, bd))
+            | (Repr::SmallRatio(bn, bd), Repr::Small(a)) => mul_small_and_ratio(*a, *bn, *bd),
+            (Repr::SmallRatio(an, ad), Repr::SmallRatio(bn, bd)) => {
+                let ua = an.unsigned_abs();
+                let ub = bn.unsigned_abs();
+                let g1 = gcd_u32(ua, bd.get());
+                let g2 = gcd_u32(ub, ad.get());
+                let num = u64::from(ua / g1) * u64::from(ub / g2);
+                let den = u64::from(ad.get() / g2) * u64::from(bd.get() / g1);
+                Num::from_reduced_u64((an < &0) ^ (bn < &0), num, den)
+            }
             _ => match (self.to_ibig(), other.to_ibig()) {
                 (Some(a), Some(b)) => Num::from_ibig(a * b),
                 _ => Num::from_rbig(self.to_rbig() * other.to_rbig()),
@@ -72,13 +156,48 @@ impl Num {
         if other.is_zero() {
             return Err(NumError::DivisionByZero);
         }
-        if let (Repr::Small(a), Repr::Small(b)) = (self.repr(), other.repr())
-            && let Some(0) = a.checked_rem(*b)
-            && let Some(q) = a.checked_div(*b)
-        {
-            return Ok(Num::from(q));
+        match (self.repr(), other.repr()) {
+            (Repr::Small(a), Repr::Small(b)) => {
+                if *a == 0 {
+                    return Ok(Num::ZERO);
+                }
+                if let Some(0) = a.checked_rem(*b)
+                    && let Some(q) = a.checked_div(*b)
+                {
+                    return Ok(Num::from(q));
+                }
+                Ok(Num::from_ratio_u64((*a < 0) ^ (*b < 0), a.unsigned_abs(), b.unsigned_abs()))
+            }
+            (Repr::Small(a), Repr::SmallRatio(bn, bd)) => {
+                if *a == 0 {
+                    return Ok(Num::ZERO);
+                }
+                let ua = a.unsigned_abs();
+                let ub = u64::from(bn.unsigned_abs());
+                let g = gcd_u64(ua, ub);
+                let num = u128::from(ua / g) * u128::from(bd.get());
+                let den = ub / g;
+                Ok(Num::from_reduced_u128((*a < 0) ^ (*bn < 0), num, u128::from(den)))
+            }
+            (Repr::SmallRatio(an, ad), Repr::Small(b)) => {
+                let ua = u64::from(an.unsigned_abs());
+                let ub = b.unsigned_abs();
+                let g = gcd_u64(ua, ub);
+                let num = ua / g;
+                let den = u128::from(ad.get()) * u128::from(ub / g);
+                Ok(Num::from_reduced_u128((*an < 0) ^ (*b < 0), u128::from(num), den))
+            }
+            (Repr::SmallRatio(an, ad), Repr::SmallRatio(bn, bd)) => {
+                let ua = an.unsigned_abs();
+                let ub = bn.unsigned_abs();
+                let g1 = gcd_u32(ua, ub);
+                let g2 = gcd_u32(bd.get(), ad.get());
+                let num = u64::from(ua / g1) * u64::from(bd.get() / g2);
+                let den = u64::from(ad.get() / g2) * u64::from(ub / g1);
+                Ok(Num::from_reduced_u64((*an < 0) ^ (*bn < 0), num, den))
+            }
+            _ => Ok(Num::from_rbig(self.to_rbig() / other.to_rbig())),
         }
-        Ok(Num::from_rbig(self.to_rbig() / other.to_rbig()))
     }
 
     /// `x // y`: `floor(x / y)`, always an integer (2.2.5). Fails with
@@ -87,8 +206,8 @@ impl Num {
         if other.is_zero() {
             return Err(NumError::DivisionByZero);
         }
-        match (self.repr(), other.repr()) {
-            (Repr::Small(a), Repr::Small(b)) => match (a.checked_div(*b), a.checked_rem(*b)) {
+        if let (Repr::Small(a), Repr::Small(b)) = (self.repr(), other.repr()) {
+            return match (a.checked_div(*b), a.checked_rem(*b)) {
                 (Some(q), Some(r)) => {
                     // Truncated toward zero; step down when the signs differ and it was inexact.
                     let down = r != 0 && ((r < 0) != (*b < 0));
@@ -96,16 +215,25 @@ impl Num {
                 }
                 // i64::MIN // -1
                 _ => Ok(Num::from_i128(-i128::from(*a))),
-            },
-            _ => match (self.to_ibig(), other.to_ibig()) {
-                (Some(a), Some(b)) => {
-                    let negative_divisor = b < IBig::ZERO;
-                    let (q, r) = a.div_rem(b);
-                    let down = r != IBig::ZERO && ((r < IBig::ZERO) != negative_divisor);
-                    Ok(Num::from_ibig(if down { q - IBig::ONE } else { q }))
-                }
-                _ => Ok(Num::from_ibig((self.to_rbig() / other.to_rbig()).floor())),
-            },
+            };
+        }
+        if let (Some((an, ad)), Some((bn, bd))) = (self.small_parts(), other.small_parts()) {
+            let mut num = i128::from(an) * i128::from(bd);
+            let mut den = i128::from(bn) * i128::from(ad);
+            if den < 0 {
+                num = -num;
+                den = -den;
+            }
+            return Ok(Num::from_i128(num.div_euclid(den)));
+        }
+        match (self.to_ibig(), other.to_ibig()) {
+            (Some(a), Some(b)) => {
+                let negative_divisor = b < IBig::ZERO;
+                let (q, r) = a.div_rem(b);
+                let down = r != IBig::ZERO && ((r < IBig::ZERO) != negative_divisor);
+                Ok(Num::from_ibig(if down { q - IBig::ONE } else { q }))
+            }
+            _ => Ok(Num::from_ibig((self.to_rbig() / other.to_rbig()).floor())),
         }
     }
 
@@ -157,9 +285,18 @@ impl Num {
                 Some(p) => Num::from(p),
                 None => Num::from_ibig(IBig::from(*v).pow(n_usize)),
             },
+            (Repr::SmallRatio(num, den), Ok(0)) => {
+                let _ = (num, den);
+                Num::ONE
+            }
+            (Repr::SmallRatio(num, den), Ok(n32)) => match (num.checked_pow(n32), den.get().checked_pow(n32)) {
+                (Some(pn), Some(pd)) => Num(Repr::SmallRatio(pn, NonZeroU32::new(pd).expect("den >= 2"))),
+                _ => Num::from_rbig(self.to_rbig().pow(n_usize)),
+            },
             (Repr::Small(_) | Repr::Big(_), _) => {
                 Num::from_ibig(self.to_ibig().unwrap_or_default().pow(n_usize))
             }
+            (Repr::SmallRatio(..), _) => Num::from_rbig(self.to_rbig().pow(n_usize)),
             (Repr::Ratio(r), _) => Num::from_rbig(r.pow(n_usize)),
         };
         if magnitude.bit_size() > max_bits {

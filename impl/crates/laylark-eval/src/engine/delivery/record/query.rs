@@ -111,7 +111,7 @@ impl Engine<'_, '_> {
         frame.slots.end = q.bindings.len();
         Ok(())
     }
-    pub(in crate::engine) fn capture_place(&mut self, id: Id, kw: &[(String, Id)]) -> Result<()> {
+    pub(in crate::engine) fn capture_place(&mut self, id: Id, kw: &[Kw<'_>]) -> Result<()> {
         let Some(active) = self.run.job.active.last().filter(|a| a.marks.capture) else {
             return Ok(());
         };
@@ -127,7 +127,7 @@ impl Engine<'_, '_> {
         let mut args = Vec::new();
         args.try_reserve_exact(n).map_err(|_| limit("memory"))?;
         args.push(("obj".into(), id));
-        args.extend_from_slice(kw);
+        args.extend(kw.iter().map(|(k, v)| (k.as_ref().to_owned(), *v)));
         let start = self.run.budget.usage.steps;
         let arguments = payload::frozen(self.run, &args, None, None)?;
         let mut loops = Vec::new();

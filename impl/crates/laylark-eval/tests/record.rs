@@ -1271,3 +1271,602 @@ def main():
     assert!(streamed.generated.gds.is_empty());
     replay(&host, &cfg, &Default::default(), &streamed).unwrap();
 }
+
+#[test]
+fn record_spilled_with_options_skip_placements_replays_and_respects_cache() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let path = VPath::new(root, "main.lyk").unwrap();
+    let cfg = Config::new(path.clone());
+    host.insert_file(&path, SOURCE).unwrap();
+
+    let spill = laylark_eval::SpillConfig { memory_threshold_bytes: 1, ..Default::default() };
+
+    let mut sink = std::io::sink();
+    let rec = laylark_eval::record_spilled_with_options(
+        &host,
+        &cfg,
+        &GenerateOptions { cache: false, ..Default::default() },
+        spill,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::ALL,
+            skip_placements: true,
+        },
+        Some(&mut sink),
+    )
+    .unwrap();
+    assert!(rec.generated.placements.is_empty(), "skip_placements should omit Generated::placements");
+    assert!(rec.generated.cache_hits >= 2, "delivery.cache=true should override options.cache");
+
+    // replay() must inherit skip_placements from Integrity and pass verify().
+    let replayed = replay(&host, &cfg, &Default::default(), &rec).unwrap();
+    assert!(replayed.generated.placements.is_empty());
+    assert_eq!(replayed.generated.gds_md5, rec.generated.gds_md5);
+
+    // replay_interval() must also inherit skip_placements and pass verify().
+    assert!(rec.sidecar_store().is_some(), "expected spilled sidecar store");
+    let bytes = rec.read_sidecar_all().unwrap();
+    let slice = bytes.as_slice();
+    let limit = slice.len() as u64;
+    let sidecar = Sidecar::open(&slice, limit).unwrap();
+    let index = sidecar.content_index(limit).unwrap().unwrap();
+    let stored = sidecar.load_graph(limit).unwrap();
+    let ids = stored.identities(limit).unwrap().unwrap();
+    let root_row = ids.rows[&ExportId::Generation(0)];
+    let expected = laylark_record::prov::RerunIdentity {
+        segment: stored.graph().node(root_row.node).unwrap().segment.unwrap(),
+        default_provenance: laylark_record::Hash::of(
+            &sidecar.block_bytes(index.provenance[&root_row.node] as usize, limit).unwrap(),
+        ),
+    };
+    let complete = laylark_eval::replay_interval(
+        &host,
+        &cfg,
+        &Default::default(),
+        &rec,
+        laylark_eval::TraceRequest {
+            node: root_row.node,
+            cold: root_row.cold.unwrap(),
+            elements: 0..1,
+            expected,
+        },
+    )
+    .unwrap();
+    assert!(complete.entry(0).is_some());
+}
+
+#[test]
+fn record_spilled_light_and_config_light_parity_and_replay() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let helper_path = VPath::new(root, "helper.lyk").unwrap();
+    let main_path = VPath::new(root, "main.lyk").unwrap();
+    host.insert_file(
+        &helper_path,
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    connectivity = connectivity(conductors=[M1])
+@cell(name="leaf", tech=T)
+def leaf():
+    place(box((0, 0), (1, 1)), layer=M1)
+"#,
+    )
+    .unwrap();
+    host.insert_file(
+        &main_path,
+        r#"from __future__ import laylark_0_2
+load("./helper.lyk", "M1", "T", "leaf")
+@cell(name="top", tech=T)
+def top():
+    for i in range(4):
+        place(leaf(), x=i * 2, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#,
+    )
+    .unwrap();
+
+    // Build matching typed Config & E.5 eval-config.json (both using root "workspace").
+    let mut cfg = Config::default();
+    cfg.roots.insert("workspace".into(), laylark_eval::MountedRoot::new(VPath::root_dir(root)));
+    cfg.entry_root = "workspace".into();
+    cfg.entry_file = "main.lyk".into();
+    let opts = GenerateOptions { cache: true, ..Default::default() };
+    let spill = laylark_eval::SpillConfig { memory_threshold_bytes: 1, ..Default::default() };
+
+    let mut full_gds = Vec::new();
+    let full =
+        laylark_eval::record_spilled_to(&host, &cfg, &opts, spill.clone(), &mut full_gds).unwrap();
+
+    // Extract expected metadata from full Recording's JSON documents.
+    let expected_sources: Vec<(String, String)> = full.evidence.fields()["source_inputs"]
+        .get("sources")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s.get("root").unwrap().as_str().unwrap().to_owned(),
+                s.get("file").unwrap().as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected_gen_ids: Vec<u64> = full.evidence.fields()["generations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g.get("gen_id").unwrap().as_str().unwrap().strip_prefix("gen:").unwrap().parse().unwrap())
+        .collect();
+    let expected_logical_roots: Vec<String> = full.manifest.fields()["logical_roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r.get("logical_root_id").unwrap().as_str().unwrap().to_owned())
+        .collect();
+    let expected_entry_target = full.report.fields()["entry"]
+        .get("target")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    let expected_has_connectivity =
+        full.evidence.fields().get("connectivity_md5").and_then(|v| v.as_str()).is_some();
+    assert!(expected_has_connectivity);
+    assert_eq!(expected_sources, vec![("workspace".into(), "main.lyk".into()), ("workspace".into(), "helper.lyk".into())]);
+    assert_eq!(expected_entry_target.as_deref(), Some("main"));
+
+    let light_delivery = laylark_eval::DeliveryOptions {
+        cache: true,
+        artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+        skip_placements: true,
+    };
+
+    // 1. Typed record_spilled_light with GDS_ONLY.
+    let mut light_gds = Vec::new();
+    let light = laylark_eval::record_spilled_light(
+        &host,
+        &cfg,
+        &GenerateOptions { cache: false, ..Default::default() },
+        spill.clone(),
+        light_delivery,
+        Some(&mut light_gds),
+    )
+    .unwrap();
+    assert!(light.manifest.is_none());
+    assert!(light.evidence.is_none());
+    assert!(light.report.is_none());
+    assert!(light.generated.placements.is_empty());
+    assert_eq!(light_gds, full_gds);
+    assert_eq!(light.generated.gds_md5, full.generated.gds_md5);
+    assert_eq!(light.sidecar_len(), full.sidecar_len());
+    assert_eq!(light.sidecar_hash().unwrap(), full.sidecar_hash().unwrap());
+    assert_eq!(light.read_sidecar_all().unwrap(), full.read_sidecar_all().unwrap());
+    assert_eq!(light.meta.sources, expected_sources);
+    assert_eq!(light.meta.gen_ids, expected_gen_ids);
+    assert_eq!(light.meta.logical_roots, expected_logical_roots);
+    assert_eq!(light.meta.entry_target, expected_entry_target);
+    assert_eq!(light.meta.has_connectivity, expected_has_connectivity);
+
+    // 2. Single-pass E.5 record_config_spilled_light with GDS_ONLY.
+    let cfg_json = br#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"workspace":{"path":"."}},"entry_root":"workspace","entry_file":"main.lyk"}"#;
+    let resolve = |_: &str| Some(VPath::root_dir(root));
+    let mut cfg_light_gds = Vec::new();
+    let cfg_light = laylark_eval::record_config_spilled_light(
+        &host,
+        cfg_json,
+        &resolve,
+        spill.clone(),
+        light_delivery,
+        Some(&mut cfg_light_gds),
+    )
+    .unwrap();
+    assert!(cfg_light.manifest.is_none());
+    assert!(cfg_light.evidence.is_none());
+    assert!(cfg_light.report.is_none());
+    assert_eq!(cfg_light_gds, full_gds);
+    assert_eq!(cfg_light.generated.gds_md5, full.generated.gds_md5);
+    assert_eq!(cfg_light.sidecar_hash().unwrap(), full.sidecar_hash().unwrap());
+    assert!(cfg_light.sidecar_eq(&light).unwrap());
+    assert_eq!(cfg_light.meta, light.meta);
+
+    // 3. replay_light and replay_interval_light succeed against LightRecording.
+    let replayed = laylark_eval::replay_light(&host, &cfg, &opts, &cfg_light).unwrap();
+    assert!(replayed.manifest.is_none());
+    assert!(replayed.evidence.is_none());
+    assert!(replayed.report.is_none());
+    assert_eq!(replayed.meta, cfg_light.meta);
+    assert!(replayed.sidecar_eq(&cfg_light).unwrap());
+
+    let src = cfg_light.sidecar_source();
+    let limit = cfg_light.sidecar_len();
+    let sidecar = Sidecar::open(&src, limit).unwrap();
+    let index = sidecar.content_index(limit).unwrap().unwrap();
+    let stored = sidecar.load_graph(limit).unwrap();
+    let ids = stored.identities(limit).unwrap().unwrap();
+    let root_row = ids.rows[&ExportId::Generation(0)];
+    let expected = laylark_record::prov::RerunIdentity {
+        segment: stored.graph().node(root_row.node).unwrap().segment.unwrap(),
+        default_provenance: laylark_record::Hash::of(
+            &sidecar.block_bytes(index.provenance[&root_row.node] as usize, limit).unwrap(),
+        ),
+    };
+    let complete = laylark_eval::replay_interval_light(
+        &host,
+        &cfg,
+        &opts,
+        &cfg_light,
+        laylark_eval::TraceRequest {
+            node: root_row.node,
+            cold: root_row.cold.unwrap(),
+            elements: 0..1,
+            expected,
+        },
+    )
+    .unwrap();
+    assert!(complete.entry(0).is_some());
+
+    // 4. ArtifactMask::ALL through record_config_spilled_light populates all docs too.
+    let full_via_light = laylark_eval::record_config_spilled_light(
+        &host,
+        cfg_json,
+        &resolve,
+        spill,
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::ALL,
+            skip_placements: false,
+        },
+        None,
+    )
+    .unwrap();
+    assert!(full_via_light.manifest.is_some());
+    assert!(full_via_light.evidence.is_some());
+    assert!(full_via_light.report.is_some());
+    assert_eq!(full_via_light.meta, cfg_light.meta);
+    assert_eq!(full_via_light.generated.gds, full_gds);
+
+    // 5. Source mutation triggers ReplayError::Mismatch on replay_light.
+    host.insert_file(
+        &main_path,
+        r#"from __future__ import laylark_0_2
+load("./helper.lyk", "M1", "T", "leaf")
+@cell(name="top", tech=T)
+def top():
+    place(leaf(), x=0, y=0)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        laylark_eval::replay_light(&host, &cfg, &opts, &cfg_light),
+        Err(ReplayError::Mismatch)
+    ));
+}
+
+#[test]
+fn record_config_spilled_light_netlist_map_and_no_connectivity() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let main_path = VPath::new(root, "main.lyk").unwrap();
+    let nl_path = VPath::new(root, "top.sp").unwrap();
+    host.insert_file(&nl_path, ".subckt TOP A B\nR1 A B 1k\n.ends\n").unwrap();
+    host.insert_file(
+        &main_path,
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="TOP", tech=T)
+def top():
+    place(box((0, 0), (1, 1)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"nl": "missing.sp"})
+def main():
+    nl = netlist("nl")
+    place(top(), subckt=nl.subckts["TOP"])
+"#,
+    )
+    .unwrap();
+
+    let cfg_json = br#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"workspace":{"path":"."}},"entry_root":"workspace","entry_file":"main.lyk","netlist_map":{"nl":{"path":"top.sp","format":"spice"}}}"#;
+    let resolve = |_: &str| Some(VPath::root_dir(root));
+    let spill = laylark_eval::SpillConfig::default();
+    let delivery = laylark_eval::DeliveryOptions {
+        cache: true,
+        artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+        skip_placements: true,
+    };
+
+    let mut light_gds = Vec::new();
+    let light = laylark_eval::record_config_spilled_light(
+        &host,
+        cfg_json,
+        &resolve,
+        spill.clone(),
+        delivery,
+        Some(&mut light_gds),
+    )
+    .unwrap();
+    assert!(light.manifest.is_none());
+    assert!(light.evidence.is_none());
+    assert!(light.report.is_none());
+    assert!(!light.meta.has_connectivity);
+    assert_eq!(light.meta.entry_target.as_deref(), Some("main"));
+    assert_eq!(light.meta.sources, vec![("workspace".into(), "main.lyk".into())]);
+    assert_eq!(light.meta.gen_ids, vec![0]);
+    assert_eq!(light.meta.logical_roots, vec!["root:0".to_owned()]);
+
+    // Matching typed Config with netlist_map must produce identical Sidecar and pass replay_light.
+    let mut cfg = Config::default();
+    cfg.roots.insert("workspace".into(), laylark_eval::MountedRoot::new(VPath::root_dir(root)));
+    cfg.entry_root = "workspace".into();
+    cfg.entry_file = "main.lyk".into();
+    cfg.netlist_map.insert(
+        "nl".into(),
+        laylark_eval::NetlistOverride {
+            path: "top.sp".into(),
+            format: Some("spice".into()),
+            md5: None,
+            section: None,
+            roots: None,
+        },
+    );
+    let opts = GenerateOptions { cache: true, ..Default::default() };
+    let mut full_gds = Vec::new();
+    let full = laylark_eval::record_spilled_to(&host, &cfg, &opts, spill, &mut full_gds).unwrap();
+    assert_eq!(light_gds, full_gds);
+    assert_eq!(light.sidecar_hash().unwrap(), full.sidecar_hash().unwrap());
+    laylark_eval::replay_light(&host, &cfg, &opts, &light).unwrap();
+
+    // Deferred step-6 invalid netlist_map still produces E14-1.
+    let bad_json = br#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"workspace":{"path":"."}},"entry_root":"workspace","entry_file":"main.lyk","netlist_map":{"nl":{"path":"top.sp","format":"bogus"}}}"#;
+    let err = laylark_eval::record_config_spilled_light(
+        &host,
+        bad_json,
+        &resolve,
+        laylark_eval::SpillConfig::default(),
+        delivery,
+        None,
+    )
+    .unwrap_err();
+    assert!(matches!(err, EvalError::Diagnostic(d) if d.code.as_str() == "E14-1"));
+}
+
+#[test]
+fn ephemeral_place_does_not_truncate_lazy_anchor_resolution() {
+    let src = r#"from __future__ import laylark_0_2
+A = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="leaf", tech=T)
+def leaf():
+    place(box((0, 0), (1, 1)), layer=A)
+    anchor("p", (3, 4))
+@cell(name="top", tech=T)
+def top():
+    b = box((0, 0), (1, 1))
+    a = leaf().anchors
+    place(b, layer=A, net="%s" % a)
+    padding = (1000, 2000)
+    place(b, layer=A, x=a["p"][0], y=a["p"][1])
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#;
+    let expected_src = src.replace("x=a[\"p\"][0], y=a[\"p\"][1]", "x=3, y=4");
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let main_path = VPath::new(root, "main.lyk").unwrap();
+    let ref_path = VPath::new(root, "ref.lyk").unwrap();
+    host.insert_file(&main_path, src).unwrap();
+    host.insert_file(&ref_path, expected_src).unwrap();
+
+    let cfg = Config::new(main_path);
+    let opts = GenerateOptions { cache: true, ..Default::default() };
+    let expected = laylark_eval::generate(&host, &Config::new(ref_path), &opts).unwrap();
+    let generated = laylark_eval::generate(&host, &cfg, &opts).unwrap();
+    let rec = record(&host, &cfg, &opts).unwrap();
+    let mut light_gds = Vec::new();
+    let light = laylark_eval::record_spilled_light(
+        &host,
+        &cfg,
+        &opts,
+        laylark_eval::SpillConfig::default(),
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        Some(&mut light_gds),
+    )
+    .unwrap();
+
+    assert_eq!(generated.gds, expected.gds, "lazy anchor point must not be corrupted by truncation");
+    assert_eq!(rec.generated.gds, expected.gds);
+    assert_eq!(light_gds, expected.gds);
+    assert_eq!(generated.gds_md5, expected.gds_md5);
+    assert_eq!(rec.generated.gds_md5, expected.gds_md5);
+    assert_eq!(light.generated.gds_md5, expected.gds_md5);
+}
+
+#[test]
+fn literal_cache_does_not_inject_spurious_ref_aliases() {
+    let src = r#"from __future__ import laylark_0_2
+A = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="C_{arg_hash()}", tech=T)
+def C(xs):
+    place(box((0, 0), (1, 1)), layer=A)
+@cell(name="top", tech=T)
+def top():
+    place(C(["X" for i in (0, 1)]), x=0)
+    place(C([1000 for i in (0, 1)]), x=10)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#;
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let path = VPath::new(root, "alias.lyk").unwrap();
+    host.insert_file(&path, src).unwrap();
+    let cfg = Config::new(path);
+    let cold = record(&host, &cfg, &GenerateOptions { cache: false, ..Default::default() }).unwrap();
+    let warm = record(&host, &cfg, &GenerateOptions { cache: true, ..Default::default() }).unwrap();
+    assert_eq!(cold.sidecar, warm.sidecar);
+
+    let bytes = cold.sidecar.as_slice();
+    let limit = bytes.len() as u64;
+    let sidecar = Sidecar::open(&bytes, limit).unwrap();
+    let index = sidecar.content_index(limit).unwrap().unwrap();
+    let stored = sidecar.load_graph(limit).unwrap();
+    let graph = stored.graph();
+    let ids = stored.identities(limit).unwrap().unwrap();
+    let mut checked = 0usize;
+    for row in ids.rows.values() {
+        let node = graph.node(row.node).unwrap();
+        if !node.name.starts_with(b"C_") {
+            continue;
+        }
+        let raw = match &node.arguments {
+            laylark_record::graph::Arguments::Inline(bytes) => bytes.clone(),
+            laylark_record::graph::Arguments::External { hash, .. } => {
+                index.packed_bytes(&sidecar, *hash, limit).unwrap()
+            }
+        };
+        let payload = std::str::from_utf8(&raw).unwrap();
+        assert!(
+            !payload.contains("\"ref\""),
+            "literal evaluation must not emit spurious ref aliases: {payload}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 2, "expected both C(...) argument payloads to be inspected");
+}
+
+#[test]
+fn light_replay_detects_single_cell_netlist_binding_and_lenient_changes() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let cell_path = VPath::new(root, "unit.lyk").unwrap();
+    let nl_path = VPath::new(root, "sch.sp").unwrap();
+    host.insert_file(&nl_path, ".subckt sub1 A\n.ends\n.subckt sub2 A\n.ends\n").unwrap();
+    host.insert_file(
+        &cell_path,
+        r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="UNIT", tech=T)
+def unit():
+    place(box((0, 0), (1, 1)), layer=M1)
+"#,
+    )
+    .unwrap();
+
+    let mut cfg = Config::default();
+    cfg.roots.insert("workspace".into(), laylark_eval::MountedRoot::new(VPath::root_dir(root)));
+
+    let make_opts = |subckt: &str, lenient: bool| GenerateOptions {
+        cache: true,
+        lenient,
+        single_cell: Some(laylark_eval::SingleCell {
+            root: "workspace".into(),
+            file: "unit.lyk".into(),
+            cell: "unit".into(),
+            tech: laylark_eval::Tech {
+                root: "workspace".into(),
+                file: "unit.lyk".into(),
+                class: "T".into(),
+            },
+            netlist_binding: Some(laylark_eval::NetlistBinding {
+                netlist: "sch".into(),
+                subckt: subckt.into(),
+                netmap: None,
+                devmap: None,
+            }),
+            name: None,
+            dbu: laylark_num::Num::ratio(1, 1000).unwrap(),
+            grid: laylark_num::Num::ratio(1, 1000).unwrap(),
+            libname: None,
+            units: None,
+            gds_header: None,
+            netlists: Some(laylark_eval::ArgumentValue::Dict(vec![(
+                laylark_eval::ArgumentValue::String("sch".into()),
+                laylark_eval::ArgumentValue::String("sch.sp".into()),
+            )])),
+            args: vec![],
+            kwargs: vec![],
+        }),
+        ..Default::default()
+    };
+
+    let opts_sub1 = make_opts("sub1", false);
+    let mut gds = Vec::new();
+    let light = laylark_eval::record_spilled_light(
+        &host,
+        &cfg,
+        &opts_sub1,
+        laylark_eval::SpillConfig::default(),
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        Some(&mut gds),
+    )
+    .unwrap();
+    assert!(light.manifest.is_none() && light.evidence.is_none() && light.report.is_none());
+
+    // Identical options replay cleanly.
+    laylark_eval::replay_light(&host, &cfg, &opts_sub1, &light).unwrap();
+
+    // Prepare a valid TraceRequest for replay_interval_light.
+    let src = light.sidecar_source();
+    let limit = light.sidecar_len();
+    let sidecar = Sidecar::open(&src, limit).unwrap();
+    let index = sidecar.content_index(limit).unwrap().unwrap();
+    let stored = sidecar.load_graph(limit).unwrap();
+    let ids = stored.identities(limit).unwrap().unwrap();
+    let root_row = ids.rows[&ExportId::Generation(0)];
+    let expected = laylark_record::prov::RerunIdentity {
+        segment: stored.graph().node(root_row.node).unwrap().segment.unwrap(),
+        default_provenance: laylark_record::Hash::of(
+            &sidecar.block_bytes(index.provenance[&root_row.node] as usize, limit).unwrap(),
+        ),
+    };
+    let req = || laylark_eval::TraceRequest {
+        node: root_row.node,
+        cold: root_row.cold.unwrap(),
+        elements: 0..1,
+        expected,
+    };
+    laylark_eval::replay_interval_light(&host, &cfg, &opts_sub1, &light, req()).unwrap();
+
+    // Changing sub1 -> sub2 must be rejected even under GDS_ONLY.
+    let opts_sub2 = make_opts("sub2", false);
+    assert!(matches!(
+        laylark_eval::replay_light(&host, &cfg, &opts_sub2, &light),
+        Err(ReplayError::Mismatch)
+    ));
+    assert!(matches!(
+        laylark_eval::replay_interval_light(&host, &cfg, &opts_sub2, &light, req()),
+        Err(ReplayError::Mismatch)
+    ));
+
+    // Changing lenient mode must also be rejected.
+    let opts_lenient = make_opts("sub1", true);
+    assert!(matches!(
+        laylark_eval::replay_light(&host, &cfg, &opts_lenient, &light),
+        Err(ReplayError::Mismatch)
+    ));
+}

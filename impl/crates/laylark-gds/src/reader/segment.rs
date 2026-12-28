@@ -3,7 +3,9 @@ use std::cell::Cell;
 use laylark_record::{Hash, Segment, SegmentBuilder, blob::BlobStore};
 
 use super::{Event, Input, ReadLimits, Reader, Scope};
-use crate::{ByteRange, GdsError, Result, error::invalid, record::RecordKind};
+use crate::{
+    ByteRange, CompatWarnings, GdsError, ReadPolicy, Result, error::invalid, record::RecordKind,
+};
 
 /// One structure's elements and the absolute GDS ranges of its pages, in directory order.
 pub struct ImportedSegment {
@@ -21,9 +23,23 @@ pub fn read_segment(
     range: ByteRange,
     limits: ReadLimits,
     blobs: &dyn BlobStore,
-    mut save_page: impl FnMut(Hash, &[u8]) -> laylark_record::Result<()>,
+    save_page: impl FnMut(Hash, &[u8]) -> laylark_record::Result<()>,
 ) -> Result<ImportedSegment> {
-    let mut reader = Reader::new(input, Scope::Structure(range), limits);
+    read_segment_with_policy(input, range, limits, ReadPolicy::Strict, blobs, save_page)
+        .map(|(segment, _)| segment)
+}
+
+/// Validate one complete structure range under `policy`, returning the segment and compatibility
+/// warning counts.
+pub fn read_segment_with_policy(
+    input: Input<'_>,
+    range: ByteRange,
+    limits: ReadLimits,
+    policy: ReadPolicy,
+    blobs: &dyn BlobStore,
+    mut save_page: impl FnMut(Hash, &[u8]) -> laylark_record::Result<()>,
+) -> Result<(ImportedSegment, CompatWarnings)> {
+    let mut reader = Reader::new_with_policy(input, Scope::Structure(range), limits, policy);
     let sealed_page = Cell::new(false);
     let mut builder = SegmentBuilder::new(|hash, bytes: &[u8]| {
         save_page(hash, bytes)?;
@@ -69,5 +85,6 @@ pub fn read_segment(
     if page_ranges.len() != segment.directory().len() {
         return Err(invalid(page_end, "GDS page ranges do not match the segment directory"));
     }
-    Ok(ImportedSegment { structure_offset: range.start, segment, page_ranges })
+    let warnings = reader.warnings();
+    Ok((ImportedSegment { structure_offset: range.start, segment, page_ranges }, warnings))
 }

@@ -11,6 +11,7 @@ impl Num {
     /// The largest integer not above `x`: `floor(x)`.
     pub fn floor(&self) -> Num {
         match self.repr() {
+            Repr::SmallRatio(n, d) => Num::from(i64::from(*n).div_euclid(i64::from(d.get()))),
             Repr::Ratio(r) => Num::from_ibig(r.floor()),
             _ => self.clone(),
         }
@@ -19,6 +20,8 @@ impl Num {
     /// The smallest integer not below `x`: `ceil(x)`.
     pub fn ceil(&self) -> Num {
         match self.repr() {
+            // Reduced with d >= 2, so never an integer: ceil(x) == floor(x) + 1.
+            Repr::SmallRatio(n, d) => Num::from(i64::from(*n).div_euclid(i64::from(d.get())) + 1),
             Repr::Ratio(r) => Num::from_ibig(r.ceil()),
             _ => self.clone(),
         }
@@ -32,6 +35,10 @@ impl Num {
     /// `round(x)`: `floor(x + 1/2)`, so a half rounds up (`round(-0.5) == 0`).
     pub fn round_half_up(&self) -> Num {
         match self.repr() {
+            Repr::SmallRatio(n, d) => {
+                let d64 = i64::from(d.get());
+                Num::from((2 * i64::from(*n) + d64).div_euclid(2 * d64))
+            }
             Repr::Ratio(r) => Num::from_ibig((RBig::clone(r) + half()).floor()),
             _ => self.clone(),
         }
@@ -46,6 +53,13 @@ impl Num {
     /// `ceil(x, grid)`: the smallest multiple of `grid` not below `x`.
     pub fn ceil_to(&self, grid: &Num) -> Result<Num, NumError> {
         check_grid(grid)?;
+        if let (Some((an, ad)), Some((gn, gd))) = (self.small_parts(), grid.small_parts()) {
+            // ceil(x / grid) = -floor(-x / grid). Here gn > 0, ad > 0, gd > 0.
+            let num = -(i128::from(an) * i128::from(gd));
+            let den = i128::from(gn) * i128::from(ad);
+            let k = -num.div_euclid(den);
+            return Ok(Num::from_i128(k).mul(grid));
+        }
         Ok(self.neg().floor_div(grid)?.neg().mul(grid))
     }
 
@@ -57,6 +71,14 @@ impl Num {
     /// `round(x, grid)`: `floor(x / grid + 1/2) * grid`.
     pub fn round_to(&self, grid: &Num) -> Result<Num, NumError> {
         check_grid(grid)?;
+        if let (Some((an, ad)), Some((gn, gd))) = (self.small_parts(), grid.small_parts()) {
+            // floor((an * gd) / (ad * gn) + 1/2) = floor((2 * an * gd + ad * gn) / (2 * ad * gn))
+            let ad_gn = i128::from(ad) * i128::from(gn);
+            let num = 2 * i128::from(an) * i128::from(gd) + ad_gn;
+            let den = 2 * ad_gn;
+            let k = num.div_euclid(den);
+            return Ok(Num::from_i128(k).mul(grid));
+        }
         Ok(self.div(grid)?.round_half_up().mul(grid))
     }
 

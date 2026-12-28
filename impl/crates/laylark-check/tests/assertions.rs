@@ -894,8 +894,11 @@ fn cache_cannot_launder_another_invocations_budget() {
 
 #[test]
 fn ring_sources_charge_peak_before_deduplication() {
-    // Eight retained device operands plus the ring need 16,640 bytes.
-    check_ring_peak(3, &[15_488, 16_639], 16_640);
+    // Eight retained device operands plus the ring (9 * 576 = 5,184 bytes)
+    // held live during nested orthogonal rect_sweep geometry (4,736 bytes)
+    // need 9,920 bytes; four device operands (depth 2) peak 4 * 576 bytes lower.
+    check_ring_peak(2, &[7_615], 7_616);
+    check_ring_peak(3, &[8_768, 9_919], 9_920);
     check_ring_peak(10, &[16_384], 1 << 20);
 }
 

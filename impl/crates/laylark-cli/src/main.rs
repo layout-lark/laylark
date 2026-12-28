@@ -2,6 +2,10 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(all(target_os = "linux", not(target_arch = "wasm32")))]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod cell;
 #[cfg(not(target_arch = "wasm32"))]

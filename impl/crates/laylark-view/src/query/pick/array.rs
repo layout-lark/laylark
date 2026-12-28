@@ -2,13 +2,13 @@
 //! Bisect the index rectangle against an exact origin window, including
 //! skew, negative and coincident pitches. Only surviving instances are visited.
 use super::*;
-use laylark_gds::real8::Real8;
+use laylark_gds::{ReadPolicy, real8::Real8};
 use laylark_record::Transform;
 
 fn real(bits: Option<[u8; 8]>, fallback: Num) -> Result<Num> {
     match bits {
         None => Ok(fallback),
-        Some(bits) => Real8::from_bytes(bits)
+        Some(bits) => Real8::from_bytes_with_policy(bits, ReadPolicy::TapeoutCompat)
             .and_then(|v| v.to_num())
             .map_err(|_| Error::Protocol("invalid REAL8")),
     }

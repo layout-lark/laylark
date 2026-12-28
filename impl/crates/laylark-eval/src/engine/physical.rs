@@ -29,7 +29,7 @@ fn missing() -> EvalError {
 fn device_error() -> EvalError {
     error(codes::E13_3, "invalid device declaration")
 }
-fn get(kw: &[(String, Id)], name: &str) -> Option<Id> {
+fn get(kw: &[Kw<'_>], name: &str) -> Option<Id> {
     kw.iter().find(|x| x.0 == name).map(|x| x.1)
 }
 fn builder(job: &mut domain::Job) -> Result<&mut l::CellBuilder> {
@@ -40,8 +40,19 @@ impl Engine<'_, '_> {
         &mut self,
         n: &str,
         a: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
+    ) -> Result<Id> {
+        self.layout_call_mode(n, a, kw, span, false)
+    }
+
+    pub(super) fn layout_call_mode(
+        &mut self,
+        n: &str,
+        a: &[Id],
+        kw: &[Kw<'_>],
+        span: Span,
+        discard: bool,
     ) -> Result<Id> {
         match n {
             "arg_hash" => {
@@ -82,7 +93,13 @@ impl Engine<'_, '_> {
                     return Err(signature());
                 }
                 let obj = a.first().copied().or_else(|| get(kw, "obj")).ok_or_else(signature)?;
-                let args = kw.iter().filter(|(k, _)| k != "obj").cloned().collect::<Vec<_>>();
+                let filtered;
+                let args: &[Kw<'_>] = if get(kw, "obj").is_some() {
+                    filtered = kw.iter().filter(|(k, _)| k != "obj").cloned().collect::<Vec<_>>();
+                    &filtered
+                } else {
+                    kw
+                };
                 if self.run.job.grid.is_none()
                     || self.run.job.defaults != 0
                     || self.run.job.read_only_before.is_some()
@@ -91,9 +108,9 @@ impl Engine<'_, '_> {
                     return Err(phase());
                 }
                 if self.run.job.active.is_empty() {
-                    self.submit_at(obj, &args, self.location(span))?
+                    self.submit_at(obj, args, self.location(span))?
                 } else {
-                    return self.place(obj, &args, span);
+                    return self.place(obj, args, span, discard);
                 }
             }
             _ => {
@@ -170,31 +187,31 @@ impl Engine<'_, '_> {
             &mut job.geom,
         ))
     }
-    pub(super) fn submit(&mut self, id: Id, kw: &[(String, Id)]) -> Result<()> {
+    pub(super) fn submit(&mut self, id: Id, kw: &[Kw<'_>]) -> Result<()> {
         self.submit_at(id, kw, Loc::File(self.program.cst.source().path().clone()))
     }
-    fn submit_at(&mut self, id: Id, kw: &[(String, Id)], loc: Loc) -> Result<()> {
+    fn submit_at(&mut self, id: Id, kw: &[Kw<'_>], loc: Loc) -> Result<()> {
         let bad = || error(codes::E5_5, "entry place requires a structure");
         let v = self.dv(id).map_err(|_| bad())?;
         let Domain::Structure(cell, n) = v.as_ref() else { return Err(bad()) };
         if kw.iter().any(|(k, _)| k == "render_pin") {
             return Err(signature());
         }
-        if kw.iter().any(|(k, _)| !matches!(k.as_str(), "subckt" | "netmap" | "devmap")) {
+        if kw.iter().any(|(k, _)| !matches!(k.as_ref(), "subckt" | "netmap" | "devmap")) {
             return Err(bad());
         }
         if self.run.job.roots.iter().any(|(i, _, _)| i == n) {
             return Err(error(codes::E5_6, "duplicate output root"));
         }
-        let binding = self.binding(kw, true, loc)?;
+        let binding = self.binding(kw, true, || loc.clone())?;
         self.run.job.roots.push((*n, cell.clone(), binding));
         Ok(())
     }
     fn binding(
         &mut self,
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         root: bool,
-        loc: Loc,
+        loc: impl FnOnce() -> Loc,
     ) -> Result<Option<delivery::Binding>> {
         let key = if root { "subckt" } else { "inst" };
         let mut bytes = vec![];
@@ -296,7 +313,7 @@ impl Engine<'_, '_> {
             return Ok(None);
         }
         let hcell = match target {
-            Some(t) if t.kind() == "subckt" => Some((t.subckt()?, loc)),
+            Some(t) if t.kind() == "subckt" => Some((t.subckt()?, loc())),
             _ => None,
         };
         let row = self.capture_binding(kw, root)?;
@@ -304,8 +321,7 @@ impl Engine<'_, '_> {
         self.run.budget.reserve(bytes.len() as u64)?;
         Ok(Some(delivery::Binding { key: bytes.into(), row, hcell }))
     }
-    fn place(&mut self, id: Id, kw: &[(String, Id)], span: Span) -> Result<Id> {
-        let loc = self.location(span);
+    fn place(&mut self, id: Id, kw: &[Kw<'_>], span: Span, discard: bool) -> Result<Id> {
         let obj = self.dv(id)?;
         let k = |name| get(kw, name);
         if k("subckt").is_some() {
@@ -313,7 +329,7 @@ impl Engine<'_, '_> {
         }
         for (name, _) in kw {
             if !matches!(
-                name.as_str(),
+                name.as_ref(),
                 "layer"
                     | "x"
                     | "y"
@@ -347,6 +363,9 @@ impl Engine<'_, '_> {
         if self.run.job.query.is_some() {
             self.capture_place(id, kw)?;
         }
+        let site_key = (self.program.module_id, self.anchor.unwrap_or(span));
+        let program = self.program;
+        let anchor = self.anchor;
         let (stack_unique_len, stack_new_run, site_new_unique, site_new_run) = {
             let job = &mut self.run.job;
             let active = job.active.last_mut().ok_or_else(phase)?;
@@ -356,7 +375,12 @@ impl Engine<'_, '_> {
             } else {
                 (0, false)
             };
-            let (site_new_unique, site_new_run) = active.sites.push(loc)?;
+            let (site_new_unique, site_new_run) = active.sites.push_lazy(site_key, || {
+                let eff = anchor.unwrap_or(span);
+                let source = program.cst.source();
+                let text = std::str::from_utf8(source.bytes()).expect("checked UTF-8");
+                TextLoc::of(program.path().clone(), text, &program.lines, eff).into()
+            })?;
             (stack_unique_len, stack_new_run, site_new_unique, site_new_run)
         };
         if stack_unique_len > 0 {
@@ -376,7 +400,7 @@ impl Engine<'_, '_> {
         match obj.as_ref() {
             Domain::Shape(s) => {
                 if kw.iter().any(|(k, _)| {
-                    !matches!(k.as_str(), "layer" | "x" | "y" | "orient" | "props" | "net")
+                    !matches!(k.as_ref(), "layer" | "x" | "y" | "orient" | "props" | "net")
                 }) {
                     return Err(bad_place());
                 }
@@ -483,7 +507,12 @@ impl Engine<'_, '_> {
                     let fields = self
                         .record_fields(k("elflags"), k("plex"), k("props"))
                         .map_err(placement_fields)?;
-                    let binding = self.binding(kw, false, self.location(span))?;
+                    let binding = self.binding(kw, false, || {
+                        let eff = anchor.unwrap_or(span);
+                        let source = program.cst.source();
+                        let text = std::str::from_utf8(source.bytes()).expect("checked UTF-8");
+                        TextLoc::of(program.path().clone(), text, &program.lines, eff).into()
+                    })?;
                     let spec = l::Reference {
                         pose,
                         array,
@@ -497,10 +526,14 @@ impl Engine<'_, '_> {
                         let active = self.run.job.active.last_mut().ok_or_else(phase)?;
                         active.marks.bindings.insert(handle.id(), binding);
                     }
+                    if discard {
+                        return self.alloc(Data::None);
+                    }
                     return self.domain(Domain::Placement(handle));
                 }
             }
             Domain::Pin(pin) => {
+                self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
                 if kw.iter().any(|(k, _)| k != "render_pin") {
                     return Err(bad_place());
                 }
@@ -563,7 +596,7 @@ impl Engine<'_, '_> {
         self.run.job.active.last_mut().ok_or_else(phase)?.marks.unrendered_pins.insert(seq);
         Ok(())
     }
-    fn pin(&mut self, a: &[Id], kw: &[(String, Id)]) -> Result<Id> {
+    fn pin(&mut self, a: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
         let [name, layer, shape, label, direction, usage, from] = bind(
             ["name", "layer?", "shape?", "label_pos?", "direction?", "use?", "from_pin?"],
             1,
@@ -642,7 +675,7 @@ impl Engine<'_, '_> {
         }
         Ok(())
     }
-    fn device(&mut self, a: &[Id], kw: &[(String, Id)], span: Span) -> Result<()> {
+    fn device(&mut self, a: &[Id], kw: &[Kw<'_>], span: Span) -> Result<()> {
         let slots = bind(
             ["name", "cls", "region?", "terminals?", "body?", "params?", "netlist_dev?"],
             7,
@@ -745,7 +778,7 @@ impl Engine<'_, '_> {
         receiver: Option<&Domain>,
         n: &str,
         a: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
     ) -> Result<Id> {
         let [layer, window] = bind(["layer", "window?"], 2, a, kw)?;
         if self.run.job.defaults != 0 || (receiver.is_none() && self.run.job.active.is_empty()) {

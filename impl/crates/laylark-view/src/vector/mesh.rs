@@ -45,9 +45,16 @@ impl Edge {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MeshMode {
+    VectorTriangles,
+    BitmapCoverage,
+}
+
 pub(super) struct Mesh<'a> {
     pub budget: &'a Budget<'a>,
     pub limits: Limits,
+    pub mode: MeshMode,
     pub stats: DecodeStats,
     rows: Rows<'a, Row>,
     edges: Rows<'a, Edge>,
@@ -55,10 +62,16 @@ pub(super) struct Mesh<'a> {
 }
 
 impl<'a> Mesh<'a> {
+    #[cfg(test)]
     pub(super) fn new(budget: &'a Budget<'a>, limits: Limits) -> Self {
+        Self::new_with_mode(budget, limits, MeshMode::VectorTriangles)
+    }
+
+    pub(super) fn new_with_mode(budget: &'a Budget<'a>, limits: Limits, mode: MeshMode) -> Self {
         Self {
             budget,
             limits,
+            mode,
             stats: DecodeStats::default(),
             rows: Rows::new(budget, 96),
             edges: Rows::new(budget, 96),

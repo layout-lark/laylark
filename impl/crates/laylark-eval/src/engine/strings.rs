@@ -178,7 +178,7 @@ impl Engine<'_, '_> {
         self.alloc(Data::Str(out))
     }
 
-    fn fields(&mut self, s: &str, args: &[Id], kw: &[(String, Id)]) -> Result<String> {
+    fn fields(&mut self, s: &str, args: &[Id], kw: &[Kw<'_>]) -> Result<String> {
         let mut chars = s.chars().peekable();
         let mut out = String::new();
         let mut index = 0;
@@ -216,7 +216,7 @@ impl Engine<'_, '_> {
                 manual = true;
                 key.parse::<usize>().ok().and_then(|i| args.get(i).copied())
             } else {
-                kw.iter().find_map(|(k, v)| (k == &key).then_some(*v))
+                kw.iter().find_map(|(k, v)| (k.as_ref() == key).then_some(*v))
             };
             out.push_str(&self.display(id.ok_or_else(value_error)?, false)?);
         }
@@ -228,7 +228,7 @@ impl Engine<'_, '_> {
         base: Id,
         name: &str,
         args: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
     ) -> Result<Id> {
         if name == "elems" {
             if !args.is_empty() {

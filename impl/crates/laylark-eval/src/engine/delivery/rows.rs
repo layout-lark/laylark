@@ -20,36 +20,48 @@ pub(super) fn with(value: &V, key: &str, v: V) -> V {
 pub(super) fn site(m: &Marks, seq: u64) -> V {
     usize::try_from(seq).ok().and_then(|i| m.sites.get(i)).map_or(V::Null, loc)
 }
-fn placement(p: &l::Instance, target: &str, m: &Marks, binding: Option<&Binding>) -> V {
-    let rec = p.reference();
-    let pose = &rec.pose;
-    let points = rec
-        .array
-        .as_ref()
-        .map_or_else(|| arr([point(p.pos())]), |a| arr(a.native_points(p.pos()).iter().map(point)));
-    let transform = obj([
-        ("points", points),
-        ("reflect", V::Bool(pose.reflect)),
-        ("abs_mag", V::Bool(pose.abs_mag)),
-        ("abs_angle", V::Bool(pose.abs_angle)),
-        ("angle", V::from(pose.angle.as_ref().unwrap_or(&Num::ZERO))),
-        ("mag", V::from(pose.mag.as_ref().unwrap_or(&Num::ONE))),
-    ]);
-    obj([
-        ("target_gen_id", text(target)),
-        ("kind", text(if rec.array.is_some() { "AREF" } else { "SREF" })),
-        ("loc", site(m, p.id().place_seq)),
-        ("place_seq", int(p.id().place_seq)),
-        ("flatten_copy", p.id().flatten_copy.map_or(V::Null, int)),
-        (
-            "aref",
-            rec.array
-                .as_ref()
-                .map_or(V::Null, |a| obj([("cols", int(a.cols)), ("rows", int(a.rows))])),
-        ),
-        ("transform", transform),
-        ("correspondence", binding.map_or(V::Null, |b| b.row.clone())),
-    ])
+pub(super) fn site_ref(m: &Marks, seq: u64) -> Option<&Loc> {
+    usize::try_from(seq).ok().and_then(|i| m.sites.get(i))
+}
+#[derive(Clone, Copy)]
+pub(super) enum InstanceSlot {
+    Direct(usize),
+    Copy(usize, usize),
+    Virtual(usize, usize),
+}
+impl InstanceSlot {
+    pub(super) fn get(self, cell: &l::FrozenCell) -> &l::Instance {
+        match self {
+            Self::Direct(ri) => cell.event_runs()[ri]
+                .as_full()
+                .and_then(|e| e.instance.as_deref())
+                .expect("direct instance"),
+            Self::Copy(ri, ci) => cell.event_runs()[ri]
+                .as_full()
+                .expect("flatten event")
+                .copies[ci]
+                .instance
+                .as_deref()
+                .expect("copy instance"),
+            Self::Virtual(vi, ii) => &cell.virtual_flattens()[vi].instances[ii].instance,
+        }
+    }
+}
+pub(super) struct PlacementRef {
+    pub parent_gen: usize,
+    pub target_gen: usize,
+    pub slot: InstanceSlot,
+}
+pub(super) struct CheckRow {
+    pub fields: Object,
+    pub placements: std::ops::Range<usize>,
+}
+pub(super) struct MasterRow {
+    pub final_strname: Vec<u8>,
+    pub source_kind: &'static str,
+    pub gen_indices: Vec<usize>,
+    pub ref_placements: Vec<usize>,
+    pub hcell_subckt: Option<String>,
 }
 fn shape(
     ctx: &mut g::GeomContext,
@@ -130,7 +142,7 @@ fn shape(
 }
 fn pins(ctx: &mut g::GeomContext, cell: &l::FrozenCell, m: &Marks) -> Result<V> {
     let mut rendered = BTreeMap::<u64, BTreeSet<l::Layer>>::new();
-    for item in cell.items() {
+    for item in cell.full_items() {
         if let (Some(seq), Some(l)) = (item.pin_seq, &item.layer)
             && l.datatype() >= 0
         {
@@ -138,7 +150,7 @@ fn pins(ctx: &mut g::GeomContext, cell: &l::FrozenCell, m: &Marks) -> Result<V> 
         }
     }
     let mut pins = Vec::new();
-    for e in cell.items() {
+    for e in cell.full_items() {
         let Some((name, index)) = &e.access else { continue };
         let p = cell
             .pins(name)
@@ -179,7 +191,7 @@ pub(super) fn geometry_rows(
     let mut nets = vec![];
     let mut count = 0u64;
     let mut masks = BTreeMap::new();
-    for e in c.items() {
+    for e in c.full_items() {
         if let Some(l) = &e.layer
             && l.datatype() < 0
             && let Some(s) = m.shapes.get(&e.id())
@@ -190,7 +202,12 @@ pub(super) fn geometry_rows(
             *mask = mask.union(ctx, &r)?;
         }
     }
-    for evt in c.events() {
+    for run in c.event_runs() {
+        if let Some((_, _, n)) = run.plain_span() {
+            count = count.saturating_add(n);
+            continue;
+        }
+        let evt = run.as_full().expect("full event");
         if let Some(span_idx) = evt.virtual_span {
             let span = &c.virtual_flattens()[span_idx];
             count = count.saturating_add(span.shape_count);
@@ -290,10 +307,14 @@ pub(super) fn geometry_rows(
 }
 #[derive(Default)]
 pub(super) struct Rows {
-    pub master: Vec<V>,
+    pub cells: Vec<(Arc<l::FrozenCell>, Option<Arc<Marks>>)>,
+    pub placements: Vec<PlacementRef>,
+    pub masters: Vec<MasterRow>,
+    pub master_count: usize,
+    pub gen_count: usize,
     pub roots: Vec<V>,
     pub generations: Vec<V>,
-    pub checks: Vec<V>,
+    pub checks: Vec<CheckRow>,
     pub hcell: Vec<V>,
     pub provenance: Vec<V>,
     pub unexecuted: Vec<V>,
@@ -319,147 +340,214 @@ fn external(trace: &Trace, id: u64, cell: &l::FrozenCell) -> Result<V> {
         ("prefix", field("prefix")?),
     ]))
 }
-type Key<'a> = (u64, &'a [u8]);
-fn target<'a>(trace: &Trace, parent: u64, p: &'a l::Instance) -> Key<'a> {
-    (trace.target(parent, p), p.target().name_bytes())
-}
+type Key = (u64, Vec<u8>);
 impl Rows {
-    pub(super) fn build(run: &mut Run<'_>, trace: &Trace, args: &BTreeMap<u64, V>) -> Result<Self> {
+    pub(super) fn build(
+        run: &mut Run<'_>,
+        trace: &Trace,
+        args: &BTreeMap<u64, V>,
+        need_manifest: bool,
+        need_evidence: bool,
+        need_report: bool,
+        need_record: bool,
+    ) -> Result<Self> {
         let job = &mut run.job;
         let mut rows = Self::default();
-        let mut order = Vec::new();
-        let mut ids = BTreeMap::new();
-        let mut pending =
-            job.roots.iter().rev().map(|(id, c, _)| (*id, c.as_ref())).collect::<Vec<_>>();
+        let mut order: Vec<(u64, Arc<l::FrozenCell>)> = Vec::new();
+        let mut ids = BTreeMap::<Key, usize>::new();
+        let mut labels = Vec::<String>::new();
+        let mut pending: Vec<(u64, Arc<l::FrozenCell>)> =
+            job.roots.iter().rev().map(|(id, c, _)| (*id, c.clone())).collect();
         while let Some((id, c)) = pending.pop() {
-            let key = (id, c.name_bytes());
+            let key = (id, c.name_bytes().to_vec());
             if ids.contains_key(&key) {
                 continue;
             }
             run.budget.reserve(2048)?;
-            let label = format!("gen:{}", order.len());
-            ids.insert(key, label.clone());
-            rows.ids.entry(id).or_insert(label);
-            order.push((id, c));
+            let gen_idx = order.len();
+            let label = format!("gen:{gen_idx}");
+            ids.insert(key, gen_idx);
+            rows.ids.entry(id).or_insert_with(|| label.clone());
+            labels.push(label);
             for p in c.instances().rev() {
-                pending.push((target(trace, id, p).0, p.target()))
+                pending.push((trace.target(id, p), p.target_arc().clone()))
             }
+            order.push((id, c));
         }
-        let mut groups = BTreeMap::<&[u8], Vec<V>>::new();
-        let mut refs = BTreeMap::<&[u8], Vec<V>>::new();
-        let mut hcells = BTreeMap::new();
-        for (i, (id, c, b)) in job.roots.iter().enumerate() {
-            if let Some((sub, _)) = b.as_ref().and_then(|b| b.hcell.as_ref()) {
-                hcells.insert(c.name_bytes(), sub);
-            }
-            rows.roots.push(obj([
-                ("logical_root_id", text(format!("root:{i}"))),
-                ("gen_id", text(&ids[&(*id, c.name_bytes())])),
-                ("final_strname", V::logical_bytes(c.name_bytes())),
-                ("top_netlist_binding", b.as_ref().map_or(V::Null, |b| b.row.clone())),
-            ]));
-        }
-        let empty = Marks::default();
-        for &(id, c) in &order {
-            let call = trace.calls.get(&id);
-            let m = call.map_or(&empty, |v| v.marks.as_ref());
-            let name = c.name_bytes();
-            let label = &ids[&(id, name)];
-            let location = call.map_or(V::Null, |g| loc(&g.site));
-            let src = source(c.info().cell_source.as_ref());
-            let ext = external(trace, id, c)?;
-            if ext != V::Null {
-                rows.provenance.push(with(&ext, "gen_id", text(label)))
-            }
-            let mut placements = Vec::new();
-            for p in c.instances() {
-                let child = target(trace, id, p);
-                let binding = m.bindings.get(&p.id());
-                let row = placement(p, &ids[&child], m, binding);
-                if let Some((sub, _)) = binding.and_then(|b| b.hcell.as_ref()) {
-                    hcells.insert(child.1, sub);
+        rows.gen_count = order.len();
+        let need_any_doc = need_manifest || need_evidence || need_report;
+        let need_placements = need_manifest || need_evidence;
+        let mut groups = BTreeMap::<Vec<u8>, Vec<usize>>::new();
+        let mut refs = BTreeMap::<Vec<u8>, Vec<usize>>::new();
+        let mut hcells = BTreeMap::<Vec<u8>, String>::new();
+        let mut distinct_names = BTreeSet::<Vec<u8>>::new();
+        if need_any_doc {
+            for (i, (id, c, b)) in job.roots.iter().enumerate() {
+                if let Some((sub, _)) = b.as_ref().and_then(|b| b.hcell.as_ref()) {
+                    hcells.insert(c.name_bytes().to_vec(), sub.clone());
                 }
-                charge(&mut run.budget, &row)?;
-                refs.entry(child.1).or_default().push(with(&row, "parent_gen_id", text(label)));
-                placements.push(row);
-            }
-            let rename = c
-                .info()
-                .cell_source
-                .as_ref()
-                .filter(|s| !s.definition.contains('.'))
-                .map_or_else(|| arr([]), |s| gds_names(&run.config.roots[&s.root.0]));
-            if let Some(value) = args.get(&id) {
-                charge(&mut run.budget, value)?;
-            }
-            let generation = obj([
-                ("gen_id", text(label)),
-                ("cell_source", src.clone()),
-                ("final_strname", V::logical_bytes(name)),
-                ("loc", location.clone()),
-                ("args", args.get(&id).cloned().unwrap_or_else(|| V::Object(Object::new()))),
-                ("effective_gds_names", rename),
-                ("external_source", ext.clone()),
-            ]);
-            charge(&mut run.budget, &generation)?;
-            groups.entry(name).or_default().push(generation.clone());
-            rows.generations.push(generation);
-            let mut missed = Vec::new();
-            for (key, row) in &m.candidates {
-                if m.executed.contains_key(key) {
-                    continue;
-                }
-                charge(&mut run.budget, row)?;
-                charge(&mut run.budget, row)?;
-                rows.unexecuted.try_reserve(1).map_err(|_| limit("memory"))?;
-                missed.try_reserve(1).map_err(|_| limit("memory"))?;
-                rows.unexecuted.push(with(
-                    &with(row, "gen_id", text(label)),
-                    "cell_source",
-                    src.clone(),
-                ));
-                missed.push(row.clone());
-            }
-            let missed = V::Array(missed);
-            let mut fields = geometry_rows(&mut job.geom, c, m)?;
-            fields.extend(object([
-                ("gen_id", text(label)),
-                ("final_strname", V::logical_bytes(name)),
-                ("logical_name", V::logical_bytes(name)),
-                ("external", V::Bool(c.external().is_some())),
-                ("source_loc", location),
-                ("cell_source", src),
-                ("external_source", ext),
-                ("check_flatten", V::Bool(c.info().check_flatten)),
-                ("placements", arr(placements)),
-                ("assertions", copy_rows(&mut run.budget, &m.assertions)?),
-                ("unexecuted_assertions", missed),
-                ("waivers", copy_rows(&mut run.budget, &m.waivers)?),
-                ("devices", copy_rows(&mut run.budget, &m.devices)?),
-            ]));
-            rows.checks.push(V::Object(fields));
-        }
-        for (_, c) in order {
-            let name = c.name_bytes();
-            let Some(group) = groups.remove(name) else { continue };
-            let sub = hcells.get(name).map_or(V::Null, |n| text(*n));
-            if sub != V::Null {
-                rows.hcell.push(obj([
-                    ("final_strname", V::logical_bytes(name)),
-                    ("subckt", sub.clone()),
+                let gi = ids[&(*id, c.name_bytes().to_vec())];
+                rows.roots.push(obj([
+                    ("logical_root_id", text(format!("root:{i}"))),
+                    ("gen_id", text(&labels[gi])),
+                    ("final_strname", V::logical_bytes(c.name_bytes())),
+                    ("top_netlist_binding", b.as_ref().map_or(V::Null, |b| b.row.clone())),
                 ]));
             }
-            rows.master.push(obj([
-                ("final_strname", V::logical_bytes(name)),
-                (
-                    "source_kind",
-                    text(if c.external().is_some() { "external" } else { "generated" }),
-                ),
-                ("merge_count", int(group.len())),
-                ("logical_generations", arr(group)),
-                ("referencing_placements", arr(refs.remove(name).unwrap_or_default())),
-                ("hcell_subckt", sub),
-            ]));
+        }
+        let empty = Marks::default();
+        if need_placements {
+            rows.cells.try_reserve_exact(order.len()).map_err(|_| limit("memory"))?;
+        }
+        for (gen_idx, (id, c)) in order.iter().enumerate() {
+            let id = *id;
+            let call = trace.calls.get(&id);
+            let m = call.map_or(&empty, |v| v.marks.as_ref());
+            if need_placements {
+                rows.cells.push((c.clone(), call.map(|v| v.marks.clone())));
+            }
+            let name = c.name_bytes();
+            distinct_names.insert(name.to_vec());
+            let label = &labels[gen_idx];
+            let location = if need_any_doc {
+                call.map_or(V::Null, |g| loc(&g.site))
+            } else {
+                V::Null
+            };
+            let src = source(c.info().cell_source.as_ref());
+            let ext = if need_any_doc { external(trace, id, c)? } else { V::Null };
+            if need_evidence && ext != V::Null {
+                rows.provenance.push(with(&ext, "gen_id", text(label)))
+            }
+            let placement_start = rows.placements.len();
+            if need_placements {
+                let mut record_instance = |slot: InstanceSlot, p: &l::Instance| -> Result<()> {
+                    let target_id = trace.target(id, p);
+                    let child_name = p.target().name_bytes();
+                    let target_gen = ids[&(target_id, child_name.to_vec())];
+                    let binding = m.bindings.get(&p.id());
+                    if let Some((sub, _)) = binding.and_then(|b| b.hcell.as_ref()) {
+                        hcells.insert(child_name.to_vec(), sub.clone());
+                    }
+                    run.budget.reserve(64)?;
+                    if let Some(b) = binding {
+                        charge(&mut run.budget, &b.row)?;
+                    }
+                    rows.placements.try_reserve(1).map_err(|_| limit("memory"))?;
+                    let placement_idx = rows.placements.len();
+                    rows.placements.push(PlacementRef {
+                        parent_gen: gen_idx,
+                        target_gen,
+                        slot,
+                    });
+                    if need_manifest {
+                        let list = refs.entry(child_name.to_vec()).or_default();
+                        list.try_reserve(1).map_err(|_| limit("memory"))?;
+                        list.push(placement_idx);
+                    }
+                    Ok(())
+                };
+                for (ri, run) in c.event_runs().iter().enumerate() {
+                    let Some(evt) = run.as_full() else { continue };
+                    if let Some(vi) = evt.virtual_span {
+                        for (ii, vinst) in c.virtual_flattens()[vi].instances.iter().enumerate() {
+                            record_instance(InstanceSlot::Virtual(vi, ii), &vinst.instance)?;
+                        }
+                    } else if evt.kind == l::EventKind::Flatten {
+                        for (ci, copy) in evt.copies.iter().enumerate() {
+                            if let Some(p) = copy.instance.as_deref() {
+                                record_instance(InstanceSlot::Copy(ri, ci), p)?;
+                            }
+                        }
+                    } else if let Some(p) = evt.instance.as_deref() {
+                        record_instance(InstanceSlot::Direct(ri), p)?;
+                    }
+                }
+            }
+            let placement_end = rows.placements.len();
+            if need_manifest {
+                let rename = c
+                    .info()
+                    .cell_source
+                    .as_ref()
+                    .filter(|s| !s.definition.contains('.'))
+                    .map_or_else(|| arr([]), |s| gds_names(&run.config.roots[&s.root.0]));
+                if let Some(value) = args.get(&id) {
+                    charge(&mut run.budget, value)?;
+                }
+                let generation = obj([
+                    ("gen_id", text(label)),
+                    ("cell_source", src.clone()),
+                    ("final_strname", V::logical_bytes(name)),
+                    ("loc", location.clone()),
+                    ("args", args.get(&id).cloned().unwrap_or_else(|| V::Object(Object::new()))),
+                    ("effective_gds_names", rename),
+                    ("external_source", ext.clone()),
+                ]);
+                charge(&mut run.budget, &generation)?;
+                groups.entry(name.to_vec()).or_default().push(gen_idx);
+                rows.generations.push(generation);
+            }
+            if need_evidence || need_report || need_record {
+                let mut missed = Vec::new();
+                for (key, row) in &m.candidates {
+                    if m.executed.contains_key(key) {
+                        continue;
+                    }
+                    charge(&mut run.budget, row)?;
+                    if need_evidence {
+                        charge(&mut run.budget, row)?;
+                        rows.unexecuted.try_reserve(1).map_err(|_| limit("memory"))?;
+                        rows.unexecuted.push(with(
+                            &with(row, "gen_id", text(label)),
+                            "cell_source",
+                            src.clone(),
+                        ));
+                    }
+                    missed.try_reserve(1).map_err(|_| limit("memory"))?;
+                    missed.push(row.clone());
+                }
+                let missed = V::Array(missed);
+                let mut fields = geometry_rows(&mut job.geom, c, m)?;
+                fields.extend(object([
+                    ("final_strname", V::logical_bytes(name)),
+                    ("logical_name", V::logical_bytes(name)),
+                    ("external", V::Bool(c.external().is_some())),
+                    ("cell_source", src),
+                    ("check_flatten", V::Bool(c.info().check_flatten)),
+                    ("assertions", copy_rows(&mut run.budget, &m.assertions)?),
+                    ("unexecuted_assertions", missed),
+                    ("waivers", copy_rows(&mut run.budget, &m.waivers)?),
+                    ("devices", copy_rows(&mut run.budget, &m.devices)?),
+                ]));
+                if need_evidence || need_report {
+                    fields.insert("gen_id".into(), text(label));
+                    fields.insert("source_loc".into(), location);
+                    fields.insert("external_source".into(), ext);
+                }
+                rows.checks.push(CheckRow { fields, placements: placement_start..placement_end });
+            }
+        }
+        rows.master_count = distinct_names.len();
+        if need_manifest {
+            for (_, c) in order {
+                let name = c.name_bytes();
+                let Some(gen_indices) = groups.remove(name) else { continue };
+                let sub = hcells.get(name).cloned();
+                if let Some(subckt) = &sub {
+                    rows.hcell.push(obj([
+                        ("final_strname", V::logical_bytes(name)),
+                        ("subckt", text(subckt)),
+                    ]));
+                }
+                rows.masters.push(MasterRow {
+                    final_strname: name.to_vec(),
+                    source_kind: if c.external().is_some() { "external" } else { "generated" },
+                    gen_indices,
+                    ref_placements: refs.remove(name).unwrap_or_default(),
+                    hcell_subckt: sub,
+                });
+            }
         }
         Ok(rows)
     }
@@ -475,10 +563,10 @@ impl Rows {
             let label = format!("trial:{}", ordinal as u64 + 1);
             rows.ids.insert(id, label.clone());
             let counts = obj([
-                ("pins", int(c.items().filter(|e| e.access.is_some()).count())),
+                ("pins", int(c.full_items().filter(|e| e.access.is_some()).count())),
                 ("anchors", int(c.anchors().len())),
                 ("obstructions", int(c.obstructions().len())),
-                ("nets", int(c.items().filter(|e| e.net.is_some()).count())),
+                ("nets", int(c.full_items().filter(|e| e.net.is_some()).count())),
                 ("devices", int(m.devices.len())),
                 (
                     "correspondences",

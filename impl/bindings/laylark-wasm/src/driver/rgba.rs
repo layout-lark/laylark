@@ -318,6 +318,8 @@ fn parse_rgba_request(j: &Json, current_revision: u64) -> Result<RgbaRenderReque
         precision_px,
         stage,
         engine_mode,
+        exact_strict: false,
+        viewport_override: None,
         object_filter,
         style: StyleSnapshot {
             style_revision,
@@ -326,6 +328,7 @@ fn parse_rgba_request(j: &Json, current_revision: u64) -> Result<RgbaRenderReque
             draw_text_origins: false,
             passes,
             cell_frames,
+            ..Default::default()
         },
     })
 }

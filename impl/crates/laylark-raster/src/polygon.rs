@@ -126,8 +126,8 @@ impl Tile<'_> {
         self.fill_edges(&edges)
     }
 
-    /// Scan the complete boundary of one element. The caller reserves
-    /// storage for the supplied edges and one 32-byte cut per edge.
+    /// Scan the complete boundary of one element using a Y-bucketed / sorted Active Edge Table
+    /// (AET). The caller reserves storage for the supplied edges and one 32-byte cut per edge.
     pub(crate) fn fill_edges(&mut self, edges: &[Edge]) -> Result<()> {
         if !self.spec.has(Plane::Interior) || edges.is_empty() {
             return Ok(());
@@ -139,16 +139,44 @@ impl Tile<'_> {
             bottom = bottom.min(a[1]).min(b[1]);
             top = top.max(a[1]).max(b[1]);
         }
-        let mut cuts = buffer(kept)?;
-        for y in self.rows(bottom, top) {
-            charge(&mut self.work, size(kept)?)?;
-            cuts.clear();
-            for edge in edges {
-                if let Some(cut) = edge.cut(y)? {
-                    cuts.push(cut);
-                }
+        let rows = self.rows(bottom, top);
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let (y_start, y_end) = (rows.start, rows.end);
+
+        #[derive(Clone, Copy)]
+        struct SpanEdge {
+            a: Point,
+            b: Point,
+            enter_y: i128,
+            exit_y: i128,
+        }
+        let mut span_edges: Vec<SpanEdge> = buffer(kept)?;
+        let mut actual_start = y_end;
+        let mut actual_end = y_start;
+        for &Edge(p, q) in edges {
+            if p[1] == q[1] {
+                continue;
             }
-            charge(&mut self.work, sort_cost(size(cuts.len())?)?)?;
+            let (a, b) = if p[1] < q[1] { (p, q) } else { (q, p) };
+            let y_lo = i128::from(a[1]);
+            let y_hi = i128::from(b[1]);
+            if y_hi <= y_start || y_lo >= y_end {
+                continue;
+            }
+            let enter_y = y_lo.max(y_start);
+            actual_start = actual_start.min(enter_y);
+            actual_end = actual_end.max(y_hi.min(y_end));
+            span_edges.push(SpanEdge { a, b, enter_y, exit_y: y_hi });
+        }
+        let m = span_edges.len();
+        if m == 0 || actual_start >= actual_end {
+            return Ok(());
+        }
+        let mut cuts = buffer(m)?;
+        let emit_row = |tile: &mut Tile<'_>, y: i128, cuts: &mut Vec<Cut>| -> Result<()> {
+            charge(&mut tile.work, sort_cost(size(cuts.len())?)?)?;
             cuts.sort_unstable();
             let (pairs, odd) = cuts.as_chunks::<2>();
             if !odd.is_empty() {
@@ -158,10 +186,189 @@ impl Tile<'_> {
                 // A collapsed span through a pixel center otherwise emits
                 // that pixel because both sloping boundaries are inclusive.
                 if left != right {
-                    self.span(y, left, right)?;
+                    tile.span(y, left, right)?;
                 }
+            }
+            Ok(())
+        };
+
+        if m <= 8 {
+            for y in actual_start..actual_end {
+                charge(&mut self.work, size(m)?)?;
+                cuts.clear();
+                for e in &span_edges {
+                    if e.enter_y <= y && y < e.exit_y {
+                        cuts.push(Cut::at(e.a, e.b, 1, y)?);
+                    }
+                }
+                if !cuts.is_empty() {
+                    emit_row(self, y, &mut cuts)?;
+                }
+            }
+            return Ok(());
+        }
+
+        let h_span = usize::try_from(actual_end - actual_start).unwrap_or(usize::MAX);
+        let mut active: Vec<SpanEdge> = buffer(m)?;
+        if h_span <= 4096 && m >= 32 {
+            // O(H + E) Y-bucketed AET with compact intrusive lists.
+            let mut heads: Vec<u32> = buffer(h_span)?;
+            heads.resize(h_span, u32::MAX);
+            let mut next: Vec<u32> = buffer(m)?;
+            for (idx, e) in span_edges.iter().enumerate() {
+                let bucket = usize::try_from(e.enter_y - actual_start).unwrap_or(0);
+                next.push(heads[bucket]);
+                heads[bucket] = u32::try_from(idx).map_err(|_| Error::Capacity)?;
+            }
+            for (row, &head) in heads.iter().enumerate() {
+                let y = actual_start + row as i128;
+                active.retain(|e| e.exit_y > y);
+                let mut cur = head;
+                while cur != u32::MAX {
+                    let i = cur as usize;
+                    active.push(span_edges[i]);
+                    cur = next[i];
+                }
+                if active.is_empty() {
+                    continue;
+                }
+                charge(&mut self.work, size(active.len())?)?;
+                cuts.clear();
+                for e in &active {
+                    cuts.push(Cut::at(e.a, e.b, 1, y)?);
+                }
+                emit_row(self, y, &mut cuts)?;
+            }
+        } else {
+            // Sorted-by-enter_y AET with O(1) vertical gap skipping.
+            span_edges.sort_unstable_by_key(|e| e.enter_y);
+            let mut cursor = 0usize;
+            let mut y = actual_start;
+            while y < actual_end {
+                active.retain(|e| e.exit_y > y);
+                while cursor < m && span_edges[cursor].enter_y <= y {
+                    active.push(span_edges[cursor]);
+                    cursor += 1;
+                }
+                if active.is_empty() {
+                    if cursor < m {
+                        y = span_edges[cursor].enter_y;
+                        continue;
+                    }
+                    break;
+                }
+                charge(&mut self.work, size(active.len())?)?;
+                cuts.clear();
+                for e in &active {
+                    cuts.push(Cut::at(e.a, e.b, 1, y)?);
+                }
+                emit_row(self, y, &mut cuts)?;
+                y += 1;
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laylark_view::budget::Usage;
+
+    fn reference_fill(spec: Spec, edges: &[Edge]) -> Vec<u8> {
+        let budget = Budget::new(Usage { limit: 4 << 20, ..Default::default() }, None).unwrap();
+        let mut tile = Raster::new(&budget, spec, 10_000_000).unwrap().tile;
+        let (mut bottom, mut top) = (i64::MAX, i64::MIN);
+        for &Edge(a, b) in edges {
+            bottom = bottom.min(a[1]).min(b[1]);
+            top = top.max(a[1]).max(b[1]);
+        }
+        let mut cuts = Vec::new();
+        for y in tile.rows(bottom, top) {
+            cuts.clear();
+            for edge in edges {
+                if let Some(cut) = edge.cut(y).unwrap() {
+                    cuts.push(cut);
+                }
+            }
+            cuts.sort_unstable();
+            for pair in cuts.chunks_exact(2) {
+                if pair[0] != pair[1] {
+                    tile.span(y, pair[0], pair[1]).unwrap();
+                }
+            }
+        }
+        tile.plane(Plane::Interior).unwrap().to_vec()
+    }
+
+    #[test]
+    fn aet_fill_edges_matches_naive_scanline_pixel_for_pixel() {
+        let budget = Budget::new(Usage { limit: 8 << 20, ..Default::default() }, None).unwrap();
+        let spec = Spec {
+            revision: 1,
+            view: 1,
+            layer: Layer(1, 0),
+            group: 0,
+            origin: [-16, -16],
+            width: 256,
+            height: 256,
+            step: 1,
+            planes: ALL_PLANES,
+            k: 1,
+            cross_width: 1,
+        };
+
+        // 1. Small (<= 8 edges): sloped diamond + clipped top/bottom.
+        let diamond = [
+            Edge([10, -30], [120, 40]),
+            Edge([120, 40], [30, 260]),
+            Edge([30, 260], [-40, 80]),
+            Edge([-40, 80], [10, -30]),
+        ];
+
+        // 2. Medium (9..31 edges): concave star + disjoint islands with vertical gap.
+        let mut medium = Vec::new();
+        let island_a = [[0, 0], [80, 0], [80, 30], [40, 15], [0, 30]];
+        let island_b = [[10, 150], [120, 160], [110, 210], [60, 180], [20, 220]];
+        for ring in [&island_a[..], &island_b[..]] {
+            for i in 0..ring.len() {
+                medium.push(Edge(ring[i], ring[(i + 1) % ring.len()]));
+            }
+        }
+
+        // 3. Large (>= 32 edges, exercises Y-bucketed AET): serrated comb with sloped teeth & holes.
+        let mut large = Vec::new();
+        let mut outer = vec![[0i64, 0], [200, 0]];
+        for k in (0..20).rev() {
+            let x = k * 10;
+            outer.push([x + 10, if k % 2 == 0 { 180 } else { 120 }]);
+            outer.push([x, if k % 2 == 0 { 170 } else { 110 }]);
+        }
+        for i in 0..outer.len() {
+            large.push(Edge(outer[i], outer[(i + 1) % outer.len()]));
+        }
+        // Add 4 diamond holes inside the comb.
+        for h in 0..4 {
+            let cx = 25 + h * 45;
+            let cy = 55;
+            let hole = [[cx, cy - 20], [cx - 15, cy], [cx, cy + 20], [cx + 15, cy]];
+            for i in 0..hole.len() {
+                large.push(Edge(hole[i], hole[(i + 1) % hole.len()]));
+            }
+        }
+        assert!(large.len() >= 56);
+
+        for (label, edges) in [
+            ("small-diamond", &diamond[..]),
+            ("medium-gap", &medium[..]),
+            ("large-y-bucket-comb-holes", &large[..]),
+        ] {
+            let expected = reference_fill(spec, edges);
+            let mut tile = Raster::new(&budget, spec, 10_000_000).unwrap().tile;
+            tile.fill_edges(edges).unwrap();
+            let actual = tile.plane(Plane::Interior).unwrap();
+            assert_eq!(actual, expected.as_slice(), "AET pixel mismatch on {label}");
+            assert!(actual.iter().any(|&b| b != 0), "{label} must produce non-empty fill");
+        }
     }
 }

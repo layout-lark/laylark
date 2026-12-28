@@ -353,7 +353,39 @@ impl Build<'_> {
             .collect::<BTreeMap<_, _>>();
         let mut prov = DefaultBuilder::default();
         let mut negatives = vec![];
-        for evt in cell.events() {
+        for run in cell.event_runs() {
+            if let Some((first_seq, first_phys, count)) = run.plain_span() {
+                let kind = if let Some(external) = cell.external() {
+                    OriginKind::External {
+                        file: *self.sources.files.get(&external.source).ok_or_else(corrupt)?,
+                        structure: external.original_name.to_vec(),
+                    }
+                } else {
+                    OriginKind::Place
+                };
+                for k in 0..count {
+                    let seq = first_seq + k;
+                    let phys = first_phys + k;
+                    prov.push(PlaceEvent {
+                        origin: origin(seq)?,
+                        kind: kind.clone(),
+                        elements: 1,
+                    })?;
+                    if let Some(owner_cold) = cold {
+                        self.routes.insert(
+                            EventKey { owner_cold, place_seq: seq, flatten_copy: None },
+                            EventRoute {
+                                slot: None,
+                                producer: None,
+                                donor_element: None,
+                                ranges: std::iter::once(phys..phys + 1).collect(),
+                            },
+                        );
+                    }
+                }
+                continue;
+            }
+            let evt = run.as_full().expect("full event");
             let seq = evt.place_seq;
             let span = evt.physical.clone();
             let donor = m
@@ -799,11 +831,27 @@ pub(super) fn export(
         run.budget.reserve(768)?;
         charge_n(&mut run.budget, c.segment().directory().len(), 256)?;
         charge_n(&mut run.budget, c.segment().layers().len(), 64)?;
-        for e in c.items() {
-            let item_bytes = if e.instance.is_some() { 384 } else { 48 };
-            run.budget.reserve(item_bytes)?;
-            if let Some(cut) = &e.cut_info {
-                charge_n(&mut run.budget, cut.negatives.len(), 128)?;
+        for ev_run in c.event_runs() {
+            if let Some((_, _, count)) = ev_run.plain_span() {
+                charge_n(
+                    &mut run.budget,
+                    usize::try_from(count).map_err(|_| limit("memory"))?,
+                    48,
+                )?;
+                continue;
+            }
+            let evt = ev_run.as_full().expect("full event");
+            let items = if evt.kind == l::EventKind::Flatten {
+                evt.copies.as_slice()
+            } else {
+                std::slice::from_ref(evt)
+            };
+            for e in items {
+                let item_bytes = if e.instance.is_some() { 384 } else { 48 };
+                run.budget.reserve(item_bytes)?;
+                if let Some(cut) = &e.cut_info {
+                    charge_n(&mut run.budget, cut.negatives.len(), 128)?;
+                }
             }
         }
         charge_n(&mut run.budget, c.declarations().len(), 512)?;
@@ -844,7 +892,7 @@ pub(super) fn export(
             &mut b.pack,
             c,
             m,
-            rows.checks.get(i),
+            rows.checks.get(i).map(|r| &r.fields),
             &b.sources,
             trace.imports.get(&id).map(|(_, site)| site),
         )?;

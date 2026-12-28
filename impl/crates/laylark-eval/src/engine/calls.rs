@@ -13,6 +13,7 @@ pub(super) struct Formal {
     pub(super) source: Option<ExprId>,
     pub(super) span: Span,
     pub(super) name: String,
+    pub(super) slot: usize,
     pub(super) kind: Kind,
     pub(super) default: Option<Id>,
     pub(super) ty: Option<Ty>,
@@ -22,7 +23,7 @@ pub(super) struct Formal {
 pub(crate) struct Closure {
     pub(super) program: Arc<Program>,
     pub(super) parent: usize,
-    scope: ScopeId,
+    pub(super) scope: ScopeId,
     tree: TreeId,
     pub(super) role: Role,
     pub(super) body: Body,
@@ -42,12 +43,12 @@ impl Actual {
 }
 
 #[derive(Default)]
-struct Arguments {
+struct Arguments<'a> {
     positional: Vec<Actual>,
-    named: Vec<(String, Actual)>,
+    named: Vec<(Cow<'a, str>, Actual)>,
 }
 
-impl Engine<'_, '_> {
+impl<'a> Engine<'a, '_> {
     pub(super) fn function(
         &mut self,
         name: &str,
@@ -80,10 +81,13 @@ impl Engine<'_, '_> {
             } else {
                 None
             };
+            let p_name = p.name.text(self.cst);
+            let slot = self.slot_by_name(scope, p_name)?;
             formals.push(Formal {
                 source: p.default,
                 span: p.default_span(self.ast).unwrap_or(p.name.span),
-                name: p.name.text(self.cst).into(),
+                name: p_name.into(),
+                slot,
                 kind: p.kind,
                 default,
                 ty,
@@ -103,10 +107,20 @@ impl Engine<'_, '_> {
         self.alloc(Data::Function { name: name.into(), defaults, closure })
     }
 
-    pub(super) fn call_expr(&mut self, callee: Id, args: &[Argument], span: Span) -> Result<Id> {
-        let restricted = matches!(self.data(callee),Data::Builtin(n) if assertions::annotation(n));
+    pub(super) fn call_expr_mode(
+        &mut self,
+        callee: Id,
+        args: &'a [Argument],
+        span: Span,
+        discard: bool,
+    ) -> Result<Id> {
+        let builtin_name = match self.data(callee) {
+            Data::Builtin(n) => Some(Arc::clone(n)),
+            _ => None,
+        };
+        let restricted = builtin_name.as_deref().is_some_and(assertions::annotation);
         if restricted
-            && matches!(self.data(callee),Data::Builtin(n) if n.starts_with("assert_"))
+            && builtin_name.as_deref().is_some_and(|n| n.starts_with("assert_"))
             && let Some(active) = self.run.job.active.last_mut()
         {
             active
@@ -119,18 +133,59 @@ impl Engine<'_, '_> {
         if restricted {
             self.run.job.read_only_before = Some(self.run.objects.len());
         }
+        // Stack fast path for simple builtin calls (no *args/**kwargs, <= 8 args):
+        // avoids Vec<Actual>, Vec<Id>, Vec<(String, Id)>, and kwarg String heap allocations.
+        if let Some(name) = builtin_name
+            && args.len() <= 8
+            && args.iter().all(|a| matches!(a, Argument::Positional(_) | Argument::Named(..)))
+        {
+            let eval_res = (|| -> Result<([Id; 8], usize, [Kw<'_>; 8], usize)> {
+                let mut pos = [0usize; 8];
+                let mut pos_len = 0usize;
+                let mut kw: [Kw<'_>; 8] = [const { (Cow::Borrowed(""), 0) }; 8];
+                let mut kw_len = 0usize;
+                let cst = self.cst;
+                for arg in args {
+                    let id = self.expr(arg.value())?;
+                    match arg {
+                        Argument::Positional(_) => {
+                            pos[pos_len] = id;
+                            pos_len += 1;
+                        }
+                        Argument::Named(n, _) => {
+                            kw[kw_len] = (Cow::Borrowed(n.text(cst)), id);
+                            kw_len += 1;
+                        }
+                        Argument::Star(_) | Argument::DoubleStar(_) => unreachable!(),
+                    }
+                }
+                Ok((pos, pos_len, kw, kw_len))
+            })();
+            self.run.job.read_only_before = outer;
+            let (pos, pos_len, kw, kw_len) = eval_res?;
+            self.run.budget.step()?;
+            for i in 1..kw_len {
+                for j in 0..i {
+                    if kw[j].0 == kw[i].0 {
+                        return Err(signature());
+                    }
+                }
+            }
+            return self.builtin_mode(&name, &pos[..pos_len], &kw[..kw_len], span, discard);
+        }
         let args = self.actuals(args);
         self.run.job.read_only_before = outer;
-        self.invoke(callee, args?, span)
+        self.invoke_mode(callee, args?, span, discard)
     }
-    fn actuals(&mut self, args: &[Argument]) -> Result<Arguments> {
+    fn actuals(&mut self, args: &'a [Argument]) -> Result<Arguments<'a>> {
         let mut actual = Arguments::default();
+        let cst = self.cst;
         for arg in args {
             let id = self.expr(arg.value())?;
             let value = Actual { id, source: Some(arg.value()) };
             match arg {
                 Argument::Positional(_) => actual.positional.push(value),
-                Argument::Named(n, _) => actual.named.push((n.text(self.cst).into(), value)),
+                Argument::Named(n, _) => actual.named.push((Cow::Borrowed(n.text(cst)), value)),
                 Argument::Star(_) => {
                     let items = self.items(id)?;
                     self.run.budget.reserve(items.len() as u64 * 24)?;
@@ -147,7 +202,9 @@ impl Engine<'_, '_> {
                         let Data::Str(s) = self.data(key) else { return Err(invalid()) };
                         let len = s.len();
                         self.run.budget.reserve(len as u64)?;
-                        actual.named.push((self.string(key)?.to_owned(), Actual::plain(v)));
+                        actual
+                            .named
+                            .push((Cow::Owned(self.string(key)?.to_owned()), Actual::plain(v)));
                     }
                 }
             }
@@ -184,17 +241,37 @@ impl Engine<'_, '_> {
             id,
             Arguments {
                 positional: pos.into_iter().map(Actual::plain).collect(),
-                named: kw.into_iter().map(|(k, v)| (k, Actual::plain(v))).collect(),
+                named: kw.into_iter().map(|(k, v)| (Cow::Owned(k), Actual::plain(v))).collect(),
             },
             span,
         )
     }
-    fn invoke(&mut self, callee: Id, mut args: Arguments, span: Span) -> Result<Id> {
+    fn invoke(&mut self, callee: Id, args: Arguments<'_>, span: Span) -> Result<Id> {
+        self.invoke_mode(callee, args, span, false)
+    }
+
+    fn invoke_mode(
+        &mut self,
+        callee: Id,
+        mut args: Arguments<'_>,
+        span: Span,
+        discard: bool,
+    ) -> Result<Id> {
         self.run.budget.step()?;
-        let mut keys = std::collections::BTreeSet::new();
-        for (key, _) in &args.named {
-            if !keys.insert(key) {
-                return Err(signature());
+        if args.named.len() <= 8 {
+            for i in 1..args.named.len() {
+                for j in 0..i {
+                    if args.named[j].0 == args.named[i].0 {
+                        return Err(signature());
+                    }
+                }
+            }
+        } else {
+            let mut keys = std::collections::BTreeSet::new();
+            for (key, _) in &args.named {
+                if !keys.insert(key.as_ref()) {
+                    return Err(signature());
+                }
             }
         }
         let original = callee;
@@ -234,7 +311,10 @@ impl Engine<'_, '_> {
         let named: Vec<_> = args.named.into_iter().map(|(k, x)| (k, x.id)).collect();
         match self.data(callee) {
             Data::Class(_) => Err(error(codes::E2_2, "Laylark classes cannot be instantiated")),
-            Data::Builtin(name) => self.builtin(&name.clone(), &positional, &named, span),
+            Data::Builtin(name) => {
+                let name = Arc::clone(name);
+                self.builtin_mode(&name, &positional, &named, span, discard)
+            }
             Data::Method(receiver, name) => {
                 self.method(*receiver, &name.clone(), &positional, &named, span)
             }
@@ -248,7 +328,12 @@ impl Engine<'_, '_> {
         }
     }
 
-    fn user_call(&mut self, f: Arc<Closure>, mut args: Arguments, site: Option<Loc>) -> Result<Id> {
+    fn user_call(
+        &mut self,
+        f: Arc<Closure>,
+        mut args: Arguments<'_>,
+        site: Option<Loc>,
+    ) -> Result<Id> {
         let mut explicit = None;
         if matches!(f.role, Role::Entry(_)) && site.is_some() {
             return Err(error(codes::E5_5, "entry cannot be called"));
@@ -261,13 +346,18 @@ impl Engine<'_, '_> {
                 explicit = Some(args.named.remove(i).1.id)
             }
         }
+        if let Role::Cell(meta) = &f.role {
+            let bound = self.bind_slots(&f, args)?;
+            let mut child = Engine::new(self.run, &f.program, f.parent);
+            if f.tree != TreeId::MODULE {
+                child.use_template_tree(f.tree)?;
+            }
+            return child.generate_cell(&f, meta, bound, explicit, site);
+        }
         let env = self.bind_user(&f, args)?;
         let mut child = Engine::new(self.run, &f.program, env);
         if f.tree != TreeId::MODULE {
             child.use_template_tree(f.tree)?;
-        }
-        if let Role::Cell(meta) = &f.role {
-            return child.generate_cell(&f, meta, explicit, site);
         }
         let (value, at) = match f.body {
             Body::Def(id) => {
@@ -299,7 +389,11 @@ impl Engine<'_, '_> {
     }
 
     // Binding temporaries do not live across a recursive body call.
-    fn bind_user(&mut self, f: &Closure, args: Arguments) -> Result<usize> {
+    fn bind_slots(
+        &mut self,
+        f: &Closure,
+        args: Arguments<'_>,
+    ) -> Result<Vec<(usize, Id, Option<Ty>)>> {
         let params = &f.params;
         self.run.budget.reserve(96 * params.len() as u64)?;
         let mut slots = vec![None; params.len()];
@@ -339,7 +433,7 @@ impl Engine<'_, '_> {
         }
         // Keep the literal origin in the caller's tree through the last
         // binding error. Expansion and references deliberately break it.
-        let env = self.child(f.scope, f.parent)?;
+        let mut bound = Vec::with_capacity(params.len());
         for (p, slot) in params.iter().zip(slots) {
             let mut ty = p.ty.clone();
             let checked = |vm: &mut Self, a: Actual| match &p.ty {
@@ -358,7 +452,7 @@ impl Engine<'_, '_> {
                 Kind::VarKeywords => {
                     let dict = self.alloc(Data::Dict(Vec::new()))?;
                     for (k, v) in extras.drain(..) {
-                        let key = self.alloc(Data::Str(k))?;
+                        let key = self.alloc(Data::Str(k.into_owned()))?;
                         let value = checked(self, v)?;
                         self.insert(dict, key, value, false)?;
                     }
@@ -368,17 +462,26 @@ impl Engine<'_, '_> {
                 }
                 _ => checked(self, slot.ok_or_else(signature)?)?,
             };
-            let frame = &mut self.run.envs[env];
-            frame.slots.insert(p.name.clone(), value);
+            bound.push((p.slot, value, ty));
+        }
+        Ok(bound)
+    }
+
+    fn bind_user(&mut self, f: &Closure, args: Arguments<'_>) -> Result<usize> {
+        let bound = self.bind_slots(f, args)?;
+        let env = self.child_in(&f.program, f.scope, f.parent)?;
+        let frame = &mut self.run.envs[env];
+        for (slot, value, ty) in bound {
+            frame.slots[slot] = Some(value);
             if let Some(t) = ty {
-                frame.types.insert(p.name.clone(), t);
+                frame.set_type(&mut self.run.budget, slot, t)?;
             }
         }
         Ok(env)
     }
 }
 
-fn check_gate(gates: &[Arc<Closure>], target: &Closure, args: &Arguments) -> Result<()> {
+fn check_gate(gates: &[Arc<Closure>], target: &Closure, args: &Arguments<'_>) -> Result<()> {
     // Compatible public signatures are prefixes of the implementation.
     // A variadic public slot cannot expose an implementation-only option.
     if gates.is_empty() {
@@ -402,7 +505,7 @@ fn check_gate(gates: &[Arc<Closure>], target: &Closure, args: &Arguments) -> Res
         if matches!(target.role, Role::Cell(_)) && key == "name" {
             continue;
         }
-        if !public(key)
+        if !public(key.as_ref())
             && (!var(Kind::VarKeywords)
                 || target
                     .params

@@ -10,7 +10,9 @@ use laylark_num::Num;
 use laylark_record::{CompactElement, ElementData, ElementView, Hash, PathEnds, RecordError};
 use std::sync::Arc;
 
-use crate::{CopyOrigin, Event, EventKind, FrozenCell, Grid, PlacementId, Result, Shape, reserve};
+use crate::{
+    CopyOrigin, Event, EventKind, EventRun, FrozenCell, Grid, PlacementId, Result, Shape, reserve,
+};
 
 type Load<'a> = dyn FnMut(Hash) -> laylark_record::Result<Arc<[u8]>> + 'a;
 
@@ -99,41 +101,115 @@ impl FrozenCell {
         visit: &mut dyn FnMut(&mut GeomContext, &Event, Option<Shape>) -> Result<()>,
     ) -> Result<()> {
         if self.virtual_flattens().is_empty() {
-            let mut events = self.items().peekable();
-            let mut next = 0;
+            let runs = self.event_runs();
+            let mut run_idx = 0usize;
+            let mut sub_idx = 0usize;
+            let mut next = 0u64;
+            let mut tmp_plain = Event::new(0, EventKind::Box, None);
             for (i, entry) in self.segment().directory().iter().enumerate() {
                 let bytes = (read.load)(entry.hash)?;
                 let page = self.segment().open_page(i, &bytes)?;
                 for row in page.elements() {
                     let row = row?;
                     read.geom.work(1)?;
-                    while let Some(e) = events.peek()
-                        && e.physical.end <= next
-                    {
+                    loop {
+                        let Some(run) = runs.get(run_idx) else {
+                            return Err(RecordError::Format("missing layout event").into());
+                        };
+                        match run {
+                            EventRun::PlainBoxes { first_seq, first_phys, count, layer_idx } => {
+                                if *first_phys + *count <= next {
+                                    run_idx += 1;
+                                    sub_idx = 0;
+                                    continue;
+                                }
+                                let off = usize::try_from(next.saturating_sub(*first_phys))
+                                    .map_err(|_| RecordError::Format("layout interval mismatch"))?;
+                                if row.ordinal != next || (off as u64) >= *count {
+                                    return Err(RecordError::Format("layout interval mismatch").into());
+                                }
+                                tmp_plain.place_seq = *first_seq + off as u64;
+                                tmp_plain.layer = Some(self.plain_layer(*layer_idx).clone());
+                                tmp_plain.physical = next..next + 1;
+                                let shape = Some(decode(read, self.grid(), &tmp_plain, row)?);
+                                visit(read.geom, &tmp_plain, shape)?;
+                                next += 1;
+                                break;
+                            }
+                            EventRun::PlainBoxMixed { first_seq, first_phys, layers } => {
+                                if *first_phys + layers.len() as u64 <= next {
+                                    run_idx += 1;
+                                    sub_idx = 0;
+                                    continue;
+                                }
+                                let off = usize::try_from(next.saturating_sub(*first_phys))
+                                    .map_err(|_| RecordError::Format("layout interval mismatch"))?;
+                                let Some(&li) = layers.get(off) else {
+                                    return Err(RecordError::Format("layout interval mismatch").into());
+                                };
+                                if row.ordinal != next {
+                                    return Err(RecordError::Format("layout interval mismatch").into());
+                                }
+                                tmp_plain.place_seq = *first_seq + off as u64;
+                                tmp_plain.layer = Some(self.plain_layer(u32::from(li)).clone());
+                                tmp_plain.physical = next..next + 1;
+                                let shape = Some(decode(read, self.grid(), &tmp_plain, row)?);
+                                visit(read.geom, &tmp_plain, shape)?;
+                                next += 1;
+                                break;
+                            }
+                            EventRun::Full(evt) => {
+                                let items = if evt.kind == EventKind::Flatten {
+                                    evt.copies.as_slice()
+                                } else {
+                                    std::slice::from_ref(evt.as_ref())
+                                };
+                                while sub_idx < items.len() && items[sub_idx].physical.end <= next {
+                                    let e = &items[sub_idx];
+                                    if let Some(s) = &e.special {
+                                        read.geom.work(1)?;
+                                        visit(read.geom, e, Some((**s).clone()))?;
+                                    }
+                                    sub_idx += 1;
+                                }
+                                if sub_idx >= items.len() {
+                                    run_idx += 1;
+                                    sub_idx = 0;
+                                    continue;
+                                }
+                                let event = &items[sub_idx];
+                                if row.ordinal != next || !event.physical.contains(&next) {
+                                    return Err(RecordError::Format("layout interval mismatch").into());
+                                }
+                                let shape = if event.instance.is_some() {
+                                    None
+                                } else {
+                                    Some(decode(read, self.grid(), event, row)?)
+                                };
+                                visit(read.geom, event, shape)?;
+                                next += 1;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            while let Some(run) = runs.get(run_idx) {
+                if let EventRun::Full(evt) = run {
+                    let items = if evt.kind == EventKind::Flatten {
+                        evt.copies.as_slice()
+                    } else {
+                        std::slice::from_ref(evt.as_ref())
+                    };
+                    for e in &items[sub_idx..] {
                         if let Some(s) = &e.special {
                             read.geom.work(1)?;
                             visit(read.geom, e, Some((**s).clone()))?;
                         }
-                        events.next();
                     }
-                    let event = events.peek().ok_or(RecordError::Format("missing layout event"))?;
-                    if row.ordinal != next || !event.physical.contains(&next) {
-                        return Err(RecordError::Format("layout interval mismatch").into());
-                    }
-                    let shape = if event.instance.is_some() {
-                        None
-                    } else {
-                        Some(decode(read, self.grid(), event, row)?)
-                    };
-                    visit(read.geom, event, shape)?;
-                    next += 1;
                 }
-            }
-            for e in events {
-                if let Some(s) = &e.special {
-                    read.geom.work(1)?;
-                    visit(read.geom, e, Some((**s).clone()))?;
-                }
+                run_idx += 1;
+                sub_idx = 0;
             }
             return Ok(());
         }
@@ -326,15 +402,18 @@ impl FrozenCell {
             Ok(())
         };
 
+        let mut tmp_plain = Event::new(0, EventKind::Box, None);
         while let Some(top_idx) = stack.len().checked_sub(1) {
             let cell = stack[top_idx].cell;
-            let events = cell.events();
-            if stack[top_idx].event_idx >= events.len() {
+            let runs = cell.event_runs();
+            if stack[top_idx].event_idx >= runs.len() {
                 stack.pop();
                 continue;
             }
-            let evt = &events[stack[top_idx].event_idx];
-            if let Some(span_idx) = evt.virtual_span {
+            let run = &runs[stack[top_idx].event_idx];
+            if let Some(evt) = run.as_full()
+                && let Some(span_idx) = evt.virtual_span
+            {
                 let span = &cell.virtual_flattens()[span_idx];
                 let transform = span.pose.orthogonal()?;
                 stack[top_idx].event_idx += 1;
@@ -359,28 +438,38 @@ impl FrozenCell {
             }
 
             // Stream consecutive non-virtual own events in O(N), opening each page only once.
-            let items = if evt.kind == EventKind::Flatten {
-                evt.copies.as_slice()
+            if let Some((_, _, count)) = run.plain_span() {
+                if stack[top_idx].copy_sub_idx as u64 >= count {
+                    stack[top_idx].event_idx += 1;
+                    stack[top_idx].copy_sub_idx = 0;
+                    stack[top_idx].phys_remaining = 0;
+                    continue;
+                }
             } else {
-                std::slice::from_ref(evt)
-            };
-            if stack[top_idx].copy_sub_idx >= items.len() {
-                stack[top_idx].event_idx += 1;
-                stack[top_idx].copy_sub_idx = 0;
-                stack[top_idx].phys_remaining = 0;
-                continue;
-            }
-            let e = &items[stack[top_idx].copy_sub_idx];
-            if let Some(s) = &e.special {
-                read.geom.work(1)?;
-                stack[top_idx].copy_sub_idx += 1;
-                emit_leaf(&mut stack, read.geom, e, Some((**s).clone()))?;
-                continue;
-            }
-            let total = e.physical.end.saturating_sub(e.physical.start);
-            if total == 0 {
-                stack[top_idx].copy_sub_idx += 1;
-                continue;
+                let evt = run.as_full().expect("full run");
+                let items = if evt.kind == EventKind::Flatten {
+                    evt.copies.as_slice()
+                } else {
+                    std::slice::from_ref(evt)
+                };
+                if stack[top_idx].copy_sub_idx >= items.len() {
+                    stack[top_idx].event_idx += 1;
+                    stack[top_idx].copy_sub_idx = 0;
+                    stack[top_idx].phys_remaining = 0;
+                    continue;
+                }
+                let e = &items[stack[top_idx].copy_sub_idx];
+                if let Some(s) = &e.special {
+                    read.geom.work(1)?;
+                    stack[top_idx].copy_sub_idx += 1;
+                    emit_leaf(&mut stack, read.geom, e, Some((**s).clone()))?;
+                    continue;
+                }
+                let total = e.physical.end.saturating_sub(e.physical.start);
+                if total == 0 {
+                    stack[top_idx].copy_sub_idx += 1;
+                    continue;
+                }
             }
             let own_ord = stack[top_idx].own_ordinal;
             let page_idx = cell
@@ -399,7 +488,45 @@ impl FrozenCell {
 
             // Consume as many consecutive elements on this already-opened page as possible.
             'page_loop: loop {
-                let evt_now = &events[stack[top_idx].event_idx];
+                let run_now = &runs[stack[top_idx].event_idx];
+                if let Some((first_seq, first_phys, count)) = run_now.plain_span() {
+                    let sub = stack[top_idx].copy_sub_idx;
+                    if sub as u64 >= count {
+                        stack[top_idx].event_idx += 1;
+                        stack[top_idx].copy_sub_idx = 0;
+                        stack[top_idx].phys_remaining = 0;
+                        if stack[top_idx].event_idx >= runs.len() {
+                            break 'page_loop;
+                        }
+                        continue 'page_loop;
+                    }
+                    let next_ord = stack[top_idx].own_ordinal;
+                    let entry = &cell.segment().directory()[page_idx];
+                    if next_ord < entry.first_element
+                        || next_ord >= entry.first_element + entry.element_count
+                    {
+                        break 'page_loop;
+                    }
+                    let row = iter
+                        .next()
+                        .transpose()?
+                        .filter(|r| r.ordinal == next_ord)
+                        .ok_or(RecordError::Format("missing own element row"))?;
+                    let li = run_now
+                        .plain_layer_idx(sub)
+                        .ok_or(RecordError::Format("missing plain box layer"))?;
+                    tmp_plain.place_seq = first_seq + sub as u64;
+                    tmp_plain.layer = Some(cell.plain_layer(li).clone());
+                    tmp_plain.physical = (first_phys + sub as u64)..(first_phys + sub as u64 + 1);
+                    stack[top_idx].page_cursor += 1;
+                    stack[top_idx].own_ordinal += 1;
+                    stack[top_idx].copy_sub_idx += 1;
+                    read.geom.work(1)?;
+                    let shape = Some(decode(read, cell.grid(), &tmp_plain, row)?);
+                    emit_leaf(&mut stack, read.geom, &tmp_plain, shape)?;
+                    continue 'page_loop;
+                }
+                let evt_now = run_now.as_full().expect("full run");
                 if evt_now.virtual_span.is_some() {
                     break 'page_loop;
                 }
@@ -412,7 +539,7 @@ impl FrozenCell {
                     stack[top_idx].event_idx += 1;
                     stack[top_idx].copy_sub_idx = 0;
                     stack[top_idx].phys_remaining = 0;
-                    if stack[top_idx].event_idx >= events.len() {
+                    if stack[top_idx].event_idx >= runs.len() {
                         break 'page_loop;
                     }
                     continue 'page_loop;

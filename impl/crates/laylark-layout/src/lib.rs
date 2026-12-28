@@ -27,7 +27,7 @@ pub use store::ReadContext;
 pub use cell::external::{ExternalIdentity, ExternalSource, MountOptions, Mounted};
 pub use cell::{
     CellBuilder, CellInfo, CellSource, ContentEnvelope, CopyOrigin, Coverage, Cut, CutDetail,
-    DefinitionRoot, Event, EventKind, FrozenCell, Limits, Usage,
+    DefinitionRoot, Event, EventKind, EventRun, FrozenCell, Limits, Usage,
 };
 pub use error::{LayoutError, Result};
 pub use grid::{Grid, UnitSpec};

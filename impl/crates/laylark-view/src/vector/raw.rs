@@ -1,8 +1,9 @@
 //! Property-bearing and external elements retain their W04 record framing.
 use super::*;
 use laylark_gds::{
-    ByteRange,
+    ByteRange, ReadPolicy,
     reader::{Input as GdsInput, RawReader, ReadLimits},
+    real8::Real8,
     record::RecordKind as K,
 };
 use laylark_record::PathEnds;
@@ -57,8 +58,8 @@ impl TextAttrs {
     }
 }
 
-pub(crate) fn real8_to_f64(bytes: [u8; 8]) -> Option<f64> {
-    let r = laylark_gds::real8::Real8::from_bytes(bytes).ok()?;
+pub(crate) fn real8_to_f64_with_policy(bytes: [u8; 8], policy: ReadPolicy) -> Option<f64> {
+    let r = Real8::from_bytes_with_policy(bytes, policy).ok()?;
     let [head, a, b, c, d, e, f, g] = r.bytes();
     let mant = u64::from_be_bytes([0, a, b, c, d, e, f, g]);
     if mant == 0 {
@@ -68,6 +69,11 @@ pub(crate) fn real8_to_f64(bytes: [u8; 8]) -> Option<f64> {
     let exp = i32::from(head & 0x7f) - 64;
     let val = sign * (mant as f64 / 72_057_594_037_927_936.0) * 16.0f64.powi(exp);
     val.is_finite().then_some(val)
+}
+
+#[allow(dead_code)]
+pub(crate) fn real8_to_f64(bytes: [u8; 8]) -> Option<f64> {
+    real8_to_f64_with_policy(bytes, ReadPolicy::TapeoutCompat)
 }
 
 /// Borrowed logical columns of a single raw record. Preserve the original bytes
@@ -100,7 +106,15 @@ fn once<T>(slot: &mut Option<T>, value: T) -> Result<()> {
     Ok(())
 }
 
-pub fn parse(bytes: &[u8], mut charge: impl FnMut() -> Result<()>) -> Result<Raw<'_>> {
+pub fn parse(bytes: &[u8], charge: impl FnMut() -> Result<()>) -> Result<Raw<'_>> {
+    parse_with_policy(bytes, ReadPolicy::TapeoutCompat, charge)
+}
+
+pub fn parse_with_policy(
+    bytes: &[u8],
+    policy: ReadPolicy,
+    mut charge: impl FnMut() -> Result<()>,
+) -> Result<Raw<'_>> {
     let end = size(bytes.len())?;
     let mut reader = RawReader::new(
         GdsInput::Slice(bytes),
@@ -133,7 +147,7 @@ pub fn parse(bytes: &[u8], mut charge: impl FnMut() -> Result<()>) -> Result<Raw
         };
         let real8_bytes = || {
             let arr: [u8; 8] = payload.try_into().map_err(|_| INVALID)?;
-            laylark_gds::real8::Real8::from_bytes(arr).map_err(|_| INVALID)?;
+            Real8::from_bytes_with_policy(arr, policy).map_err(|_| INVALID)?;
             Ok::<_, Error>(arr)
         };
         let borrow = |len| {
@@ -185,6 +199,14 @@ pub fn parse(bytes: &[u8], mut charge: impl FnMut() -> Result<()>) -> Result<Raw
     if kind == K::Text && (text.is_none() || xy.len() != 1) {
         return Err(INVALID);
     }
+    if let Some(arr) = mag_bytes {
+        let value = Real8::from_bytes_with_policy(arr, policy).map_err(|_| INVALID)?;
+        if !value.is_positive()
+            && !(policy == ReadPolicy::TapeoutCompat && kind == K::Text && value == Real8::ZERO)
+        {
+            return Err(INVALID);
+        }
+    }
     let ends = match cap.unwrap_or(0) {
         0 => PathEnds::Flush,
         1 => PathEnds::Round,
@@ -194,8 +216,8 @@ pub fn parse(bytes: &[u8], mut charge: impl FnMut() -> Result<()>) -> Result<Raw
     };
     let text_attrs = if kind == K::Text {
         let flags = strans.unwrap_or(0);
-        let mag = mag_bytes.and_then(real8_to_f64).filter(|&v| v > 0.0);
-        let angle = angle_bytes.and_then(real8_to_f64);
+        let mag = mag_bytes.and_then(|b| real8_to_f64_with_policy(b, policy)).filter(|&v| v > 0.0);
+        let angle = angle_bytes.and_then(|b| real8_to_f64_with_policy(b, policy));
         let attrs = TextAttrs {
             presentation,
             reflect: (flags & 0x8000) != 0,
@@ -308,6 +330,70 @@ mod tests {
         assert_eq!(u16::from_le_bytes(wire[2..4].try_into().unwrap()), 5);
         assert_eq!(f64::from_le_bytes(wire[4..12].try_into().unwrap()), 2.0);
         assert_eq!(f64::from_le_bytes(wire[12..20].try_into().unwrap()), 90.0);
+    }
+
+    #[test]
+    fn tapeout_compat_lazy_decode_matches_policy() {
+        fn rec(code: u8, ty: u8, data: &[u8]) -> Vec<u8> {
+            let len = u16::try_from(4 + data.len()).unwrap();
+            [&len.to_be_bytes()[..], &[code, ty], data].concat()
+        }
+        let make_text = |mag: [u8; 8], angle: Option<[u8; 8]>| {
+            let mut v = [
+                rec(0x0c, 0, &[]),
+                rec(0x0d, 2, &1u16.to_be_bytes()),
+                rec(0x16, 2, &0u16.to_be_bytes()),
+                rec(0x1a, 1, &0u16.to_be_bytes()),
+                rec(0x1b, 5, &mag),
+            ]
+            .concat();
+            if let Some(a) = angle {
+                v.extend(rec(0x1c, 5, &a));
+            }
+            v.extend(rec(0x10, 3, &[0; 8]));
+            v.extend(rec(0x19, 6, b"PIN\0"));
+            v.extend(rec(0x11, 0, &[]));
+            v
+        };
+        let make_sref = |mag: [u8; 8]| {
+            [
+                rec(0x0a, 0, &[]),
+                rec(0x12, 6, b"C1"),
+                rec(0x1a, 1, &0u16.to_be_bytes()),
+                rec(0x1b, 5, &mag),
+                rec(0x10, 3, &[0; 8]),
+                rec(0x11, 0, &[]),
+            ]
+            .concat()
+        };
+
+        // TEXT MAG=0.0 (canonical zero), non-normalized zero 0x4000..., negative zero 0x8000...
+        for zero in [
+            [0x00, 0, 0, 0, 0, 0, 0, 0],
+            [0x40, 0, 0, 0, 0, 0, 0, 0],
+            [0x80, 0, 0, 0, 0, 0, 0, 0],
+        ] {
+            let bytes = make_text(zero, Some([0x40, 0, 0, 0, 0, 0, 0, 0]));
+            let parsed = parse(&bytes, || Ok(())).expect("TapeoutCompat accepts TEXT MAG=0");
+            assert_eq!(parsed.kind, K::Text);
+            assert_eq!(parsed.mag_bytes, Some(zero));
+            let attrs = parsed.text_attrs.expect("angle present");
+            assert_eq!(attrs.mag, None);
+            assert_eq!(attrs.angle, Some(0.0));
+            assert!(parse_with_policy(&bytes, ReadPolicy::Strict, || Ok(())).is_err());
+        }
+
+        // Negative MAG on TEXT must still be rejected.
+        let neg = make_text([0xc1, 0x10, 0, 0, 0, 0, 0, 0], None);
+        assert!(parse(&neg, || Ok(())).is_err());
+
+        // Non-zero unnormalized REAL8 on TEXT must still be rejected.
+        let unnorm_nz = make_text([0x41, 0x01, 0, 0, 0, 0, 0, 0], None);
+        assert!(parse(&unnorm_nz, || Ok(())).is_err());
+
+        // SREF with MAG=0 or 0x4000... must still be rejected even in TapeoutCompat.
+        assert!(parse(&make_sref([0; 8]), || Ok(())).is_err());
+        assert!(parse(&make_sref([0x40, 0, 0, 0, 0, 0, 0, 0]), || Ok(())).is_err());
     }
 }
 

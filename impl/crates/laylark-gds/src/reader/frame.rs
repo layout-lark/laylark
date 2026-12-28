@@ -5,7 +5,7 @@ use crate::{
     record::{Record, framed_length},
 };
 
-const WINDOW: usize = 65_536;
+pub(super) const DEFAULT_WINDOW: usize = 65_536;
 
 pub(super) struct Frames<'a> {
     input: Input<'a>,
@@ -15,6 +15,7 @@ pub(super) struct Frames<'a> {
     pub(super) offset: u64,
     count: u64,
     window: Vec<u8>,
+    window_size: usize,
     head: usize,
     tail: usize,
     eof: bool,
@@ -22,6 +23,16 @@ pub(super) struct Frames<'a> {
 
 impl<'a> Frames<'a> {
     pub(super) fn new(input: Input<'a>, range: Option<ByteRange>, limits: ReadLimits) -> Self {
+        Self::with_window(input, range, limits, Vec::new(), DEFAULT_WINDOW)
+    }
+
+    pub(super) fn with_window(
+        input: Input<'a>,
+        range: Option<ByteRange>,
+        limits: ReadLimits,
+        window: Vec<u8>,
+        window_size: usize,
+    ) -> Self {
         let start = range.map_or(0, |range| range.start);
         Self {
             input,
@@ -30,11 +41,16 @@ impl<'a> Frames<'a> {
             end: range.map(|range| range.end),
             offset: start,
             count: 0,
-            window: Vec::new(),
+            window,
+            window_size: window_size.max(DEFAULT_WINDOW),
             head: 0,
             tail: 0,
             eof: false,
         }
+    }
+
+    pub(super) fn into_window(self) -> Vec<u8> {
+        self.window
     }
 
     pub(super) fn next(&mut self) -> Result<Option<Record<'_>>> {
@@ -74,7 +90,7 @@ impl<'a> Frames<'a> {
     pub(super) fn padding(&mut self) -> Result<Option<(u64, &[u8])>> {
         self.fill(1)?;
         let offset = self.offset;
-        let len = self.available().len().min(WINDOW);
+        let len = self.available().len().min(DEFAULT_WINDOW);
         if len == 0 {
             return Ok(None);
         }
@@ -108,17 +124,21 @@ impl<'a> Frames<'a> {
         if self.tail - self.head >= want || self.eof {
             return Ok(());
         }
-        if self.window.is_empty() {
-            self.window.resize(WINDOW, 0);
+        if self.tail > self.head {
+            self.window.copy_within(self.head..self.tail, 0);
         }
-        self.window.copy_within(self.head..self.tail, 0);
         self.tail -= self.head;
         self.head = 0;
         // Read at most one byte beyond the budget to distinguish EOF at the limit.
         let end = self.end.unwrap_or(u64::MAX);
-        let capacity = WINDOW
+        let capacity = self
+            .window_size
             .min(mem_index(end - self.offset))
             .min(mem_index(self.credit().saturating_add(1)));
+        let needed = capacity.max(self.tail);
+        if self.window.len() < needed {
+            self.window.resize(needed, 0);
+        }
         while self.tail < want && self.tail < capacity {
             let offset = self.offset
                 + u64::try_from(self.tail)

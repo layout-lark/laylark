@@ -88,7 +88,7 @@ pub(super) fn selector(op: &str) -> Option<(&'static str, &'static str)> {
 pub(super) fn slots<'a>(
     form: &'a str,
     a: &[Id],
-    kw: &[(String, Id)],
+    kw: &[Kw<'_>],
 ) -> Result<Vec<(&'a str, Option<Id>)>> {
     let mut pos = true;
     let mut out = Vec::new();
@@ -168,7 +168,7 @@ impl Engine<'_, '_> {
         }
         Ok(layer(&l))
     }
-    pub(super) fn select(&mut self, op: &str, a: &[Id], kw: &[(String, Id)]) -> Result<Id> {
+    pub(super) fn select(&mut self, op: &str, a: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
         let mut args = vec![];
         let kind = if let [a, b] = a
             && matches!(op, "|" | "-" | "&")
@@ -329,7 +329,7 @@ impl Engine<'_, '_> {
         &mut self,
         name: &str,
         a: &[Id],
-        kw: &[(String, Id)],
+        kw: &[Kw<'_>],
         span: Span,
     ) -> Result<Id> {
         if self.run.job.defaults != 0
@@ -438,7 +438,7 @@ impl Engine<'_, '_> {
         *seq += 1;
         self.save_mark(row, None, false)
     }
-    fn waive(&mut self, a: &[Id], kw: &[(String, Id)], span: Span) -> Result<Id> {
+    fn waive(&mut self, a: &[Id], kw: &[Kw<'_>], span: Span) -> Result<Id> {
         let [r, t, c, p, area, path, max] = domain::bind(
             ["reason", "target?", "cls?", "params?", "region?", "path?", "max_hits?"],
             7,
@@ -566,7 +566,7 @@ impl Engine<'_, '_> {
 }
 
 impl Engine<'_, '_> {
-    pub(super) fn rule(&mut self, name: &str, a: &[Id], kw: &[(String, Id)]) -> Result<Id> {
+    pub(super) fn rule(&mut self, name: &str, a: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
         use domain::bind;
         let (kind, row) = match name {
             "connectivity" => {

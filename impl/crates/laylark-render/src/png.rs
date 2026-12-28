@@ -24,6 +24,16 @@ impl Image {
             px[3] = (sum * 255.).round() as u8
         }
     }
+    fn blend_over(&mut self, i: usize, src: [u8; 4]) {
+        if src[3] == 0 {
+            return;
+        }
+        if src[3] == 255 {
+            self.pixels[i] = src;
+            return;
+        }
+        self.blend(i, [src[0], src[1], src[2]], f64::from(src[3]) / 255.);
+    }
     fn encode(self, level: u8) -> Vec<u8> {
         let mut raw = Vec::with_capacity(self.pixels.len() * 4 + self.h as usize);
         for row in self.pixels.chunks_exact(self.w as usize).rev() {
@@ -45,16 +55,29 @@ impl Image {
         png
     }
 }
+const CRC32_TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut j = 0;
+        while j < 8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 };
+            j += 1;
+        }
+        table[i] = c;
+        i += 1;
+    }
+    table
+};
+
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend((data.len() as u32).to_be_bytes());
     out.extend(kind);
     out.extend(data);
     let mut crc = !0u32;
-    for b in kind.iter().chain(data) {
-        crc ^= u32::from(*b);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(crc & 1))
-        }
+    for &b in kind.iter().chain(data) {
+        crc = (crc >> 8) ^ CRC32_TABLE[((crc ^ u32::from(b)) & 0xff) as usize];
     }
     out.extend((!crc).to_be_bytes())
 }
@@ -162,27 +185,6 @@ impl Mask<'_> {
         }
         Ok(())
     }
-    fn packet(&mut self, layer: LayerResult) -> Result<()> {
-        let LayerOutcome::Ready { lldb, step: 1, bitmap: true } = layer.outcome else {
-            return Err(bad(format!(
-                "exact coverage unavailable for {} ({:?}); narrow --bbox or use --depth",
-                ldstr(layer.layer),
-                layer.diagnostics.reduce_reason
-            )));
-        };
-        let mut data = lldb.as_slice();
-        while !data.is_empty() {
-            let len = |i| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
-            let n = len(0);
-            let m = len(4);
-            let start = 8 + n.next_multiple_of(8);
-            if m > 0 {
-                self.add(DisplayBlock::decode(&data[start..start + m], MEMORY).map_err(err)?)?
-            }
-            data = &data[start + m.next_multiple_of(8)..]
-        }
-        Ok(())
-    }
     fn draw(&mut self, img: &mut Image) {
         for (i, mask) in self.bits.iter_mut().enumerate() {
             if *mask == 0 {
@@ -276,64 +278,233 @@ impl Mask<'_> {
         Ok(())
     }
 }
+fn resolve_v2_passes(passes: &[Pass]) -> Vec<laylark_serve::ResolvedPass> {
+    passes
+        .iter()
+        .map(|p| {
+            let fill = p.fill.filter(|_| p.opacity > 0.).map(|rgb| {
+                let a = p.opacity;
+                laylark_serve::Fill::new(rgb, a.to_bits(), move |src, dst| {
+                    if a >= 1. {
+                        src
+                    } else {
+                        (a * f64::from(src) + (1. - a) * f64::from(dst)).round() as u8
+                    }
+                })
+            });
+            let solid_pattern = p.rows.len() == 1 && p.rows[0] == b"*";
+            let pattern = if solid_pattern {
+                Vec::new()
+            } else {
+                p.rows.iter().map(|row| row.iter().map(|&b| b == b'*').collect()).collect()
+            };
+            let dash = if p.dash == b"*" {
+                Vec::new()
+            } else {
+                p.dash.iter().map(|&b| b == b'*').collect()
+            };
+            laylark_serve::ResolvedPass {
+                layers: p.layers.clone(),
+                fill,
+                frame: p.frame,
+                cross: p.cross,
+                text: None,
+                pattern,
+                dash,
+                dash_scale: p.dash_scale,
+                width: p.width as u16,
+            }
+        })
+        .collect()
+}
+
+fn draw_v2_direct(
+    s: &mut impl Source,
+    root: u32,
+    v: &View,
+    o: &RenderOptions,
+    styles: &Styles,
+    img: &mut Image,
+) -> Result<BTreeSet<Layer>> {
+    use laylark_serve::{
+        EngineMode, ObjectFilter, RgbaEngines, RgbaRenderRequest, RgbaStage, StyleSnapshot,
+    };
+    use std::sync::Mutex;
+
+    let transparent_bg = o.overlays.grid || v.bg.is_none();
+    let style = StyleSnapshot {
+        style_revision: 1,
+        background: v.bg.unwrap_or([0; 3]),
+        passes: resolve_v2_passes(&styles.passes),
+        draw_text_origins: false,
+        cell_frames: None,
+        transparent_bg,
+        suppress_vertices: true,
+    };
+    let anchor_world_px = v.world_origin(&styles.passes);
+    let anchor_dbu = [v.viewport.grid.center[0].num / 2, v.viewport.grid.center[1].num / 2];
+    let engines = RgbaEngines::default();
+    let mut used = BTreeSet::new();
+
+    // V2 request contract supports up to 8192x8192 and 48M pixels per call;
+    // tile larger exports cleanly into 4096x4096 blocks.
+    let need_tile =
+        v.plot > 8192 || v.h > 8192 || u64::from(v.plot) * u64::from(v.h) > (48u64 << 20);
+    let step_x = if need_tile { 4096 } else { v.plot.max(1) };
+    let step_y = if need_tile { 4096 } else { v.h.max(1) };
+
+    let mut token = 1u64;
+    for y0 in (0..v.h).step_by(step_y as usize) {
+        let y1 = (y0 + step_y).min(v.h);
+        for x0 in (0..v.plot).step_by(step_x as usize) {
+            let x1 = (x0 + step_x).min(v.plot);
+            let req = RgbaRenderRequest {
+                root: Some(root),
+                max_depth: None,
+                generation: "render".into(),
+                token,
+                attempt: 1,
+                dbu_per_px: v.viewport.grid.dbu_per_pixel,
+                anchor_dbu,
+                anchor_world_px,
+                rect_rel_px: [
+                    x0.cast_signed(),
+                    y0.cast_signed(),
+                    x1.cast_signed(),
+                    y1.cast_signed(),
+                ],
+                ks: v.k,
+                precision_px: o.precision.precision_px(),
+                stage: RgbaStage::Surround,
+                engine_mode: EngineMode::Direct,
+                exact_strict: o.precision.is_exact(),
+                viewport_override: Some(v.viewport),
+                object_filter: ObjectFilter::default(),
+                style: style.clone(),
+            };
+            token += 1;
+            let dst = Mutex::new(&mut *img);
+            let summary = s.render_v2_rgba(&engines, &req, o.workers, &|patch| {
+                if !patch.complete || patch.rgba.is_empty() {
+                    return;
+                }
+                let [rx0, ry0, rx1, ry1] = patch.rect_rel_px;
+                let bw = (rx1 - rx0) as usize;
+                let bh = (ry1 - ry0) as usize;
+                let mut img = dst.lock().unwrap();
+                let img_w = img.w as usize;
+                for row in 0..bh {
+                    let src_off = row * bw;
+                    let dst_off = (ry0 as usize + row) * img_w + rx0 as usize;
+                    let src_row = &patch.rgba[src_off..src_off + bw];
+                    if o.overlays.grid {
+                        for (dx, &px) in src_row.iter().enumerate() {
+                            img.blend_over(dst_off + dx, px);
+                        }
+                    } else if v.bg.is_none() {
+                        img.pixels[dst_off..dst_off + bw].copy_from_slice(src_row);
+                    } else {
+                        for (d, &[r, g, b, _]) in
+                            img.pixels[dst_off..dst_off + bw].iter_mut().zip(src_row)
+                        {
+                            *d = [r, g, b, 255];
+                        }
+                    }
+                }
+            })?;
+            if summary.unsupported {
+                return Err(bad(
+                    "V2 PNG rendering unavailable: unsupported non-D4 or fractional transform",
+                ));
+            }
+            if !summary.degraded_layers.is_empty() {
+                let layers = summary
+                    .degraded_layers
+                    .iter()
+                    .map(|&ld| ldstr(ld))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Err(io::Error::other(format!(
+                    "V2 PNG rendering degraded or exceeded limits on layers: {layers}"
+                )));
+            }
+            used.extend(summary.drawn_layers);
+        }
+    }
+    Ok(used)
+}
+
+fn query_v2_labels(
+    s: &mut impl Source,
+    root: u32,
+    v: &View,
+    o: &RenderOptions,
+    styles: &Styles,
+) -> Result<Vec<laylark_serve::ViewportTextItem>> {
+    let layers: Vec<Layer> =
+        styles.layers.iter().filter(|l| l.visible && l.text.is_some()).map(|l| l.ld).collect();
+    if layers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pad =
+        (v.viewport.grid.dbu_per_pixel.num / i64::from(v.viewport.grid.dbu_per_pixel.den)).max(1);
+    let req = ViewportTextRequest {
+        root: Some(root),
+        max_depth: o.depth,
+        window: Bounds {
+            min: [v.bounds[0].saturating_sub(pad), v.bounds[1].saturating_sub(pad)],
+            max: [v.bounds[2].saturating_add(pad), v.bounds[3].saturating_add(pad)],
+        },
+        layers,
+        object_filter: laylark_serve::ObjectFilter::default(),
+        limit: 4_000,
+        min_height_dbu: None,
+        default_text_height_dbu: None,
+        fixed_px_layers: Vec::new(),
+        layer_default_height_dbu: Vec::new(),
+    };
+    let mut items = s.viewport_texts(&req)?.items;
+    items.sort_by_key(|item| item.layer);
+    Ok(items)
+}
+
 pub(super) fn draw(
     s: &mut impl Source,
+    root: u32,
     v: &View,
     o: &RenderOptions,
     styles: &Styles,
     g: &Geometry,
-    standard: bool,
+    use_v2: bool,
 ) -> Result<(Vec<u8>, u32)> {
     let n = v.w as usize * v.h as usize;
     let mut img =
         Image { w: v.w, h: v.h, pixels: vec![v.bg.map_or([0; 4], |[r, g, b]| [r, g, b, 255]); n] };
     overlay::grid(&mut img, v, o)?;
-    let mut bits = vec![0; n];
-    let mut used = BTreeSet::new();
-    for p in &styles.passes {
-        let mut mask = Mask { p, v, bits, used };
-        let mut view = v.viewport;
-        // Coverage bands are one grid style pixel wide. Pattern and dash sampling
-        // use the original DPR separately in the compositor.
-        view.grid.cross_width = v.k * p.width;
-        view.grid.dpr.num = i64::from(view.grid.cross_width);
-        if standard {
-            let mut jobs = vec![];
-            for &layer in &p.layers {
-                for y in (0..v.h).step_by(1024) {
-                    for x in (0..v.plot).step_by(1024) {
-                        let covered_box = Bounds {
-                            min: [x, y].map(i64::from),
-                            max: [(x + 1024).min(v.plot), (y + 1024).min(v.h)].map(i64::from),
-                        };
-                        jobs.push(LayerJob {
-                            layer,
-                            covered_box,
-                            bitmap: true,
-                            prefer_vectors: false,
-                            whole_scope: false,
-                            focus_box: None,
-                            streamed_only: false,
-                            preview_step: Some(1),
-                        });
-                    }
-                }
-            }
-            let mut result = Ok(());
-            s.parallel(view, &jobs, o.workers, |l| {
-                if result.is_ok() {
-                    result = mask.packet(l)
-                }
-            })?;
-            result?;
-        } else {
-            mask.scoped(g, view)?
+    let used = if use_v2 {
+        draw_v2_direct(s, root, v, o, styles, &mut img)?
+    } else {
+        let mut bits = vec![0; n];
+        let mut used = BTreeSet::new();
+        for p in &styles.passes {
+            let mut mask = Mask { p, v, bits, used };
+            let mut view = v.viewport;
+            // Coverage bands are one grid style pixel wide. Pattern and dash sampling
+            // use the original DPR separately in the compositor.
+            view.grid.cross_width = v.k * p.width;
+            view.grid.dpr.num = i64::from(view.grid.cross_width);
+            mask.scoped(g, view)?;
+            mask.draw(&mut img);
+            bits = mask.bits;
+            used = mask.used;
         }
-        mask.draw(&mut img);
-        bits = mask.bits;
-        used = mask.used;
-    }
-    drop(bits);
-    let required = overlay::finish(&mut img, v, o, styles, g, used)?;
+        used
+    };
+    let v2_labels = if use_v2 && o.overlays.labels {
+        query_v2_labels(s, root, v, o, styles)?
+    } else {
+        Vec::new()
+    };
+    let required = overlay::finish(&mut img, v, o, styles, g, &v2_labels, used)?;
     Ok((img.encode(o.compression), required))
 }

@@ -16,8 +16,8 @@ use laylark_raster::{
     engine::paint_filtered,
     rgba::{background, compose, padded_width},
 };
-pub use laylark_view::session::Ratio;
 use laylark_view::query::ObjectFilter;
+pub use laylark_view::session::Ratio;
 use std::time::Instant;
 
 pub struct RgbaContext<'a> {
@@ -233,6 +233,28 @@ impl GdsDesign<'_> {
                 .map_err(|e| io::Error::other(format!("{e:?}")))
         })
     }
+
+    pub fn viewport_texts(
+        &self,
+        request: &super::viewport_texts::ViewportTextRequest,
+        cancel: &AtomicBool,
+    ) -> io::Result<super::viewport_texts::ViewportTextReply> {
+        let d = &self.data;
+        d.file.check()?;
+        let shared = Shared {
+            tiles: None,
+            graph: &d.graph,
+            index: &d.index,
+            content: self.content,
+            cells: &d.cells,
+            stats: &d.stats,
+            segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
+            source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+        };
+        shared
+            .query_viewport_texts(request, d.dbu_um, cancel)
+            .map_err(|e| io::Error::other(format!("{e:?}")))
+    }
 }
 
 #[derive(Default, Debug)]
@@ -252,14 +274,16 @@ impl RgbaEngines {
         let mut stats =
             RgbaCacheStats { mask_bytes: self.cached.last_bytes(), ..Default::default() };
         if let Some((_, cap, cache)) = &*self.pages.lock().unwrap() {
-            let p = cache.pages.lock().unwrap();
             stats.capacity = *cap;
-            stats.entries_bytes = p.entries.cap - p.entries.remaining;
-            stats.chunks_bytes = p.chunks.cap - p.chunks.remaining;
-            stats.refs_bytes = p.refs.cap - p.refs.remaining;
-            stats.hits = p.entries.hits + p.chunks.hits + p.refs.hits;
-            stats.misses = p.entries.misses + p.chunks.misses + p.refs.misses;
-            stats.rebuilds = p.entries.rebuilds + p.chunks.rebuilds + p.refs.rebuilds;
+            stats.entries_bytes = cache.entries.used_bytes();
+            stats.chunks_bytes = cache.chunks.used_bytes();
+            stats.refs_bytes = cache.refs.used_bytes();
+            let (eh, em, er) = cache.entries.stats();
+            let (ch, cm, cr) = cache.chunks.stats();
+            let (rh, rm, rr) = cache.refs.stats();
+            stats.hits = eh + ch + rh;
+            stats.misses = em + cm + rm;
+            stats.rebuilds = er + cr + rr;
         }
         stats
     }
@@ -292,7 +316,7 @@ impl RgbaEngines {
         let cols = (w + 6).div_ceil(64) as u64;
         let bands = h.div_ceil(64) as u64;
         let scratch = ctx.worker_bytes().saturating_sub(pool / ctx.workers as u64);
-        if w >= 2048 {
+        if w >= 1024 || count > 16 {
             // Sparse coverage usually touches a fraction of two planes per
             // block. Include directories, a detail queue and decoder margin.
             let masks = count.saturating_mul(bands * (256 + cols * (768 + 7 * 4 + 6 * 8)));
@@ -371,12 +395,19 @@ impl RgbaEngines {
         let start = Instant::now();
         let [_, height] = q.dimensions()?;
         if scene.stats.non_d4 != 0 || scene.stats.fractional != 0 {
+            if q.exact_strict {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "exact coverage unavailable: unsupported non-D4 or fractional transform",
+                ));
+            }
             return Ok(RgbaStreamSummary { unsupported: true, ..Default::default() });
         }
         let resident =
             if q.stage == RgbaStage::Surround { self.cached.resident_bytes() } else { 0 };
         let memory = memory.saturating_sub(resident);
-        let cached = q.stage == RgbaStage::Center && q.engine_mode != EngineMode::Direct;
+        let cached =
+            !q.exact_strict && q.stage == RgbaStage::Center && q.engine_mode != EngineMode::Direct;
         // Streaming RGBA never retains a per-worker part plan. Keep one scratch
         // allowance per worker, plus the sparse pool only for a cached center.
         let jobs = height.div_ceil(64).max(q.style.passes.len());
@@ -398,7 +429,7 @@ impl RgbaEngines {
             .flat_map(|cell| &cell.chunks)
             .map(|c| crate::planner::SimpleRefs::bytes(c.count))
             .sum::<u64>()
-            .min(shared * 3 / 4);
+            .min(shared * 3 / 8);
         let cache = {
             let mut slot = self.pages.lock().unwrap();
             if slot.as_ref().is_some_and(|(content, cap, _)| {
@@ -419,7 +450,9 @@ impl RgbaEngines {
             .clone()
         };
         let ctx = RgbaContext { scene, batch: Batch { view, limit, cancel, cache }, workers };
-        let result = if q.stage == RgbaStage::Center {
+        let result = if q.exact_strict {
+            self.direct.render(&ctx, q, publish)
+        } else if q.stage == RgbaStage::Center {
             self.center(&ctx, q, publish)
         } else {
             match q.engine_mode {
@@ -432,7 +465,7 @@ impl RgbaEngines {
             Err(_) if cancel.load(Ordering::Relaxed) => {
                 RgbaStreamSummary { cancelled: true, ..Default::default() }
             }
-            Err(Error::Unsupported { .. }) => {
+            Err(Error::Unsupported { .. }) if !q.exact_strict => {
                 RgbaStreamSummary { unsupported: true, ..Default::default() }
             }
             Err(e) => return Err(io::Error::other(format!("RGBA render: {e:?}"))),
@@ -480,7 +513,9 @@ impl RgbaContext<'_> {
             cross_width: stroke,
         };
         let mut raster = Raster::new(budget, spec, 5_000_000_000)?;
-        raster.set_subpixel_limit(2 * u64::from(q.ks));
+        if !q.exact_strict {
+            raster.set_subpixel_limit(2 * u64::from(q.ks));
+        }
         let eff_filter = q.effective_filter(self.scene.graph);
         let ef = laylark_raster::ElementFilter {
             shapes: eff_filter.shapes,

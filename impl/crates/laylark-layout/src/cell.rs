@@ -4,14 +4,14 @@ use crate::{
     instance::union_box,
     reserve,
     virtual_flatten::{
-        DonorFlatInstance, DonorFlatSpecial, DonorMeta, offset_to_dbu, transform_box,
-        transform_dbu_bounds, transform_extent, union_extent,
+        DonorFlatInstance, DonorFlatSpecial, DonorMeta, map_dbu_box_i64, offset_to_dbu,
+        transform_box, transform_dbu_bounds, transform_extent, union_extent,
     },
 };
 use laylark_geom::{Orient, PathClass, Polygon, RecordFields, XyKind};
 use laylark_num::Num;
 pub(crate) mod external;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Range,
@@ -21,7 +21,11 @@ use laylark_diag::{Diagnostic, Loc, OtherCode, Value, codes};
 use laylark_geom::{Box2, GeomContext, Point, Region, cross};
 use laylark_record::{Hash, Segment};
 
-use crate::{Grid, Layer, LayerKind, LayoutError, Pin, Result, Shape, output::Elements};
+use crate::{
+    Grid, Layer, LayerKind, LayoutError, Pin, Result, Shape,
+    grid::CheckedBox,
+    output::{Elements, RefDbu},
+};
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct DefinitionRoot(pub String);
@@ -111,20 +115,20 @@ pub struct CopyOrigin {
 }
 
 /// All intersecting negatives in dynamic order. W15 joins IDs to its source stacks.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Cut {
     pub negatives: Vec<PlacementId>,
     pub detail: CutDetail,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum CutDetail {
     LabelDeleted { text: Arc<[u8]>, position: Point },
     Area { before: Box2, surviving_area: Num, fully_cut: bool },
 }
 
 /// One dynamic place call, even if it emits no physical elements.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Event {
     pub place_seq: u64,
     pub kind: EventKind,
@@ -163,7 +167,7 @@ impl Event {
     pub fn id(&self) -> PlacementId {
         PlacementId { place_seq: self.place_seq, flatten_copy: self.flatten_copy, member: None }
     }
-    fn new(place_seq: u64, kind: EventKind, pin_seq: Option<u64>) -> Self {
+    pub(crate) fn new(place_seq: u64, kind: EventKind, pin_seq: Option<u64>) -> Self {
         Self {
             place_seq,
             kind,
@@ -187,6 +191,204 @@ impl Event {
     }
 }
 
+/// Compact event representation inside a sealed `FrozenCell`.
+/// Contiguous plain, uncut, unfielded ordinary-layer boxes coalesce into compact runs
+/// instead of retaining ~296 B `Event` structs per placement in RAM.
+#[derive(Debug)]
+pub enum EventRun {
+    /// Contiguous run of plain uncut ordinary-layer boxes on a single layer (`plain_layers[layer_idx]`).
+    PlainBoxes {
+        first_seq: u64,
+        first_phys: u64,
+        count: u64,
+        layer_idx: u32,
+    },
+    /// Contiguous run of plain uncut ordinary-layer boxes across alternating layers (2 B/box).
+    PlainBoxMixed {
+        first_seq: u64,
+        first_phys: u64,
+        layers: Vec<u16>,
+    },
+    /// Full event record for references, flattens, pins, cuts, nets, non-box shapes,
+    /// special/negative layers, external imports, or fielded shapes.
+    Full(Box<Event>),
+}
+
+impl EventRun {
+    pub fn plain_span(&self) -> Option<(u64, u64, u64)> {
+        match self {
+            Self::PlainBoxes { first_seq, first_phys, count, .. } => {
+                Some((*first_seq, *first_phys, *count))
+            }
+            Self::PlainBoxMixed { first_seq, first_phys, layers } => {
+                Some((*first_seq, *first_phys, layers.len() as u64))
+            }
+            Self::Full(_) => None,
+        }
+    }
+
+    pub fn as_full(&self) -> Option<&Event> {
+        match self {
+            Self::Full(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn seq_end(&self) -> u64 {
+        match self {
+            Self::PlainBoxes { first_seq, count, .. } => first_seq + count,
+            Self::PlainBoxMixed { first_seq, layers, .. } => first_seq + layers.len() as u64,
+            Self::Full(e) => e.place_seq + 1,
+        }
+    }
+
+    pub fn phys_end(&self) -> u64 {
+        match self {
+            Self::PlainBoxes { first_phys, count, .. } => first_phys + count,
+            Self::PlainBoxMixed { first_phys, layers, .. } => first_phys + layers.len() as u64,
+            Self::Full(e) => e.physical.end,
+        }
+    }
+
+    pub(crate) fn plain_layer_idx(&self, offset: usize) -> Option<u32> {
+        match self {
+            Self::PlainBoxes { layer_idx, .. } => Some(*layer_idx),
+            Self::PlainBoxMixed { layers, .. } => layers.get(offset).map(|&i| u32::from(i)),
+            Self::Full(_) => None,
+        }
+    }
+}
+
+pub(crate) struct EventLog {
+    plain_layers: Vec<Layer>,
+    runs: Vec<EventRun>,
+    total_events: u64,
+    materialized: OnceLock<Vec<Event>>,
+}
+
+impl EventLog {
+    fn new(plain_layers: Vec<Layer>) -> Self {
+        Self { plain_layers, runs: Vec::new(), total_events: 0, materialized: OnceLock::new() }
+    }
+
+    pub(crate) fn from_events(events: Vec<Event>) -> Result<Self> {
+        let total_events = events.len() as u64;
+        let mut runs = Vec::new();
+        reserve(&mut runs, events.len())?;
+        for e in events {
+            runs.push(EventRun::Full(Box::new(e)));
+        }
+        Ok(Self { plain_layers: Vec::new(), runs, total_events, materialized: OnceLock::new() })
+    }
+
+    fn push_full(&mut self, event: Event) -> Result<()> {
+        reserve(&mut self.runs, 1)?;
+        self.runs.push(EventRun::Full(Box::new(event)));
+        self.total_events += 1;
+        Ok(())
+    }
+
+    fn push_plain_box(&mut self, seq: u64, phys: u64, layer_idx: u32) -> Result<()> {
+        match self.runs.last_mut() {
+            Some(EventRun::PlainBoxes { first_seq, first_phys, count, layer_idx: prev })
+                if *first_seq + *count == seq && *first_phys + *count == phys =>
+            {
+                if *prev == layer_idx {
+                    *count += 1;
+                    self.total_events += 1;
+                    return Ok(());
+                }
+                if *count == 1
+                    && let (Ok(a), Ok(b)) = (u16::try_from(*prev), u16::try_from(layer_idx))
+                {
+                    let fs = *first_seq;
+                    let fp = *first_phys;
+                    let mut layers = Vec::new();
+                    reserve(&mut layers, 2)?;
+                    layers.push(a);
+                    layers.push(b);
+                    *self.runs.last_mut().expect("last run") =
+                        EventRun::PlainBoxMixed { first_seq: fs, first_phys: fp, layers };
+                    self.total_events += 1;
+                    return Ok(());
+                }
+            }
+            Some(EventRun::PlainBoxMixed { first_seq, first_phys, layers })
+                if *first_seq + layers.len() as u64 == seq
+                    && *first_phys + layers.len() as u64 == phys =>
+            {
+                if let Ok(idx16) = u16::try_from(layer_idx) {
+                    reserve(layers, 1)?;
+                    layers.push(idx16);
+                    self.total_events += 1;
+                    return Ok(());
+                }
+            }
+            _ => {}
+        }
+        reserve(&mut self.runs, 1)?;
+        self.runs.push(EventRun::PlainBoxes {
+            first_seq: seq,
+            first_phys: phys,
+            count: 1,
+            layer_idx,
+        });
+        self.total_events += 1;
+        Ok(())
+    }
+
+    fn len(&self) -> u64 {
+        self.total_events
+    }
+
+    fn expand(&self) -> Vec<Event> {
+        let mut out = Vec::with_capacity(usize::try_from(self.total_events).unwrap_or(0));
+        for run in &self.runs {
+            match run {
+                EventRun::PlainBoxes { first_seq, first_phys, count, layer_idx } => {
+                    let layer = self.plain_layers[*layer_idx as usize].clone();
+                    for k in 0..*count {
+                        let mut e = Event::new(*first_seq + k, EventKind::Box, None);
+                        e.layer = Some(layer.clone());
+                        e.physical = (*first_phys + k)..(*first_phys + k + 1);
+                        out.push(e);
+                    }
+                }
+                EventRun::PlainBoxMixed { first_seq, first_phys, layers } => {
+                    for (k, &li) in layers.iter().enumerate() {
+                        let k = k as u64;
+                        let mut e = Event::new(*first_seq + k, EventKind::Box, None);
+                        e.layer = Some(self.plain_layers[usize::from(li)].clone());
+                        e.physical = (*first_phys + k)..(*first_phys + k + 1);
+                        out.push(e);
+                    }
+                }
+                EventRun::Full(e) => out.push((**e).clone()),
+            }
+        }
+        out
+    }
+
+    fn events_slice(&self) -> &[Event] {
+        self.materialized.get_or_init(|| self.expand())
+    }
+
+    fn event_at_seq(&self, place_seq: u64) -> Option<&Event> {
+        let idx = self.runs.partition_point(|r| r.seq_end() <= place_seq);
+        match self.runs.get(idx)? {
+            EventRun::Full(e) if e.place_seq == place_seq => Some(e),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) enum PendingEntry {
+    /// Compact 24-byte entry for plain ordinary-layer boxes (no net, no pin_seq, default fields).
+    PlainBox { layer_idx: u32, coords: [i32; 4] },
+    /// Full entry for references, flattens, pins, polygons, paths, texts, nets, special/negative layers, or fielded shapes.
+    Full(Box<Pending>),
+}
+
 pub(crate) struct PendingVirtualFlatten {
     pub(crate) donor: Arc<FrozenCell>,
     pub(crate) pose: Pose,
@@ -202,6 +404,7 @@ pub(crate) struct Pending {
     pub(crate) event: Event,
     pub(crate) shape: Option<Shape>,
     pub(crate) area: Option<Region>,
+    pub(crate) checked_box: Option<CheckedBox>,
 }
 
 #[derive(Default)]
@@ -226,12 +429,13 @@ pub struct CellBuilder {
     budget: Budget,
     interface: Interface,
     info: CellInfo,
-    grid: Grid,
+    pub(crate) grid: Grid,
     limits: Limits,
     pins: Pins,
     rendering: Option<u64>,
     declarations: Vec<(Box2, Loc)>,
-    pub(crate) pending: Vec<Pending>,
+    pub(crate) plain_layers: Vec<Layer>,
+    pub(crate) pending: Vec<PendingEntry>,
 }
 
 impl CellBuilder {
@@ -248,6 +452,7 @@ impl CellBuilder {
             pins: Pins::default(),
             rendering: None,
             declarations: Vec::new(),
+            plain_layers: Vec::new(),
             pending: Vec::new(),
         }
     }
@@ -276,7 +481,10 @@ impl CellBuilder {
         let live = usize::try_from(handle.id().place_seq)
             .ok()
             .and_then(|i| self.pending.get(i))
-            .and_then(|item| item.event.instance.as_ref());
+            .and_then(|entry| match entry {
+                PendingEntry::Full(item) => item.event.instance.as_ref(),
+                PendingEntry::PlainBox { .. } => None,
+            });
         if !live.is_some_and(|r| Arc::ptr_eq(&r.token, &handle.token)) {
             return Err(LayoutError::invalid(
                 codes::E16_4,
@@ -332,18 +540,21 @@ impl CellBuilder {
         &mut self,
         op: impl FnOnce(&mut Self) -> std::result::Result<T, E>,
     ) -> std::result::Result<T, E> {
-        let (n, b, a, o, m, scoped) = (
+        let (n, b, a, o, m, scoped, pl) = (
             self.pending.len(),
             self.declarations.len(),
             self.interface.anchors.len(),
             self.interface.obstructions.len(),
             self.interface.marks.len(),
             self.interface.scoped.len(),
+            self.plain_layers.len(),
         );
         let result = op(self);
         if result.is_err() {
-            for item in self.pending.drain(n..).rev() {
-                if let Some((name, _)) = item.event.access {
+            for entry in self.pending.drain(n..).rev() {
+                if let PendingEntry::Full(item) = entry
+                    && let Some((name, _)) = item.event.access
+                {
                     let pins = self.pins.by_name.get_mut(&name).expect("registered access");
                     pins.pop();
                     if pins.is_empty() {
@@ -357,6 +568,7 @@ impl CellBuilder {
             self.interface.obstructions.truncate(o);
             self.interface.marks.truncate(m);
             self.interface.scoped.truncate(scoped);
+            self.plain_layers.truncate(pl);
         }
         result
     }
@@ -411,6 +623,22 @@ impl CellBuilder {
         self.place_with_fields(ctx, layer, shape, net, RecordFields::default())
     }
 
+    fn intern_plain_layer(&mut self, layer: Layer) -> Result<u32> {
+        if let Some(last) = self.plain_layers.last()
+            && *last == layer
+        {
+            return u32::try_from(self.plain_layers.len() - 1)
+                .map_err(|_| crate::budget::capacity());
+        }
+        if let Some(pos) = self.plain_layers.iter().position(|l| *l == layer) {
+            return u32::try_from(pos).map_err(|_| crate::budget::capacity());
+        }
+        let idx = u32::try_from(self.plain_layers.len()).map_err(|_| crate::budget::capacity())?;
+        reserve(&mut self.plain_layers, 1)?;
+        self.plain_layers.push(layer);
+        Ok(idx)
+    }
+
     pub fn place_with_fields(
         &mut self,
         ctx: &mut GeomContext,
@@ -420,6 +648,23 @@ impl CellBuilder {
         fields: RecordFields,
     ) -> Result<u64> {
         let seq = self.sequence()?;
+        if layer.kind() == LayerKind::Ordinary
+            && net.is_none()
+            && self.rendering.is_none()
+            && fields == RecordFields::default()
+            && let Shape::Box(b) = &shape
+        {
+            ctx.work(1)?;
+            ctx.point(b.lower_left())?;
+            ctx.point(b.upper_right())?;
+            if !b.is_degenerate() {
+                ctx.vertices(2)?;
+            }
+            let CheckedBox(coords) = self.grid.validate_box(b)?;
+            let layer_idx = self.intern_plain_layer(layer)?;
+            self.pending.push(PendingEntry::PlainBox { layer_idx, coords });
+            return Ok(seq);
+        }
         let fields = if let Shape::Record(r) = &shape {
             let original = r.fields();
             if fields.elflags().is_some()
@@ -441,8 +686,12 @@ impl CellBuilder {
         };
         let mut item = Self::shape_item(ctx, seq, self.rendering, layer, shape, net)?;
         item.event.fields = fields;
-        self.grid.validate(ctx, item.shape.as_ref().expect("shape"))?;
-        self.pending.push(item);
+        if let Some(Shape::Box(b)) = item.shape.as_ref() {
+            item.checked_box = Some(self.grid.validate_box(b)?);
+        } else {
+            self.grid.validate(ctx, item.shape.as_ref().expect("shape"))?;
+        }
+        self.pending.push(PendingEntry::Full(Box::new(item)));
         Ok(seq)
     }
 
@@ -455,7 +704,21 @@ impl CellBuilder {
         net: Option<String>,
     ) -> Result<Pending> {
         let negative = layer.kind() == LayerKind::Negative;
-        let area = shape.area(ctx)?;
+        // Defer Region construction for non-negative, non-net shapes until seal/clip needs it,
+        // while preserving zero-allocation geometry metering & number-bits checks for boxes.
+        let area = if negative || net.is_some() {
+            shape.area(ctx)?
+        } else {
+            if let Shape::Box(b) = &shape {
+                ctx.work(1)?;
+                ctx.point(b.lower_left())?;
+                ctx.point(b.upper_right())?;
+                if !b.is_degenerate() {
+                    ctx.vertices(2)?;
+                }
+            }
+            None
+        };
         if let Some(name) = &net
             && (name.is_empty()
                 || negative
@@ -484,7 +747,14 @@ impl CellBuilder {
             Shape::Record(_) => EventKind::Record,
         };
         let event = Event { layer: Some(layer), net, ..Event::new(seq, kind, rendering) };
-        Ok(Pending { event, shape: Some(shape), area, copies: Vec::new(), virtual_flatten: None })
+        Ok(Pending {
+            event,
+            shape: Some(shape),
+            area,
+            copies: Vec::new(),
+            virtual_flatten: None,
+            checked_box: None,
+        })
     }
 
     pub fn place_ref(
@@ -500,13 +770,14 @@ impl CellBuilder {
         let mut event = Event::new(seq, EventKind::Reference, self.rendering);
         let instance = Instance { token: Arc::new(()), id: event.id(), target, spec };
         event.instance = Some(Box::new(instance.clone()));
-        self.pending.push(Pending {
+        self.pending.push(PendingEntry::Full(Box::new(Pending {
             event,
             shape: None,
             area: None,
             copies: Vec::new(),
             virtual_flatten: None,
-        });
+            checked_box: None,
+        })));
         Ok(instance)
     }
 
@@ -637,11 +908,12 @@ impl CellBuilder {
             return self.flatten(read, &donor, pose);
         }
         let seq = self.sequence()?;
-        self.pending.push(Pending {
+        self.pending.push(PendingEntry::Full(Box::new(Pending {
             event: Event::new(seq, EventKind::Flatten, self.rendering),
             shape: None,
             area: None,
             copies: Vec::new(),
+            checked_box: None,
             virtual_flatten: Some(PendingVirtualFlatten {
                 donor,
                 pose: pose.clone(),
@@ -650,7 +922,7 @@ impl CellBuilder {
                 instances,
                 specials,
             }),
-        });
+        })));
         Ok(seq)
     }
 
@@ -683,13 +955,14 @@ impl CellBuilder {
         }
         let seq = self.sequence()?;
         let copies = self.stage_physical_flatten(read, donor, pose, seq)?;
-        self.pending.push(Pending {
+        self.pending.push(PendingEntry::Full(Box::new(Pending {
             event: Event::new(seq, EventKind::Flatten, self.rendering),
             shape: None,
             area: None,
             copies,
             virtual_flatten: None,
-        });
+            checked_box: None,
+        })));
         Ok(seq)
     }
 
@@ -730,6 +1003,7 @@ impl CellBuilder {
                     area: None,
                     copies: Vec::new(),
                     virtual_flatten: None,
+                    checked_box: None,
                 }
             } else {
                 let mut shape = value.expect("shape").transformed(ctx, &transform)?;
@@ -753,9 +1027,13 @@ impl CellBuilder {
         // A later composition can fail REAL8 encoding before the first grid
         // check. Only after staging every copy do we rank E8-1 ahead of E8-2.
         let mut overflow = None;
-        for item in &copies {
+        for item in &mut copies {
             let check = if let Some(r) = &item.event.instance {
                 self.grid.reference(r.pos(), r.spec.array.as_ref())
+            } else if let Some(Shape::Box(b)) = item.shape.as_ref() {
+                self.grid.validate_box(b).map(|cb| {
+                    item.checked_box = Some(cb);
+                })
             } else {
                 self.grid.validate(read.geom, item.shape.as_ref().expect("copy"))
             };
@@ -809,13 +1087,14 @@ impl CellBuilder {
             let mut event = Event::new(seq, EventKind::Pin, Some(seq));
             event.access = Some((name.into(), points.len() as u64));
             points.push(pin.clone());
-            cell.pending.push(Pending {
+            cell.pending.push(PendingEntry::Full(Box::new(Pending {
                 event,
                 shape: None,
                 area: None,
                 copies: Vec::new(),
                 virtual_flatten: None,
-            });
+                checked_box: None,
+            })));
             cell.rendering = Some(seq);
             let result = render(&pin, cell, ctx);
             cell.rendering = None;
@@ -847,7 +1126,8 @@ impl CellBuilder {
     ) -> Result<FrozenCell> {
         self.budget.accept(Charge::Seal { events: self.next_sequence() })?;
         let mut masks = BTreeMap::<Layer, Mask>::new();
-        for item in &self.pending {
+        for entry in &self.pending {
+            let PendingEntry::Full(item) = entry else { continue };
             if let Some(layer) = &item.event.layer
                 && layer.kind() == LayerKind::Negative
             {
@@ -861,7 +1141,8 @@ impl CellBuilder {
         // Check if any virtual flatten span overlaps a parent negative mask; if so,
         // materialize that span physically so cuts/warnings match 100%.
         let mut pending = std::mem::take(&mut self.pending);
-        for item in &mut pending {
+        for entry in &mut pending {
+            let PendingEntry::Full(item) = entry else { continue };
             if let Some(vf) = item.virtual_flatten.as_ref()
                 && masks_overlap_donor(read.geom, &masks, vf)?
             {
@@ -871,15 +1152,85 @@ impl CellBuilder {
             }
         }
         let ctx = &mut *read.geom;
+        let plain_layers = std::mem::take(&mut self.plain_layers);
         let mut out = Elements::new(&self.grid, self.limits, save, &mut self.budget);
-        let mut events = Vec::new();
-        reserve(&mut events, pending.len())?;
+        let mut event_log = EventLog::new(plain_layers);
         let mut virtual_flattens = Vec::new();
         let mut preceding_virtual = 0_u64;
         let mut bounds = Bounds::default();
         let mut meta = DonorMeta::default();
-        for mut item in pending {
+        let default_fields = RecordFields::default();
+        for (seq_idx, entry) in pending.into_iter().enumerate() {
             let start = out.usage.elements;
+            let mut item = match entry {
+                PendingEntry::PlainBox { layer_idx, coords: [x0, y0, x1, y1] } => {
+                    let seq = seq_idx as u64;
+                    let layer = &event_log.plain_layers[layer_idx as usize];
+                    if masks.contains_key(layer) {
+                        let b = self
+                            .grid
+                            .dbu_to_box2(
+                                ctx,
+                                [i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1)],
+                            )
+                            .map_err(|err| err.at_sequence(seq))?;
+                        let mut event = Event::new(seq, EventKind::Box, None);
+                        event.layer = Some(layer.clone());
+                        Box::new(Pending {
+                            event,
+                            shape: Some(Shape::Box(b)),
+                            area: None,
+                            copies: Vec::new(),
+                            virtual_flatten: None,
+                            checked_box: Some(CheckedBox([x0, y0, x1, y1])),
+                        })
+                    } else {
+                        let (phys_l, phys_d) = layer.physical().expect("ordinary output layer");
+                        let phys_layer = laylark_record::Layer(phys_l, phys_d);
+                        let res = (|| -> Result<()> {
+                            if x0 < x1 && y0 < y1 {
+                                let db = [
+                                    i64::from(x0),
+                                    i64::from(y0),
+                                    i64::from(x1),
+                                    i64::from(y1),
+                                ];
+                                bounds.add_dbu(ctx, &self.grid, db)?;
+                                bounds.include_dbu(ctx, &self.grid, layer, db)?;
+                            }
+                            out.boundary_dbu(
+                                phys_layer,
+                                &[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]],
+                                &default_fields,
+                            )?;
+                            let end = out.usage.elements;
+                            if !meta.ordinary_layers.contains(layer) {
+                                meta.ordinary_layers.insert(layer.clone());
+                            }
+                            meta.physical_layers.insert(phys_layer);
+                            meta.push_box_range(start..end);
+                            meta.flat_counts[0] += 1;
+                            meta.flat_elements += 1;
+                            meta.flat_points += 5;
+                            meta.flat_shape_count += 1;
+                            meta.flat_copy_count += 1;
+                            meta.extend_dbu_bounds([[x0, y0], [x1, y1]]);
+                            meta.flat_local_extent = union_extent(
+                                meta.flat_local_extent,
+                                laylark_record::graph::Extent::Known(laylark_record::Bounds {
+                                    min: [i64::from(x0), i64::from(y0)],
+                                    max: [i64::from(x1), i64::from(y1)],
+                                }),
+                            );
+                            Ok(())
+                        })();
+                        res.map_err(|err| err.at_sequence(seq))?;
+                        event_log.push_plain_box(seq, start, layer_idx)?;
+                        continue;
+                    }
+                }
+                PendingEntry::Full(item) => item,
+            };
             if let Some(mut vf) = item.virtual_flatten.take() {
                 let add_elements = vf.donor.meta.flat_elements;
                 let add_points = vf.donor.meta.flat_points;
@@ -936,24 +1287,39 @@ impl CellBuilder {
                     });
                 }
                 // Update parent bounds and donor metadata in O(layers).
-                bounds.text_layers.extend(vf.donor.meta.non_pin_text_layers.iter().cloned());
-                for (layer, cov) in &vf.donor.content_envelope().by_layer {
-                    let mapped = match cov {
-                        Coverage::Empty => continue,
-                        Coverage::Known(b) => Coverage::Known(transform_box(ctx, &vf.pose, b)?),
-                        Coverage::Unknown => Coverage::Unknown,
-                    };
-                    bounds.envelope.include(ctx, layer, mapped)?;
+                for l in &vf.donor.meta.non_pin_text_layers {
+                    if !bounds.text_layers.contains(l) {
+                        bounds.text_layers.insert(l.clone());
+                    }
+                    if !meta.non_pin_text_layers.contains(l) {
+                        meta.non_pin_text_layers.insert(l.clone());
+                    }
                 }
+                bounds.include_donor_envelope(
+                    ctx,
+                    &self.grid,
+                    &vf.donor,
+                    vf.orient,
+                    vf.offset_dbu,
+                    &vf.pose,
+                )?;
                 if vf.donor.meta.implicit_unavailable {
                     bounds.unavailable = true;
                 }
-                if let Some(b) = &vf.donor.meta.implicit_bbox {
+                if self.grid.dbu_fast_fits(ctx)
+                    && let Some(db) = vf.donor.meta.implicit_dbu_bbox
+                    && let Some(mapped) = map_dbu_box_i64(vf.orient, vf.offset_dbu, None, db)
+                {
+                    bounds.add_dbu(ctx, &self.grid, mapped)?;
+                } else if let Some(b) = &vf.donor.meta.implicit_bbox {
                     let tb = transform_box(ctx, &vf.pose, b)?;
-                    bounds.add(ctx, tb)?;
+                    bounds.add(ctx, &self.grid, tb)?;
                 }
-                meta.non_pin_text_layers.extend(vf.donor.meta.non_pin_text_layers.iter().cloned());
-                meta.ordinary_layers.extend(vf.donor.meta.ordinary_layers.iter().cloned());
+                for l in &vf.donor.meta.ordinary_layers {
+                    if !meta.ordinary_layers.contains(l) {
+                        meta.ordinary_layers.insert(l.clone());
+                    }
+                }
                 meta.physical_layers.extend(vf.donor.meta.physical_layers.iter().copied());
                 if let Some(db) = vf.donor.meta.dbu_bounds
                     && let Some(tdb) = transform_dbu_bounds(vf.orient, vf.offset_dbu, db)
@@ -993,7 +1359,7 @@ impl CellBuilder {
                 preceding_virtual += add_elements;
                 item.event.virtual_span = Some(span_idx);
                 item.event.physical = start..end;
-                events.push(item.event);
+                event_log.push_full(item.event)?;
             } else if item.event.kind == EventKind::Flatten {
                 reserve(&mut item.event.copies, item.copies.len())?;
                 for copy in item.copies {
@@ -1006,29 +1372,35 @@ impl CellBuilder {
                     )?);
                 }
                 item.event.physical = start..out.usage.elements;
-                events.push(item.event);
+                event_log.push_full(item.event)?;
             } else {
-                events.push(item.seal(ctx, &masks, &mut bounds, &mut out, &mut meta)?);
+                event_log.push_full(item.seal(ctx, &masks, &mut bounds, &mut out, &mut meta)?)?;
             }
         }
+        let FinishedBounds { text_layers, envelope, dbu_envelope, implicit, implicit_dbu, unavailable: implicit_unavailable } =
+            bounds.finish(ctx, &self.grid)?;
         let bbox = match self.declarations.last() {
             Some((b, _)) => Some(self.grid.outward(ctx, b)?),
-            None => bounds.implicit.as_ref().map(|b| self.grid.outward(ctx, b)).transpose()?,
+            None => implicit.as_ref().map(|b| self.grid.outward(ctx, b)).transpose()?,
         };
-        let unavailable = self.declarations.is_empty() && bounds.unavailable;
-        meta.implicit_bbox = bounds.implicit;
-        meta.implicit_unavailable = bounds.unavailable;
-        let usage = Usage { placements: events.len() as u64, ..out.usage };
+        let dbu_bbox = bbox.as_ref().and_then(|b| self.grid.box2_to_dbu(b));
+        let unavailable = self.declarations.is_empty() && implicit_unavailable;
+        meta.implicit_bbox = implicit;
+        meta.implicit_dbu_bbox = implicit_dbu;
+        meta.implicit_unavailable = implicit_unavailable;
+        let usage = Usage { placements: event_log.len(), ..out.usage };
         let segment = out.builder.finish()?;
         Ok(FrozenCell {
-            text_layers: bounds.text_layers,
-            envelope: bounds.envelope,
+            text_layers,
+            envelope,
+            dbu_envelope,
+            dbu_bbox,
             interface: self.interface,
             info: self.info,
             grid: self.grid,
             pins: self.pins,
             declarations: self.declarations,
-            events,
+            events: event_log,
             bbox,
             unavailable,
             segment,
@@ -1077,12 +1449,14 @@ fn masks_overlap_donor(
 pub struct FrozenCell {
     text_layers: BTreeSet<Layer>,
     envelope: ContentEnvelope,
+    dbu_envelope: Vec<(Layer, DbuCoverage)>,
+    dbu_bbox: Option<[i64; 4]>,
     pub(crate) interface: Interface,
     info: CellInfo,
     grid: Grid,
     pins: Pins,
     declarations: Vec<(Box2, Loc)>,
-    events: Vec<Event>,
+    events: EventLog,
     bbox: Option<Box2>,
     unavailable: bool,
     segment: Segment,
@@ -1112,14 +1486,22 @@ impl Drop for FrozenCell {
                     cells.push(target);
                 }
             }
-            let mut events = std::mem::take(&mut cell.events);
+            let mut events = Vec::new();
+            for run in std::mem::take(&mut cell.events.runs) {
+                if let EventRun::Full(ev) = run {
+                    events.push(*ev);
+                }
+            }
+            if let Some(mat) = cell.events.materialized.take() {
+                events.extend(mat);
+            }
             while let Some(mut event) = events.pop() {
                 if let Some(instance) = event.instance.take() {
                     if let Some(target) = Arc::into_inner(instance.target) {
                         cells.push(target);
                     }
                 } else if !event.copies.is_empty() {
-                    events.extend(event.copies.drain(..));
+                    events.append(&mut event.copies);
                 }
             }
         };
@@ -1178,7 +1560,7 @@ impl FrozenCell {
         self.meta.flat_local_extent
     }
     pub fn flatten_copy_origin(&self, place_seq: u64, copy_index: u64) -> Option<CopyOrigin> {
-        let e = self.events.get(usize::try_from(place_seq).ok()?)?;
+        let e = self.events.event_at_seq(place_seq)?;
         if let Some(span_idx) = e.virtual_span {
             let span = &self.virtual_flattens[span_idx];
             if let Ok(i) = span.instances.binary_search_by_key(&copy_index, |v| v.flatten_copy) {
@@ -1208,8 +1590,28 @@ impl FrozenCell {
             Some(gds_ordinal - skipped)
         }
     }
+    pub fn event_runs(&self) -> &[EventRun] {
+        &self.events.runs
+    }
+    pub fn plain_layer(&self, idx: u32) -> &Layer {
+        &self.events.plain_layers[idx as usize]
+    }
+    /// Look up an uncompressed `EventRun::Full` event by its `place_seq`.
+    ///
+    /// Returns `None` for sequence numbers stored inside compressed plain-box runs
+    /// (`EventRun::PlainBoxes` / `EventRun::PlainBoxMixed`), which retain no per-event
+    /// `Event` record beyond what `event_runs()` and `plain_layer()` expose.
+    pub fn event_at_seq(&self, place_seq: u64) -> Option<&Event> {
+        self.events.event_at_seq(place_seq)
+    }
+    /// Iterate all non-plain `Event` items (skipping compact plain-box runs in O(1)).
+    pub fn full_items(&self) -> impl DoubleEndedIterator<Item = &Event> {
+        self.events.runs.iter().filter_map(EventRun::as_full).flat_map(|e| {
+            if e.kind == EventKind::Flatten { e.copies.as_slice() } else { std::slice::from_ref(e) }
+        })
+    }
     pub fn items(&self) -> impl DoubleEndedIterator<Item = &Event> {
-        self.events.iter().flat_map(|e| {
+        self.events().iter().flat_map(|e| {
             if e.kind == EventKind::Flatten { e.copies.as_slice() } else { std::slice::from_ref(e) }
         })
     }
@@ -1240,7 +1642,7 @@ impl FrozenCell {
                 }
             }
         }
-        self.events.iter().flat_map(|e| {
+        self.events.runs.iter().filter_map(EventRun::as_full).flat_map(|e| {
             if let Some(idx) = e.virtual_span {
                 Iter::Virtual(self.virtual_flattens[idx].instances.iter())
             } else if e.kind == EventKind::Flatten {
@@ -1261,7 +1663,7 @@ impl FrozenCell {
         self.interface.strclass
     }
     pub fn cut_warnings(&self) -> impl Iterator<Item = &Event> {
-        self.items().filter(|e| e.warning_code().is_some())
+        self.full_items().filter(|e| e.warning_code().is_some())
     }
     pub fn info(&self) -> &CellInfo {
         &self.info
@@ -1270,7 +1672,7 @@ impl FrozenCell {
         &self.grid
     }
     pub fn events(&self) -> &[Event] {
-        &self.events
+        self.events.events_slice()
     }
     pub fn segment(&self) -> &Segment {
         &self.segment
@@ -1304,38 +1706,108 @@ pub enum Coverage {
     Known(Box2),
     Unknown,
 }
-impl Coverage {
-    fn include(&mut self, ctx: &mut GeomContext, other: &Self) -> Result<()> {
-        match (&*self, other) {
-            (_, Self::Empty) | (Self::Unknown, _) => {}
-            (Self::Known(a), Self::Known(b)) => *self = Self::Known(union_box(ctx, a, b)?),
-            _ => *self = other.clone(),
-        }
-        Ok(())
-    }
-}
 
 #[derive(Default, Debug)]
 pub struct ContentEnvelope {
     pub overall: Coverage,
     pub by_layer: BTreeMap<Layer, Coverage>,
 }
-impl ContentEnvelope {
-    fn include(&mut self, ctx: &mut GeomContext, layer: &Layer, extent: Coverage) -> Result<()> {
-        if extent == Coverage::Empty {
-            return Ok(());
-        }
-        self.overall.include(ctx, &extent)?;
-        self.by_layer.entry(layer.clone()).or_default().include(ctx, &extent)
-    }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DbuCoverage {
+    Known([i64; 4]),
+    Fallback,
 }
 
 #[derive(Default)]
-struct Bounds {
-    text_layers: BTreeSet<Layer>,
-    envelope: ContentEnvelope,
-    implicit: Option<Box2>,
-    unavailable: bool,
+enum AccCoverage {
+    #[default]
+    Empty,
+    Dbu([i64; 4]),
+    Exact(Box2),
+    Unknown,
+}
+
+impl AccCoverage {
+    fn include_dbu(&mut self, ctx: &mut GeomContext, grid: &Grid, b: [i64; 4]) -> Result<()> {
+        match self {
+            Self::Empty => *self = Self::Dbu(b),
+            Self::Dbu(cur) => {
+                cur[0] = cur[0].min(b[0]);
+                cur[1] = cur[1].min(b[1]);
+                cur[2] = cur[2].max(b[2]);
+                cur[3] = cur[3].max(b[3]);
+            }
+            Self::Exact(cur) => {
+                let exact = grid.dbu_to_box2(ctx, b)?;
+                *cur = union_box(ctx, cur, &exact)?;
+            }
+            Self::Unknown => {}
+        }
+        Ok(())
+    }
+
+    fn include_exact(&mut self, ctx: &mut GeomContext, grid: &Grid, b: Box2) -> Result<()> {
+        match self {
+            Self::Empty => {
+                if let Some(db) = grid.box2_to_dbu(&b) {
+                    *self = Self::Dbu(db);
+                } else {
+                    *self = Self::Exact(b);
+                }
+            }
+            Self::Dbu(cur) => {
+                if let Some(db) = grid.box2_to_dbu(&b) {
+                    cur[0] = cur[0].min(db[0]);
+                    cur[1] = cur[1].min(db[1]);
+                    cur[2] = cur[2].max(db[2]);
+                    cur[3] = cur[3].max(db[3]);
+                } else {
+                    let prev = grid.dbu_to_box2(ctx, *cur)?;
+                    *self = Self::Exact(union_box(ctx, &prev, &b)?);
+                }
+            }
+            Self::Exact(cur) => *cur = union_box(ctx, cur, &b)?,
+            Self::Unknown => {}
+        }
+        Ok(())
+    }
+
+    fn include_unknown(&mut self) {
+        *self = Self::Unknown;
+    }
+
+    fn into_coverage(self, ctx: &mut GeomContext, grid: &Grid) -> Result<(Coverage, Option<DbuCoverage>)> {
+        match self {
+            Self::Empty => Ok((Coverage::Empty, None)),
+            Self::Dbu(db) => Ok((Coverage::Known(grid.dbu_to_box2(ctx, db)?), Some(DbuCoverage::Known(db)))),
+            Self::Exact(b) => Ok((Coverage::Known(b), Some(DbuCoverage::Fallback))),
+            Self::Unknown => Ok((Coverage::Unknown, Some(DbuCoverage::Fallback))),
+        }
+    }
+}
+
+enum AccImplicit {
+    Dbu([i64; 4]),
+    Exact(Box2),
+}
+
+pub(crate) struct FinishedBounds {
+    pub(crate) text_layers: BTreeSet<Layer>,
+    pub(crate) envelope: ContentEnvelope,
+    pub(crate) dbu_envelope: Vec<(Layer, DbuCoverage)>,
+    pub(crate) implicit: Option<Box2>,
+    pub(crate) implicit_dbu: Option<[i64; 4]>,
+    pub(crate) unavailable: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Bounds {
+    pub(crate) text_layers: BTreeSet<Layer>,
+    overall: AccCoverage,
+    by_layer: BTreeMap<Layer, AccCoverage>,
+    implicit: Option<AccImplicit>,
+    pub(crate) unavailable: bool,
 }
 
 impl Pending {
@@ -1352,18 +1824,24 @@ impl Pending {
         let e = &mut self.event;
         let process = || -> Result<()> {
             if let Some(r) = &e.instance {
-                bounds.reference(ctx, r)?;
-                out.reference(r)?;
-                if let Some(a) = &r.spec.array {
-                    for p in a.native_points(&r.spec.pose.origin) {
-                        meta.extend_dbu_point(out.grid.xy(&p)?);
+                bounds.reference(ctx, out.grid, r)?;
+                match out.reference(r)? {
+                    RefDbu::ARef(pts) => {
+                        for p in pts {
+                            meta.extend_dbu_point(p);
+                        }
+                        meta.flat_counts[6] += 1;
                     }
-                    meta.flat_counts[6] += 1;
-                } else {
-                    meta.extend_dbu_point(out.grid.xy(&r.spec.pose.origin)?);
-                    meta.flat_counts[5] += 1;
+                    RefDbu::SRef(origin) => {
+                        meta.extend_dbu_point(origin);
+                        meta.flat_counts[5] += 1;
+                    }
                 }
-                meta.non_pin_text_layers.extend(r.target().text_layers.iter().cloned());
+                for l in &r.target().text_layers {
+                    if !meta.non_pin_text_layers.contains(l) {
+                        meta.non_pin_text_layers.insert(l.clone());
+                    }
+                }
                 reserve(&mut meta.flat_instances, 1)?;
                 meta.flat_instances.push(DonorFlatInstance {
                     flat_ordinal: meta.flat_elements,
@@ -1378,17 +1856,61 @@ impl Pending {
                 match layer.kind() {
                     LayerKind::Negative => {}
                     LayerKind::Special => {
-                        bounds.include(ctx, out.grid, layer, &shape, self.area.as_ref())?;
+                        let lazy_area: Option<Region>;
+                        let area_ref = match (&self.area, &shape) {
+                            (Some(r), _) => Some(r),
+                            (None, Shape::Region(r)) => Some(r),
+                            (None, Shape::Box(_) | Shape::Text(_)) => None,
+                            (None, _) => {
+                                lazy_area = shape.area(ctx)?;
+                                lazy_area.as_ref()
+                            }
+                        };
+                        bounds.include(
+                            ctx,
+                            out.grid,
+                            layer,
+                            &shape,
+                            area_ref,
+                            self.checked_box,
+                        )?;
                         record_special_donor(ctx, e, layer, &shape, meta)?;
                         e.special = Some(Box::new(shape));
                     }
                     LayerKind::Ordinary => {
-                        let result = clip(ctx, out.grid, shape, self.area, masks.get(layer), e)?;
+                        let mask = masks.get(layer);
+                        let result = clip(ctx, out.grid, shape, self.area, mask, e)?;
                         e.cut = result.cut.is_some();
                         e.cut_info = result.cut;
+                        let checked_box = if e.cut { None } else { self.checked_box };
                         if let Some(shape) = result.shape {
-                            bounds.include(ctx, out.grid, layer, &shape, result.area.as_ref())?;
-                            out.emit(ctx, layer, &shape, result.area.as_ref(), &e.fields)?;
+                            let lazy_area: Option<Region>;
+                            let area_ref = match (&result.area, &shape) {
+                                (Some(r), _) => Some(r),
+                                (None, Shape::Region(r)) => Some(r),
+                                (None, Shape::Box(_) | Shape::Text(_)) => None,
+                                (None, _) if mask.is_none() => {
+                                    lazy_area = shape.area(ctx)?;
+                                    lazy_area.as_ref()
+                                }
+                                (None, _) => None,
+                            };
+                            bounds.include(
+                                ctx,
+                                out.grid,
+                                layer,
+                                &shape,
+                                area_ref,
+                                checked_box,
+                            )?;
+                            out.emit(
+                                ctx,
+                                layer,
+                                &shape,
+                                area_ref,
+                                checked_box,
+                                &e.fields,
+                            )?;
                             let emitted = out.usage.elements - start;
                             if emitted > 0 {
                                 record_ordinary_donor(
@@ -1397,7 +1919,8 @@ impl Pending {
                                     e,
                                     layer,
                                     &shape,
-                                    result.area.as_ref(),
+                                    area_ref,
+                                    checked_box,
                                     start..out.usage.elements,
                                     out.usage.points - points_before,
                                     meta,
@@ -1486,6 +2009,7 @@ fn record_ordinary_donor(
     layer: &Layer,
     shape: &Shape,
     area: Option<&Region>,
+    checked_box: Option<CheckedBox>,
     range: Range<u64>,
     points: u64,
     meta: &mut DonorMeta,
@@ -1506,11 +2030,13 @@ fn record_ordinary_donor(
     {
         meta.has_text_rec = true;
     }
-    meta.ordinary_layers.insert(layer.clone());
+    if !meta.ordinary_layers.contains(layer) {
+        meta.ordinary_layers.insert(layer.clone());
+    }
     if let Some((l, d)) = layer.physical() {
         meta.physical_layers.insert(laylark_record::Layer(l, d));
     }
-    if shape.label().is_some() {
+    if shape.label().is_some() && !meta.non_pin_text_layers.contains(layer) {
         meta.non_pin_text_layers.insert(layer.clone());
     }
     if e.kind == EventKind::Box && !e.cut {
@@ -1566,8 +2092,11 @@ fn record_ordinary_donor(
     };
     let elem_extent = match shape {
         Shape::Box(b) => {
-            let lo = grid.xy(b.lower_left())?;
-            let hi = grid.xy(b.upper_right())?;
+            let (lo, hi) = if let Some(CheckedBox([x0, y0, x1, y1])) = checked_box {
+                ([x0, y0], [x1, y1])
+            } else {
+                (grid.xy(b.lower_left())?, grid.xy(b.upper_right())?)
+            };
             meta.extend_dbu_bounds([lo, hi]);
             Extent::Known(DbuBounds {
                 min: [i64::from(lo[0]), i64::from(lo[1])],
@@ -1658,46 +2187,268 @@ fn record_ordinary_donor(
 }
 
 impl Bounds {
-    fn reference(&mut self, ctx: &mut GeomContext, instance: &Instance) -> Result<()> {
-        self.text_layers.extend(instance.target().text_layers.iter().cloned());
+    pub(crate) fn finish(self, ctx: &mut GeomContext, grid: &Grid) -> Result<FinishedBounds> {
+        let (overall, _) = self.overall.into_coverage(ctx, grid)?;
+        let mut by_layer = BTreeMap::new();
+        let mut dbu_envelope = Vec::new();
+        reserve(&mut dbu_envelope, self.by_layer.len())?;
+        for (layer, acc) in self.by_layer {
+            let (cov, dbu_cov) = acc.into_coverage(ctx, grid)?;
+            if let Some(dbu_cov) = dbu_cov {
+                dbu_envelope.push((layer.clone(), dbu_cov));
+            }
+            by_layer.insert(layer, cov);
+        }
+        let (implicit, implicit_dbu) = match self.implicit {
+            None => (None, None),
+            Some(AccImplicit::Dbu(db)) => (Some(grid.dbu_to_box2(ctx, db)?), Some(db)),
+            Some(AccImplicit::Exact(b)) => (Some(b), None),
+        };
+        Ok(FinishedBounds {
+            text_layers: self.text_layers,
+            envelope: ContentEnvelope { overall, by_layer },
+            dbu_envelope,
+            implicit,
+            implicit_dbu,
+            unavailable: self.unavailable,
+        })
+    }
+
+    fn include_dbu(
+        &mut self,
+        ctx: &mut GeomContext,
+        grid: &Grid,
+        layer: &Layer,
+        b: [i64; 4],
+    ) -> Result<()> {
+        self.overall.include_dbu(ctx, grid, b)?;
+        if let Some(slot) = self.by_layer.get_mut(layer) {
+            slot.include_dbu(ctx, grid, b)
+        } else {
+            self.by_layer.insert(layer.clone(), AccCoverage::Dbu(b));
+            Ok(())
+        }
+    }
+
+    fn include_exact(
+        &mut self,
+        ctx: &mut GeomContext,
+        grid: &Grid,
+        layer: &Layer,
+        b: Box2,
+    ) -> Result<()> {
+        if let Some(db) = grid.box2_to_dbu(&b) {
+            return self.include_dbu(ctx, grid, layer, db);
+        }
+        self.overall.include_exact(ctx, grid, b.clone())?;
+        if let Some(slot) = self.by_layer.get_mut(layer) {
+            slot.include_exact(ctx, grid, b)
+        } else {
+            self.by_layer.insert(layer.clone(), AccCoverage::Exact(b));
+            Ok(())
+        }
+    }
+
+    fn include_unknown(&mut self, layer: &Layer) {
+        self.overall.include_unknown();
+        if let Some(slot) = self.by_layer.get_mut(layer) {
+            slot.include_unknown();
+        } else {
+            self.by_layer.insert(layer.clone(), AccCoverage::Unknown);
+        }
+    }
+
+    fn include_coverage(
+        &mut self,
+        ctx: &mut GeomContext,
+        grid: &Grid,
+        layer: &Layer,
+        extent: Coverage,
+    ) -> Result<()> {
+        match extent {
+            Coverage::Empty => Ok(()),
+            Coverage::Known(b) => self.include_exact(ctx, grid, layer, b),
+            Coverage::Unknown => {
+                self.include_unknown(layer);
+                Ok(())
+            }
+        }
+    }
+
+    fn include_donor_envelope(
+        &mut self,
+        ctx: &mut GeomContext,
+        grid: &Grid,
+        donor: &FrozenCell,
+        orient: Orient,
+        offset_dbu: [i64; 2],
+        pose: &Pose,
+    ) -> Result<()> {
+        let fast = grid.dbu_fast_fits(ctx);
+        ctx.work(donor.dbu_envelope.len() as u64 + 1)?;
+        for (layer, cov) in &donor.dbu_envelope {
+            match cov {
+                DbuCoverage::Known(db) if fast => {
+                    if let Some(mapped) = map_dbu_box_i64(orient, offset_dbu, None, *db) {
+                        self.include_dbu(ctx, grid, layer, mapped)?;
+                    } else if let Some(Coverage::Known(b)) = donor.envelope.by_layer.get(layer) {
+                        let exact = transform_box(ctx, pose, b)?;
+                        self.include_exact(ctx, grid, layer, exact)?;
+                    }
+                }
+                DbuCoverage::Known(_) | DbuCoverage::Fallback => {
+                    match donor.envelope.by_layer.get(layer) {
+                        Some(Coverage::Known(b)) => {
+                            let exact = transform_box(ctx, pose, b)?;
+                            self.include_exact(ctx, grid, layer, exact)?;
+                        }
+                        Some(Coverage::Unknown) => self.include_unknown(layer),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn reference(
+        &mut self,
+        ctx: &mut GeomContext,
+        grid: &Grid,
+        instance: &Instance,
+    ) -> Result<()> {
+        let target = instance.target();
+        for l in &target.text_layers {
+            if !self.text_layers.contains(l) {
+                self.text_layers.insert(l.clone());
+            }
+        }
         let pose = &instance.spec.pose;
-        let known = pose.orient().is_some() && !pose.abs_mag && !pose.abs_angle;
-        for (layer, extent) in &instance.target().content_envelope().by_layer {
+        let orient = pose.orient();
+        let known = orient.is_some() && !pose.abs_mag && !pose.abs_angle;
+        let unit_scale = pose.mag.as_ref().is_none_or(|m| *m == Num::ONE);
+        let fast_dbu =
+            if known && unit_scale && target.grid().dbu() == grid.dbu() && grid.dbu_fast_fits(ctx) {
+            grid.xy_i64(&pose.origin).and_then(|origin| {
+                let array = match &instance.spec.array {
+                    None => None,
+                    Some(a) => Some((
+                        a.cols,
+                        a.rows,
+                        grid.xy_i64(&a.col_step)?,
+                        grid.xy_i64(&a.row_step)?,
+                    )),
+                };
+                Some((orient.expect("known orient"), origin, array))
+            })
+        } else {
+            None
+        };
+        if let Some((orient, origin, array)) = fast_dbu {
+            ctx.work(target.dbu_envelope.len() as u64 + 1)?;
+            for (layer, cov) in &target.dbu_envelope {
+                match cov {
+                    DbuCoverage::Known(db) => {
+                        if let Some(mapped) = map_dbu_box_i64(orient, origin, array, *db) {
+                            self.include_dbu(ctx, grid, layer, mapped)?;
+                        } else if let Some(Coverage::Known(b)) = target.envelope.by_layer.get(layer)
+                        {
+                            let exact = instance.map_bounds(ctx, b)?;
+                            self.include_exact(ctx, grid, layer, exact)?;
+                        }
+                    }
+                    DbuCoverage::Fallback => match target.envelope.by_layer.get(layer) {
+                        Some(Coverage::Known(b)) => {
+                            let exact = instance.map_bounds(ctx, b)?;
+                            self.include_exact(ctx, grid, layer, exact)?;
+                        }
+                        Some(Coverage::Unknown) => self.include_unknown(layer),
+                        _ => {}
+                    },
+                }
+            }
+            if target.unavailable {
+                self.unavailable = true;
+            } else if let Some(db) = target.dbu_bbox {
+                if let Some(mapped) = map_dbu_box_i64(orient, origin, array, db) {
+                    self.add_dbu(ctx, grid, mapped)?;
+                } else if let Some(b) = &target.bbox {
+                    let exact = instance.map_bounds(ctx, b)?;
+                    self.add(ctx, grid, exact)?;
+                }
+            } else if let Some(b) = &target.bbox {
+                let exact = instance.map_bounds(ctx, b)?;
+                self.add(ctx, grid, exact)?;
+            }
+            return Ok(());
+        }
+        for (layer, extent) in &target.content_envelope().by_layer {
             let mapped = match extent {
                 Coverage::Empty => continue,
                 Coverage::Known(b) if known => Coverage::Known(instance.map_bounds(ctx, b)?),
                 _ => Coverage::Unknown,
             };
-            self.envelope.include(ctx, layer, mapped)?;
+            self.include_coverage(ctx, grid, layer, mapped)?;
         }
-        if instance.spec.pose.abs_mag || instance.spec.pose.abs_angle {
+        if pose.abs_mag || pose.abs_angle {
             self.unavailable = true;
             return Ok(());
         }
         match instance.extent(ctx) {
-            Ok(Some(b)) => self.add(ctx, b)?,
+            Ok(Some(b)) => self.add(ctx, grid, b)?,
             Ok(None) => {}
             Err(e) if e.is(codes::E8_9) => self.unavailable = true,
             Err(e) => return Err(e),
         }
         Ok(())
     }
-    fn add(&mut self, ctx: &mut GeomContext, b: Box2) -> Result<()> {
-        self.implicit =
-            Some(if let Some(old) = &self.implicit { union_box(ctx, old, &b)? } else { b });
+
+    fn add_dbu(&mut self, ctx: &mut GeomContext, grid: &Grid, b: [i64; 4]) -> Result<()> {
+        match &mut self.implicit {
+            None => self.implicit = Some(AccImplicit::Dbu(b)),
+            Some(AccImplicit::Dbu(cur)) => {
+                cur[0] = cur[0].min(b[0]);
+                cur[1] = cur[1].min(b[1]);
+                cur[2] = cur[2].max(b[2]);
+                cur[3] = cur[3].max(b[3]);
+            }
+            Some(AccImplicit::Exact(cur)) => {
+                let exact = grid.dbu_to_box2(ctx, b)?;
+                *cur = union_box(ctx, cur, &exact)?;
+            }
+        }
         Ok(())
     }
-    fn include(
+
+    fn add(&mut self, ctx: &mut GeomContext, grid: &Grid, b: Box2) -> Result<()> {
+        if let Some(db) = grid.box2_to_dbu(&b) {
+            return self.add_dbu(ctx, grid, db);
+        }
+        match &mut self.implicit {
+            None => self.implicit = Some(AccImplicit::Exact(b)),
+            Some(AccImplicit::Dbu(cur)) => {
+                let prev = grid.dbu_to_box2(ctx, *cur)?;
+                self.implicit = Some(AccImplicit::Exact(union_box(ctx, &prev, &b)?));
+            }
+            Some(AccImplicit::Exact(cur)) => *cur = union_box(ctx, cur, &b)?,
+        }
+        Ok(())
+    }
+
+    pub(crate) fn include(
         &mut self,
         ctx: &mut GeomContext,
         grid: &Grid,
         layer: &Layer,
         shape: &Shape,
         area: Option<&Region>,
+        checked_box: Option<CheckedBox>,
     ) -> Result<()> {
         let physical = layer.kind() == LayerKind::Ordinary;
         if shape.label().is_some() {
-            self.text_layers.insert(layer.clone());
+            if !self.text_layers.contains(layer) {
+                self.text_layers.insert(layer.clone());
+            }
             return Ok(());
         }
         if let Shape::Record(r) = shape
@@ -1705,15 +2456,26 @@ impl Bounds {
         {
             if physical && matches!(r.xy_kind(), Some(XyKind::Box)) {
                 let b = r.xy_bounds(ctx)?;
-                self.add(ctx, b)?;
+                self.add(ctx, grid, b)?;
             }
             return Ok(());
         }
-        let extent = if let Some(r) = area {
-            match shape {
-                Shape::Box(b) if !b.is_degenerate() => Coverage::Known(b.clone()),
-                _ => r.bbox(ctx)?.map_or(Coverage::Empty, Coverage::Known),
+        if matches!(shape, Shape::Box(_))
+            && let Some(CheckedBox([x0, y0, x1, y1])) = checked_box
+        {
+            if x0 < x1 && y0 < y1 {
+                let db = [i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1)];
+                if physical {
+                    self.add_dbu(ctx, grid, db)?;
+                }
+                self.include_dbu(ctx, grid, layer, db)?;
             }
+            return Ok(());
+        }
+        let extent = if let Shape::Box(b) = shape {
+            if !b.is_degenerate() { Coverage::Known(b.clone()) } else { Coverage::Empty }
+        } else if let Some(r) = area {
+            r.bbox(ctx)?.map_or(Coverage::Empty, Coverage::Known)
         } else if let Some(view) = shape.outline(ctx)? {
             match view.class() {
                 PathClass::P1 | PathClass::P7 => {
@@ -1724,7 +2486,7 @@ impl Bounds {
                     let Some(b) = view.bbox(ctx, Some(grid.step()))? else { return Ok(()) };
                     if shape.path_width_zero() {
                         if physical {
-                            self.add(ctx, b)?;
+                            self.add(ctx, grid, b)?;
                         }
                         return Ok(());
                     }
@@ -1741,9 +2503,9 @@ impl Bounds {
             }
         };
         if physical && let Coverage::Known(b) = &extent {
-            self.add(ctx, b.clone())?;
+            self.add(ctx, grid, b.clone())?;
         }
-        self.envelope.include(ctx, layer, extent)
+        self.include_coverage(ctx, grid, layer, extent)
     }
 }
 
@@ -1812,6 +2574,9 @@ fn clip(
             ));
         }
         return Ok(kept);
+    }
+    if kept.area.is_none() {
+        kept.area = shape.area(ctx)?;
     }
     let Some(r) = &kept.area else {
         return Err(LayoutError::invalid(codes::E8_4, "opaque geometry on a masked layer"));

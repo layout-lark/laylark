@@ -52,7 +52,7 @@ pub(crate) struct Setup {
 pub(crate) struct Document {
     pub digest: Hash,
     json: Json,
-    validation: Blob,
+    pub(crate) validation: Blob,
     base: PathBuf,
     pub(crate) roots: Vec<Root>,
 }
@@ -86,19 +86,23 @@ pub(crate) fn changed(path: &Path, digest: Hash) -> bool {
 }
 
 impl Document {
-    // W15 exposes the E.5 decoder through delivery. Validate the entire
-    // document (including deferred declarations) on the same captured host
-    // before projecting it onto the typed recording / replay API.
-    pub(crate) fn validate(
+    // Run W15's single-pass E.5 decoder, deferred netlist validation, and
+    // binary RLE sidecar recording on the captured host with zero E.2/E.3/E.4 JSON.
+    pub(crate) fn record_light(
         &self,
         host: &crate::snapshot::Capture,
         assets: Option<&Path>,
         cfg: &laylark_eval::Config,
         spill: &laylark_eval::SpillConfig,
-    ) -> io::Result<Hash> {
+    ) -> io::Result<laylark_eval::LightRecording> {
         let failure = std::cell::Cell::new(None);
-        let mut hasher = crate::snapshot::HashWriter::new();
-        let result = laylark_eval::deliver_config_spilled_to(
+        let mut sink = io::sink();
+        let delivery_opts = laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        };
+        let result = laylark_eval::record_config_spilled_light(
             host,
             &self.validation,
             &|name| {
@@ -134,14 +138,13 @@ impl Document {
                 Some(path)
             },
             spill.clone(),
-            Some(&mut hasher),
+            delivery_opts,
+            Some(&mut sink),
         );
         if let Some(e) = failure.into_inner() {
             return Err(e);
         }
-        let delivery = result.map_err(|e| crate::snapshot::evaluation(e, cfg))?;
-        let _generated = delivery.outcome.map_err(|e| crate::snapshot::evaluation(e, cfg))?;
-        Ok(hasher.finish())
+        result.map_err(|e| crate::snapshot::evaluation(e, cfg))
     }
 }
 

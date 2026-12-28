@@ -75,6 +75,7 @@ import { layerPanel, hierarchy, inspectCards } from './render/panels.js';
 import {
   Recordings,
   collectLocalPages,
+  createArtifactsHydrator,
   createScheduler,
   hasUnsupportedBitmapTransforms,
   isCoverageUnavailable,
@@ -249,7 +250,9 @@ export async function start(session, native, channel, options = {}) {
     modeVersion = 0,
     renderTokenSeq = 0;
   let summaryRecords = null,
-    reportTab = 'manifest';
+    reportTab = 'manifest',
+    artifactsState = 'idle',
+    checkingAssertions = false;
 
   const { capture, action } = queryGuards(
     () => [session.recordingId, version, selectionGen, dirty, stale, trail, renderer.submission, renderer.context?.si ?? null],
@@ -323,6 +326,63 @@ export async function start(session, native, channel, options = {}) {
     if (text && kind) b.dataset.kind = kind;
     else delete b.dataset.kind;
   }
+
+  const recordingKeyOf = (s = scene) =>
+    s ? `${s.recordingId ?? ''}:${s.generation ?? ''}:${s.revision ?? ''}` : null;
+
+  function syncArtifactsStatus() {
+    const cue = el('artifactsStatus');
+    if (!cue) return;
+    const show = !!(scene && (artifactsState === 'loading' || artifactsState === 'error'));
+    cue.hidden = !show;
+    cue.dataset.state = artifactsState;
+    if (!show) {
+      cue.textContent = '';
+      cue.title = '';
+      cue.onclick = null;
+      cue.style.cursor = '';
+      return;
+    }
+    if (artifactsState === 'loading') {
+      cue.textContent = t('证据/清单准备中…', 'Preparing evidence…');
+      cue.title = t(
+        '画布、点击溯源与运行检查已就绪；完整清单、证据与摘要正在后台准备。',
+        'Canvas, click provenance, and Run Check are ready; full manifest, evidence, and summary are preparing in background.'
+      );
+      cue.onclick = null;
+      cue.style.cursor = '';
+    } else {
+      cue.textContent = t('摘要待重试', 'Summary unavailable · Retry');
+      cue.title = t(
+        '后台清单/证据加载未完成，点击此处或运行检查重试。',
+        'Background manifest/evidence hydration did not finish; click here or run check to retry.'
+      );
+      cue.onclick = () => artifactsHydrator.retry();
+      cue.style.cursor = 'pointer';
+    }
+  }
+
+  const artifactsHydrator = createArtifactsHydrator({
+    scheduler,
+    hydrate: (snap, step) => session.hydrateArtifacts(snap, step),
+    getRecordingKey: () => recordingKeyOf(scene),
+    onStateChange: (nextState) => {
+      artifactsState = nextState;
+      syncArtifactsStatus();
+      if (el('summaryModal')?.open) syncSummaryModal(true);
+      syncDesktopChrome?.();
+    },
+    onHydrated: (snap) => {
+      lastDiagnostics = diagnostics(snap.report);
+      if (!stale && !dirty) {
+        editor.diagnostics(snap.status.diagnostics?.length ? snap.status.diagnostics : lastDiagnostics);
+      }
+      summaryRecords = reports(snap, scene.revision);
+      if (!assertionReport && !checkingAssertions && !stale && !scene?.readonlyGds) {
+        checks.clear('');
+      }
+    }
+  });
 
   function syncTextSampledCue(truncated = !!renderer.textsTruncated) {
     const cue = el('textSampledCue');
@@ -575,6 +635,12 @@ export async function start(session, native, channel, options = {}) {
     if (!scene || el('check').disabled || !currentRecording()) throw Error('No current recording');
     const rev = version;
     assertionReport = null;
+    checkingAssertions = true;
+    // Never await low-priority hydration inside `scheduler.exclusive` (deadlock hazard):
+    // backend `/check` already holds full recording evidence, and first-frame `SnapshotMeta`
+    // has already initialized `effective_dbu_um` and `logical_roots`. If a prior hydration
+    // failed, re-queue it non-blockingly so it resumes after exclusive check completes.
+    if (artifactsState === 'error') artifactsHydrator.retry();
     checks.clear(t('正在检查…', 'Checking…'));
     try {
       const report = await session.check(root, value === undefined ? undefined : level(value));
@@ -589,6 +655,8 @@ export async function start(session, native, channel, options = {}) {
     } catch (e) {
       checks.clear(e.message);
       throw e;
+    } finally {
+      checkingAssertions = false;
     }
   }
   el('check').onclick = () => run(() => check(el('tops').value || undefined, el('level').value));
@@ -745,7 +813,7 @@ export async function start(session, native, channel, options = {}) {
   }
 
   function hasRgbaStream() {
-    return (desktop || !native) && !!session.supportsRgbaStream && !panelMode && !channel && !!renderer.ringTexture;
+    return (desktop || !native) && !!session.supportsRgbaStream && !!renderer.ringTexture;
   }
   function scopedRgba(target) {
     return hasRgbaStream() && !renderer.context && canExpand(target);
@@ -874,7 +942,8 @@ export async function start(session, native, channel, options = {}) {
     applyNav(nextNav);
   }
 
-  function syncSummaryModal() {
+  function syncSummaryModal(force = false) {
+    if (!force && !el('summaryModal')?.open) return;
     const showTab = (id) => {
       if (!summaryRecords) return;
       reportTab = id;
@@ -887,7 +956,13 @@ export async function start(session, native, channel, options = {}) {
         el(id).classList.remove('active');
         el(id).onclick = null;
       }
-      el('record').textContent = t('当前没有可查看的运行摘要。', 'No recording summary available yet.');
+      el('record').textContent =
+        artifactsState === 'loading'
+          ? t(
+              '正在后台准备运行摘要（Manifest / Evidence）… 完成后将自动显示。',
+              'Preparing Run Summary (Manifest / Evidence) in background… It will appear automatically when ready.'
+            )
+          : t('当前没有可查看的运行摘要。', 'No recording summary available yet.');
       return;
     }
     for (const id of ['manifest', 'evidence']) {
@@ -898,11 +973,12 @@ export async function start(session, native, channel, options = {}) {
   }
 
   function openSummary() {
-    if (!summaryRecords) {
+    if (artifactsState === 'error') artifactsHydrator.retry();
+    if (!summaryRecords && artifactsState !== 'loading') {
       modal(t('当前没有可查看的运行摘要。', 'No recording summary available yet.'));
       return;
     }
-    syncSummaryModal();
+    syncSummaryModal(true);
     el('summaryModal').showModal();
   }
 
@@ -2326,6 +2402,7 @@ export async function start(session, native, channel, options = {}) {
         }
         hierarchy(null);
         summaryRecords = null;
+        artifactsHydrator.reset();
         notice = '';
         syncSummaryModal();
         el('actual').textContent = '';
@@ -2339,7 +2416,21 @@ export async function start(session, native, channel, options = {}) {
       if (stale) checks.setStale(true);
       dirty = false;
       displayFailure = '';
-      summaryRecords = reports(snap, scene.revision);
+      if (snap.deferredArtifacts && typeof session.hydrateArtifacts === 'function') {
+        summaryRecords = null;
+        if (!stale && !scene.readonlyGds) {
+          checks.clear(
+            t(
+              '证据与清单后台准备中… 画布、点击溯源与运行检查已就绪。',
+              'Preparing evidence & manifest in background… Canvas, provenance, and Run Check are ready.'
+            )
+          );
+        }
+        artifactsHydrator.start(snap, recordingKeyOf(scene));
+      } else {
+        artifactsHydrator.reset();
+        summaryRecords = reports(snap, scene.revision);
+      }
       syncSummaryModal();
       cmd.syncGridDialog();
       syncDesktopChrome?.();
@@ -2964,6 +3055,7 @@ export async function start(session, native, channel, options = {}) {
     el('layers').replaceChildren();
     hierarchy(null);
     summaryRecords = null;
+    artifactsHydrator.reset();
     syncSummaryModal();
   }
 
@@ -3179,7 +3271,10 @@ export async function start(session, native, channel, options = {}) {
     session.setMenuEnabled('goto-line', hasDesign && !readonlyGds);
     session.setMenuEnabled('find-layout', hasDesign && !readonlyGds);
     session.setMenuEnabled('reload', hasDesign && !readonlyEnvelope);
-    session.setMenuEnabled('run-summary', hasDesign && !!summaryRecords);
+    session.setMenuEnabled(
+      'run-summary',
+      hasDesign && (!!summaryRecords || artifactsState === 'loading' || artifactsState === 'error')
+    );
   }
 
   function syncDesktopMenu(force = false) {
@@ -3762,6 +3857,7 @@ export async function start(session, native, channel, options = {}) {
       displayFilter.relabel();
       agentBridge.relabel();
       syncTextSampledCue();
+      syncArtifactsStatus();
       dimming.syncDialog();
       cacheSettings.syncDialog();
       envelopeApproval.syncDialog();
@@ -4153,6 +4249,7 @@ export async function start(session, native, channel, options = {}) {
         displayFilter.relabel();
         agentBridge.relabel();
         syncTextSampledCue();
+      syncArtifactsStatus();
         docks.layout();
       }
       if (!params.get('theme') && typeof prefs.uiTheme === 'string') ui.setUiTheme(prefs.uiTheme);

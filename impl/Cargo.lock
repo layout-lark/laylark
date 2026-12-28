@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-check"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-evidence",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-check",
  "laylark-compare",
@@ -169,11 +169,12 @@ dependencies = [
  "laylark-render",
  "laylark-serve",
  "laylark-syntax",
+ "mimalloc",
 ]
 
 [[package]]
 name = "laylark-compare"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-evidence",
  "laylark-gds",
@@ -184,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-conformance"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-check",
  "laylark-compare",
@@ -202,18 +203,18 @@ dependencies = [
 
 [[package]]
 name = "laylark-diag"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-testkit",
 ]
 
 [[package]]
 name = "laylark-edit"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "laylark-eval"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-evidence",
@@ -230,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-evidence"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-num",
  "laylark-testkit",
@@ -239,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-fmt"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-syntax",
@@ -248,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-gds"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-num",
@@ -258,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-geom"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-num",
@@ -267,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-host"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-testkit",
@@ -275,14 +276,14 @@ dependencies = [
 
 [[package]]
 name = "laylark-host-fs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-host",
 ]
 
 [[package]]
 name = "laylark-import"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-compare",
  "laylark-diag",
@@ -298,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-layout"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-gds",
@@ -310,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-lsp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-eval",
@@ -322,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-netlist"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-evidence",
@@ -333,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-num"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dashu-int",
  "dashu-ratio",
@@ -343,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-raster"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-gds",
  "laylark-num",
@@ -354,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-record"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "laylark-diag",
@@ -366,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-render"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-eval",
  "laylark-raster",
@@ -378,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-serve"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "laylark-eval",
@@ -395,7 +396,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-syntax"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-diag",
  "laylark-num",
@@ -405,11 +406,11 @@ dependencies = [
 
 [[package]]
 name = "laylark-testkit"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "laylark-view"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-gds",
  "laylark-geom",
@@ -420,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laylark-check",
  "laylark-diag",
@@ -441,6 +442,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libmimalloc-sys"
+version = "0.1.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "md-5"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -448,6 +458,15 @@ checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
 dependencies = [
  "cfg-if",
  "digest",
+]
+
+[[package]]
+name = "mimalloc"
+version = "0.1.52"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
+dependencies = [
+ "libmimalloc-sys",
 ]
 
 [[package]]
@@ -506,4 +525,4 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.2.1"

@@ -100,8 +100,7 @@ impl PreparedDesign {
             envelope::freeze_cancellable(&env, &envelope_opts, fetcher, assets.as_deref(), cancel)?;
         let spill = options.spill.clone().unwrap_or_else(laylark_eval::SpillConfig::from_env);
         options.spill = Some(spill.clone());
-        let data =
-            pages::PreparedData::new(Snapshot::workspace_cancellable(w, spill, cancel)?)?;
+        let data = pages::PreparedData::new(Snapshot::workspace_cancellable(w, spill, cancel)?)?;
         Ok(Self { assets, options, data })
     }
 
@@ -175,6 +174,20 @@ impl<'a> Design<'a> {
             .and_then(|()| self.data.shared())
             .map_err(|e| io::Error::other(format!("{e:?}")))?;
         engines.run(&shared, request, memory, workers, cancel, publish)
+    }
+
+    pub fn viewport_texts(
+        &mut self,
+        request: &crate::ViewportTextRequest,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> io::Result<crate::ViewportTextReply> {
+        let shared = self
+            .ensure_initialized()
+            .and_then(|()| self.data.shared())
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
+        shared
+            .query_viewport_texts(request, self.data.dbu_um, cancel)
+            .map_err(|e| io::Error::other(format!("{e:?}")))
     }
 
     #[cfg(test)]
@@ -461,19 +474,21 @@ impl Scene for Design<'_> {
             return Err(400);
         }
         match path {
-            "/check" => Ok(Response::Json(s.policy.run_with_gds_loader(
+            "/check" => Ok(Response::Json(s.policy.run_with_loaders(
                 self.options.checker,
-                &s.recording,
+                s.meta.logical_roots.as_deref(),
                 body,
+                || s.artifacts().map(|a| a.evidence),
                 || s.gds_bytes(),
             )?)),
             "/load" => Ok(Response::Json(s.modules()?)),
             "/manifest" | "/evidence" | "/report" => {
+                let artifacts = s.artifacts()?;
                 let mut text = String::new();
                 match path {
-                    "/manifest" => s.recording.manifest.write_json(&mut text),
-                    "/evidence" => s.recording.evidence.write_json(&mut text),
-                    _ => s.recording.report.write_json(&mut text),
+                    "/manifest" => artifacts.manifest.write_json(&mut text),
+                    "/evidence" => artifacts.evidence.write_json(&mut text),
+                    _ => artifacts.report.write_json(&mut text),
                 }
                 .map_err(|_| 503u16)?;
                 Ok(Response::Json(text))
@@ -496,12 +511,12 @@ impl Scene for Design<'_> {
                 Ok(Response::Data(Cow::Owned(copy)))
             }
             "/replay" => {
-                laylark_eval::replay(s.host(), &s.cfg, &s.opts, &s.recording)
+                laylark_eval::replay_light(s.host(), &s.cfg, &s.opts, &s.recording)
                     .map_err(replay_error)?;
                 Ok(Response::Json(r#"{"verified":true}"#.into()))
             }
             "/replay_interval" => {
-                let result = laylark_eval::replay_interval(
+                let result = laylark_eval::replay_interval_light(
                     s.host(),
                     &s.cfg,
                     &s.opts,

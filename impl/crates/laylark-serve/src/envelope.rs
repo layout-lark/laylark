@@ -406,22 +406,6 @@ impl Workspace {
             .and_then(|d| d.outcome)
             .map_err(|e| crate::snapshot::evaluation(e, &Default::default()))
     }
-    pub(crate) fn generate_gds_hash(
-        &self,
-        spill: &laylark_eval::SpillConfig,
-    ) -> io::Result<laylark_record::Hash> {
-        let mut hasher = crate::snapshot::HashWriter::new();
-        let delivery = laylark_eval::deliver_config_spilled_to(
-            &self.host,
-            self.config.as_bytes(),
-            &|s| self.resolve(s),
-            spill.clone(),
-            Some(&mut hasher),
-        )
-        .map_err(|e| crate::snapshot::evaluation(e, &Default::default()))?;
-        let _ = delivery.outcome.map_err(|e| crate::snapshot::evaluation(e, &Default::default()))?;
-        Ok(hasher.finish())
-    }
 }
 impl WorkspaceEnvelope {
     pub fn materialize(&self, options: &EnvelopeOptions) -> io::Result<Workspace> {

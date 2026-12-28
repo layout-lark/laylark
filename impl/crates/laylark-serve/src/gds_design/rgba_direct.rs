@@ -1,9 +1,9 @@
 //! Mode A. Rasterize a bounded window of layers in parallel, then blend
 //! each ready prefix in style order and publish 64-row bands.
 use super::rgba_reference::*;
-use super::{Budget, Error, Usage};
+use super::{Budget, Error, Layer, Usage};
 #[cfg(test)]
-use super::{Bounds, Layer, Source};
+use super::{Bounds, Source};
 use laylark_raster::rgba::{WaveMask, background};
 use laylark_raster::rgba_direct::plan;
 use laylark_view::Result;
@@ -37,8 +37,13 @@ impl RgbaStreamEngine for DirectLayerEngine {
         let frame_halo = q.ks.max(3) as u16;
         let frame_passes = cell_frames.as_ref().map(|cf| [cf.pass(false), cf.pass(true)]);
         let workers = ctx.workers.max(1);
-        let mut bg = background(q.style.background);
-        bg[3] = 0;
+        let bg = if q.style.transparent_bg {
+            [0, 0, 0, 0]
+        } else {
+            let mut px = background(q.style.background);
+            px[3] = 0;
+            px
+        };
         let mut summary = RgbaStreamSummary { active_engine: "direct", ..Default::default() };
         let wave = if passes.len() <= 12 {
             passes.len().div_ceil(2).max(1)
@@ -115,135 +120,153 @@ impl RgbaStreamEngine for DirectLayerEngine {
                     }),
                 );
             };
-            let mut compose =
-                |start: usize, masks: &[Option<&WaveMask>], speculative: bool| -> Result<()> {
-                    let end = start + masks.len();
-                    let complete = !speculative && end == passes.len();
-                    // A later layer can finish first. Blend those ready masks in
-                    // style order on a temporary copy, never on the committed
-                    // prefix. Do not roll the preview back as gaps close.
-                    let mut temporary;
-                    let rgba = if speculative {
-                        temporary = rgba.clone();
-                        &mut temporary
-                    } else {
-                        &mut rgba
-                    };
-                    let batch = &passes[start..end];
-                    let frame_masks: Option<[Option<WaveMask>; 2]> = if complete
-                        && let Some(cf) = &cell_frames
-                    {
-                        let fbudget = Budget::new(
-                            Usage { limit: ctx.worker_bytes(), ..Default::default() },
-                            None,
-                        )?;
-                        let [t0, t1] =
-                            rasterize_cell_frames(ctx, q, cf, &fbudget, area, frame_halo)?;
-                        Some([t0.map(WaveMask::take), t1.map(WaveMask::take)])
-                    } else {
-                        None
-                    };
-                    let frame_masks_ref = frame_masks.as_ref();
-                    let frame_passes_ref = frame_passes.as_ref();
-                    let chunk = (last - first).div_ceil(workers) * ROWS * w;
-                    std::thread::scope(|scope| -> Result<()> {
-                        let mut jobs = Vec::new();
-                        for (j, slice) in rgba.chunks_mut(chunk).enumerate() {
-                            jobs.push(scope.spawn(move || -> Result<u128> {
-                                let mut changed = 0;
-                                for (i, dst) in slice.chunks_mut(w * ROWS).enumerate() {
-                                    check(ctx)?;
-                                    let row = j * chunk / w + i * ROWS;
-                                    let band = first + row / ROWS;
-                                    let old =
-                                        (!complete && !speculative && q.stage == RgbaStage::Center)
-                                            .then(|| dst.to_vec());
-                                    for (pass, mask) in batch.iter().zip(masks) {
-                                        if let Some(mask) = mask {
-                                            mask.compose_rows(
-                                                pass.style,
+            let mut compose = |start: usize,
+                               masks: &[Option<&WaveMask>],
+                               active: &[&[Layer]],
+                               speculative: bool|
+             -> Result<Vec<Layer>> {
+                let end = start + masks.len();
+                let complete = !speculative && end == passes.len();
+                // A later layer can finish first. Blend those ready masks in
+                // style order on a temporary copy, never on the committed
+                // prefix. Do not roll the preview back as gaps close.
+                let mut temporary;
+                let rgba = if speculative {
+                    temporary = rgba.clone();
+                    &mut temporary
+                } else {
+                    &mut rgba
+                };
+                let batch = &passes[start..end];
+                let frame_masks: Option<[Option<WaveMask>; 2]> = if complete
+                    && let Some(cf) = &cell_frames
+                {
+                    let fbudget = Budget::new(
+                        Usage { limit: ctx.worker_bytes(), ..Default::default() },
+                        None,
+                    )?;
+                    let [t0, t1] = rasterize_cell_frames(ctx, q, cf, &fbudget, area, frame_halo)?;
+                    Some([t0.map(WaveMask::take), t1.map(WaveMask::take)])
+                } else {
+                    None
+                };
+                let frame_masks_ref = frame_masks.as_ref();
+                let frame_passes_ref = frame_passes.as_ref();
+                let chunk = (last - first).div_ceil(workers) * ROWS * w;
+                let mut inked_batch = vec![false; batch.len()];
+                std::thread::scope(|scope| -> Result<()> {
+                    let mut jobs = Vec::new();
+                    for (j, slice) in rgba.chunks_mut(chunk).enumerate() {
+                        jobs.push(scope.spawn(move || -> Result<(u128, Vec<bool>)> {
+                            let mut changed = 0;
+                            let mut local_inked = vec![false; batch.len()];
+                            for (i, dst) in slice.chunks_mut(w * ROWS).enumerate() {
+                                check(ctx)?;
+                                let row = j * chunk / w + i * ROWS;
+                                let band = first + row / ROWS;
+                                let old = (!complete
+                                    && !speculative
+                                    && q.stage == RgbaStage::Center)
+                                    .then(|| dst.to_vec());
+                                for (k, (pass, mask)) in batch.iter().zip(masks).enumerate() {
+                                    if let Some(mask) = mask
+                                        && mask.compose_rows_ink(
+                                            pass.style,
+                                            &q.style,
+                                            q.anchor_world_px,
+                                            q.ks,
+                                            pass.halo,
+                                            row..row + dst.len() / w,
+                                            dst,
+                                            ctx.batch.cancel,
+                                        )?
+                                    {
+                                        local_inked[k] = true;
+                                    }
+                                }
+                                if let (Some(fms), Some(fps)) = (frame_masks_ref, frame_passes_ref)
+                                {
+                                    for (fp, fm) in fps.iter().zip(fms.iter()) {
+                                        if let Some(fm) = fm {
+                                            fm.compose_rows(
+                                                fp,
                                                 &q.style,
                                                 q.anchor_world_px,
                                                 q.ks,
-                                                pass.halo,
+                                                frame_halo,
                                                 row..row + dst.len() / w,
                                                 dst,
                                                 ctx.batch.cancel,
                                             )?;
                                         }
                                     }
-                                    if let (Some(fms), Some(fps)) =
-                                        (frame_masks_ref, frame_passes_ref)
-                                    {
-                                        for (fp, fm) in fps.iter().zip(fms.iter()) {
-                                            if let Some(fm) = fm {
-                                                fm.compose_rows(
-                                                    fp,
-                                                    &q.style,
-                                                    q.anchor_world_px,
-                                                    q.ks,
-                                                    frame_halo,
-                                                    row..row + dst.len() / w,
-                                                    dst,
-                                                    ctx.batch.cancel,
-                                                )?;
-                                            }
+                                }
+                                if complete && !q.style.transparent_bg {
+                                    for px in dst.iter_mut() {
+                                        if px[3] == 0 {
+                                            px[3] = 128;
                                         }
-                                    }
-                                    if complete {
-                                        for px in dst.iter_mut() {
-                                            if px[3] == 0 {
-                                                px[3] = 128;
-                                            }
-                                        }
-                                    }
-                                    if complete
-                                        || speculative
-                                        || old.is_some_and(|pixels| pixels != dst)
-                                    {
-                                        changed |= 1u128 << band;
                                     }
                                 }
-                                Ok(changed)
-                            }));
-                        }
-                        for job in jobs {
-                            dirty |= job.join().map_err(|_| Error::Stale)??;
-                        }
-                        Ok(())
-                    })?;
-                    if complete
-                        || speculative
-                        || (q.stage == RgbaStage::Center
-                            && end >= preview_end
-                            && (end % wave == 0 || last_preview.get().elapsed().as_millis() >= 120))
-                    {
-                        last_preview.set(std::time::Instant::now());
-                        preview_end = end;
-                        for i in center_order(last - first) {
-                            let band = first + i;
-                            if dirty & (1u128 << band) == 0 {
-                                continue;
+                                if complete
+                                    || speculative
+                                    || old.is_some_and(|pixels| pixels != dst)
+                                {
+                                    changed |= 1u128 << band;
+                                }
                             }
-                            check(ctx)?;
-                            dirty &= !(1u128 << band);
-                            let offset = i * ROWS * w;
-                            progress.advance(
-                                0,
-                                Some(RgbaPatch {
-                                    rect_rel_px: band_rect(q, band),
-                                    attempt: q.attempt,
-                                    codec: 0,
-                                    progress_done: 0,
-                                    progress_total: 0,
-                                    rgba: &rgba[offset..rgba.len().min(offset + ROWS * w)],
-                                    complete,
-                                }),
-                            );
+                            Ok((changed, local_inked))
+                        }));
+                    }
+                    for job in jobs {
+                        let (c, local_inked) = job.join().map_err(|_| Error::Stale)??;
+                        dirty |= c;
+                        for (dst_flag, src_flag) in inked_batch.iter_mut().zip(local_inked) {
+                            *dst_flag |= src_flag;
                         }
                     }
                     Ok(())
-                };
+                })?;
+                if complete
+                    || speculative
+                    || (q.stage == RgbaStage::Center
+                        && end >= preview_end
+                        && (end % wave == 0 || last_preview.get().elapsed().as_millis() >= 120))
+                {
+                    last_preview.set(std::time::Instant::now());
+                    preview_end = end;
+                    for i in center_order(last - first) {
+                        let band = first + i;
+                        if dirty & (1u128 << band) == 0 {
+                            continue;
+                        }
+                        check(ctx)?;
+                        dirty &= !(1u128 << band);
+                        let offset = i * ROWS * w;
+                        progress.advance(
+                            0,
+                            Some(RgbaPatch {
+                                rect_rel_px: band_rect(q, band),
+                                attempt: q.attempt,
+                                codec: 0,
+                                progress_done: 0,
+                                progress_total: 0,
+                                rgba: &rgba[offset..rgba.len().min(offset + ROWS * w)],
+                                complete,
+                            }),
+                        );
+                    }
+                }
+                let mut drawn = Vec::new();
+                if !speculative {
+                    for (inked, layers) in inked_batch.into_iter().zip(active) {
+                        if inked {
+                            drawn.extend_from_slice(layers);
+                        }
+                    }
+                }
+                Ok(drawn)
+            };
             // Hand out a new pass for every retired mask. An expensive pass
             // delays ordered blending, never all workers at a wave boundary.
             let (dispatch, tasks) = mpsc::channel::<usize>();
@@ -253,7 +276,7 @@ impl RgbaStreamEngine for DirectLayerEngine {
                 check(ctx)?;
                 let pass = &passes[i];
                 if pass.bands & band_bits == 0 {
-                    return Ok((None, 0));
+                    return Ok((None, 0, Vec::new()));
                 }
                 let budget = Budget::new(Usage { limit, ..Default::default() }, None)?;
                 let mut visited = 0u64;
@@ -270,9 +293,9 @@ impl RgbaStreamEngine for DirectLayerEngine {
                         }
                     }
                 };
-                let (mask, count) =
-                    pass.mask(ctx, q, &budget, first, band_bits, &mut report, area)?;
-                Ok((mask.map(WaveMask::take), count))
+                let (mask, count, active_layers) =
+                    pass.mask_with_layers(ctx, q, &budget, first, band_bits, &mut report, area)?;
+                Ok((mask.map(WaveMask::take), count, active_layers))
             };
             std::thread::scope(|scope| -> Result<()> {
                 let dispatch = dispatch;
@@ -291,7 +314,8 @@ impl RgbaStreamEngine for DirectLayerEngine {
                 }
                 drop(send);
                 if passes.is_empty() {
-                    return compose(0, &[], false);
+                    let _ = compose(0, &[], &[], false)?;
+                    return Ok(());
                 }
                 for i in 0..window {
                     dispatch.send(i).map_err(|_| Error::Stale)?;
@@ -310,20 +334,22 @@ impl RgbaStreamEngine for DirectLayerEngine {
                         } else {
                             results.recv().map_err(|_| Error::Stale)?
                         };
-                        let mask = match result {
-                            Ok((mask, count)) => {
+                        let (mask, active_layers) = match result {
+                            Ok((mask, count, active_layers)) => {
                                 summary.folded_count += count;
-                                mask
+                                (mask, active_layers)
                             }
-                            Err(Error::Reduce | Error::Capacity | Error::Unsupported { .. }) => {
+                            Err(Error::Reduce | Error::Capacity | Error::Unsupported { .. })
+                                if !q.exact_strict =>
+                            {
                                 summary.degraded_layers.extend(&passes[i].style.layers);
-                                None
+                                (None, Vec::new())
                             }
                             Err(e) => return Err(e),
                         };
                         check(ctx)?;
                         let drawable = mask.is_some();
-                        pending.insert(i, mask);
+                        pending.insert(i, (mask, active_layers));
                         let blocked = !pending.contains_key(&start);
                         advance(weights[i] - paid, blocked);
                         if blocked
@@ -333,29 +359,32 @@ impl RgbaStreamEngine for DirectLayerEngine {
                         {
                             let end = *pending.last_key_value().unwrap().0;
                             let partial: Vec<_> = (start..=end)
-                                .map(|j| pending.get(&j).and_then(Option::as_ref))
+                                .map(|j| pending.get(&j).and_then(|(m, _)| m.as_ref()))
                                 .collect();
-                            compose(start, &partial, true)?;
+                            let empty: Vec<&[Layer]> = vec![&[]; partial.len()];
+                            let _ = compose(start, &partial, &empty, true)?;
                         }
                     }
-                    let mut masks = Vec::new();
+                    let mut batch_ready = Vec::new();
                     let end = (start / wave + 1) * wave;
-                    while start + masks.len() < end {
-                        let Some(mask) = pending.remove(&(start + masks.len())) else { break };
-                        masks.push(mask);
+                    while start + batch_ready.len() < end {
+                        let Some(entry) = pending.remove(&(start + batch_ready.len())) else {
+                            break;
+                        };
+                        batch_ready.push(entry);
                     }
                     if q.stage == RgbaStage::Center
-                        || start + masks.len() == passes.len()
-                        || masks.iter().any(Option::is_some)
+                        || start + batch_ready.len() == passes.len()
+                        || batch_ready.iter().any(|(m, _)| m.is_some())
                     {
-                        compose(
-                            start,
-                            &masks.iter().map(Option::as_ref).collect::<Vec<_>>(),
-                            false,
-                        )?;
+                        let masks: Vec<_> = batch_ready.iter().map(|(m, _)| m.as_ref()).collect();
+                        let active: Vec<&[Layer]> =
+                            batch_ready.iter().map(|(_, a)| a.as_slice()).collect();
+                        let drawn = compose(start, &masks, &active, false)?;
+                        summary.drawn_layers.extend(drawn);
                     }
-                    let retired = masks.len();
-                    drop(masks);
+                    let retired = batch_ready.len();
+                    drop(batch_ready);
                     for i in start..start + retired {
                         if i + window < passes.len() {
                             dispatch.send(i + window).map_err(|_| Error::Stale)?;
@@ -526,6 +555,8 @@ mod tests {
             precision_px: 0,
             stage: RgbaStage::Center,
             engine_mode: EngineMode::Direct,
+            exact_strict: false,
+            viewport_override: None,
             object_filter: laylark_view::query::ObjectFilter::default(),
             style: StyleSnapshot {
                 passes,
@@ -533,6 +564,7 @@ mod tests {
                 draw_text_origins: true,
                 style_revision: 1,
                 cell_frames: None,
+                ..Default::default()
             },
         }
     }

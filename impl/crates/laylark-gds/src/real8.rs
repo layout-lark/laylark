@@ -3,7 +3,7 @@
 use laylark_diag::{ErrorCode, codes};
 use laylark_num::Num;
 
-use crate::{GdsError, Result};
+use crate::{CompatWarnings, GdsError, ReadPolicy, Result};
 
 /// The original eight bytes of a normalized GDS REAL8 value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,11 +11,36 @@ pub struct Real8([u8; 8]);
 
 const MIN_MANTISSA: i64 = 1 << 52;
 const MANTISSA_END: i64 = 1 << 56;
-const ZERO: Real8 = Real8([0; 8]);
 
 impl Real8 {
+    pub const ZERO: Real8 = Real8([0; 8]);
+
     pub fn from_bytes(bytes: [u8; 8]) -> Result<Self> {
-        if bytes != ZERO.0 && bytes[1] < 0x10 {
+        Self::from_bytes_with_policy(bytes, ReadPolicy::Strict)
+    }
+
+    pub fn from_bytes_with_policy(bytes: [u8; 8], policy: ReadPolicy) -> Result<Self> {
+        let mut warnings = CompatWarnings::default();
+        Self::from_bytes_with_warnings(bytes, policy, &mut warnings)
+    }
+
+    pub fn from_bytes_with_warnings(
+        bytes: [u8; 8],
+        policy: ReadPolicy,
+        warnings: &mut CompatWarnings,
+    ) -> Result<Self> {
+        if bytes == Self::ZERO.0 {
+            return Ok(Self::ZERO);
+        }
+        if bytes[1..] == [0; 7] {
+            if policy == ReadPolicy::TapeoutCompat {
+                warnings.non_normalized_zero_real8 =
+                    warnings.non_normalized_zero_real8.saturating_add(1);
+                return Ok(Self::ZERO);
+            }
+            return Err(GdsError::invalid(codes::E10_4, None, "non-normalized REAL8"));
+        }
+        if bytes[1] < 0x10 {
             return Err(GdsError::invalid(codes::E10_4, None, "non-normalized REAL8"));
         }
         Ok(Self(bytes))
@@ -39,7 +64,7 @@ impl Real8 {
     /// Encode exactly, as required for a constructed `MAG` or `ANGLE`.
     pub fn encode_exact(value: &Num) -> Result<Self> {
         if value.is_zero() {
-            return Ok(ZERO);
+            return Ok(Self::ZERO);
         }
         let code = codes::E10_3;
         let magnitude = value.abs();
@@ -80,8 +105,8 @@ impl Real8 {
         pack(false, exponent, mantissa, code)
     }
 
-    pub(crate) fn is_positive(self) -> bool {
-        self != ZERO && self.0[0] & 0x80 == 0
+    pub fn is_positive(self) -> bool {
+        self != Self::ZERO && self.0[0] & 0x80 == 0
     }
 }
 

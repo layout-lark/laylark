@@ -1,6 +1,8 @@
 //! Chapter 12. All passes share the same immutable input. No source path is
 //! resolved here and no edited library is buffered between the passes.
-use super::{Bounds, CellInfo, Event, EventKind, FrozenCell, Interface, Usage};
+use super::{
+    Bounds, CellInfo, Event, EventKind, EventLog, FinishedBounds, FrozenCell, Interface, Usage,
+};
 use crate::{
     Grid, Instance, Layer, LayerKind, LayoutError, Result, reserve,
     wire::{Geometry, word},
@@ -430,13 +432,13 @@ impl Build<'_> {
                     target,
                     spec: geo.reference(e.fields.clone())?,
                 };
-                bounds.reference(ctx, &instance)?;
+                bounds.reference(ctx, self.grid, &instance)?;
                 e.instance = Some(Box::new(instance));
             } else {
                 let layer = e.layer.as_ref().ok_or_else(changed)?;
                 let shape = geo.shape(ctx, e.fields.clone())?;
                 let area = shape.area(ctx)?;
-                bounds.include(ctx, self.grid, layer, &shape, area.as_ref())?;
+                bounds.include(ctx, self.grid, layer, &shape, area.as_ref(), None)?;
                 if physical.is_none() {
                     e.special = Some(Box::new(shape));
                 }
@@ -444,7 +446,16 @@ impl Build<'_> {
             reserve(&mut events, 1)?;
             events.push(e);
         }
-        let bbox = bounds.implicit.as_ref().map(|b| self.grid.outward(ctx, b)).transpose()?;
+        let FinishedBounds {
+            text_layers,
+            envelope,
+            dbu_envelope,
+            implicit,
+            unavailable,
+            ..
+        } = bounds.finish(ctx, self.grid)?;
+        let bbox = implicit.as_ref().map(|b| self.grid.outward(ctx, b)).transpose()?;
+        let dbu_bbox = bbox.as_ref().and_then(|b| self.grid.box2_to_dbu(b));
         let name = std::str::from_utf8(&final_name)
             .map_or_else(|_| final_name.escape_ascii().to_string(), str::to_owned);
         usage.placements = events.len() as u64;
@@ -464,11 +475,13 @@ impl Build<'_> {
             },
             pins: Default::default(),
             declarations: Vec::new(),
-            events,
+            events: EventLog::from_events(events)?,
             bbox,
-            unavailable: bounds.unavailable,
-            text_layers: bounds.text_layers,
-            envelope: bounds.envelope,
+            dbu_bbox,
+            unavailable,
+            text_layers,
+            envelope,
+            dbu_envelope,
             usage,
             segment: builder.finish()?,
             virtual_flattens: Vec::new(),

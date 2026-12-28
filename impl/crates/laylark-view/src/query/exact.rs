@@ -488,7 +488,7 @@ fn compose_gds_transform(base: Transform, orient: u8) -> Result<Transform> {
         base.angle
     } else {
         let old = match base.angle {
-            Some(b) => Real8::from_bytes(b)
+            Some(b) => Real8::from_bytes_with_policy(b, laylark_gds::ReadPolicy::TapeoutCompat)
                 .map_err(|_| Error::Protocol("invalid REAL8 angle"))?
                 .to_num()
                 .map_err(|_| Error::Protocol("invalid REAL8 angle"))?,

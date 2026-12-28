@@ -124,18 +124,20 @@ impl<'a> GdsElement<'a> {
         Some(LayerBounds { layer: self.layer()?, bounds, has_absolute_width })
     }
 
-    pub(crate) fn compact_points(&self) -> Option<Vec<Point>> {
+    pub(crate) fn compact_points_into(&self, out: &mut Vec<Point>) -> bool {
         if self.extra || matches!(self.kind, BOX | NODE) {
-            return None;
+            return false;
         }
-        let points = self.points()?;
+        let Some(points) = self.points() else {
+            return false;
+        };
         // With properties or other fields, the raw form avoids copying the XY pool.
         // Keep TEXT lossless: any attribute beyond LAYER/TEXTTYPE/XY/STRING (e.g. STRANS,
         // MAG, ANGLE, PRESENTATION, WIDTH, PATHTYPE) falls through to ElementData::Raw.
         for field in self.fields.iter().flatten() {
             if self.kind == TEXT {
                 if !matches!(field.code, LAYER | TEXTTYPE | XY | STRING) {
-                    return None;
+                    return false;
                 }
             } else if !matches!(
                 field.code,
@@ -154,10 +156,12 @@ impl<'a> GdsElement<'a> {
                     | BGNEXTN
                     | ENDEXTN
             ) {
-                return None;
+                return false;
             }
         }
-        Some(points.collect())
+        out.clear();
+        out.extend(points);
+        true
     }
 
     pub(crate) fn compact<'b>(&self, points: &'b [Point]) -> Option<CompactElement<'b>>

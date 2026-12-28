@@ -329,6 +329,12 @@ impl Engine<'_, '_> {
         // Step 6 checks even entries the selected design never references.
         let host = self.run.host;
         let decoded = self.run.pending.take().map(crate::config::Deferred::finish).transpose()?;
+        if self.run.job.recording
+            && let Some(map) = &decoded
+            && !map.is_empty()
+        {
+            self.run.decoded_netlist_map = Some(map.clone());
+        }
         let map = decoded.as_ref().unwrap_or(&self.run.config.netlist_map);
         crate::assembly::charge_netlists(&mut self.run.budget, map)?;
         for (name, spec) in map {
@@ -758,7 +764,7 @@ impl Engine<'_, '_> {
             ),
         ]))
     }
-    pub(super) fn capture_binding(&self, kw: &[(String, Id)], root: bool) -> Result<V> {
+    pub(super) fn capture_binding(&self, kw: &[Kw<'_>], root: bool) -> Result<V> {
         let get = |k: &str| self.opt(kw.iter().find(|p| p.0 == k).map(|p| p.1));
         let target = get(if root { "subckt" } else { "inst" });
         let view = target.map(|x| self.net_reference(x)).transpose()?.unwrap_or(V::Null);

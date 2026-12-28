@@ -21,7 +21,7 @@ use std::{fmt, io};
 pub use bounds::{Bounds, LayerBounds};
 pub use gds::{CompactElement, Layer, PathEnds, Point, Transform};
 pub use page::{ElementData, ElementView, PAGE_SIZE, Page};
-pub use segment::{ElementAppender, PageEntry, Segment, SegmentBuilder};
+pub use segment::{ElementAppender, PageEntry, Segment, SegmentBuilder, SegmentScratch};
 
 /// A BLAKE3 address of encoded bytes, independent of the host's word size.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

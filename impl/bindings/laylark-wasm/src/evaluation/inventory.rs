@@ -89,11 +89,14 @@ pub(super) fn placed(
         }
     } else {
         let mag = match t.mag {
-            Some(raw) => laylark_gds::real8::Real8::from_bytes(raw)
-                .ok()?
-                .to_num()
-                .ok()?
-                .max(Num::ONE),
+            Some(raw) => laylark_gds::real8::Real8::from_bytes_with_policy(
+                raw,
+                laylark_gds::ReadPolicy::TapeoutCompat,
+            )
+            .ok()?
+            .to_num()
+            .ok()?
+            .max(Num::ONE),
             None => Num::ONE,
         };
         let radius = |i: usize| Some(b.min[i].checked_abs()?.max(b.max[i].checked_abs()?));
@@ -141,9 +144,12 @@ fn write_real(out: &mut Sink, key: &str, bits: Option<[u8; 8]>, default: i32) ->
     let Some(bits) = bits else {
         return write!(out, r#","{key}":{default},"{key}Exact":"{default}""#);
     };
-    let n = laylark_gds::real8::Real8::from_bytes(bits)
-        .and_then(|r| r.to_num())
-        .map_err(|_| fmt::Error)?;
+    let n = laylark_gds::real8::Real8::from_bytes_with_policy(
+        bits,
+        laylark_gds::ReadPolicy::TapeoutCompat,
+    )
+    .and_then(|r| r.to_num())
+    .map_err(|_| fmt::Error)?;
     if n.is_integer() {
         write!(out, r#","{key}":{n},"{key}Exact":"{n}""#)
     } else {
@@ -190,7 +196,14 @@ fn compact_sref(edge: &Placement) -> Option<(u64, u16, [i32; 2])> {
     {
         return None;
     }
-    let number = |bits| laylark_gds::real8::Real8::from_bytes(bits).and_then(|r| r.to_num()).ok();
+    let number = |bits| {
+        laylark_gds::real8::Real8::from_bytes_with_policy(
+            bits,
+            laylark_gds::ReadPolicy::TapeoutCompat,
+        )
+        .and_then(|r| r.to_num())
+        .ok()
+    };
     if let Some(bits) = transform.mag
         && number(bits)? != Num::ONE
     {

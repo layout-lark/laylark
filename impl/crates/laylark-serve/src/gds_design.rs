@@ -313,10 +313,9 @@ impl PreparedGds {
         let observed = file.stamp;
         let monitor = Monitor::new(&options, observed.0);
         monitor.stage(OpenStage::CheckingCache, 0, false)?;
-        let key = options
-            .cache
-            .as_ref()
-            .and_then(|cfg| cache::Key::new(cfg, &file, assets.as_deref()).ok());
+        let key = options.cache.as_ref().and_then(|cfg| {
+            cache::Key::new(cfg, &file, assets.as_deref(), options.read_policy).ok()
+        });
         let loaded = key.as_ref().and_then(|k| k.load(&temp_budget, &file, &monitor).ok());
         monitor.check()?;
         let hit = loaded.is_some();
@@ -464,7 +463,7 @@ impl<'a> GdsDesign<'a> {
             .map_err(|_| io::Error::other("GDS sidecar exceeds memory budget"))?;
         let page_limit = options
             .page_cache_bytes
-            .unwrap_or_else(|| (budget.usage().limit / 4).min(24 << 20))
+            .unwrap_or_else(|| (budget.usage().limit / 4).min(128 << 20))
             .min(budget.usage().limit);
         let live_data = Data {
             rgba_pages: Default::default(),
