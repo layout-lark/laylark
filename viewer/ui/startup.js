@@ -86,14 +86,12 @@ export function handoffNativeStartup() {
 
 // On Desktop, once the HTML #startup splash paints, remove the native Win32 cover
 // so the unified HTML splash takes over cleanly until the workbench is ready.
+// Embed and panel shells keep #startup and body.starting intact until workbench.css,
+// workbench.js, and compact mode classes (.embed / .viewer-minimal) are all applied.
 if (hasDom) {
   const params = new URLSearchParams(location.search);
-  const bypassSplash = params.get('shell') === 'panel' || params.getAll('embed').includes('1');
-  if (bypassSplash) {
-    // Remove splash overlay immediately in embed/panel modes without stalling ready protocol.
-    document.getElementById('startup')?.remove();
-    document.body?.classList?.remove('starting');
-  } else if (isDesktopShell()) {
+  const compactShell = params.get('shell') === 'panel' || params.getAll('embed').includes('1');
+  if (!compactShell && isDesktopShell()) {
     void handoffNativeStartup().catch(() => {});
   }
 }

@@ -1,6 +1,5 @@
 import { Wasm } from './wasm.js';
 import { start } from '../workbench.js';
-import { revealStartup } from '../startup.js';
 import { localized, node, t } from '../render/chrome.js';
 import {
   parsePanelKey, importPanelKey, randomNonce, makePanelHeaders, verifyPanelResponse,
@@ -76,7 +75,6 @@ function indicator(minimal, poll) {
 }
 
 export async function startPanel() {
-  void revealStartup();
   const bridge = await start(new Wasm(), false, null, { skipSample: true, minimalLocked: true, shellName: 'panel' });
   const api = window.laylarkViewer;
   let snapshot, owner = false, busy = false, timer, channel, conflict = false;

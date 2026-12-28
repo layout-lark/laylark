@@ -103,7 +103,7 @@ test('index.html ships dark-default splash without white-flash var(--bg), single
   assert.match(html, /:root\.light\s+\.startup\s*\{\s*background:\s*#f4f4f2/);
   assert.doesNotMatch(html.match(/<style id="startup-style">[\s\S]*?<\/style>/)[0], /var\(--bg/);
   assert.match(html, /<body class="starting">/);
-  assert.match(html, /<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer<\/strong><small id="startup-version">0\.2\.0<\/small>/);
+  assert.match(html, /<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer<\/strong><small id="startup-version">0\.2\.1<\/small>/);
   assert.match(html, /<link id="viewer-style" rel="preload" as="style" href="\/assets\/workbench\.css">/);
   assert.doesNotMatch(html, /id="sample"/);
   assert.doesNotMatch(html, />Contacts</);
@@ -117,6 +117,25 @@ test('index.html ships dark-default splash without white-flash var(--bg), single
   assert.equal(staticImports.length, 1);
   assert.match(staticImports[0], /['"]\.\/startup\.js['"]/);
   assert.match(boot, /await stylesReady;\s*\n\s*await import\('\.\/render\/lldb\.js'\)/);
+});
+
+test('embed and panel shells keep #startup splash until workbench.css and compact chrome classes are ready', () => {
+  const startup = readFileSync(new URL('../ui/startup.js', import.meta.url), 'utf8');
+  const panel = readFileSync(new URL('../ui/shells/panel.js', import.meta.url), 'utf8');
+  const workbench = readFileSync(new URL('../ui/workbench.js', import.meta.url), 'utf8');
+
+  // startup.js must not eagerly tear down #startup or body.starting on module import
+  // before stylesReady, workbench.js, and .embed / .viewer-minimal classes are applied.
+  assert.doesNotMatch(startup, /bypassSplash/);
+  const startupRemoveCalls = startup.match(/getElementById\(['"]startup['"]\)\?\.remove\(\)/g) ?? [];
+  assert.equal(startupRemoveCalls.length, 1, 'only revealStartup() should remove #startup');
+
+  // panel.js must not revealStartup() ahead of start(..., { minimalLocked: true }).
+  assert.doesNotMatch(panel, /revealStartup\s*\(/);
+
+  // workbench.js still reveals #startup synchronously upon embed channel.listen and panel init.
+  assert.match(workbench, /if\s*\(channel\)\s*\{\s*channel\.listen\([\s\S]*?await revealStartup\(\);\s*return;/);
+  assert.match(workbench, /if\s*\(panelMode\)\s*\{[\s\S]*?await revealStartup\(\);\s*return bridge;/);
 });
 
 test('shells/wasm.js distinguishes standalone GDS from mixed .lyk + .gds workspaces and preserves binary bytes', async () => {
