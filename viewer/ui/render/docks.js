@@ -17,6 +17,13 @@ export function relocate(docks, selected, n) {
 // Keep requested widths separate so widening the window restores the user's split.
 const reserve = 265;
 export const RAIL_WIDTH = 18;
+export const NARROW_BREAKPOINT = 960;
+// Unified narrow-screen tab order: Layers first, then Hierarchy, Source, Library, Inspector, Assertions.
+export const NARROW_TAB_ORDER = [4, 3, 2, 1, 5, 6];
+
+export function isNarrowViewport(width = typeof innerWidth === 'number' ? innerWidth : 1280) {
+  return width <= NARROW_BREAKPOINT;
+}
 
 export function dockWidths(width, left, right, extraReserve = 0) {
   const available = Math.max(0, width - reserve - extraReserve);
@@ -31,13 +38,17 @@ export function dockWidths(width, left, right, extraReserve = 0) {
 
 export function docksUI() {
   const root = document.documentElement;
+  let narrow = isNarrowViewport(innerWidth);
   const docks = [
       [1, 2, 3],
       [4, 5, 6]
     ],
     selected = [2, 4],
-    expanded = [true, innerWidth > 950],
+    desktopExpanded = [true, true],
+    expanded = narrow ? [false, false] : [desktopExpanded[0], desktopExpanded[1]],
     owner = (n) => (docks[0].includes(n) ? 0 : 1);
+  let narrowOpen = false;
+  let narrowSelected = 4;
   const layoutListeners = [];
   const titles = () => [
     '',
@@ -51,15 +62,50 @@ export function docksUI() {
 
   const sides = [el('left'), el('right')];
   const rails = [el('railL'), el('railR')];
+  const narrowPanelsBtn = el('narrowPanels');
+  const backdrop = el('dockBackdrop');
   const preferred = [null, null];
+
+  function narrowTabs() {
+    const all = new Set([...docks[0], ...docks[1]]);
+    const ordered = NARROW_TAB_ORDER.filter((k) => all.has(k));
+    for (const k of all) {
+      if (!ordered.includes(k)) ordered.push(k);
+    }
+    return ordered;
+  }
+
+  function scrollActiveTabIntoView(tabId) {
+    const btn = el('tab' + tabId);
+    btn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function select(n) {
+    if (n < 1 || n > 6) return;
+    const side = owner(n);
+    selected[side] = n;
+    if (isNarrowViewport(innerWidth) && narrowSelected === 2 && n === 1) {
+      narrowSelected = 1;
+    }
+    layout();
+  }
 
   function activate(n) {
     if (document.body.classList.contains('viewer-minimal')) return;
     if (n < 1 || n > 6) return;
+    if (isNarrowViewport(innerWidth)) {
+      narrowSelected = n;
+      narrowOpen = true;
+      expanded[0] = false;
+      expanded[1] = true;
+      layout();
+      scrollActiveTabIntoView(n);
+      return;
+    }
     const side = owner(n);
     selected[side] = n;
     expanded[side] = true;
-    if (innerWidth <= 950) expanded[1 - side] = false;
+    desktopExpanded[side] = true;
     layout();
   }
 
@@ -70,10 +116,29 @@ export function docksUI() {
 
   function toggle(side) {
     if (document.body.classList.contains('viewer-minimal')) return;
+    if (isNarrowViewport(innerWidth)) {
+      if (narrowTabs().length === 0) return;
+      narrowOpen = !narrowOpen;
+      expanded[0] = false;
+      expanded[1] = narrowOpen;
+      layout();
+      if (narrowOpen) scrollActiveTabIntoView(narrowSelected);
+      return;
+    }
     if (docks[side].length === 0) return;
     expanded[side] = !expanded[side];
-    if (innerWidth <= 950 && expanded[side]) expanded[1 - side] = false;
+    desktopExpanded[side] = expanded[side];
     layout();
+  }
+
+  function closeDrawers() {
+    if (!isNarrowViewport(innerWidth)) return false;
+    if (!narrowOpen && !expanded[0] && !expanded[1]) return false;
+    narrowOpen = false;
+    expanded[0] = false;
+    expanded[1] = false;
+    layout();
+    return true;
   }
 
   rails[0].onclick = () => {
@@ -82,6 +147,14 @@ export function docksUI() {
   rails[1].onclick = () => {
     if (docks[1].length) toggle(1);
   };
+  if (narrowPanelsBtn) {
+    narrowPanelsBtn.onclick = () => {
+      toggle(1);
+    };
+  }
+  if (backdrop) {
+    backdrop.onclick = () => closeDrawers();
+  }
 
   function railLabels() {
     for (const side of [0, 1]) {
@@ -114,7 +187,7 @@ export function docksUI() {
 
   function fitDocks() {
     if (document.body.classList.contains('viewer-minimal')) return;
-    if (innerWidth <= 950 || document.body.classList.contains('embed')) {
+    if (isNarrowViewport(innerWidth) || document.body.classList.contains('embed')) {
       for (const side of sides) {
         if (side.style.maxWidth) side.style.removeProperty('max-width');
       }
@@ -134,50 +207,123 @@ export function docksUI() {
   }
 
   window.addEventListener('resize', () => {
-    if (document.body.classList.contains('viewer-minimal')) return;
-    if (innerWidth <= 950 && expanded.every(Boolean)) layout();
-    else fitDocks();
+    if (document.body.classList.contains('viewer-minimal') || document.body.classList.contains('embed')) return;
+    const nextNarrow = isNarrowViewport(innerWidth);
+    if (nextNarrow !== narrow) {
+      layout();
+      return;
+    }
+    if (!narrow) fitDocks();
   });
+
+  function syncDrawerChrome() {
+    const minimalOrEmbed =
+      document.body.classList.contains('viewer-minimal') || document.body.classList.contains('embed');
+    const anyDrawerOpen = narrow && !minimalOrEmbed && narrowOpen;
+    document.body.classList.toggle('narrow-viewport', narrow);
+    document.body.classList.toggle('drawer-open', anyDrawerOpen);
+    if (backdrop) backdrop.hidden = !anyDrawerOpen;
+    if (narrowPanelsBtn) {
+      narrowPanelsBtn.disabled = narrowTabs().length === 0;
+      narrowPanelsBtn.setAttribute('aria-expanded', String(anyDrawerOpen));
+      narrowPanelsBtn.classList.toggle('on', anyDrawerOpen);
+    }
+  }
+
+  function makeTabButton(k, activeTab) {
+    const b = node('button', titles()[k]);
+    b.prepend(node('span', k, 'tab-key'));
+    b.dataset.tab = k;
+    b.id = 'tab' + k;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(activeTab === k));
+    b.setAttribute('aria-controls', 'p' + k);
+    b.setAttribute('aria-keyshortcuts', k);
+    b.onclick = () => activate(k);
+    return b;
+  }
 
   function layout() {
     // An embed hides docks completely.
-    if (document.body.classList.contains('embed')) return;
-    if (innerWidth <= 950 && expanded.every(Boolean)) expanded[1] = false;
-    for (const side of [0, 1]) {
-      const n = selected[side],
-        bar = el('dock' + side),
-        parent = bar.parentElement;
-      if (!n) expanded[side] = false;
-      document.body.classList.toggle(side ? 'noR' : 'noL', !expanded[side]);
-      rails[side].hidden = expanded[side];
+    if (document.body.classList.contains('embed')) {
+      syncDrawerChrome();
+      return;
+    }
+    const nextNarrow = isNarrowViewport(innerWidth);
+    if (nextNarrow !== narrow) {
+      narrow = nextNarrow;
+      if (narrow) {
+        narrowOpen = false;
+        expanded[0] = false;
+        expanded[1] = false;
+      } else {
+        narrowOpen = false;
+        expanded[0] = desktopExpanded[0] && docks[0].length > 0;
+        expanded[1] = desktopExpanded[1] && docks[1].length > 0;
+      }
+    }
+    const isMinimal = document.body.classList.contains('viewer-minimal');
+    if (narrow) {
+      // Unified single drawer hosted inside #right: merges all tabs from both docks
+      // while leaving desktop's docks[0]/docks[1] split and selected[] untouched.
+      const tabs = narrowTabs();
+      if (!tabs.includes(narrowSelected)) narrowSelected = tabs[0] ?? null;
+      if (!narrowSelected) narrowOpen = false;
+      expanded[0] = false;
+      expanded[1] = narrowOpen;
+      document.body.classList.add('noL');
+      document.body.classList.toggle('noR', !narrowOpen);
+      rails[0].hidden = true;
+      rails[1].hidden = true;
+      el('dock0')?.replaceChildren();
+
+      const bar = el('dock1');
+      const parent = bar.parentElement;
       const strip = node('div', '', 'strip');
       strip.setAttribute('role', 'tablist');
-      for (const k of docks[side]) {
-        const b = node('button', titles()[k]);
-        b.prepend(node('span', k, 'tab-key'));
-        b.dataset.tab = k;
-        b.id = 'tab' + k;
-        b.setAttribute('role', 'tab');
-        b.setAttribute('aria-selected', String(n === k));
-        b.setAttribute('aria-controls', 'p' + k);
-        b.setAttribute('aria-keyshortcuts', k);
-        b.onclick = () => activate(k);
+      for (const k of tabs) {
+        const b = makeTabButton(k, narrowSelected);
         strip.append(b);
         const p = el('p' + k);
         if (p.parentElement !== parent) parent.append(p);
-        p.hidden = k !== n || (k === 6 && document.body.classList.contains('viewer-minimal'));
+        p.hidden = k !== narrowSelected || (k === 6 && isMinimal);
         p.setAttribute('role', 'tabpanel');
         p.setAttribute('aria-labelledby', b.id);
       }
-      const flip = node('button', '⇆', 'move'),
-        collapse = node('button', side ? '›' : '‹');
-      tip(flip, side ? T('移至左侧', 'Move to left') : T('移至右侧', 'Move to right'));
-      flip.onclick = () => move(n);
-      tip(collapse, T('折叠', 'Collapse'));
-      collapse.onclick = () => toggle(side);
-      bar.replaceChildren(strip, flip, collapse);
+      const closeBtn = node('button', '×', 'drawer-close');
+      tip(closeBtn, T('关闭面板', 'Close panel'));
+      closeBtn.onclick = () => closeDrawers();
+      bar.replaceChildren(strip, closeBtn);
+    } else {
+      for (const side of [0, 1]) {
+        const n = selected[side],
+          bar = el('dock' + side),
+          parent = bar.parentElement;
+        if (!n) expanded[side] = false;
+        document.body.classList.toggle(side ? 'noR' : 'noL', !expanded[side]);
+        rails[side].hidden = expanded[side];
+        const strip = node('div', '', 'strip');
+        strip.setAttribute('role', 'tablist');
+        for (const k of docks[side]) {
+          const b = makeTabButton(k, n);
+          strip.append(b);
+          const p = el('p' + k);
+          if (p.parentElement !== parent) parent.append(p);
+          p.hidden = k !== n || (k === 6 && isMinimal);
+          p.setAttribute('role', 'tabpanel');
+          p.setAttribute('aria-labelledby', b.id);
+        }
+        const flip = node('button', '⇆', 'move'),
+          collapse = node('button', side ? '›' : '‹');
+        tip(flip, side ? T('移至左侧', 'Move to left') : T('移至右侧', 'Move to right'));
+        flip.onclick = () => move(n);
+        tip(collapse, T('折叠', 'Collapse'));
+        collapse.onclick = () => toggle(side);
+        bar.replaceChildren(strip, flip, collapse);
+      }
     }
     railLabels();
+    syncDrawerChrome();
     fitDocks();
     for (const fn of layoutListeners) fn();
   }
@@ -189,8 +335,8 @@ export function docksUI() {
     for (const rail of rails) rail.classList.remove('drop-hot');
   }
   document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('[role=tab]');
-    if (!b || e.button) return;
+    const b = e.target.closest?.('[role=tab]');
+    if (!b || e.button || narrow || e.pointerType === 'touch') return;
     const n = Number(b.dataset.tab);
     tabDrag = { x: e.clientX, y: e.clientY, n, to: 1 - owner(n), id: e.pointerId };
   });
@@ -290,12 +436,15 @@ export function docksUI() {
   layout();
   return {
     activate,
+    select,
     toggle,
+    closeDrawers,
     layout,
     cancelDrag,
-    isExpanded: (side) => !!expanded[side],
-    hasTabs: (side) => docks[side].length > 0,
-    visible: (n) => selected[owner(n)] === n && expanded[owner(n)],
+    isNarrow: () => narrow,
+    isExpanded: (side) => (narrow ? side === 1 && narrowOpen : !!expanded[side]),
+    hasTabs: (side) => (narrow ? narrowTabs().length > 0 : docks[side].length > 0),
+    visible: (n) => (narrow ? narrowOpen && narrowSelected === n : selected[owner(n)] === n && expanded[owner(n)]),
     onLayout: (fn) => layoutListeners.push(fn)
   };
 }

@@ -787,6 +787,7 @@ export async function start(session, native, channel, options = {}) {
       renderer.setRoot(null, false, null);
       crumbs();
       schedule();
+      docks.closeDrawers?.();
       return;
     }
     if (!canScopeDirect(targetNode)) return;
@@ -798,6 +799,7 @@ export async function start(session, native, channel, options = {}) {
     crumbs();
     schedule();
     jumpToTrailStep(path, index);
+    docks.closeDrawers?.();
   }
 
   function canScopeInPlace() {
@@ -1069,7 +1071,7 @@ export async function start(session, native, channel, options = {}) {
     };
     window.addEventListener('blur',recoverPointer);
     window.addEventListener('contextmenu',recoverPointer,true);
-    window.addEventListener('pointermove',e=>{ if (e.buttons === 0) recoverPointer(); },true);
+    window.addEventListener('pointermove',e=>{ if (e.pointerType !== 'touch' && e.buttons === 0) recoverPointer(); },true);
     document.addEventListener('visibilitychange',recoverPointer);
     overlay.addEventListener('lostpointercapture',released,true);
   }
@@ -2306,7 +2308,8 @@ export async function start(session, native, channel, options = {}) {
     const entryChanged = !!scene && scene.entryName !== activeEntry;
     const first = !scene || input !== scene.input || entryChanged || !!opts.fitView;
     if (first && isReadonlyGds && !channel && el('p2') && !el('p2').hidden) {
-      docks.activate(1);
+      if (docks.isNarrow?.() && !docks.isExpanded(0)) docks.select(1);
+      else docks.activate(1);
     }
     next.resetLayers = entryChanged || opts.resetLayers || (!native && input !== scene?.input);
     const tech = snap.evidence.bound_tech_impl;
@@ -2946,6 +2949,7 @@ export async function start(session, native, channel, options = {}) {
     },
     close: ui.menu.close
   });
+  window.addEventListener('blur', cancel);
 
   let desktopWelcome = null;
   let webWelcomeDismissed = false;

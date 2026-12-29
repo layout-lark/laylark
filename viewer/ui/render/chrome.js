@@ -183,16 +183,25 @@ export function menuController() {
       trigger.setAttribute('aria-expanded', 'true');
       trigger.classList.add('sub-open');
       panel.hidden = false;
-      panel.classList.remove('flip-left');
+      panel.classList.remove('flip-left', 'inline');
+      panel.style.left = '';
       panel.style.top = '';
       const tr = trigger.getBoundingClientRect();
       const pr = panel.getBoundingClientRect();
-      const flip = tr.right + pr.width > innerWidth - 6 && tr.left - pr.width >= 6;
-      panel.classList.toggle('flip-left', flip);
-      const left = flip ? Math.max(6, tr.left - pr.width + 2) : Math.min(innerWidth - pr.width - 6, tr.right - 2);
-      const top = Math.max(6, Math.min(tr.top - 4, innerHeight - pr.height - 6));
-      panel.style.left = left + 'px';
-      panel.style.top = top + 'px';
+      const pad = 6;
+      const fitsRight = tr.right + pr.width <= innerWidth - pad;
+      const fitsLeft = tr.left - pr.width >= pad;
+      const useInline = innerWidth <= 768 || (!fitsRight && !fitsLeft);
+      if (useInline) {
+        panel.classList.add('inline');
+      } else {
+        const flip = !fitsRight && fitsLeft;
+        panel.classList.toggle('flip-left', flip);
+        const left = flip ? Math.max(pad, tr.left - pr.width + 2) : Math.min(innerWidth - pr.width - pad, tr.right - 2);
+        const top = Math.max(pad, Math.min(tr.top - 4, innerHeight - pr.height - pad));
+        panel.style.left = left + 'px';
+        panel.style.top = top + 'px';
+      }
     }
     if (focusFirst) enabledItems(panel)[0]?.focus({ preventScroll: true });
   }
@@ -231,12 +240,17 @@ export function menuController() {
         buildList(sub, item.items, depth + 1);
         subOf.set(b, { panel: sub, depth });
         parentOf.set(sub, { trigger: b, container, depth });
-        b.addEventListener('pointerenter', () => {
+        b.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'touch' || innerWidth <= 768) return;
           b.focus({ preventScroll: true });
           openSub(b, sub, depth, false);
         });
         b.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (openSubs[depth]?.trigger === b && sub.classList.contains('inline')) {
+            closeSubs(depth);
+            return;
+          }
           openSub(b, sub, depth, e.detail === 0);
         });
         wrap.append(b, sub);
@@ -262,7 +276,8 @@ export function menuController() {
       if (item.shortcut) b.append(node('span', item.shortcut, 'menu-keys'));
       b.disabled = item.disabled || !item.action;
       if (item.id) b.dataset.menuId = item.id;
-      b.addEventListener('pointerenter', () => {
+      b.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'touch' || innerWidth <= 768) return;
         closeSubs(depth);
         if (!b.disabled) b.focus({ preventScroll: true });
       });
@@ -345,8 +360,10 @@ export function menuController() {
     anchorEl = opts.anchor ?? null;
     box.hidden = false;
     buildList(box, entries, 0);
-    box.style.left = Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 6)) + 'px';
-    box.style.top = Math.max(4, Math.min(y, innerHeight - box.offsetHeight - 6)) + 'px';
+    const pad = 6;
+    box.style.maxHeight = Math.max(120, innerHeight - pad * 2) + 'px';
+    box.style.left = Math.max(pad, Math.min(x, innerWidth - box.offsetWidth - pad)) + 'px';
+    box.style.top = Math.max(pad, Math.min(y, innerHeight - box.offsetHeight - pad)) + 'px';
     if (opts.focusFirst !== false) enabledItems(box)[0]?.focus({ preventScroll: true });
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
@@ -387,7 +404,8 @@ export function menuController() {
   function setBar(ids) {
     barTriggers = ids.map(el).filter(Boolean);
     for (const btn of barTriggers) {
-      btn.addEventListener('pointerenter', () => {
+      btn.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'touch') return;
         if (!box.hidden && anchorEl && anchorEl !== btn && barTriggers.includes(anchorEl)) {
           btn.click();
         }

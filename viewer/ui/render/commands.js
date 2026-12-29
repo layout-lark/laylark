@@ -1095,6 +1095,8 @@ export function commands({
         // Consumed by open Pick Layers popup or active Pick Layers mode.
       } else if (ruler?.handleEscape?.()) {
         // Consumed by active ruler draft or mode exit.
+      } else if (docks.closeDrawers?.()) {
+        e.preventDefault();
       } else clear();
       return;
     }

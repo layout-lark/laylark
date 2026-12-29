@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Laylark · Layout inspector</title>
 <!-- First paint must not wait for the main stylesheet or JavaScript module graph. -->
 <style id="startup-style">
@@ -32,6 +32,7 @@ body.starting > header, body.starting > main, body.starting > footer { visibilit
 <em></em>
 </header>
 <main>
+<div id="dockBackdrop" class="dock-backdrop" hidden></div>
 <button id="railL" class="edge-rail" type="button" hidden></button>
 <aside id="left">
 <nav class="dock" id="dock0"></nav>
@@ -55,7 +56,7 @@ body.starting > header, body.starting > main, body.starting > footer { visibilit
 <section id="p3" hidden><div id="hier"></div><div class="split horizontal" id="isplit" role="separator" aria-orientation="horizontal" aria-label="Cell index" tabindex="0"></div>
 <div id="cells"><div class="row"><span data-zh="单元索引">Cell index</span><input type="search" id="filter" aria-label="Cell index"></div><div id="index"></div></div></section>
 </aside><div class="split" id="ls" role="separator" aria-orientation="vertical" aria-label="Left sidebar" tabindex="0"></div>
-<section id="drawing"><div class="row" id="bar"><button id="up" type="button" data-icon="back" data-tip="返回上一级 · Shift+B|Return to parent · Shift+B"></button><nav id="crumb"></nav></div>
+<section id="drawing"><div class="row" id="bar"><button id="up" type="button" data-icon="back" data-tip="返回上一级 · Shift+B|Return to parent · Shift+B"></button><nav id="crumb"></nav><span class="narrow-docks"><button id="narrowPanels" type="button" data-icon="side" aria-expanded="false" aria-controls="right" data-tip="面板（图层 / 层次 / 源码 / 资源库 / 检查器 / 断言）|Panels (Layers / Hierarchy / Source / Library / Inspector / Assertions)"><span data-zh="面板">Panels</span></button></span></div>
 <div id="stage"><canvas id="canvas"></canvas><canvas id="overlay" tabindex="0"></canvas><div id="tools" role="toolbar">
 <button id="fit" type="button" data-icon="fit" data-tip="适应 · F|Fit · F"></button>
 <button id="plus" type="button" data-icon="plus" data-tip="放大|Zoom in"></button>
