@@ -373,7 +373,129 @@ try {
     const afterPostCancel = await page.evaluate(() => window.laylarkViewer.state().view);
     assert.ok(afterPostCancel.cx > beforePostCancel.cx, 'pan must still work cleanly after touchCancel');
 
-    // Fit back and switch to Light UI + Light Canvas via inline mobile submenu!
+    // Fit back and test real CDP two-stage touch aiming ruler + capture Stage 1 / Stage 2 / Committed shots!
+    await page.click('#fit');
+    await waitFrames(page);
+    await page.click('#rulerToggle');
+    await waitFrames(page);
+
+    const rulerBarCheck = await page.evaluate(() => {
+      const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const bar = document.getElementById('rulerBar').getBoundingClientRect();
+      const tools = document.getElementById('tools').getBoundingClientRect();
+      const hdrBar = document.getElementById('bar').getBoundingClientRect();
+      return {
+        visible: !document.getElementById('rulerBar').hidden,
+        inBounds: bar.left >= 0 && bar.right <= window.innerWidth + 1 && bar.top >= 0,
+        overlapTools: overlap(bar, tools),
+        overlapHdrBar: overlap(bar, hdrBar),
+        undoDisabled: document.getElementById('rulerUndoBtn').disabled,
+        doneHidden: document.getElementById('rulerDoneBtn').hidden
+      };
+    });
+    assert.equal(rulerBarCheck.visible, true);
+    assert.equal(rulerBarCheck.inBounds, true, 'phone #rulerBar must stay within horizontal viewport bounds');
+    assert.equal(rulerBarCheck.overlapTools, false, 'phone #rulerBar must not overlap #tools');
+    assert.equal(rulerBarCheck.overlapHdrBar, false, 'phone #rulerBar must not overlap #bar');
+    assert.equal(rulerBarCheck.undoDisabled, true);
+    assert.equal(rulerBarCheck.doneHidden, true);
+
+    // Compute exact screen positions of real metal corners in demoContacts:
+    // Strip 0 top-left = (0, 5000) dbu; Strip 3 top-right = (7000, 5000) dbu
+    const rulerPts = await page.evaluate(() => {
+      const v = window.laylarkViewer.state().view;
+      const ov = document.getElementById('overlay').getBoundingClientRect();
+      const toClient = (wx, wy) => ({
+        x: ov.left + ov.width / 2 + (wx - v.cx) * v.s,
+        y: ov.top + ov.height / 2 - (wy - v.cy) * v.s
+      });
+      return {
+        p0: toClient(0, 5000),
+        p1: toClient(7000, 5000),
+        p2: toClient(7000, 0),
+        view: v
+      };
+    });
+
+    // Stage 1: single-finger drag aiming (finger 50px below p0) -> must NOT pan, shows offset crosshair + yellow snap box!
+    await cdpTouch(cdp, 'touchStart', [{ x: rulerPts.p0.x - 18, y: rulerPts.p0.y + 50, id: 20 }]);
+    await cdpTouch(cdp, 'touchMove', [{ x: rulerPts.p0.x - 9, y: rulerPts.p0.y + 50, id: 20 }]);
+    await cdpTouch(cdp, 'touchMove', [{ x: rulerPts.p0.x + 4, y: rulerPts.p0.y + 50, id: 20 }]);
+    await waitFrames(page, 3);
+    const viewDuringStage1 = await page.evaluate(() => window.laylarkViewer.state().view);
+    assert.ok(Math.abs(viewDuringStage1.cx - rulerPts.view.cx) < 1e-6, 'Stage 1 touch aim must not pan canvas');
+    await snap(page, '10-phone-390x844-ruler-stage1-aim.png');
+
+    // Release Stage 1 -> locks start point and enables Undo
+    await cdpTouch(cdp, 'touchEnd', []);
+    await waitFrames(page, 2);
+    assert.equal(await page.evaluate(() => document.getElementById('rulerUndoBtn').disabled), false);
+
+    // Mid-measurement 2-finger pinch-out (preserves start point!)
+    const beforeMidPinch = await page.evaluate(() => window.laylarkViewer.state().view);
+    await cdpPinchAndPan(
+      cdp,
+      { x: cx - 45, y: cy + 40 },
+      { x: cx + 45, y: cy + 40 },
+      { x: cx - 55, y: cy + 40 },
+      { x: cx + 55, y: cy + 40 },
+      5
+    );
+    await waitFrames(page, 3);
+    const afterMidPinch = await page.evaluate(() => window.laylarkViewer.state().view);
+    assert.ok(afterMidPinch.s > beforeMidPinch.s * 1.15, '2-finger pinch between ruler stages must zoom canvas');
+    assert.equal(await page.evaluate(() => document.getElementById('rulerUndoBtn').disabled), false, '2-finger zoom must keep Stage 1 start point');
+
+    // Fit back cleanly so p0 and p1 are both nicely framed for Stage 2 screenshot, then aim Stage 2 endpoint
+    await page.click('#fit');
+    await waitFrames(page, 2);
+    await cdpTouch(cdp, 'touchStart', [{ x: rulerPts.p1.x - 22, y: rulerPts.p1.y + 50, id: 21 }]);
+    await cdpTouch(cdp, 'touchMove', [{ x: rulerPts.p1.x - 10, y: rulerPts.p1.y + 50, id: 21 }]);
+    await cdpTouch(cdp, 'touchMove', [{ x: rulerPts.p1.x - 3, y: rulerPts.p1.y + 50, id: 21 }]);
+    await waitFrames(page, 3);
+    await snap(page, '11-phone-390x844-ruler-stage2-aim.png');
+
+    // Release Stage 2 -> commits crisp single ruler and clears aiming crosshair!
+    await cdpTouch(cdp, 'touchEnd', []);
+    await waitFrames(page, 3);
+    assert.equal(await page.evaluate(() => document.getElementById('rulerUndoBtn').disabled), true);
+    assert.equal(await page.evaluate(() => document.getElementById('rulerClearBtn').disabled), false);
+    await snap(page, '12-phone-390x844-ruler-committed.png');
+
+    // Verify polyline mode + Done & Undo + 2nd-finger mid-aim interrupt cleanly
+    await page.click('#rulerBar [data-ruler-mode="polyline"]');
+    await cdpTouch(cdp, 'touchStart', [{ x: rulerPts.p0.x, y: rulerPts.p0.y, id: 22 }]);
+    await cdpTouch(cdp, 'touchEnd', []);
+    await waitFrames(page, 2);
+    assert.equal(await page.evaluate(() => !document.getElementById('rulerUndoBtn').disabled && document.getElementById('rulerDoneBtn').hidden), true);
+
+    // Begin Stage 2 aiming, then drop 2nd finger mid-aim -> cancels aiming without adding vertex!
+    await cdpTouch(cdp, 'touchStart', [{ x: rulerPts.p1.x - 12, y: rulerPts.p1.y + 50, id: 23 }]);
+    await cdpTouch(cdp, 'touchMove', [{ x: rulerPts.p1.x, y: rulerPts.p1.y + 50, id: 23 }]);
+    await cdpTouch(cdp, 'touchStart', [{ x: rulerPts.p1.x, y: rulerPts.p1.y + 50, id: 23 }, { x: rulerPts.p1.x - 80, y: rulerPts.p1.y + 50, id: 24 }]);
+    await cdpTouch(cdp, 'touchMove', [{ x: rulerPts.p1.x + 10, y: rulerPts.p1.y + 50, id: 23 }, { x: rulerPts.p1.x - 90, y: rulerPts.p1.y + 50, id: 24 }]);
+    await cdpTouch(cdp, 'touchEnd', [{ x: rulerPts.p1.x + 10, y: rulerPts.p1.y + 50, id: 23 }]);
+    await cdpTouch(cdp, 'touchEnd', []);
+    await waitFrames(page, 2);
+    assert.equal(await page.evaluate(() => document.getElementById('rulerDoneBtn').hidden), true, '2nd-finger cancel must not append polyline vertex');
+
+    // Add 2nd polyline point -> Done appears, tap Done commits!
+    await page.click('#fit');
+    await waitFrames(page, 2);
+    await cdpTouch(cdp, 'touchStart', [{ x: rulerPts.p1.x, y: rulerPts.p1.y, id: 25 }]);
+    await cdpTouch(cdp, 'touchEnd', []);
+    await waitFrames(page, 2);
+    assert.equal(await page.evaluate(() => !document.getElementById('rulerDoneBtn').hidden), true);
+    await page.click('#rulerDoneBtn');
+    await waitFrames(page, 2);
+    assert.equal(await page.evaluate(() => document.getElementById('rulerDoneBtn').hidden && document.getElementById('rulerUndoBtn').disabled), true);
+
+    // Clear rulers and exit ruler mode before Light theme shots
+    await page.click('#rulerClearBtn');
+    await page.click('#rulerExitBtn');
+    await waitFrames(page);
+
+    // Switch to Light UI + Light Canvas via inline mobile submenu!
     await page.click('#fit');
     await waitFrames(page);
     await page.click('#viewMenu');

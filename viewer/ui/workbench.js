@@ -2947,6 +2947,12 @@ export async function start(session, native, channel, options = {}) {
       viewTimer = null;
       pruneCues();
     },
+    touchAim: {
+      active: () => !!(scene && ruler.active),
+      move: (pt) => ruler.onTouchAimMove(pt[0], pt[1]),
+      commit: (pt, opts) => ruler.onTouchAimCommit(pt[0], pt[1], opts),
+      cancel: () => ruler.onTouchAimCancel()
+    },
     close: ui.menu.close
   });
   window.addEventListener('blur', cancel);

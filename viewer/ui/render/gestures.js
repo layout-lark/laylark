@@ -1,6 +1,8 @@
 // CSS pixels throughout. A drag cannot turn back into a click on release.
 const MOUSE_SLOP = 4;
 const TOUCH_SLOP = 10;
+const TOUCH_AIM_SLOP = 6;
+const TOUCH_AIM_HOLD_MS = 140;
 const DOUBLE_CLICK_MS = 350;
 const DOUBLE_TAP_PX = 28;
 const TRIPLE_GUARD_MS = 120;
@@ -12,7 +14,7 @@ export function zoomView([x, y], [X, Y], width, height) {
     s: Math.max(1e-7, Math.min(1e4, 0.96 * Math.min(width / Math.abs(x - X), height / Math.abs(y - Y))))
   };
 }
-export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, schedule, scheduleWheel, close }) {
+export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, schedule, scheduleWheel, close, touchAim }) {
   let drag, standaloneTimer;
   let lastUp = null;
   let lastDbl = null;
@@ -52,12 +54,21 @@ export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, s
     }
   }
 
+  function clearAimTimer(st) {
+    if (st?.aimTimer != null) {
+      clearTimeout(st.aimTimer);
+      st.aimTimer = null;
+    }
+  }
+
   function cancelTouches() {
     if (!touches.size && !touchState) return;
     for (const id of touches.keys()) releaseCapture(id);
     touches.clear();
     const st = touchState;
     touchState = null;
+    clearAimTimer(st);
+    if (st?.aimMode) touchAim?.cancel?.();
     lastUp = null;
     lastDbl = null;
     finishTouchInteraction(st);
@@ -85,17 +96,56 @@ export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, s
     } catch {}
     touches.set(e.pointerId, { x: a[0], y: a[1] });
     if (touches.size === 1) {
+      const aimMode = !!touchAim?.active?.();
       touchState = {
         start: a,
         panLast: a,
         moved: false,
         multi: false,
-        viewChanged: false
+        viewChanged: false,
+        aimMode,
+        aiming: false,
+        aimTimer: null
       };
+      if (aimMode) {
+        const st = touchState;
+        st.aimTimer = setTimeout(() => {
+          st.aimTimer = null;
+          if (touchState !== st || !st.aimMode || st.multi || st.aiming || touches.size !== 1) return;
+          if (!touchAim?.active?.()) {
+            st.aimMode = false;
+            return;
+          }
+          st.aiming = true;
+          st.moved = true;
+          lastUp = null;
+          lastDbl = null;
+          close?.();
+          const cur = touches.values().next().value;
+          const pt = cur ? [cur.x, cur.y] : st.start;
+          touchAim.start?.(pt);
+          touchAim.move?.(pt);
+        }, TOUCH_AIM_HOLD_MS);
+      }
     } else if (touches.size === 2) {
       if (!touchState) {
-        touchState = { start: a, panLast: a, moved: true, multi: true, viewChanged: false };
+        touchState = {
+          start: a,
+          panLast: a,
+          moved: true,
+          multi: true,
+          viewChanged: false,
+          aimMode: false,
+          aiming: false,
+          aimTimer: null
+        };
       } else {
+        clearAimTimer(touchState);
+        if (touchState.aimMode) {
+          touchState.aimMode = false;
+          touchState.aiming = false;
+          touchAim?.cancel?.();
+        }
         touchState.multi = true;
         touchState.moved = true;
       }
@@ -153,6 +203,27 @@ export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, s
     const p = touches.get(e.pointerId);
     p.x = b[0];
     p.y = b[1];
+    if (touchState.aimMode) {
+      if (!touchAim?.active?.()) {
+        clearAimTimer(touchState);
+        touchState.aimMode = false;
+        touchState.aiming = false;
+        touchAim?.cancel?.();
+        return;
+      }
+      if (!touchState.aiming) {
+        if (Math.hypot(b[0] - touchState.start[0], b[1] - touchState.start[1]) < TOUCH_AIM_SLOP) return;
+        clearAimTimer(touchState);
+        touchState.aiming = true;
+        touchState.moved = true;
+        lastUp = null;
+        lastDbl = null;
+        close?.();
+        touchAim.start?.(b);
+      }
+      touchAim.move?.(b);
+      return;
+    }
     if (!touchState.moved) {
       if (Math.hypot(b[0] - touchState.start[0], b[1] - touchState.start[1]) < TOUCH_SLOP) return;
       touchState.moved = true;
@@ -174,6 +245,27 @@ export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, s
   function handleTouchUp(e) {
     if (!touches.has(e.pointerId)) return;
     e.preventDefault?.();
+    if (touches.size === 1 && touchState?.aimMode) {
+      const upPt = pointOf(e);
+      const st = touchState;
+      touchState = null;
+      clearAimTimer(st);
+      releaseCapture(e.pointerId);
+      touches.delete(e.pointerId);
+      lastUp = null;
+      lastDbl = null;
+      r.dragging = false;
+      if (!touchAim?.active?.()) {
+        touchAim?.cancel?.();
+        return;
+      }
+      if (st.aiming) {
+        touchAim.commit?.(upPt, { aimed: true });
+      } else {
+        touchAim.commit?.(st.start, { aimed: false });
+      }
+      return;
+    }
     if (touches.size === 1 && touchState?.moved) {
       handleTouchMove(e);
     }
@@ -191,6 +283,7 @@ export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, s
     }
     const st = touchState;
     touchState = null;
+    clearAimTimer(st);
     if (st && !st.moved && !st.multi) {
       r.dragging = false;
       if (r.interacting) r.frame();
@@ -371,6 +464,8 @@ export function gestures(canvas, r, { pick, dblclick, cursor, leave, changing, s
         }
         const st = touchState;
         touchState = null;
+        clearAimTimer(st);
+        if (st?.aimMode) touchAim?.cancel?.();
         lastUp = null;
         lastDbl = null;
         finishTouchInteraction(st);

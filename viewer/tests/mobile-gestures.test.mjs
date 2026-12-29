@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gestures } from '../ui/render/gestures.js';
+import {
+  DEFAULT_SNAP_RADIUS_PX,
+  TOUCH_SNAP_RADIUS_PX,
+  TOUCH_AIM_OFFSET_Y,
+  computeTouchAimTarget,
+  createRulerController,
+  paintRulers
+} from '../ui/render/ruler.js';
 
 function createHarness({ width = 400, height = 300, rect = null, scaleBounds = [1e-4, 1e4], dblclickResult = true } = {}) {
   const captured = new Set();
@@ -362,3 +370,365 @@ test('desktop mouse pan, 4px slop, rubber-band right-drag, wheel zoom, and dblcl
   canvas.onpointerup(mouseEv(182, 140));
   assert.equal(calls.dblclicks.length, 1);
 });
+
+// ---- Two-Stage Touch Aiming Ruler Tests ------------------------------------------------
+
+function makeRulerDomAndRenderer(width = 390, height = 700) {
+  const byId = new Map();
+  const makeNode = (tag = 'div', id = '') => {
+    const classes = new Set();
+    const attrs = new Map();
+    const n = {
+      tag: tag.toUpperCase(),
+      _id: id,
+      get id() { return this._id; },
+      set id(v) {
+        if (this._id && byId.get(this._id) === this) byId.delete(this._id);
+        this._id = v;
+        if (v) byId.set(v, this);
+      },
+      type: '',
+      className: '',
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      title: '',
+      dataset: {},
+      children: [],
+      clientWidth: width,
+      clientHeight: height,
+      classList: {
+        toggle(name, on) { if (on) classes.add(name); else classes.delete(name); },
+        contains(name) { return classes.has(name); }
+      },
+      addEventListener() {},
+      append(...items) { this.children.push(...items); },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); if (k === 'title') this.title = ''; }
+    };
+    if (id) byId.set(id, n);
+    return n;
+  };
+  const stage = makeNode('div', 'stage');
+  makeNode('button', 'rulerToggle');
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    documentElement: { lang: 'en', dataset: { canvas: 'dark' } },
+    getElementById: (id) => byId.get(id) ?? null,
+    createElement: (tag) => makeNode(tag)
+  };
+
+  // Rect [0, 0, 100, 50] on layer 0 -> screen coords with view { cx: 50, cy: 25, s: 1 } on 390x700:
+  // world (x, y) -> sx = x - 50 + 195 = x + 145, sy = 350 - (y - 25) = 375 - y
+  // Corner (0, 50) -> screen (145, 325); Corner (100, 50) -> screen (245, 325)
+  const scene = {
+    layers: [{ ld: [1, 0] }],
+    structs: [{
+      bbox: [0, 0, 100, 50],
+      layers: [{ l: 0, rectsArr: Float64Array.from([0, 0, 100, 50]), rectElArr: Int32Array.from([0]) }]
+    }]
+  };
+  const frame = { v: { cx: 50, cy: 25, s: 1 }, inst: new Map([[0, [[1, 0, 0, 1, 0, 0]]]]) };
+  const captured = new Set();
+  const canvas = {
+    clientWidth: width,
+    clientHeight: height,
+    focus() {},
+    setPointerCapture(id) { captured.add(id); },
+    hasPointerCapture(id) { return captured.has(id); },
+    releasePointerCapture(id) { captured.delete(id); }
+  };
+  let overlayDraws = 0;
+  const r = {
+    scene,
+    lastFrame: frame,
+    vis: [true],
+    sel: null,
+    ov: canvas,
+    cv: canvas,
+    view: { cx: 50, cy: 25, s: 1 },
+    dragging: false,
+    interacting: false,
+    clampScale: (s) => Math.max(0.1, Math.min(100, s)),
+    toWorld(sx, sy) {
+      return [(sx - width / 2) / this.view.s + this.view.cx, (height / 2 - sy) / this.view.s + this.view.cy];
+    },
+    zoomAt(f, sx, sy, interactive = false) {
+      const [wx, wy] = this.toWorld(sx, sy);
+      this.view.s = this.clampScale(this.view.s * f);
+      const [nx, ny] = this.toWorld(sx, sy);
+      this.view.cx += wx - nx;
+      this.view.cy += wy - ny;
+      this.frame(interactive);
+    },
+    panBy(dx, dy) {
+      this.view.cx -= dx / this.view.s;
+      this.view.cy += dy / this.view.s;
+      this.frame(!!this.dragging);
+    },
+    frame(interactive = false) {
+      this.interacting = !!interactive;
+      overlayDraws++;
+    },
+    drawOverlayOnly() {
+      overlayDraws++;
+    },
+    setRubber() {}
+  };
+  const ruler = createRulerController({ stage, renderer: r });
+  const picks = [];
+  const cancel = gestures(canvas, r, {
+    pick(box, xy, screenPt, mods) {
+      picks.push({ box, xy, screenPt, mods });
+      if (ruler.active) {
+        if (xy) ruler.onRightClick();
+        else if (screenPt) ruler.onClick(screenPt[0], screenPt[1]);
+      }
+    },
+    dblclick: () => (ruler.active ? ruler.onDoubleClick() : false),
+    cursor: (_pt, screenPt) => { if (ruler.active && screenPt) ruler.onMove(screenPt[0], screenPt[1]); },
+    leave: () => ruler.onLeave(),
+    changing() {},
+    schedule() {},
+    scheduleWheel() {},
+    close() {},
+    touchAim: {
+      active: () => !!(r.scene && ruler.active),
+      move: (pt) => ruler.onTouchAimMove(pt[0], pt[1]),
+      commit: (pt, opts) => ruler.onTouchAimCommit(pt[0], pt[1], opts),
+      cancel: () => ruler.onTouchAimCancel()
+    }
+  });
+  const mockCtx = () => ({
+    lineWidth: 1,
+    save() {}, restore() {}, setTransform() {}, setLineDash() {},
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+    quadraticCurveTo() {}, arc() {}, stroke() {}, fill() {},
+    strokeRect() {}, fillRect() {}, fillText() {},
+    measureText: (txt) => ({ width: txt.length * 6.5 })
+  });
+  const cleanup = () => {
+    cancel();
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  };
+  return { canvas, r, ruler, byId, picks, mockCtx, getOverlayDraws: () => overlayDraws, cleanup };
+}
+
+test('computeTouchAimTarget offsets ~50px upward with top-edge clamping and touch uses 24px snap radius', () => {
+  assert.equal(DEFAULT_SNAP_RADIUS_PX, 10);
+  assert.equal(TOUCH_SNAP_RADIUS_PX, 24);
+  assert.equal(TOUCH_AIM_OFFSET_Y, 50);
+
+  // Normal area: exact 50px upward offset
+  assert.deepEqual(computeTouchAimTarget(200, 300, 390, 700), [200, 250]);
+  // Near top edge: clamped safely inside visible canvas (>= 12px)
+  const nearTop = computeTouchAimTarget(200, 30, 390, 700);
+  assert.equal(nearTop[0], 200);
+  assert.equal(nearTop[1], 12);
+  // Near horizontal edges: clamped inside [12, W - 12]
+  assert.deepEqual(computeTouchAimTarget(2, 300, 390, 700), [12, 250]);
+  assert.deepEqual(computeTouchAimTarget(388, 300, 390, 700), [378, 250]);
+
+  const h = makeRulerDomAndRenderer();
+  try {
+    h.ruler.setActive(true);
+    // Corner (0, 50) is at screen (145, 325). 18px away -> (163, 325).
+    // Default mouse 10px radius misses; touch 24px radius snaps cleanly!
+    assert.equal(h.ruler.resolveScreenPoint(163, 325).snap.kind, 'none');
+    const touchHit = h.ruler.resolveScreenPoint(163, 325, { snapRadiusPx: TOUCH_SNAP_RADIUS_PX });
+    assert.equal(touchHit.snap.kind, 'vertex');
+    assert.deepEqual(touchHit.pt, [0, 50]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('two-stage touch ruler: Stage 1 drag aim -> 2-finger pinch/pan -> Stage 2 drag aim -> commit', () => {
+  const h = makeRulerDomAndRenderer();
+  try {
+    h.ruler.setActive(true);
+    const { canvas, r, ruler, byId } = h;
+    const undoBtn = byId.get('rulerUndoBtn');
+    const doneBtn = byId.get('rulerDoneBtn');
+    assert.equal(undoBtn.disabled, true);
+    assert.equal(doneBtn.hidden, true);
+
+    // Stage 1: drag single finger below corner (0, 50) at screen (145, 325) -> finger ends at (145, 375)
+    const viewBefore = { ...r.view };
+    canvas.onpointerdown(touchEv(1, 120, 375));
+    canvas.onpointermove(touchEv(1, 145, 375));
+    // Single-finger drag in ruler mode MUST NOT pan the canvas!
+    assert.deepEqual(r.view, viewBefore);
+    assert.ok(ruler.state.hover?.touchAim, 'Stage 1 aiming crosshair must be active');
+    assert.deepEqual(ruler.state.hover.touchAim.target, [145, 325]);
+    assert.equal(ruler.state.hover.snap.kind, 'vertex');
+    assert.deepEqual(ruler.state.hover.pt, [0, 50]);
+
+    // paintRulers records touchAim and snap reticle
+    paintRulers(h.mockCtx(), { W: 390, H: 700, dpr: 2, v: r.view }, ruler.state, '1/1000');
+    assert.equal(ruler.state.lastRendered.touchAim.snapped, true);
+    assert.equal(ruler.state.lastRendered.snap.kind, 'vertex');
+
+    // Release locks start point at (0, 50) and enters Stage 2
+    canvas.onpointerup(touchEv(1, 145, 375));
+    assert.equal(ruler.hasDraft(), true);
+    assert.deepEqual(ruler.state.draft.points, [[0, 50]]);
+    assert.equal(ruler.state.hover, null, 'hover crosshair clears after Stage 1 release');
+    assert.equal(undoBtn.disabled, false);
+    assert.equal(h.picks.length, 0);
+
+    // Between Stage 1 and Stage 2: 2-finger pinch & pan works seamlessly while preserving start point!
+    canvas.onpointerdown(touchEv(10, 150, 350));
+    canvas.onpointerdown(touchEv(11, 250, 350));
+    canvas.onpointermove(touchEv(10, 100, 370));
+    canvas.onpointermove(touchEv(11, 300, 370));
+    canvas.onpointerup(touchEv(11, 300, 370));
+    canvas.onpointerup(touchEv(10, 100, 370));
+    assert.ok(r.view.s > 1.9, '2-finger pinch between stages must zoom canvas');
+    assert.deepEqual(ruler.state.draft.points, [[0, 50]], '2-finger navigation must preserve start point');
+    assert.equal(ruler.count(), 0);
+
+    // Reset view to known coordinates for Stage 2 endpoint aiming at corner (100, 50) -> screen (245, 325)
+    r.view = { cx: 50, cy: 25, s: 1 };
+    canvas.onpointerdown(touchEv(2, 220, 375));
+    canvas.onpointermove(touchEv(2, 245, 375));
+    assert.equal(ruler.state.hover.snap.kind, 'vertex');
+    assert.deepEqual(ruler.state.hover.pt, [100, 50]);
+    paintRulers(h.mockCtx(), { W: 390, H: 700, dpr: 2, v: r.view }, ruler.state, '1/1000');
+    assert.equal(ruler.state.lastRendered.segments.length, 1);
+    assert.equal(ruler.state.lastRendered.segments[0].preview, true);
+
+    // Release commits single ruler [(0, 50) -> (100, 50)] and returns to Stage 1
+    canvas.onpointerup(touchEv(2, 245, 375));
+    assert.equal(ruler.count(), 1);
+    assert.deepEqual(ruler.state.rulers[0].points, [[0, 50], [100, 50]]);
+    assert.equal(ruler.hasDraft(), false);
+    assert.equal(ruler.state.hover, null);
+    assert.equal(undoBtn.disabled, true);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('touch ruler quick tap vs 140ms hold aiming, 2nd-finger mid-aim cancel, and pointercancel safety', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = makeRulerDomAndRenderer();
+  try {
+    h.ruler.setActive(true);
+    const { canvas, r, ruler } = h;
+
+    // 1) Quick tap (< 6px, < 140ms) directly places start point with 24px touch snap radius
+    // Tap 15px from corner (0, 50) at (145, 325) -> (160, 325)
+    canvas.onpointerdown(touchEv(1, 160, 325));
+    t.mock.timers.tick(50);
+    canvas.onpointerup(touchEv(1, 160, 325));
+    assert.equal(ruler.hasDraft(), true);
+    assert.deepEqual(ruler.state.draft.points, [[0, 50]]);
+
+    // 2) Mid-aiming 2nd finger arrival cancels aiming cleanly without dropping point & preserves start point!
+    canvas.onpointerdown(touchEv(2, 245, 375));
+    t.mock.timers.tick(150); // hold enters aiming mode
+    assert.ok(ruler.state.hover?.touchAim, 'hold >= 140ms must activate offset crosshair');
+    canvas.onpointerdown(touchEv(3, 300, 375)); // 2nd finger drops mid-aiming!
+    assert.equal(ruler.state.hover, null, '2nd finger must immediately cancel touch aiming preview');
+    canvas.onpointermove(touchEv(2, 225, 375));
+    canvas.onpointermove(touchEv(3, 320, 375));
+    canvas.onpointerup(touchEv(3, 320, 375));
+    canvas.onpointerup(touchEv(2, 225, 375));
+    assert.equal(ruler.count(), 0, '2nd-finger interrupt must never commit an accidental point');
+    assert.deepEqual(ruler.state.draft.points, [[0, 50]], 'start point must remain locked');
+
+    // 3) pointercancel mid-aiming cancels cleanly without committing
+    r.view = { cx: 50, cy: 25, s: 1 };
+    canvas.onpointerdown(touchEv(4, 245, 375));
+    t.mock.timers.tick(150);
+    assert.ok(ruler.state.hover?.touchAim);
+    canvas.onpointercancel(touchEv(4, 245, 375));
+    assert.equal(ruler.state.hover, null);
+    assert.equal(ruler.count(), 0);
+    assert.deepEqual(ruler.state.draft.points, [[0, 50]]);
+
+    // 4) Hold >= 140ms without moving commits offset aim target on release
+    canvas.onpointerdown(touchEv(5, 245, 375));
+    t.mock.timers.tick(150);
+    assert.deepEqual(ruler.state.hover.pt, [100, 50]);
+    canvas.onpointerup(touchEv(5, 245, 375));
+    assert.equal(ruler.count(), 1);
+    assert.deepEqual(ruler.state.rulers[0].points, [[0, 50], [100, 50]]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('polyline mode exposes touch Undo and Done buttons cleanly and desktop mouse ruler has 0 regression', () => {
+  const h = makeRulerDomAndRenderer();
+  try {
+    h.ruler.setActive(true);
+    h.ruler.setMode('polyline');
+    const { canvas, r, ruler, byId } = h;
+    const undoBtn = byId.get('rulerUndoBtn');
+    const doneBtn = byId.get('rulerDoneBtn');
+
+    // Point 1: (0, 50) -> Undo enabled, Done still hidden (< 2 points)
+    canvas.onpointerdown(touchEv(1, 145, 325));
+    canvas.onpointerup(touchEv(1, 145, 325));
+    assert.equal(undoBtn.disabled, false);
+    assert.equal(doneBtn.hidden, true);
+
+    // Undo on 1-point draft cancels start point cleanly
+    undoBtn.onclick();
+    assert.equal(ruler.hasDraft(), false);
+    assert.equal(undoBtn.disabled, true);
+    assert.equal(doneBtn.hidden, true);
+
+    // Place 3 polyline vertices via touch aiming
+    for (const [id, fx, fy] of [[2, 145, 375], [3, 245, 375], [4, 245, 425]]) {
+      canvas.onpointerdown(touchEv(id, fx - 12, fy));
+      canvas.onpointermove(touchEv(id, fx, fy));
+      canvas.onpointerup(touchEv(id, fx, fy));
+    }
+    assert.deepEqual(ruler.state.draft.points, [[0, 50], [100, 50], [100, 0]]);
+    assert.equal(doneBtn.hidden, false);
+    assert.equal(doneBtn.disabled, false);
+    assert.equal(undoBtn.disabled, false);
+
+    // Undo steps back 1 vertex -> still 2 points so Done remains visible
+    undoBtn.onclick();
+    assert.deepEqual(ruler.state.draft.points, [[0, 50], [100, 50]]);
+    assert.equal(doneBtn.hidden, false);
+
+    // Done commits the 2-point polyline cleanly
+    doneBtn.onclick();
+    assert.equal(ruler.count(), 1);
+    assert.deepEqual(ruler.state.rulers[0].points, [[0, 50], [100, 50]]);
+    assert.equal(ruler.hasDraft(), false);
+    assert.equal(doneBtn.hidden, true);
+    assert.equal(undoBtn.disabled, true);
+
+    // Desktop mouse 0-regression in active ruler mode:
+    // 1) Left-drag STILL pans canvas (does not aim or place point)
+    const cxBefore = r.view.cx;
+    canvas.onpointerdown(mouseEv(200, 300));
+    canvas.onpointermove(mouseEv(230, 300));
+    canvas.onpointerup(mouseEv(230, 300));
+    assert.ok(r.view.cx < cxBefore, 'desktop mouse left-drag must still pan in ruler mode');
+    assert.equal(ruler.hasDraft(), false);
+
+    // 2) Left-click uses desktop 10px snap radius (18px from corner does NOT snap)
+    r.view = { cx: 50, cy: 25, s: 1 };
+    canvas.onpointerdown(mouseEv(163, 325));
+    canvas.onpointerup(mouseEv(163, 325));
+    assert.equal(ruler.hasDraft(), true);
+    assert.deepEqual(ruler.state.draft.points, [[18, 50]], 'desktop mouse keeps 10px snap radius');
+
+    // 3) Right-click cancels 1-point draft
+    canvas.onpointerdown(mouseEv(163, 325, { button: 2 }));
+    canvas.onpointerup(mouseEv(163, 325, { button: 2 }));
+    assert.equal(ruler.hasDraft(), false);
+  } finally {
+    h.cleanup();
+  }
+});
+

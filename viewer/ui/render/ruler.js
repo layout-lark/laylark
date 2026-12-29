@@ -11,7 +11,22 @@ export const SNAP_MODES = ['point', 'edge', 'both', 'off'];
 export const RULER_MODES = ['single', 'polyline'];
 
 export const DEFAULT_SNAP_RADIUS_PX = 10;
+export const TOUCH_SNAP_RADIUS_PX = 24;
+export const TOUCH_AIM_OFFSET_Y = 50;
+export const TOUCH_AIM_EDGE_MARGIN_PX = 12;
 export const DEFAULT_MAX_CANDIDATES = 40000;
+
+export function computeTouchAimTarget(fx, fy, width, height, offsetY = TOUCH_AIM_OFFSET_Y) {
+  const txRaw = fx;
+  const tyRaw = fy - offsetY;
+  const hasW = Number.isFinite(width) && width > 0;
+  const hasH = Number.isFinite(height) && height > 0;
+  const mx = hasW ? Math.min(TOUCH_AIM_EDGE_MARGIN_PX, width / 4) : 0;
+  const my = hasH ? Math.min(TOUCH_AIM_EDGE_MARGIN_PX, height / 4) : 0;
+  const tx = hasW ? Math.max(mx, Math.min(width - mx, txRaw)) : txRaw;
+  const ty = hasH ? Math.max(my, Math.min(height - my, tyRaw)) : tyRaw;
+  return [tx, ty];
+}
 
 // Fixed CSS-px constants for strictly screen-invariant ruler rendering.
 export const RULER_STYLE_PX = Object.freeze({
@@ -668,6 +683,16 @@ export function createRulerState() {
       return true;
     },
 
+    undoDraft() {
+      if (!state.draft || !state.draft.points.length) return false;
+      if (state.draft.points.length > 1) {
+        state.draft.points.pop();
+      } else {
+        state.draft = null;
+      }
+      return true;
+    },
+
     handleEscape() {
       if (!state.active) return false;
       if (state.draft) {
@@ -750,7 +775,11 @@ function rulerPalette() {
       totalBorder: '#b45309',
       totalFg: '#78350f',
       snap: '#d97706',
-      guide: 'rgba(217, 119, 6, 0.72)'
+      guide: 'rgba(217, 119, 6, 0.72)',
+      aimHalo: 'rgba(255, 255, 255, 0.9)',
+      aimStem: 'rgba(3, 105, 161, 0.58)',
+      aimFingerBg: 'rgba(3, 105, 161, 0.12)',
+      aimFingerStroke: 'rgba(3, 105, 161, 0.45)'
     };
   }
   return {
@@ -763,7 +792,11 @@ function rulerPalette() {
     totalBorder: '#fbbf24',
     totalFg: '#fef3c7',
     snap: '#fde047',
-    guide: 'rgba(253, 224, 71, 0.70)'
+    guide: 'rgba(253, 224, 71, 0.70)',
+    aimHalo: 'rgba(9, 15, 23, 0.88)',
+    aimStem: 'rgba(125, 211, 252, 0.62)',
+    aimFingerBg: 'rgba(56, 232, 255, 0.14)',
+    aimFingerStroke: 'rgba(125, 211, 252, 0.48)'
   };
 }
 
@@ -783,7 +816,14 @@ export function paintRulers(ctx, frame, state, dbuUm = null) {
   const sx = (x) => (x - v.cx) * v.s + W / 2;
   const sy = (y) => H / 2 - (y - v.cy) * v.s;
   const pal = rulerPalette();
-  const rendered = { segments: [], totals: [], snap: null, lineWidth: RULER_STYLE_PX.lineWidth, pillHeight: RULER_STYLE_PX.pillHeight };
+  const rendered = {
+    segments: [],
+    totals: [],
+    snap: null,
+    touchAim: null,
+    lineWidth: RULER_STYLE_PX.lineWidth,
+    pillHeight: RULER_STYLE_PX.pillHeight
+  };
 
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -997,6 +1037,85 @@ export function paintRulers(ctx, frame, state, dbuUm = null) {
     }
   }
 
+  // 4) Touch aiming offset crosshair + subtle finger anchor ring + dashed guide stem
+  if (state.active && state.hover?.touchAim) {
+    const { finger, target } = state.hover.touchAim;
+    const [fx, fy] = finger;
+    const [tx, ty] = target;
+    const snapped = !!(state.hover.snap && state.hover.snap.kind !== 'none');
+    const spx = state.hover.pt ? sx(state.hover.pt[0]) : tx;
+    const spy = state.hover.pt ? sy(state.hover.pt[1]) : ty;
+    const fingerR = 10;
+    const ringR = 8;
+    const armOuter = 16;
+    const armInner = 4;
+
+    ctx.save();
+    // Finger anchor ring
+    ctx.fillStyle = pal.aimFingerBg;
+    ctx.strokeStyle = pal.aimFingerStroke;
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(fx, fy, fingerR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Dashed guide stem connecting finger ring edge to crosshair ring edge
+    const stemDx = tx - fx;
+    const stemDy = ty - fy;
+    const stemLen = Math.hypot(stemDx, stemDy);
+    if (stemLen > fingerR + ringR + 2) {
+      const ux = stemDx / stemLen;
+      const uy = stemDy / stemLen;
+      ctx.strokeStyle = pal.aimStem;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(fx + ux * fingerR, fy + uy * fingerR);
+      ctx.lineTo(tx - ux * ringR, ty - uy * ringR);
+      ctx.stroke();
+    }
+
+    // Subtle snap tether if snapped point differs from raw offset crosshair
+    if (snapped && Math.hypot(spx - tx, spy - ty) > 2) {
+      ctx.strokeStyle = pal.guide;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(spx, spy);
+      ctx.stroke();
+    }
+
+    // Precision crosshair with contrasting halo
+    const drawCrosshair = (strokeStyle, width) => {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = width;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, ringR, 0, Math.PI * 2);
+      ctx.moveTo(tx - armOuter, ty);
+      ctx.lineTo(tx - armInner, ty);
+      ctx.moveTo(tx + armInner, ty);
+      ctx.lineTo(tx + armOuter, ty);
+      ctx.moveTo(tx, ty - armOuter);
+      ctx.lineTo(tx, ty - armInner);
+      ctx.moveTo(tx, ty + armInner);
+      ctx.lineTo(tx, ty + armOuter);
+      ctx.stroke();
+    };
+    drawCrosshair(pal.aimHalo, 3.2);
+    drawCrosshair(snapped ? pal.snap : pal.stroke, 1.5);
+    ctx.fillStyle = snapped ? pal.snap : pal.stroke;
+    ctx.beginPath();
+    ctx.arc(tx, ty, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    rendered.touchAim = { finger: [fx, fy], target: [tx, ty], snapped };
+  }
+
   ctx.restore();
   state.lastRendered = rendered;
 }
@@ -1093,6 +1212,17 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
   );
 
   const actions = node('div', '', 'ruler-actions');
+  const doneBtn = node('button', '', 'ruler-act-btn ruler-done-btn');
+  doneBtn.type = 'button';
+  doneBtn.id = 'rulerDoneBtn';
+  doneBtn.hidden = true;
+  doneBtn.onclick = () => finishDraft();
+
+  const undoBtn = node('button', '', 'ruler-act-btn');
+  undoBtn.type = 'button';
+  undoBtn.id = 'rulerUndoBtn';
+  undoBtn.onclick = () => undoDraft();
+
   const clearBtn = node('button', '', 'ruler-act-btn');
   clearBtn.type = 'button';
   clearBtn.id = 'rulerClearBtn';
@@ -1103,7 +1233,7 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
   exitBtn.id = 'rulerExitBtn';
   exitBtn.onclick = () => setActive(false);
 
-  actions.append(clearBtn, exitBtn);
+  actions.append(doneBtn, undoBtn, clearBtn, exitBtn);
   bar.append(
     angleGroup,
     node('span', '', 'ruler-sep'),
@@ -1121,6 +1251,10 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
     for (const map of Object.values(buttons)) {
       for (const info of map.values()) info.el.textContent = t(info.zh, info.en);
     }
+    doneBtn.textContent = t('完成', 'Done');
+    tip(doneBtn, t('完成折线测量 · Enter', 'Finish polyline · Enter'));
+    undoBtn.textContent = t('撤销', 'Undo');
+    tip(undoBtn, t('撤销上一个草稿点或取消起点', 'Undo last draft point or cancel start'));
     clearBtn.textContent = t('清除', 'Clear');
     tip(clearBtn, t('清除所有标尺 · Shift+K', 'Clear all rulers · Shift+K'));
     exitBtn.textContent = t('退出', 'Exit');
@@ -1161,9 +1295,14 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
     for (const [val, info] of buttons.mode) {
       info.el.setAttribute('aria-pressed', String(state.mode === val));
     }
+    const canDone = !!(state.draft && state.draft.kind === 'polyline' && state.draft.points.length >= 2);
+    doneBtn.hidden = !canDone;
+    doneBtn.disabled = !canDone;
+    undoBtn.disabled = !state.hasDraft();
     clearBtn.disabled = state.rulers.length === 0 && !state.hasDraft();
     if (locked && state.hover?.snap && state.hover.snap.kind !== 'none') {
       state.hover = {
+        ...state.hover,
         pt: state.hover.pt,
         snap: { pt: state.hover.pt, kind: 'none', refPt: null, distPx: Infinity }
       };
@@ -1171,7 +1310,8 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
     }
   }
 
-  function resolveScreenPoint(sx, sy) {
+  function resolveScreenPoint(sx, sy, opts = {}) {
+    const snapRadiusPx = opts.snapRadiusPx ?? DEFAULT_SNAP_RADIUS_PX;
     const worldPt = renderer.toWorld(sx, sy);
     const snap = findSnap(
       renderer.scene,
@@ -1181,6 +1321,7 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
       renderer.view.s,
       effectiveSnap(),
       {
+        snapRadiusPx,
         anchor: state.anchor(),
         angleMode: state.angle,
         selection: renderer.sel,
@@ -1188,6 +1329,12 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
       }
     );
     return { pt: snap.pt, snap };
+  }
+
+  function stageSize() {
+    const w = renderer.ov?.clientWidth || renderer.cv?.clientWidth || stage?.clientWidth || 0;
+    const h = renderer.ov?.clientHeight || renderer.cv?.clientHeight || stage?.clientHeight || 0;
+    return [w, h];
   }
 
   function setVisible(on) {
@@ -1239,6 +1386,50 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
     const hit = resolveScreenPoint(sx, sy);
     state.hover = hit;
     state.placePoint(hit.pt);
+    syncUi();
+    (renderer.drawOverlayOnly ?? renderer.frame).call(renderer);
+    onChange?.();
+    return true;
+  }
+
+  function onTouchAimMove(fx, fy) {
+    if (!state.active || !renderer.scene) return null;
+    const [w, h] = stageSize();
+    const target = computeTouchAimTarget(fx, fy, w, h);
+    const hit = resolveScreenPoint(target[0], target[1], { snapRadiusPx: TOUCH_SNAP_RADIUS_PX });
+    state.hover = { ...hit, touchAim: { finger: [fx, fy], target } };
+    (renderer.drawOverlayOnly ?? renderer.frame).call(renderer);
+    return state.hover;
+  }
+
+  function onTouchAimCommit(fx, fy, { aimed = true } = {}) {
+    if (!state.active || !renderer.scene) return false;
+    let pt;
+    if (aimed) {
+      const [w, h] = stageSize();
+      const target = computeTouchAimTarget(fx, fy, w, h);
+      pt = resolveScreenPoint(target[0], target[1], { snapRadiusPx: TOUCH_SNAP_RADIUS_PX }).pt;
+    } else {
+      pt = resolveScreenPoint(fx, fy, { snapRadiusPx: TOUCH_SNAP_RADIUS_PX }).pt;
+    }
+    state.placePoint(pt);
+    state.hover = null;
+    syncUi();
+    (renderer.drawOverlayOnly ?? renderer.frame).call(renderer);
+    onChange?.();
+    return true;
+  }
+
+  function onTouchAimCancel() {
+    if (!state.hover) return false;
+    state.hover = null;
+    (renderer.drawOverlayOnly ?? renderer.frame).call(renderer);
+    return true;
+  }
+
+  function undoDraft() {
+    if (!state.active || !state.undoDraft()) return false;
+    if (state.hover?.touchAim) state.hover = null;
     syncUi();
     (renderer.drawOverlayOnly ?? renderer.frame).call(renderer);
     onChange?.();
@@ -1342,9 +1533,14 @@ export function createRulerController({ stage, renderer, onChange = null, onVisi
       (renderer.drawOverlayOnly ?? renderer.frame).call(renderer);
     },
     clearAll,
+    resolveScreenPoint,
     onMove,
     onLeave,
     onClick,
+    onTouchAimMove,
+    onTouchAimCommit,
+    onTouchAimCancel,
+    undoDraft,
     onDoubleClick,
     onRightClick,
     finishDraft,
