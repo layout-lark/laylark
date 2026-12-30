@@ -47,7 +47,11 @@ fn radix(mut n: Num, conv: char) -> Result<String> {
 
 impl Engine<'_, '_> {
     pub(super) fn string(&self, id: Id) -> Result<&str> {
-        if let Data::Str(s) = self.data(id) { Ok(s) } else { Err(invalid()) }
+        if let Data::Str(s) = self.data(id) {
+            Ok(s)
+        } else {
+            Err(invalid_msg(format!("expected str, got {}", type_name(self.data(id).kind()))))
+        }
     }
     pub(super) fn display(&mut self, id: Id, repr: bool) -> Result<String> {
         self.format_value(id, repr, &mut vec![])
@@ -79,27 +83,28 @@ impl Engine<'_, '_> {
                 out
             }
             Data::Bytes(b) => quote(b.iter().copied().map(u32::from), true),
-            Data::Function { name, .. } => format!("<function {name}>"),
+            Data::Function(f) => format!("<function {}>", f.name),
             Data::Builtin(n) => format!("<built-in function {n}>"),
             Data::Method(v, n) => format!("<built-in method {n} of {}>", self.data(*v).kind()),
             Data::Elems(v, _) => format!("{}.elems()", self.format_value(*v, true, active)?),
             Data::Domain(d) => self.domain_text(d.clone(), repr)?,
             Data::Class(c) => format!("<class {}>", c.name),
-            Data::Bound { raw, .. } => return self.format_value(*raw, repr, active),
+            Data::Bound(b) => return self.format_value(b.raw, repr, active),
             Data::EmptyLayerMap => "layer_map({})".to_owned(),
             Data::Abstract => unreachable!("placeholder read"),
+            Data::Free { .. } => return Err(EvalError::Internal("dangling object id")),
             Data::Type(name) => format!("<type {name}>"),
             Data::Constructor(t) => format!("<type {}>", self.type_text(t)),
-            Data::Range { start, stop, step, .. } => {
-                if *step == Num::ONE {
-                    format!("range({start}, {stop})")
+            Data::Range(r) => {
+                if r.step == Num::ONE {
+                    format!("range({}, {})", r.start, r.stop)
                 } else {
-                    format!("range({start}, {stop}, {step})")
+                    format!("range({}, {}, {})", r.start, r.stop, r.step)
                 }
             }
             value => {
                 let (open, close) = match value {
-                    Data::Tuple(_) => ("(", ")"),
+                    Data::Pair(_) | Data::Tuple(_) => ("(", ")"),
                     Data::List(_) => ("[", "]"),
                     Data::Dict(_) => ("{", "}"),
                     _ => ("set([", "])"),
@@ -116,6 +121,7 @@ impl Engine<'_, '_> {
                         text.push_str(", ")
                     }
                     let (k, v) = match self.data(id) {
+                        Data::Pair(xs) => (None, xs[i]),
                         Data::List(xs) | Data::Tuple(xs) | Data::Set(xs) => (None, xs[i]),
                         Data::Dict(pairs) => (Some(pairs[i].0), pairs[i].1),
                         _ => return Err(invalid()),
@@ -139,7 +145,7 @@ impl Engine<'_, '_> {
     }
 
     pub(super) fn interpolate(&mut self, fmt: Id, rhs: Id) -> Result<Id> {
-        let args = if let Data::Tuple(v) = self.data(rhs) { v.clone() } else { vec![rhs] };
+        let args = if let Some(v) = self.data(rhs).tuple_slice() { v.to_vec() } else { vec![rhs] };
         let mut args = args.into_iter();
         let fmt = self.string(fmt)?.to_owned();
         let mut out = String::new();
@@ -383,11 +389,7 @@ impl Engine<'_, '_> {
                     });
                 let sub: String = s.chars().skip(a).take(b.saturating_sub(a)).collect();
                 if matches!(name, "startswith" | "endswith") {
-                    let parts = if let Data::Tuple(v) = self.data(*x) {
-                        v.as_slice()
-                    } else {
-                        std::slice::from_ref(x)
-                    };
+                    let parts = self.data(*x).tuple_slice().unwrap_or(std::slice::from_ref(x));
                     let mut found = false;
                     for &p in parts {
                         let part = self.string(p)?;
@@ -437,7 +439,7 @@ impl Engine<'_, '_> {
         self.run.budget.reserve(parts.len() as u64 * 16)?;
         let ids =
             parts.into_iter().map(|s| self.alloc(Data::Str(s.into()))).collect::<Result<_>>()?;
-        Ok(if tuple { Data::Tuple(ids) } else { Data::List(ids) })
+        Ok(if tuple { Data::tuple_from_vec(ids) } else { Data::List(ids) })
     }
 }
 

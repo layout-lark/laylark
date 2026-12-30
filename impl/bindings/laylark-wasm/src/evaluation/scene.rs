@@ -5,11 +5,11 @@ use laylark_raster::{
     Budget, Error, Layer,
     engine::Page,
     planner::{CellInfo, Stats, build_physical_projection, num_to_f64},
-    rgba_direct::{LayerPlanner, LayerSource, RgbaPageStore, SceneView},
+    rgba_direct::{LayerPlanner, LayerSource, RgbaPageStore, SceneView, SharedLeaves},
     viewport_texts::ViewportTextSource,
 };
 use laylark_record::{
-    Hash, Segment,
+    Hash, PageSummary, Segment,
     graph::{Graph, Placement},
     prov::DefaultProvenance,
     sidecar::{ContentIndex, Sidecar},
@@ -42,10 +42,8 @@ impl<'a> CachedScene<'a> {
     pub(crate) fn build(sidecar: &[u8], budget: &'a Budget<'a>) -> Result<Self> {
         let limit = sidecar.len() as u64;
         let side = Sidecar::open(&sidecar, limit).map_err(|_| Failure::Record)?;
-        let index = side
-            .content_index(limit)
-            .map_err(|_| Failure::Record)?
-            .ok_or(Failure::Record)?;
+        let index =
+            side.content_index(limit).map_err(|_| Failure::Record)?.ok_or(Failure::Record)?;
         let dbu_um = side.header.dbu_um.as_ref().and_then(num_to_f64).unwrap_or(0.0);
         let mut segments = BTreeMap::new();
         let proj = build_physical_projection(&side, limit, &index, budget, &mut segments)
@@ -67,10 +65,13 @@ pub(crate) struct PackedLayerSource<'s, 'a> {
     pub(crate) sidecar: &'s [u8],
     pub(crate) view: Viewport,
     pub(crate) cancel: &'s AtomicBool,
+    pub(crate) leaves: SharedLeaves,
+    pub(crate) stamps: laylark_raster::SharedStamps,
+    pub(crate) stamp_eligible: Vec<bool>,
 }
 
-struct PackedInventory<'s, 'a> {
-    scene: &'s CachedScene<'a>,
+pub(crate) struct PackedInventory<'s, 'a> {
+    pub(crate) scene: &'s CachedScene<'a>,
 }
 
 impl Inventory for PackedInventory<'_, '_> {
@@ -87,15 +88,17 @@ impl Inventory for PackedInventory<'_, '_> {
 
 impl LayerPlanner for PackedInventory<'_, '_> {}
 
+const BLOB_SEG: Hash = Hash([0; 32]);
+
 struct PackedPageStore<'s, 'a, 'b> {
     scene: &'s CachedScene<'a>,
     sidecar: &'s [u8],
     budget: &'b Budget<'b>,
     cancel: &'s AtomicBool,
-    loaded: BTreeMap<Hash, (Lease<'b>, Vec<u8>)>,
+    loaded: BTreeMap<(Hash, Hash), (Lease<'b>, Option<Lease<'b>>, Vec<u8>, Option<PageSummary>)>,
     defaults: BTreeMap<u32, (DefaultProvenance, Hash)>,
     flat_skips: BTreeMap<(u32, Hash), Vec<u64>>,
-    active_pages: BTreeSet<Hash>,
+    active_pages: BTreeSet<(Hash, Hash)>,
     active_blobs: BTreeSet<Hash>,
     used: u64,
 }
@@ -125,33 +128,43 @@ impl<'s, 'a, 'b> PackedPageStore<'s, 'a, 'b> {
         (24 << 20).min(self.budget.usage().limit / 3)
     }
 
-    fn evict_unprotected(&mut self, incoming: u64, protected: &BTreeSet<Hash>) {
+    fn evict_unprotected(&mut self, incoming: u64, protected: &BTreeSet<(Hash, Hash)>) {
         let cap = self.soft_cap();
         while self.used.saturating_add(incoming) > cap {
             let Some(&victim) = self.loaded.keys().find(|k| !protected.contains(k)) else {
                 break;
             };
-            if let Some((lease, _)) = self.loaded.remove(&victim) {
-                self.used = self.used.saturating_sub(lease.bytes());
+            if let Some((lease, summary_lease, _, _)) = self.loaded.remove(&victim) {
+                let extra = summary_lease.as_ref().map_or(0, Lease::bytes);
+                self.used = self.used.saturating_sub(lease.bytes().saturating_add(extra));
             }
         }
     }
 
-    fn evict_all_unprotected(&mut self, protected: &BTreeSet<Hash>) {
-        let victims: Vec<Hash> =
+    fn evict_all_unprotected(&mut self, protected: &BTreeSet<(Hash, Hash)>) {
+        let victims: Vec<(Hash, Hash)> =
             self.loaded.keys().copied().filter(|k| !protected.contains(k)).collect();
         for victim in victims {
-            if let Some((lease, _)) = self.loaded.remove(&victim) {
-                self.used = self.used.saturating_sub(lease.bytes());
+            if let Some((lease, summary_lease, _, _)) = self.loaded.remove(&victim) {
+                let extra = summary_lease.as_ref().map_or(0, Lease::bytes);
+                self.used = self.used.saturating_sub(lease.bytes().saturating_add(extra));
             }
         }
     }
 
-    fn load_hash(&mut self, h: Hash, len: u64, protected: &BTreeSet<Hash>) -> laylark_raster::Result<()> {
+    fn load_hash(
+        &mut self,
+        h: Hash,
+        len: u64,
+        protected: &BTreeSet<(Hash, Hash)>,
+        page: Option<(Hash, usize)>,
+    ) -> laylark_raster::Result<()> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Error::Stale);
         }
-        if self.loaded.contains_key(&h) {
+        let seg_key = page.map_or(BLOB_SEG, |(seg_hash, _)| seg_hash);
+        let lkey = (h, seg_key);
+        if self.loaded.contains_key(&lkey) {
             return Ok(());
         }
         self.evict_unprotected(len, protected);
@@ -164,8 +177,24 @@ impl<'s, 'a, 'b> PackedPageStore<'s, 'a, 'b> {
         };
         let side = Sidecar::open(&self.sidecar, self.sidecar.len() as u64)?;
         let bytes = self.scene.index.packed_bytes(&side, h, len)?;
-        self.used = self.used.saturating_add(len);
-        self.loaded.insert(h, (lease, bytes));
+        let (summary, summary_lease) = if let Some((seg_hash, page_idx)) = page {
+            let (seg, _) = self.scene.segments.get(&seg_hash).ok_or(Error::Stale)?;
+            let summary = seg.validate_page(page_idx, &bytes)?;
+            let summary_bytes = summary.allocated_bytes() as u64;
+            if summary_bytes == 0 {
+                (Some(summary), None)
+            } else {
+                match self.budget.reserve(Class::Pinned, summary_bytes) {
+                    Ok(slease) => (Some(summary), Some(slease)),
+                    Err(_) => (None, None),
+                }
+            }
+        } else {
+            (None, None)
+        };
+        let extra = summary_lease.as_ref().map_or(0, Lease::bytes);
+        self.used = self.used.saturating_add(len).saturating_add(extra);
+        self.loaded.insert(lkey, (lease, summary_lease, bytes, summary));
         Ok(())
     }
 
@@ -179,17 +208,18 @@ impl<'s, 'a, 'b> PackedPageStore<'s, 'a, 'b> {
         let side = Sidecar::open(&self.sidecar, self.sidecar.len() as u64)?;
         let payload = side.block_bytes(block as usize, self.sidecar.len() as u64)?;
         let info = self.scene.graph.node(node).ok_or(Error::Stale)?;
-        let count = info
-            .counts
-            .iter()
-            .try_fold(0u64, |a, &n| a.checked_add(n))
-            .ok_or(Error::Capacity)?;
+        let count =
+            info.counts.iter().try_fold(0u64, |a, &n| a.checked_add(n)).ok_or(Error::Capacity)?;
         let defaults = DefaultProvenance::decode(&payload, count)?;
         self.defaults.insert(node, (defaults, Hash::of(&payload)));
         Ok(())
     }
 
-    fn ensure_origins_for_segment(&mut self, node: u32, segment: Hash) -> laylark_raster::Result<()> {
+    fn ensure_origins_for_segment(
+        &mut self,
+        node: u32,
+        segment: Hash,
+    ) -> laylark_raster::Result<()> {
         self.ensure_origins(node)?;
         if self.scene.graph.node(node).and_then(|n| n.segment) != Some(segment)
             && !self.flat_skips.contains_key(&(node, segment))
@@ -224,7 +254,7 @@ impl Inventory for PackedPageStore<'_, '_, '_> {
         self.scene.segments.get(&h).map(|(seg, _)| seg.as_ref())
     }
     fn has_page(&self, h: Hash) -> bool {
-        self.loaded.contains_key(&h)
+        self.loaded.range((h, Hash([0; 32]))..=(h, Hash([0xff; 32]))).next().is_some()
     }
     fn companion(&self, _node: u32, _page: u32) -> Option<&[Placement]> {
         None
@@ -233,8 +263,12 @@ impl Inventory for PackedPageStore<'_, '_, '_> {
 
 impl Store for PackedPageStore<'_, '_, '_> {
     fn bytes(&self, h: Hash) -> Option<InputBytes<'_>> {
-        let (lease, bytes) = self.loaded.get(&h)?;
+        let (_, (lease, _, bytes, _)) =
+            self.loaded.range((h, Hash([0; 32]))..=(h, Hash([0xff; 32]))).next()?;
         InputBytes::pinned(lease, bytes).ok()
+    }
+    fn verified_page_summary(&self, seg_hash: Hash, page_hash: Hash) -> Option<&PageSummary> {
+        self.loaded.get(&(page_hash, seg_hash)).and_then(|(_, _, _, summary)| summary.as_ref())
     }
     fn origins(&self, node: u32) -> Option<(&DefaultProvenance, Hash)> {
         self.defaults.get(&node).map(|(d, h)| (d, *h))
@@ -263,14 +297,15 @@ impl RgbaPageStore for PackedPageStore<'_, '_, '_> {
         self.active_blobs.clear();
     }
     fn load_page(&mut self, p: Page, need_prov: bool) -> laylark_raster::Result<()> {
-        self.active_pages.insert(p.page_hash);
-        if !self.loaded.contains_key(&p.page_hash) {
+        let key = (p.page_hash, p.segment);
+        self.active_pages.insert(key);
+        if !self.loaded.contains_key(&key) {
             let (seg, _) = self.scene.segments.get(&p.segment).ok_or(Error::Stale)?;
             let entry = seg.directory().get(p.page as usize).ok_or(Error::Stale)?;
             let len = u64::from(entry.byte_length);
             let mut protected = BTreeSet::new();
-            protected.insert(p.page_hash);
-            self.load_hash(p.page_hash, len, &protected)?;
+            protected.insert(key);
+            self.load_hash(p.page_hash, len, &protected, Some((p.segment, p.page as usize)))?;
         }
         if need_prov {
             self.ensure_origins_for_segment(p.node, p.segment)?;
@@ -282,10 +317,11 @@ impl RgbaPageStore for PackedPageStore<'_, '_, '_> {
             return Ok(false);
         }
         let len = self.scene.index.packed.get(&h).ok_or(Error::Stale)?.length;
+        let bkey = (h, BLOB_SEG);
         let mut protected = self.active_pages.clone();
-        protected.extend(self.active_blobs.iter().copied());
-        protected.insert(h);
-        self.load_hash(h, len, &protected)?;
+        protected.extend(self.active_blobs.iter().map(|&bh| (bh, BLOB_SEG)));
+        protected.insert(bkey);
+        self.load_hash(h, len, &protected, None)?;
         self.active_blobs.insert(h);
         Ok(true)
     }
@@ -306,6 +342,15 @@ impl LayerSource for PackedLayerSource<'_, '_> {
     }
     fn cancel(&self) -> &AtomicBool {
         self.cancel
+    }
+    fn shared_leaves(&self) -> Option<&SharedLeaves> {
+        Some(&self.leaves)
+    }
+    fn shared_stamps(&self) -> Option<&laylark_raster::SharedStamps> {
+        self.stamps.enabled().then_some(&self.stamps)
+    }
+    fn stamp_eligible(&self) -> Option<&[bool]> {
+        (!self.stamp_eligible.is_empty()).then_some(self.stamp_eligible.as_slice())
     }
     fn with_layer_workers<'b, R>(
         &self,
@@ -356,11 +401,8 @@ impl ViewportTextSource for PackedTextSource<'_, '_> {
         let side = Sidecar::open(&self.sidecar, self.sidecar.len() as u64)?;
         let payload = side.block_bytes(block as usize, self.sidecar.len() as u64)?;
         let info = self.scene.graph.node(node).ok_or(Error::Stale)?;
-        let count = info
-            .counts
-            .iter()
-            .try_fold(0u64, |a, &n| a.checked_add(n))
-            .ok_or(Error::Capacity)?;
+        let count =
+            info.counts.iter().try_fold(0u64, |a, &n| a.checked_add(n)).ok_or(Error::Capacity)?;
         Ok(Some(DefaultProvenance::decode(&payload, count)?))
     }
 }

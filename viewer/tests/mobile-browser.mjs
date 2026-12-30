@@ -32,8 +32,7 @@ function findWasmPath() {
   if (process.env.LAYLARK_WASM && existsSync(process.env.LAYLARK_WASM)) return process.env.LAYLARK_WASM;
   const candidates = [
     'impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm',
-    '../laylark-dev/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm',
-    'D:/repositories/laylark-dev/impl/target/wasm32-unknown-unknown/wasm/laylark_wasm.wasm'
+    'impl/target/wasm32-unknown-unknown/release/laylark_wasm.wasm'
   ];
   for (const c of candidates) {
     if (existsSync(c)) return resolve(c);

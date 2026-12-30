@@ -3,12 +3,14 @@ use super::*;
 use crate::planner::{CellInfo, Chunk, Stats, placed, real8_f64, union};
 use laylark_gds::{
     reader::{
-        self, DEFAULT_WINDOW_BYTES, Input, LARGE_WINDOW_BYTES, RawReader, ReadLimits, StructureInfo,
+        self, DEFAULT_SPLIT_STRIDE_BYTES, DEFAULT_SPLIT_THRESHOLD_BYTES, DEFAULT_WINDOW_BYTES,
+        Input, LARGE_WINDOW_BYTES, RawReader, ReadLimits, StructureInfo,
     },
     record::RecordKind as K,
 };
 use laylark_record::{
-    Bounds, RecordError, SegmentBuilder, SegmentScratch, Transform,
+    Bounds, Layer, RecordError, SealedSlice, SegmentBuilder, SegmentScratch, SegmentTables,
+    Transform,
     graph::{
         ArrayReference, ExternalStructure, GraphBuilder, NodeDraft, PlacementElements,
         PlacementOrigin, PlacementTransform, Residency,
@@ -38,7 +40,7 @@ pub(super) const LIMITS: ReadLimits = ReadLimits {
 
 use super::file::{Counting, DirectSeqReader, LocalReader};
 use laylark_evidence::Md5Digest;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 #[cfg(test)]
 pub(super) static LAST_PEAK_PLACEMENT_BYTES: AtomicU64 = AtomicU64::new(0);
@@ -104,6 +106,30 @@ fn max_single_task_worst_bytes(
     (cap as u64).saturating_mul(placement_bytes)
 }
 
+/// Conservative upper bound on simultaneous in-flight `Placement` scratch bytes for a
+/// parallel-sliced structure with edge retention budget `cap` across `slice_count` slices:
+/// covers both concurrent per-slice `Vec` growth slack (`1.5 * cap + 32 * k`) and final
+/// slice concatenation (`2 * cap`).
+fn split_worst_bytes(cap: usize, slice_count: usize, placement_bytes: u64) -> u64 {
+    if cap == 0 {
+        return 0;
+    }
+    let scan_peak = (cap as u64)
+        .saturating_add((cap as u64) / 2)
+        .saturating_add((slice_count as u64).saturating_mul(32));
+    let asm_peak = (cap as u64).saturating_mul(2);
+    scan_peak.max(asm_peak).saturating_mul(placement_bytes)
+}
+
+fn warm_pages_cap(file_bytes: u64, budget_limit: u64, page_limit: u64) -> u64 {
+    if budget_limit < (16 << 20) || page_limit == 0 || file_bytes > (256 << 20).min(page_limit / 2)
+    {
+        0
+    } else {
+        page_limit.min(budget_limit / 4).min(128 << 20)
+    }
+}
+
 const WAVEFRONT_PREFER_BUFFERED: usize = 256;
 const MAX_OUT_OF_ORDER_BUFFERED: usize = 512;
 const MAX_COMMIT_BATCH: usize = 64;
@@ -131,15 +157,15 @@ impl Drop for FailOnPanic<'_> {
     }
 }
 
-struct AbortSchedOnPanic<'a> {
+struct AbortSchedOnPanic<'a, 's, 'w> {
     monitor: &'a Monitor<'a>,
-    sched: &'a Scheduler<'a>,
+    sched: &'s Scheduler<'s, 'w>,
     msg: &'static str,
     armed: bool,
 }
 
-impl<'a> AbortSchedOnPanic<'a> {
-    fn new(monitor: &'a Monitor<'a>, sched: &'a Scheduler<'a>, msg: &'static str) -> Self {
+impl<'a, 's, 'w> AbortSchedOnPanic<'a, 's, 'w> {
+    fn new(monitor: &'a Monitor<'a>, sched: &'s Scheduler<'s, 'w>, msg: &'static str) -> Self {
         Self { monitor, sched, msg, armed: true }
     }
 
@@ -148,7 +174,7 @@ impl<'a> AbortSchedOnPanic<'a> {
     }
 }
 
-impl Drop for AbortSchedOnPanic<'_> {
+impl Drop for AbortSchedOnPanic<'_, '_, '_> {
     fn drop(&mut self) {
         if self.armed {
             self.monitor.fail();
@@ -175,14 +201,37 @@ impl Drop for IndexingGuard<'_> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TaskState {
     Pending,
+    Splitting,
     Dispatched,
     Done,
     Committed,
 }
 
+#[derive(Clone, Copy)]
+enum WorkUnit {
+    Whole { id: usize, cap: usize, worst: u64 },
+    FlatSlice { id: usize, slice_idx: usize, cap: usize, worst: u64 },
+}
+
+struct SliceAccumulator<'a> {
+    results: Vec<Option<FlatSliceResult<'a>>>,
+    remaining: usize,
+    aborted: bool,
+}
+
+struct SplitPlan<'a> {
+    pre_tables: SegmentTables,
+    ranges: Vec<laylark_gds::ByteRange>,
+    shared_refs_seen: AtomicUsize,
+    acc: Mutex<SliceAccumulator<'a>>,
+}
+
 struct SchedulerState {
     states: Vec<TaskState>,
     results: Vec<Option<Scanned>>,
+    split_next_slice: Vec<usize>,
+    split_cap_worst: Vec<(usize, u64)>,
+    active_splits: Vec<usize>,
     first_undispatched: usize,
     size_cursor: usize,
     next_commit: usize,
@@ -195,26 +244,29 @@ struct SchedulerState {
     errors: Vec<Box<dyn std::error::Error + Send + Sync>>,
 }
 
-struct Scheduler<'a> {
+struct Scheduler<'a, 'w> {
     structures: &'a [StructureInfo],
     order: &'a [(usize, usize)],
     is_root: &'a [bool],
     by_size: &'a [usize],
+    split_plans: &'a [Option<SplitPlan<'w>>],
     large: bool,
     budget_cap_bytes: u64,
     max_in_flight_edges: usize,
     placement_bytes: u64,
+    max_split_worst: u64,
     mutex: Mutex<SchedulerState>,
     cvar: Condvar,
 }
 
-impl<'a> Scheduler<'a> {
+impl<'a, 'w> Scheduler<'a, 'w> {
     #[expect(clippy::too_many_arguments, reason = "internal cold-open work scheduler")]
     fn new(
         structures: &'a [StructureInfo],
         order: &'a [(usize, usize)],
         is_root: &'a [bool],
         by_size: &'a [usize],
+        split_plans: &'a [Option<SplitPlan<'w>>],
         large: bool,
         allowance: usize,
         root_reserve: usize,
@@ -223,18 +275,35 @@ impl<'a> Scheduler<'a> {
         placement_bytes: u64,
     ) -> Self {
         let n = order.len();
+        let max_split_worst = split_plans
+            .iter()
+            .enumerate()
+            .filter_map(|(id, plan)| {
+                let plan = plan.as_ref()?;
+                let s = &structures[order[id].0];
+                let raw_cap = raw_edge_cap(is_root[id], allowance, root_reserve, large);
+                let cap = raw_cap.min(max_in_flight_edges).min(max_possible_refs(s));
+                Some(split_worst_bytes(cap, plan.ranges.len(), placement_bytes))
+            })
+            .max()
+            .unwrap_or(0);
         Self {
             structures,
             order,
             is_root,
             by_size,
+            split_plans,
             large,
             budget_cap_bytes,
             max_in_flight_edges,
             placement_bytes,
+            max_split_worst,
             mutex: Mutex::new(SchedulerState {
                 states: vec![TaskState::Pending; n],
                 results: (0..n).map(|_| None).collect(),
+                split_next_slice: vec![0; n],
+                split_cap_worst: vec![(0, 0); n],
+                active_splits: Vec::new(),
                 first_undispatched: 0,
                 size_cursor: 0,
                 next_commit: 0,
@@ -254,11 +323,57 @@ impl<'a> Scheduler<'a> {
         let s = &self.structures[self.order[id].0];
         let raw_cap = raw_edge_cap(self.is_root[id], st.allowance, st.root_reserve, self.large);
         let cap = raw_cap.min(self.max_in_flight_edges).min(max_possible_refs(s));
-        let worst = (cap as u64).saturating_mul(self.placement_bytes);
+        let worst = if let Some(plan) = &self.split_plans[id] {
+            split_worst_bytes(cap, plan.ranges.len(), self.placement_bytes)
+        } else {
+            (cap as u64).saturating_mul(self.placement_bytes)
+        };
         (cap, worst)
     }
 
-    fn try_pick(&self, st: &mut SchedulerState) -> Option<(usize, usize, u64)> {
+    fn dispatch_id(&self, st: &mut SchedulerState, id: usize, cap: usize, worst: u64) -> WorkUnit {
+        if let Some(plan) = &self.split_plans[id] {
+            st.inflight_reserved_bytes = st.inflight_reserved_bytes.saturating_add(worst);
+            st.split_cap_worst[id] = (cap, worst);
+            let slice_idx = st.split_next_slice[id];
+            st.split_next_slice[id] = slice_idx + 1;
+            if st.split_next_slice[id] < plan.ranges.len() {
+                st.states[id] = TaskState::Splitting;
+                st.active_splits.push(id);
+                self.cvar.notify_all();
+            } else {
+                st.states[id] = TaskState::Dispatched;
+            }
+            WorkUnit::FlatSlice { id, slice_idx, cap, worst }
+        } else {
+            st.states[id] = TaskState::Dispatched;
+            st.inflight_reserved_bytes = st.inflight_reserved_bytes.saturating_add(worst);
+            WorkUnit::Whole { id, cap, worst }
+        }
+    }
+
+    fn try_pick(&self, st: &mut SchedulerState) -> Option<WorkUnit> {
+        // Prioritize remaining slices of any already-started giant structure so all
+        // workers collaborate to retire it quickly and release slice scratch buffers.
+        while let Some(&id) = st.active_splits.first() {
+            let Some(plan) = &self.split_plans[id] else {
+                st.active_splits.remove(0);
+                continue;
+            };
+            let slice_idx = st.split_next_slice[id];
+            if slice_idx < plan.ranges.len() {
+                st.split_next_slice[id] = slice_idx + 1;
+                if st.split_next_slice[id] >= plan.ranges.len() {
+                    st.active_splits.remove(0);
+                    st.states[id] = TaskState::Dispatched;
+                }
+                let (cap, worst) = st.split_cap_worst[id];
+                return Some(WorkUnit::FlatSlice { id, slice_idx, cap, worst });
+            }
+            st.active_splits.remove(0);
+            st.states[id] = TaskState::Dispatched;
+        }
+
         let n = self.order.len();
         while st.first_undispatched < n && st.states[st.first_undispatched] != TaskState::Pending {
             st.first_undispatched += 1;
@@ -276,7 +391,8 @@ impl<'a> Scheduler<'a> {
             st.root_reserve,
             self.max_in_flight_edges,
             self.placement_bytes,
-        );
+        )
+        .max(self.max_split_worst);
 
         // Keep DFS commits streaming smoothly when buffered results or memory grow:
         // prioritize the contiguous wavefront head once memory passes 50% cap or
@@ -291,10 +407,8 @@ impl<'a> Scheduler<'a> {
                 let id = st.next_commit;
                 let (cap, worst) = self.task_cap_and_worst(st, id);
                 if live_reserved.saturating_add(worst) <= self.budget_cap_bytes {
-                    st.states[id] = TaskState::Dispatched;
-                    st.inflight_reserved_bytes = st.inflight_reserved_bytes.saturating_add(worst);
                     st.first_undispatched += 1;
-                    return Some((id, cap, worst));
+                    return Some(self.dispatch_id(st, id, cap, worst));
                 }
             }
             return None;
@@ -307,10 +421,8 @@ impl<'a> Scheduler<'a> {
             let id = st.first_undispatched;
             let (cap, worst) = self.task_cap_and_worst(st, id);
             if live_reserved.saturating_add(worst) <= self.budget_cap_bytes {
-                st.states[id] = TaskState::Dispatched;
-                st.inflight_reserved_bytes = st.inflight_reserved_bytes.saturating_add(worst);
                 st.first_undispatched += 1;
-                return Some((id, cap, worst));
+                return Some(self.dispatch_id(st, id, cap, worst));
             }
         }
 
@@ -326,13 +438,11 @@ impl<'a> Scheduler<'a> {
                 if id == st.first_undispatched || worst == 0 { 0 } else { max_single_worst };
             if live_reserved.saturating_add(worst).saturating_add(reserve) <= self.budget_cap_bytes
             {
-                st.states[id] = TaskState::Dispatched;
-                st.inflight_reserved_bytes = st.inflight_reserved_bytes.saturating_add(worst);
                 st.size_cursor += 1;
                 if id == st.first_undispatched {
                     st.first_undispatched += 1;
                 }
-                return Some((id, cap, worst));
+                return Some(self.dispatch_id(st, id, cap, worst));
             }
         }
 
@@ -340,16 +450,14 @@ impl<'a> Scheduler<'a> {
         let id = st.first_undispatched;
         let (cap, worst) = self.task_cap_and_worst(st, id);
         if live_reserved.saturating_add(worst) <= self.budget_cap_bytes {
-            st.states[id] = TaskState::Dispatched;
-            st.inflight_reserved_bytes = st.inflight_reserved_bytes.saturating_add(worst);
             st.first_undispatched += 1;
-            return Some((id, cap, worst));
+            return Some(self.dispatch_id(st, id, cap, worst));
         }
 
         None
     }
 
-    fn next_task(&self, monitor: &Monitor<'_>) -> Option<(usize, usize, u64)> {
+    fn next_task(&self, monitor: &Monitor<'_>) -> Option<WorkUnit> {
         let mut st = self.mutex.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             if st.aborted || monitor.check().is_err() {
@@ -358,7 +466,7 @@ impl<'a> Scheduler<'a> {
             if let Some(task) = self.try_pick(&mut st) {
                 return Some(task);
             }
-            if st.first_undispatched >= self.order.len() {
+            if st.active_splits.is_empty() && st.first_undispatched >= self.order.len() {
                 return None;
             }
             let (guard, _) = self
@@ -459,6 +567,7 @@ struct CommitCtx<'a> {
     builder: GraphBuilder,
     pack: Pack,
     segments: BTreeMap<Hash, Segment>,
+    warm_pages: Vec<parallel::WarmPage>,
 }
 
 impl<'a> CommitCtx<'a> {
@@ -475,6 +584,7 @@ impl<'a> CommitCtx<'a> {
             builder: GraphBuilder::default(),
             pack: Pack::default(),
             segments: BTreeMap::new(),
+            warm_pages: Vec::new(),
         }
     }
 
@@ -491,6 +601,7 @@ impl<'a> CommitCtx<'a> {
             segment,
             pages,
             page_spans,
+            warm_pages,
             counts,
             strclass,
             mut edges,
@@ -609,6 +720,7 @@ impl<'a> CommitCtx<'a> {
         if let std::collections::btree_map::Entry::Vacant(slot) = self.segments.entry(hash) {
             self.pack.put(hash, &segment.encode_header()?)?;
             slot.insert(segment);
+            self.warm_pages.extend(warm_pages);
         }
         Ok(tracked_bytes)
     }
@@ -619,17 +731,37 @@ pub(super) fn record(
     gds: FileSource,
     monitor: &Monitor<'_>,
 ) -> Build<(PreparedData, Num, Md5Digest, Hash)> {
+    record_with_split(
+        budget,
+        gds,
+        monitor,
+        DEFAULT_SPLIT_THRESHOLD_BYTES,
+        DEFAULT_SPLIT_STRIDE_BYTES,
+    )
+}
+
+fn record_with_split(
+    budget: &Budget<'_>,
+    gds: FileSource,
+    monitor: &Monitor<'_>,
+    split_threshold: u64,
+    split_stride: u64,
+) -> Build<(PreparedData, Num, Md5Digest, Hash)> {
+    #[cfg(test)]
+    let flat_split_slices = AtomicU64::new(0);
     monitor.stage(OpenStage::Digesting, 0, false)?;
     let index_window =
         usize::try_from(gds.stamp.0.clamp(DEFAULT_WINDOW_BYTES as u64, LARGE_WINDOW_BYTES as u64))
             .unwrap_or(LARGE_WINDOW_BYTES);
     let indexer = || -> Build<_> {
         monitor.stage(OpenStage::Indexing, 0, false)?;
-        let res = reader::index_library_with_window(
+        let res = reader::index_library_with_options(
             Input::Source(&Counting { file: &gds, monitor }),
             LIMITS,
             monitor.options.read_policy,
             index_window,
+            split_threshold,
+            split_stride,
         )
         .map(|(index, _)| index);
         if res.is_err() {
@@ -650,6 +782,16 @@ pub(super) fn record(
 
     let live_in_flight = AtomicU64::new(0);
     let peak_placement_bytes = AtomicU64::new(0);
+    let page_limit = monitor
+        .options
+        .page_cache_bytes
+        .unwrap_or_else(|| (budget.usage().limit / 2).min(512 << 20))
+        .min(budget.usage().limit);
+    // Retain already-encoded W16 pages during cold open for small/medium GDS files strictly
+    // within budget headroom (<= 25% of budget, <= page_limit, <= 128 MiB). Skip prewarm for
+    // large (>256 MiB or >page_limit/2) chips to avoid RSS spikes and Frame-1 eviction churn.
+    let warm_cap = warm_pages_cap(gds.stamp.0, budget.usage().limit, page_limit);
+    let warm_collector = WarmPageCollector::new(warm_cap);
 
     let (ctx, dbu, digest, base, roots_names) = if monitor.workers() == 1 {
         let (digest, base) = gds.digests(monitor)?;
@@ -681,6 +823,8 @@ pub(super) fn record(
             abort: Some(monitor.abort_flag()),
         };
         let mut scratch = ScanScratch::default();
+        let init_allowance = if large { 90_000 } else { 160_000 };
+        let init_root_reserve = 8000usize;
         for (id, &(s_idx, _)) in order.iter().enumerate() {
             monitor.check()?;
             let s = &structures[s_idx];
@@ -688,19 +832,84 @@ pub(super) fn record(
             let cap = raw_edge_cap(is_root, ctx.allowance, ctx.root_reserve, large)
                 .min(max_in_flight_edges)
                 .min(max_possible_refs(s));
-            let row = scan(
-                &local,
-                &direct,
+            let row = if let Some(ranges) = eligible_split_ranges(
                 s,
-                &name_to_id,
-                cap,
-                scan_window,
-                monitor,
-                &live_in_flight,
-                &peak_placement_bytes,
-                &mut scratch,
-            )
-            .inspect_err(|_| monitor.fail())?;
+                is_root,
+                init_allowance,
+                init_root_reserve,
+                large,
+                max_in_flight_edges,
+                placement_bytes,
+                budget_cap_bytes,
+            ) {
+                let pre_tables = build_pre_tables(s).inspect_err(|_| monitor.fail())?;
+                #[cfg(test)]
+                flat_split_slices.fetch_add(ranges.len() as u64, Ordering::Relaxed);
+                let shared_refs_seen = AtomicUsize::new(0);
+                let mut slice_results = Vec::with_capacity(ranges.len());
+                for range in &ranges {
+                    monitor.check()?;
+                    let sr = scan_flat_slice(
+                        &local,
+                        &direct,
+                        *range,
+                        &pre_tables,
+                        &name_to_id,
+                        cap,
+                        &shared_refs_seen,
+                        scan_window,
+                        monitor,
+                        &live_in_flight,
+                        &peak_placement_bytes,
+                        &warm_collector,
+                        &mut scratch,
+                    )
+                    .inspect_err(|_| monitor.fail())?;
+                    slice_results.push(sr);
+                }
+                match assemble_flat_slices(
+                    pre_tables,
+                    slice_results,
+                    cap,
+                    &live_in_flight,
+                    &peak_placement_bytes,
+                    &warm_collector,
+                    monitor,
+                )
+                .inspect_err(|_| monitor.fail())?
+                {
+                    Some(scanned) => scanned,
+                    None => scan(
+                        &local,
+                        &direct,
+                        s,
+                        &name_to_id,
+                        cap,
+                        scan_window,
+                        monitor,
+                        &live_in_flight,
+                        &peak_placement_bytes,
+                        &warm_collector,
+                        &mut scratch,
+                    )
+                    .inspect_err(|_| monitor.fail())?,
+                }
+            } else {
+                scan(
+                    &local,
+                    &direct,
+                    s,
+                    &name_to_id,
+                    cap,
+                    scan_window,
+                    monitor,
+                    &live_in_flight,
+                    &peak_placement_bytes,
+                    &warm_collector,
+                    &mut scratch,
+                )
+                .inspect_err(|_| monitor.fail())?
+            };
             let _ = ctx.commit(s, is_root, row, &live_in_flight)?;
             let _ = id;
         }
@@ -708,7 +917,15 @@ pub(super) fn record(
         let nodes_owned: BTreeMap<Vec<u8>, (u32, Extent)> =
             ctx.nodes.into_iter().map(|(k, v)| (k.to_vec(), v)).collect();
         (
-            (ctx.builder, ctx.pack, ctx.segments, ctx.cells, ctx.stats, nodes_owned),
+            (
+                ctx.builder,
+                ctx.pack,
+                ctx.segments,
+                ctx.cells,
+                ctx.stats,
+                nodes_owned,
+                ctx.warm_pages,
+            ),
             dbu,
             digest,
             base,
@@ -813,11 +1030,39 @@ pub(super) fn record(
             }
             let init_allowance = if large { 90_000 } else { 160_000 };
             let init_root_reserve = 8000usize;
+            let split_plans = match build_split_plans(
+                structures,
+                &order,
+                &is_root,
+                init_allowance,
+                init_root_reserve,
+                large,
+                max_in_flight_edges,
+                placement_bytes,
+                budget_cap_bytes,
+            ) {
+                Ok(plans) => plans,
+                Err(e) => {
+                    return Err(finish_err_before_scan(e, hash_handle, &mut outer_panic_guard));
+                }
+            };
+            #[cfg(test)]
+            {
+                let split_slice_total: u64 = split_plans
+                    .iter()
+                    .filter_map(|p| p.as_ref())
+                    .map(|p| p.ranges.len() as u64)
+                    .sum();
+                flat_split_slices.store(split_slice_total, Ordering::Relaxed);
+            }
+            let total_work_units: usize =
+                split_plans.iter().map(|p| p.as_ref().map_or(1, |plan| plan.ranges.len())).sum();
             let sched = Scheduler::new(
                 structures,
                 &order,
                 &is_root,
                 &by_size,
+                &split_plans,
                 large,
                 init_allowance,
                 init_root_reserve,
@@ -825,7 +1070,7 @@ pub(super) fn record(
                 max_in_flight_edges,
                 placement_bytes,
             );
-            let worker_count = monitor.workers().min(order.len());
+            let worker_count = monitor.workers().min(total_work_units).max(1);
             let (ctx_tuple, digest, base) = std::thread::scope(|inner| -> Build<_> {
                 let mut main_panic_guard =
                     AbortSchedOnPanic::new(monitor, &sched, "coordinator panicked");
@@ -845,25 +1090,132 @@ pub(super) fn record(
                             abort: Some(monitor.abort_flag()),
                         };
                         let mut scratch = ScanScratch::default();
-                        while let Some((id, cap, worst)) = sched.next_task(monitor) {
-                            let s = &structures[order[id].0];
-                            match scan(
-                                &local,
-                                &direct,
-                                s,
-                                &name_to_id,
-                                cap,
-                                scan_window,
-                                monitor,
-                                &live_in_flight,
-                                &peak_placement_bytes,
-                                &mut scratch,
-                            ) {
-                                Ok(row) => sched.finish_task(id, worst, row),
-                                Err(e) => {
-                                    monitor.fail();
-                                    sched.fail_task(worst, e);
-                                    break;
+                        while let Some(unit) = sched.next_task(monitor) {
+                            match unit {
+                                WorkUnit::Whole { id, cap, worst } => {
+                                    let s = &structures[order[id].0];
+                                    match scan(
+                                        &local,
+                                        &direct,
+                                        s,
+                                        &name_to_id,
+                                        cap,
+                                        scan_window,
+                                        monitor,
+                                        &live_in_flight,
+                                        &peak_placement_bytes,
+                                        &warm_collector,
+                                        &mut scratch,
+                                    ) {
+                                        Ok(row) => sched.finish_task(id, worst, row),
+                                        Err(e) => {
+                                            monitor.fail();
+                                            sched.fail_task(worst, e);
+                                            break;
+                                        }
+                                    }
+                                }
+                                WorkUnit::FlatSlice { id, slice_idx, cap, worst } => {
+                                    let Some(plan) = &split_plans[id] else {
+                                        monitor.fail();
+                                        sched.fail_task(worst, "missing split plan".into());
+                                        break;
+                                    };
+                                    let range = plan.ranges[slice_idx];
+                                    let slice_res = match scan_flat_slice(
+                                        &local,
+                                        &direct,
+                                        range,
+                                        &plan.pre_tables,
+                                        &name_to_id,
+                                        cap,
+                                        &plan.shared_refs_seen,
+                                        scan_window,
+                                        monitor,
+                                        &live_in_flight,
+                                        &peak_placement_bytes,
+                                        &warm_collector,
+                                        &mut scratch,
+                                    ) {
+                                        Ok(res) => res,
+                                        Err(e) => {
+                                            let mut acc =
+                                                plan.acc.lock().unwrap_or_else(|e| e.into_inner());
+                                            acc.aborted = true;
+                                            acc.results.clear();
+                                            drop(acc);
+                                            monitor.fail();
+                                            sched.fail_task(worst, e);
+                                            break;
+                                        }
+                                    };
+                                    let completed = {
+                                        let mut acc =
+                                            plan.acc.lock().unwrap_or_else(|e| e.into_inner());
+                                        if acc.aborted {
+                                            None
+                                        } else {
+                                            acc.results[slice_idx] = Some(slice_res);
+                                            acc.remaining -= 1;
+                                            if acc.remaining == 0 {
+                                                Some(std::mem::take(&mut acc.results))
+                                            } else {
+                                                None
+                                            }
+                                        }
+                                    };
+                                    if let Some(slots) = completed {
+                                        let results: Vec<FlatSliceResult<'_>> =
+                                            slots.into_iter().flatten().collect();
+                                        if results.len() != plan.ranges.len() {
+                                            monitor.fail();
+                                            sched.fail_task(
+                                                worst,
+                                                "incomplete flat slice set".into(),
+                                            );
+                                            break;
+                                        }
+                                        let assembled = assemble_flat_slices(
+                                            plan.pre_tables.clone(),
+                                            results,
+                                            cap,
+                                            &live_in_flight,
+                                            &peak_placement_bytes,
+                                            &warm_collector,
+                                            monitor,
+                                        );
+                                        match assembled {
+                                            Ok(Some(row)) => sched.finish_task(id, worst, row),
+                                            Ok(None) => {
+                                                let s = &structures[order[id].0];
+                                                match scan(
+                                                    &local,
+                                                    &direct,
+                                                    s,
+                                                    &name_to_id,
+                                                    cap,
+                                                    scan_window,
+                                                    monitor,
+                                                    &live_in_flight,
+                                                    &peak_placement_bytes,
+                                                    &warm_collector,
+                                                    &mut scratch,
+                                                ) {
+                                                    Ok(row) => sched.finish_task(id, worst, row),
+                                                    Err(e) => {
+                                                        monitor.fail();
+                                                        sched.fail_task(worst, e);
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            Err(e) => {
+                                                monitor.fail();
+                                                sched.fail_task(worst, e);
+                                                break;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -961,7 +1313,15 @@ pub(super) fn record(
                 let nodes_owned: BTreeMap<Vec<u8>, (u32, Extent)> =
                     ctx.nodes.into_iter().map(|(k, v)| (k.to_vec(), v)).collect();
                 Ok((
-                    (ctx.builder, ctx.pack, ctx.segments, ctx.cells, ctx.stats, nodes_owned),
+                    (
+                        ctx.builder,
+                        ctx.pack,
+                        ctx.segments,
+                        ctx.cells,
+                        ctx.stats,
+                        nodes_owned,
+                        ctx.warm_pages,
+                    ),
                     digest,
                     base,
                 ))
@@ -971,7 +1331,7 @@ pub(super) fn record(
         })?
     };
 
-    let (mut builder, pack, segments, cells, stats, names) = ctx;
+    let (mut builder, pack, segments, cells, stats, names, mut warm_pages) = ctx;
     let md5 = digest.bytes();
     #[cfg(test)]
     LAST_PEAK_PLACEMENT_BYTES
@@ -994,19 +1354,36 @@ pub(super) fn record(
     let _pin_check = budget
         .reserve(Class::Pinned, bytes.len() as u64)
         .map_err(|_| "GDS sidecar exceeds memory budget")?;
+    // Trim warm pages if the encoded sidecar itself consumed most of the budget.
+    let max_warm_after_sidecar =
+        (budget.usage().limit / 2).saturating_sub(bytes.len() as u64).min(warm_cap);
+    let mut warm_total = 0u64;
+    let mut keep = 0usize;
+    for wp in &warm_pages {
+        let sz = wp.accounted_bytes();
+        if warm_total.saturating_add(sz) > max_warm_after_sidecar {
+            break;
+        }
+        warm_total += sz;
+        keep += 1;
+    }
+    warm_pages.truncate(keep);
     Ok((
         PreparedData {
-            file: gds,
+            file: std::sync::Arc::new(gds),
             graph,
             payloads,
             segments,
-            bytes,
+            bytes: std::sync::Arc::new(bytes),
             index,
             decoded_charge: None,
             skeleton,
-            cells,
+            cells: std::sync::Arc::new(cells),
             names,
-            stats,
+            stats: std::sync::Arc::new(stats),
+            warm_pages,
+            #[cfg(test)]
+            flat_split_slices: flat_split_slices.load(Ordering::Relaxed),
         },
         dbu,
         digest,
@@ -1155,11 +1532,79 @@ fn resolve_chunk_draft(mut draft: ChunkDraft, cells: &[CellInfo]) -> Chunk {
     draft.chunk
 }
 
+struct WarmPageCollector {
+    cap: u64,
+    used: AtomicU64,
+}
+
+impl WarmPageCollector {
+    fn new(cap: u64) -> Self {
+        Self { cap, used: AtomicU64::new(0) }
+    }
+
+    fn try_claim(&self, bytes: u64) -> bool {
+        if bytes == 0 || bytes > self.cap {
+            return false;
+        }
+        let mut cur = self.used.load(Ordering::Acquire);
+        loop {
+            let Some(next) = cur.checked_add(bytes) else { return false };
+            if next > self.cap {
+                return false;
+            }
+            match self.used.compare_exchange_weak(cur, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return true,
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+
+    fn release(&self, bytes: u64) {
+        if bytes > 0 {
+            self.used.fetch_sub(bytes, Ordering::AcqRel);
+        }
+    }
+}
+
+struct CapturedGuard<'a> {
+    warm: &'a WarmPageCollector,
+    items: Vec<(Hash, std::sync::Arc<[u8]>)>,
+    claimed: u64,
+}
+
+impl<'a> CapturedGuard<'a> {
+    fn new(warm: &'a WarmPageCollector) -> Self {
+        Self { warm, items: Vec::new(), claimed: 0 }
+    }
+
+    fn push(&mut self, h: Hash, bytes: &[u8]) {
+        let len = bytes.len() as u64;
+        if self.warm.try_claim(len) {
+            self.claimed = self.claimed.saturating_add(len);
+            self.items.push((h, std::sync::Arc::<[u8]>::from(bytes)));
+        }
+    }
+
+    fn finish(mut self) -> (Vec<(Hash, std::sync::Arc<[u8]>)>, u64) {
+        let items = std::mem::take(&mut self.items);
+        let claimed = self.claimed;
+        self.claimed = 0;
+        (items, claimed)
+    }
+}
+
+impl Drop for CapturedGuard<'_> {
+    fn drop(&mut self) {
+        self.warm.release(self.claimed);
+    }
+}
+
 struct Scanned {
     stats: Stats,
     segment: Segment,
     pages: Vec<Range<u64>>,
     page_spans: Vec<u64>,
+    warm_pages: Vec<parallel::WarmPage>,
     counts: [u64; 7],
     strclass: Option<u16>,
     edges: Vec<Placement>,
@@ -1371,6 +1816,7 @@ fn scan(
     monitor: &Monitor<'_>,
     live_in_flight: &AtomicU64,
     peak_placement_bytes: &AtomicU64,
+    warm: &WarmPageCollector,
     scratch: &mut ScanScratch,
 ) -> Build<Scanned> {
     let placement_bytes = std::mem::size_of::<Placement>() as u64;
@@ -1403,9 +1849,13 @@ fn scan(
     let span = Cell::new(0u64);
     let events = &mut scratch.events;
     events.clear();
+    let mut captured = CapturedGuard::new(warm);
     let mut builder = SegmentBuilder::with_scratch(
-        |h, _: &[u8]| {
+        |h, page_bytes: &[u8]| {
             events.push((h, cursor.get(), span.replace(0)));
+            if page_bytes.len() <= laylark_record::PAGE_SIZE {
+                captured.push(h, page_bytes);
+            }
             Ok(())
         },
         std::mem::take(&mut scratch.segment),
@@ -1569,20 +2019,7 @@ fn scan(
                     edges_active = false;
                     // Spill already-collected edges into exact per-chunk transform summaries
                     // before freeing `edges` so chunk extents resolve identically at commit.
-                    let mut offset = 0usize;
-                    let total_existing = edges.len();
-                    for existing in &mut chunks {
-                        let take = existing.chunk.count.min(total_existing - offset);
-                        for prev in &edges[offset..offset + take] {
-                            if let PlacementTransform::Gds { origin, transform, array } =
-                                prev.transform
-                            {
-                                existing.record_ref(prev.child, origin, transform, array);
-                            }
-                        }
-                        offset += take;
-                    }
-                    edges = Vec::new();
+                    spill_edges_into_chunks(&mut edges, &mut chunks);
                     tracked.update(&edges, placement_bytes, peak_placement_bytes);
                 }
                 if let Some(last_draft) = chunks.last_mut() {
@@ -1599,18 +2036,45 @@ fn scan(
         draft.chunk.children.shrink_to_fit();
     }
     let (seg, seg_scratch) = builder.finish_with_scratch()?;
+    let (captured_items, captured_claimed) = captured.finish();
     scratch.segment = seg_scratch;
     scratch.reader_buf = reader.into_buffer();
     let mut pages = Vec::new();
     let mut page_spans = Vec::new();
+    let mut warm_pages = Vec::new();
+    let mut kept_bytes = 0u64;
+    let mut cap_cursor = 0usize;
     let mut events_iter = scratch.events.iter().copied();
     let mut from = start.unwrap_or_default();
-    for page in seg.directory() {
+    for (page_idx, page) in seg.directory().iter().enumerate() {
         let (_, end, max_span) =
             events_iter.find(|(h, _, _)| *h == page.hash).ok_or("missing sealed page")?;
         page_spans.push(max_span);
         pages.push(from..end);
         from = end;
+        if let Some(rel) = captured_items[cap_cursor..]
+            .iter()
+            .position(|(h, b)| *h == page.hash && b.len() as u64 == u64::from(page.byte_length))
+        {
+            let idx = cap_cursor + rel;
+            cap_cursor = idx + 1;
+            let bytes = std::sync::Arc::clone(&captured_items[idx].1);
+            let mut summary = seg.summarize_verified_page(page_idx, &bytes).ok();
+            let sum_bytes = summary.as_ref().map_or(0, |s| s.allocated_bytes() as u64);
+            if sum_bytes > 0 && !warm.try_claim(sum_bytes) {
+                summary = None;
+            }
+            kept_bytes = kept_bytes.saturating_add(u64::from(page.byte_length));
+            warm_pages.push(parallel::WarmPage {
+                seg_hash: seg.hash(),
+                page_hash: page.hash,
+                len: u64::from(page.byte_length),
+                page: std::sync::Arc::new(parallel::CachedPage::new(bytes, summary)),
+            });
+        }
+    }
+    if captured_claimed > kept_bytes {
+        warm.release(captured_claimed - kept_bytes);
     }
     for edge in &mut edges {
         if let PlacementElements::Reference { element, page } = &mut edge.elements {
@@ -1625,6 +2089,7 @@ fn scan(
         segment: seg,
         pages,
         page_spans,
+        warm_pages,
         counts,
         strclass,
         edges,
@@ -1635,6 +2100,557 @@ fn scan(
         own_has_abs_mag_text,
         tracked_bytes,
     })
+}
+
+fn spill_edges_into_chunks(edges: &mut Vec<Placement>, chunks: &mut [ChunkDraft]) {
+    let mut offset = 0usize;
+    let total_existing = edges.len();
+    for existing in chunks {
+        let take = existing.chunk.count.min(total_existing - offset);
+        for prev in &edges[offset..offset + take] {
+            if let PlacementTransform::Gds { origin, transform, array } = prev.transform {
+                existing.record_ref(prev.child, origin, transform, array);
+            }
+        }
+        offset += take;
+    }
+    debug_assert_eq!(offset, total_existing);
+    *edges = Vec::new();
+}
+
+struct FlatSliceResult<'a> {
+    sealed: SealedSlice,
+    pages: Vec<Range<u64>>,
+    page_spans: Vec<u64>,
+    captured: CapturedGuard<'a>,
+    counts: [u64; 7],
+    strclass: Option<u16>,
+    stats: Stats,
+    edges: Vec<Placement>,
+    chunks: Vec<ChunkDraft>,
+    multiplicity: BTreeMap<u32, (u64, f64, bool)>,
+    spilled: bool,
+    tracked: TrackedBytesGuard<'a>,
+    own_max_text_mag_um: f32,
+    own_has_default_text: bool,
+    own_has_abs_mag_text: bool,
+}
+
+fn split_plan_ranges(s: &StructureInfo) -> Vec<laylark_gds::ByteRange> {
+    let mut ranges = Vec::with_capacity(s.split_offsets.len() + 1);
+    let mut start = s.range.start;
+    for &off in &s.split_offsets {
+        ranges.push(laylark_gds::ByteRange { start, end: off });
+        start = off;
+    }
+    ranges.push(laylark_gds::ByteRange { start, end: s.range.end });
+    ranges
+}
+
+#[expect(clippy::too_many_arguments, reason = "deterministic budget-aware split gate")]
+fn eligible_split_ranges(
+    s: &StructureInfo,
+    is_root: bool,
+    init_allowance: usize,
+    init_root_reserve: usize,
+    large: bool,
+    max_in_flight_edges: usize,
+    placement_bytes: u64,
+    budget_cap_bytes: u64,
+) -> Option<Vec<laylark_gds::ByteRange>> {
+    if s.split_offsets.is_empty() {
+        return None;
+    }
+    let ranges = split_plan_ranges(s);
+    if ranges.len() < 2 {
+        return None;
+    }
+    let max_cap = raw_edge_cap(is_root, init_allowance, init_root_reserve, large)
+        .min(max_in_flight_edges)
+        .min(max_possible_refs(s));
+    if split_worst_bytes(max_cap, ranges.len(), placement_bytes) > budget_cap_bytes {
+        return None;
+    }
+    Some(ranges)
+}
+
+fn build_pre_tables(s: &StructureInfo) -> Build<SegmentTables> {
+    let layers: Vec<Layer> = s.split_layers.iter().map(|&(l, d)| Layer(l, d)).collect();
+    Ok(SegmentTables::new(layers, s.split_names.clone(), s.split_strings.clone())?)
+}
+
+#[expect(clippy::too_many_arguments, reason = "deterministic budget-aware split planner")]
+fn build_split_plans<'a>(
+    structures: &[StructureInfo],
+    order: &[(usize, usize)],
+    is_root: &[bool],
+    init_allowance: usize,
+    init_root_reserve: usize,
+    large: bool,
+    max_in_flight_edges: usize,
+    placement_bytes: u64,
+    budget_cap_bytes: u64,
+) -> Build<Vec<Option<SplitPlan<'a>>>> {
+    let mut plans = Vec::with_capacity(order.len());
+    for (id, &(s_idx, _)) in order.iter().enumerate() {
+        let s = &structures[s_idx];
+        let Some(ranges) = eligible_split_ranges(
+            s,
+            is_root[id],
+            init_allowance,
+            init_root_reserve,
+            large,
+            max_in_flight_edges,
+            placement_bytes,
+            budget_cap_bytes,
+        ) else {
+            plans.push(None);
+            continue;
+        };
+        let pre_tables = build_pre_tables(s)?;
+        let k = ranges.len();
+        plans.push(Some(SplitPlan {
+            pre_tables,
+            ranges,
+            shared_refs_seen: AtomicUsize::new(0),
+            acc: Mutex::new(SliceAccumulator {
+                results: (0..k).map(|_| None).collect(),
+                remaining: k,
+                aborted: false,
+            }),
+        }));
+    }
+    Ok(plans)
+}
+
+#[expect(clippy::too_many_arguments, reason = "internal reusable-scratch slice scanner")]
+fn scan_flat_slice<'a>(
+    gds: &LocalReader<'_>,
+    direct: &DirectSeqReader<'_>,
+    range: laylark_gds::ByteRange,
+    pre_tables: &SegmentTables,
+    name_to_id: &BTreeMap<&[u8], u32>,
+    cap: usize,
+    shared_refs_seen: &AtomicUsize,
+    scan_window: usize,
+    monitor: &Monitor<'_>,
+    live_in_flight: &'a AtomicU64,
+    peak_placement_bytes: &AtomicU64,
+    warm: &'a WarmPageCollector,
+    scratch: &mut ScanScratch,
+) -> Build<FlatSliceResult<'a>> {
+    let placement_bytes = std::mem::size_of::<Placement>() as u64;
+    let mut tracked = TrackedBytesGuard::new(live_in_flight);
+    let mut stats = Stats::default();
+    let mut progress = range.start;
+    let slice_bytes = range.end.saturating_sub(range.start);
+    let input = if slice_bytes > (1 << 20) { Input::Source(direct) } else { Input::Source(gds) };
+    let window = if slice_bytes > (1 << 20) { scan_window } else { DEFAULT_WINDOW_BYTES };
+    let mut reader = RawReader::with_buffer(
+        input,
+        range,
+        LIMITS,
+        std::mem::take(&mut scratch.reader_buf),
+        window,
+    );
+    let raw = &mut scratch.raw;
+    if raw.capacity() < 128 {
+        raw.reserve(128 - raw.capacity());
+    }
+    let last = &mut scratch.last;
+    let mut chunks = Vec::<ChunkDraft>::new();
+    let mut multiplicity = BTreeMap::<u32, (u64, f64, bool)>::new();
+    let mut own_max_text_mag_um = 0.0f32;
+    let mut own_has_default_text = false;
+    let mut own_has_abs_mag_text = false;
+    let cursor = Cell::new(0);
+    let span = Cell::new(0u64);
+    let events = &mut scratch.events;
+    events.clear();
+    let mut captured = CapturedGuard::new(warm);
+    let mut builder = SegmentBuilder::with_tables_and_scratch(
+        |h, page_bytes: &[u8]| {
+            events.push((h, cursor.get(), span.replace(0)));
+            if page_bytes.len() <= laylark_record::PAGE_SIZE {
+                captured.push(h, page_bytes);
+            }
+            Ok(())
+        },
+        pre_tables,
+        std::mem::take(&mut scratch.segment),
+    )?;
+    let mut start = None;
+    let mut counts = [0; 7];
+    let mut strclass = None;
+    let mut edges = Vec::new();
+    let mut edges_active = cap > 0;
+    let mut spilled = cap == 0;
+    let mut ordinal = 0u64;
+    while let Some(record) = reader.next_record()? {
+        let kind = match record.kind() {
+            Some(K::StructureClass) => {
+                strclass = Some(u16::from_be_bytes(record.payload().try_into()?));
+                continue;
+            }
+            Some(K::Boundary) => 0,
+            Some(K::Path) => 1,
+            Some(K::Text) => 2,
+            Some(K::Box) => 3,
+            Some(K::Node) => 4,
+            Some(K::SRef) => 5,
+            Some(K::ARef) => 6,
+            _ => continue,
+        };
+        raw.clear();
+        raw.extend_from_slice(record.bytes());
+        let at = record.offset();
+        if ordinal & 1023 == 1023 {
+            monitor.advance(OpenStage::Scanning, at - progress, 0)?;
+            progress = at;
+        }
+        start.get_or_insert(at);
+        cursor.set(at);
+        counts[kind] += 1;
+        let mut reference = ScanReference::default();
+        let mut text_mag: Option<f64> = None;
+        let mut text_abs_mag = false;
+        let mut text_streamed = false;
+        let mut size = if kind >= 5 { 0 } else { u64::MAX };
+        let end = loop {
+            let r = reader.next_record()?.ok_or("missing ENDEL")?;
+            raw.extend_from_slice(r.bytes());
+            if matches!(kind, 0 | 3) && r.kind() == Some(K::Xy) {
+                let mut lo = [i32::MAX; 2];
+                let mut hi = [i32::MIN; 2];
+                for pair in r.payload().as_chunks::<8>().0 {
+                    for (axis, v) in pair.as_chunks::<4>().0.iter().enumerate() {
+                        let n = i32::from_be_bytes(*v);
+                        lo[axis] = lo[axis].min(n);
+                        hi[axis] = hi[axis].max(n);
+                    }
+                }
+                size = u64::from(lo[0].abs_diff(hi[0]).max(lo[1].abs_diff(hi[1])));
+            }
+            if kind == 2 {
+                match r.kind() {
+                    Some(K::Transform) if r.payload().len() == 2 => {
+                        let flags = u16::from_be_bytes([r.payload()[0], r.payload()[1]]);
+                        if (flags & 0x0004) != 0 {
+                            text_abs_mag = true;
+                        }
+                    }
+                    Some(K::Magnification) if r.payload().len() == 8 => {
+                        let mut bytes = [0u8; 8];
+                        bytes.copy_from_slice(r.payload());
+                        if let Some(m) = real8_f64(bytes)
+                            && m > 0.0
+                        {
+                            text_mag = Some(m);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if kind >= 5 {
+                reference.field(r.kind(), r.payload(), name_to_id, last)?;
+            }
+            if raw.len() >= laylark_record::PAGE_SIZE / 2 {
+                size = u64::MAX;
+                if kind == 2 {
+                    text_streamed = true;
+                }
+                let _indexing = IndexingGuard::new(gds.file, at);
+                let mut stream = builder.begin_gds_element(gds.file)?;
+                stream.push_chunk(raw)?;
+                let mut r = r;
+                while r.kind() != Some(K::EndElement) {
+                    r = reader.next_record()?.ok_or("missing ENDEL")?;
+                    if kind >= 5 {
+                        reference.field(r.kind(), r.payload(), name_to_id, last)?;
+                    }
+                    stream.push_chunk(r.bytes())?;
+                }
+                stream.finish()?;
+                break r.offset() + 4;
+            }
+            if r.kind() == Some(K::EndElement) {
+                builder.push_gds_element(raw)?;
+                break r.offset() + 4;
+            }
+        };
+        if kind == 2 {
+            if text_streamed || text_abs_mag {
+                own_has_abs_mag_text = true;
+            } else if let Some(m) = text_mag {
+                let upper = (m as f32).next_up();
+                if upper.is_finite() {
+                    own_max_text_mag_um = own_max_text_mag_um.max(upper);
+                } else {
+                    own_has_abs_mag_text = true;
+                }
+            } else {
+                own_has_default_text = true;
+            }
+        }
+        span.set(span.get().max(size));
+        cursor.set(end);
+        if kind >= 5 {
+            let edge = reference.into_edge(ordinal)?;
+            let PlacementTransform::Gds { origin, transform, array } = edge.transform else {
+                return Err("invalid GDS reference".into());
+            };
+            let instances =
+                stats.record(transform, array).map_err(|_| "invalid array dimensions")?;
+            let edge_abs_mag = (transform.flags & 0x0004) != 0;
+            let edge_mag = transform.mag.and_then(real8_f64).filter(|&v| v > 0.0).unwrap_or(1.0);
+            let mult = multiplicity.entry(edge.child).or_insert((0, 0.0, false));
+            mult.0 += instances;
+            mult.1 = mult.1.max(edge_mag);
+            mult.2 |= edge_abs_mag;
+            if chunks
+                .last()
+                .is_none_or(|c| c.chunk.count >= 1024 || end - c.chunk.range.start > 256 << 10)
+            {
+                chunks.push(ChunkDraft {
+                    chunk: Chunk { range: at..end, ordinal, ..Default::default() },
+                    groups: BTreeMap::new(),
+                });
+            }
+            let draft = chunks.last_mut().ok_or("missing chunk")?;
+            draft.chunk.range.end = end;
+            draft.chunk.count += 1;
+            if draft.chunk.children.last() != Some(&edge.child) {
+                draft.chunk.children.push(edge.child);
+            }
+            if edges_active {
+                let prev = shared_refs_seen.fetch_add(1, Ordering::Relaxed);
+                if prev < cap {
+                    if edges.len() == edges.capacity() {
+                        // Bounded 1.5x step (<= cap - prev) keeps concurrent per-slice slack
+                        // strictly inside `split_worst_bytes(cap, k, placement_bytes)`.
+                        let remaining = (cap - edges.len()).min(cap - prev);
+                        let step = (edges.capacity() / 2).max(32).min(remaining).max(1);
+                        edges.try_reserve_exact(step)?;
+                        tracked.update(&edges, placement_bytes, peak_placement_bytes);
+                    }
+                    edges.push(edge);
+                } else {
+                    edges_active = false;
+                    spilled = true;
+                    spill_edges_into_chunks(&mut edges, &mut chunks);
+                    tracked.update(&edges, placement_bytes, peak_placement_bytes);
+                    if let Some(last_draft) = chunks.last_mut() {
+                        last_draft.record_ref(edge.child, origin, transform, array);
+                    }
+                }
+            } else if let Some(last_draft) = chunks.last_mut() {
+                last_draft.record_ref(edge.child, origin, transform, array);
+            }
+        }
+        ordinal += 1;
+    }
+    monitor.advance(OpenStage::Scanning, range.end - progress, 0)?;
+    for draft in &mut chunks {
+        draft.chunk.children.sort_unstable();
+        draft.chunk.children.dedup();
+        draft.chunk.children.shrink_to_fit();
+    }
+    edges.shrink_to_fit();
+    tracked.update(&edges, placement_bytes, peak_placement_bytes);
+    let (sealed, seg_scratch) = builder.finish_slice_with_scratch(pre_tables)?;
+    scratch.segment = seg_scratch;
+    scratch.reader_buf = reader.into_buffer();
+    let mut pages = Vec::with_capacity(sealed.directory().len());
+    let mut page_spans = Vec::with_capacity(sealed.directory().len());
+    let mut events_iter = scratch.events.iter().copied();
+    let mut from = start.unwrap_or_default();
+    for page in sealed.directory() {
+        let (_, end, max_span) =
+            events_iter.find(|(h, _, _)| *h == page.hash).ok_or("missing sealed page")?;
+        page_spans.push(max_span);
+        pages.push(from..end);
+        from = end;
+    }
+    Ok(FlatSliceResult {
+        sealed,
+        pages,
+        page_spans,
+        captured,
+        counts,
+        strclass,
+        stats,
+        edges,
+        chunks,
+        multiplicity,
+        spilled,
+        tracked,
+        own_max_text_mag_um,
+        own_has_default_text,
+        own_has_abs_mag_text,
+    })
+}
+
+fn assemble_flat_slices<'a>(
+    pre_tables: SegmentTables,
+    slices: Vec<FlatSliceResult<'a>>,
+    cap: usize,
+    live_in_flight: &'a AtomicU64,
+    peak_placement_bytes: &AtomicU64,
+    warm: &'a WarmPageCollector,
+    monitor: &Monitor<'_>,
+) -> Build<Option<Scanned>> {
+    if slices.iter().any(|s| !s.sealed.tables_unchanged()) {
+        // Dropping `slices` releases all `CapturedGuard` and `TrackedBytesGuard` claims.
+        return Ok(None);
+    }
+    let placement_bytes = std::mem::size_of::<Placement>() as u64;
+    let total_pages: usize = slices.iter().map(|s| s.sealed.directory().len()).sum();
+    let total_refs: u64 = slices.iter().map(|s| s.counts[5] + s.counts[6]).sum();
+    let keep_edges = cap > 0 && total_refs <= cap as u64;
+    debug_assert!(!keep_edges || slices.iter().all(|s| !s.spilled));
+
+    let mut sealed_vec = Vec::with_capacity(slices.len());
+    let mut pages = Vec::with_capacity(total_pages);
+    let mut page_spans = Vec::with_capacity(total_pages);
+    let mut slice_captures = Vec::with_capacity(slices.len());
+    let mut counts = [0u64; 7];
+    let mut strclass = None;
+    let mut stats = Stats::default();
+    let mut chunks = Vec::with_capacity(slices.iter().map(|s| s.chunks.len()).sum());
+    let mut multiplicity = BTreeMap::<u32, (u64, f64, bool)>::new();
+    let mut own_max_text_mag_um = 0.0f32;
+    let mut own_has_default_text = false;
+    let mut own_has_abs_mag_text = false;
+
+    let mut assembled_tracked = TrackedBytesGuard::new(live_in_flight);
+    let non_empty_edge_slices = slices.iter().filter(|s| !s.edges.is_empty()).count();
+    let mut edges = Vec::new();
+    if keep_edges && non_empty_edge_slices >= 2 {
+        edges.try_reserve_exact(usize::try_from(total_refs)?)?;
+        assembled_tracked.update(&edges, placement_bytes, peak_placement_bytes);
+    }
+
+    let mut elem_offset = 0u64;
+    for mut slice in slices {
+        let slice_elems = slice.sealed.element_count();
+        let page_count = slice.sealed.directory().len();
+        sealed_vec.push(slice.sealed);
+        pages.extend(slice.pages);
+        page_spans.extend(slice.page_spans);
+        slice_captures.push((page_count, slice.captured));
+        for (dst, src) in counts.iter_mut().zip(slice.counts) {
+            *dst += src;
+        }
+        if strclass.is_none() {
+            strclass = slice.strclass;
+        }
+        stats.non_d4 += slice.stats.non_d4;
+        stats.max_array = stats.max_array.max(slice.stats.max_array);
+        stats.large_arrays += slice.stats.large_arrays;
+        stats.fractional += slice.stats.fractional;
+        for (child, (times, max_mag, abs_mag)) in slice.multiplicity {
+            let mult = multiplicity.entry(child).or_insert((0, 0.0, false));
+            mult.0 += times;
+            mult.1 = mult.1.max(max_mag);
+            mult.2 |= abs_mag;
+        }
+        for draft in &mut slice.chunks {
+            draft.chunk.ordinal += elem_offset;
+        }
+        if keep_edges {
+            if non_empty_edge_slices == 1 && !slice.edges.is_empty() {
+                for edge in &mut slice.edges {
+                    if let PlacementElements::Reference { element, .. } = &mut edge.elements {
+                        *element += elem_offset;
+                    }
+                }
+                edges = slice.edges;
+                assembled_tracked = slice.tracked;
+            } else {
+                for mut edge in slice.edges {
+                    if let PlacementElements::Reference { element, .. } = &mut edge.elements {
+                        *element += elem_offset;
+                    }
+                    edges.push(edge);
+                }
+                drop(slice.tracked);
+            }
+        } else {
+            if !slice.spilled && !slice.edges.is_empty() {
+                spill_edges_into_chunks(&mut slice.edges, &mut slice.chunks);
+            }
+            drop(slice.edges);
+            drop(slice.tracked);
+        }
+        chunks.extend(slice.chunks);
+        own_max_text_mag_um = own_max_text_mag_um.max(slice.own_max_text_mag_um);
+        own_has_default_text |= slice.own_has_default_text;
+        own_has_abs_mag_text |= slice.own_has_abs_mag_text;
+        elem_offset += slice_elems;
+    }
+
+    let seg = Segment::assemble_slices(pre_tables, sealed_vec)?;
+    for edge in &mut edges {
+        if let PlacementElements::Reference { element, page } = &mut edge.elements {
+            *page = u32::try_from(seg.page_for_element(*element).ok_or("missing reference page")?)?;
+        }
+    }
+    edges.shrink_to_fit();
+    assembled_tracked.update(&edges, placement_bytes, peak_placement_bytes);
+    let tracked_bytes = assembled_tracked.disarm();
+
+    let mut warm_pages = Vec::new();
+    let mut page_base = 0usize;
+    for (slice_page_count, captured_guard) in slice_captures {
+        let (captured_items, captured_claimed) = captured_guard.finish();
+        let mut kept_bytes = 0u64;
+        let mut cap_cursor = 0usize;
+        for local_idx in 0..slice_page_count {
+            let global_idx = page_base + local_idx;
+            let page = &seg.directory()[global_idx];
+            if let Some(rel) = captured_items[cap_cursor..]
+                .iter()
+                .position(|(h, b)| *h == page.hash && b.len() as u64 == u64::from(page.byte_length))
+            {
+                let idx = cap_cursor + rel;
+                cap_cursor = idx + 1;
+                let bytes = std::sync::Arc::clone(&captured_items[idx].1);
+                let mut summary = seg.summarize_verified_page(global_idx, &bytes).ok();
+                let sum_bytes = summary.as_ref().map_or(0, |s| s.allocated_bytes() as u64);
+                if sum_bytes > 0 && !warm.try_claim(sum_bytes) {
+                    summary = None;
+                }
+                kept_bytes = kept_bytes.saturating_add(u64::from(page.byte_length));
+                warm_pages.push(parallel::WarmPage {
+                    seg_hash: seg.hash(),
+                    page_hash: page.hash,
+                    len: u64::from(page.byte_length),
+                    page: std::sync::Arc::new(parallel::CachedPage::new(bytes, summary)),
+                });
+            }
+        }
+        if captured_claimed > kept_bytes {
+            warm.release(captured_claimed - kept_bytes);
+        }
+        page_base += slice_page_count;
+    }
+    monitor.advance(OpenStage::Scanning, 0, 1)?;
+    Ok(Some(Scanned {
+        stats,
+        segment: seg,
+        pages,
+        page_spans,
+        warm_pages,
+        counts,
+        strclass,
+        edges,
+        chunks,
+        multiplicity,
+        own_max_text_mag_um,
+        own_has_default_text,
+        own_has_abs_mag_text,
+        tracked_bytes,
+    }))
 }
 
 #[derive(Default)]
@@ -2272,7 +3288,7 @@ mod tests {
         let _clean = CleanDir(cache_dir.clone());
 
         let budget = Budget::new(
-            laylark_view::budget::Usage { limit: 64 << 20, ..Default::default() },
+            laylark_view::budget::Usage { limit: 128 << 20, ..Default::default() },
             None,
         )
         .unwrap();
@@ -2421,6 +3437,965 @@ mod tests {
             dt1.as_secs_f64() * 1000.0,
             dt8.as_secs_f64() * 1000.0,
             dt1.as_secs_f64() / dt8.as_secs_f64()
+        );
+    }
+
+    #[test]
+    fn async_llcache_reopen_clear_and_initial_page_cache_prewarm_work_deterministically() {
+        use crate::{
+            EngineMode, Fill, GdsCacheConfig, OpenProgress, OpenStage, ResolvedPass, RgbaEngines,
+            RgbaRenderRequest, RgbaStage, StyleSnapshot, gds_cache_clear, gds_cache_stats,
+        };
+        use laylark_view::{query::ObjectFilter, session::Ratio};
+        use std::sync::{Arc, Mutex, atomic::AtomicBool};
+
+        let rect_boundary = |layer: i16, x0: i32, y0: i32, x1: i32, y1: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(0x08, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x0e, &[0]));
+            out.extend(i32_rec(0x10, &[x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        let mut leaf_body = Vec::new();
+        for i in 0..80i32 {
+            leaf_body.extend(rect_boundary(
+                1,
+                (i % 10) * 20,
+                (i / 10) * 20,
+                (i % 10) * 20 + 12,
+                (i / 10) * 20 + 12,
+            ));
+        }
+        let mut top_body = Vec::new();
+        for i in 0..8i32 {
+            top_body.extend(sref_to(b"LEAF", i * 300, 0, None, None, None));
+        }
+        let raw_gds =
+            build_library(&[wrap_cell(b"LEAF", &leaf_body), wrap_cell(b"TOP", &top_body)]);
+        let gds = TempGds::write("async-llcache-warm", &raw_gds);
+        let cache_dir = std::env::temp_dir().join(format!(
+            "laylark-async-cache-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&cache_dir).unwrap();
+
+        let budget = Budget::new(
+            laylark_view::budget::Usage { limit: 128 << 20, ..Default::default() },
+            None,
+        )
+        .unwrap();
+        let stages = Arc::new(Mutex::new(Vec::<OpenProgress>::new()));
+        let stages_cb = Arc::clone(&stages);
+        let opts = GdsOptions {
+            workers: Some(2),
+            page_cache_bytes: Some(32 << 20),
+            cache: Some(GdsCacheConfig { dir: cache_dir.clone(), max_bytes: 32 << 20 }),
+            progress: Some(Arc::new(move |p| stages_cb.lock().unwrap().push(p))),
+            ..Default::default()
+        };
+
+        // 1. Cold open populates initial warm pages (counted in page_cache_usage) and starts
+        //    non-blocking .llcache write.
+        let mut cold = GdsDesign::open_with_options(&budget, gds.0.clone(), opts.clone()).unwrap();
+        let (warm_before, limit_before) = cold.page_cache_usage();
+        assert!(warm_before > 0, "cold open must account retained warm_pages in page_cache_usage");
+        assert!(warm_before <= limit_before);
+        // Shrinking runtime limit trims excess warm_pages cleanly, then restoring retains headroom.
+        let tight = warm_before / 2;
+        cold.set_runtime_limits(tight);
+        assert!(
+            cold.page_cache_usage().0 <= tight,
+            "set_runtime_limits must trim warm_pages to new cap"
+        );
+        cold.set_runtime_limits(32 << 20);
+        drop(cold);
+        let _ = gds_cache_clear(&cache_dir).unwrap();
+
+        let cold = GdsDesign::open_with_options(&budget, gds.0.clone(), opts.clone()).unwrap();
+        assert!(cold.page_cache_usage().0 > 0);
+        // Frame 1 render should hit prewarmed PageCache with zero page rebuilds/misses and
+        // clear the design's unhanded-off warm_pages slot.
+        let engines = RgbaEngines::default();
+        let req = RgbaRenderRequest {
+            root: None,
+            max_depth: None,
+            generation: "warm-f1".into(),
+            token: 1,
+            attempt: 1,
+            dbu_per_px: Ratio { num: 10, den: 1 },
+            anchor_dbu: [1000, 100],
+            anchor_world_px: [0, 0],
+            rect_rel_px: [-128, -64, 128, 64],
+            ks: 1,
+            precision_px: 1,
+            stage: RgbaStage::Center,
+            engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
+            object_filter: ObjectFilter::default(),
+            style: StyleSnapshot {
+                background: [10, 10, 10],
+                passes: vec![ResolvedPass {
+                    layers: vec![laylark_record::Layer(1, 0)],
+                    fill: Some(Fill::new([200, 50, 50], 1.0f64.to_bits(), |s, _| s)),
+                    frame: Some([255, 100, 100]),
+                    width: 1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        };
+        let cancel = AtomicBool::new(false);
+        let summary = cold.render_rgba(&engines, &req, 64 << 20, 2, &cancel, &|_| {}).unwrap();
+        assert!(!summary.cancelled && summary.degraded_layers.is_empty());
+        assert_eq!(cold.page_cache_usage().0, 0, "warm_pages must be handed off on Frame 1");
+        let cache_stats = engines.cache_stats();
+        assert!(cache_stats.entries_bytes > 0, "PageCache must retain prewarmed pages");
+        assert!(cache_stats.hits > 0, "Frame 1 must hit prewarmed PageCache entries");
+        assert_eq!(cache_stats.misses, 0, "Frame 1 must not miss prewarmed pages");
+        assert_eq!(cache_stats.rebuilds, 0, "Frame 1 must not rebuild prewarmed pages");
+
+        // Reusing an existing same-content PageCache on another cold-opened design must drop its
+        // redundant warm_pages immediately instead of holding them until drop.
+        let cold_reuse = GdsDesign::open_with_options(
+            &budget,
+            gds.0.clone(),
+            GdsOptions { workers: Some(2), page_cache_bytes: Some(32 << 20), ..Default::default() },
+        )
+        .unwrap();
+        assert!(cold_reuse.page_cache_usage().0 > 0);
+        let _ = cold_reuse.render_rgba(&engines, &req, 64 << 20, 2, &cancel, &|_| {}).unwrap();
+        assert_eq!(
+            cold_reuse.page_cache_usage().0,
+            0,
+            "reusing existing same-content PageCache must immediately release redundant warm_pages"
+        );
+        drop(cold_reuse);
+
+        // 2. Explicit wait_cache_write + gds_cache_stats confirms atomic .llcache with zero .tmp left.
+        cold.wait_cache_write();
+        let disk_stats = gds_cache_stats(&cache_dir, 32 << 20).unwrap();
+        assert_eq!(disk_stats.entries, 1);
+        assert!(disk_stats.total_bytes > 0);
+        let leftover_tmp = std::fs::read_dir(&cache_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.path().extension().is_some_and(|ext| ext == "tmp"));
+        assert!(!leftover_tmp, "no orphaned .tmp file may remain after background cache write");
+
+        // 3. Second open hits the warm .llcache deterministically (`cache_hit == true`).
+        stages.lock().unwrap().clear();
+        let warm = GdsDesign::open_with_options(&budget, gds.0.clone(), opts.clone()).unwrap();
+        assert!(
+            stages.lock().unwrap().iter().any(|p| p.stage == OpenStage::Ready && p.cache_hit),
+            "second open must hit warm .llcache"
+        );
+        assert_eq!(cold.query_sidecar(), warm.query_sidecar());
+        drop(warm);
+        drop(cold);
+
+        // 4. Clearing cache right after a cold open cancels/drains any in-flight background write
+        //    so no cache file is resurrected after `gds_cache_clear` returns.
+        let cleared = gds_cache_clear(&cache_dir).unwrap();
+        assert_eq!(cleared.entries, 0);
+        let cold2 = GdsDesign::open_with_options(&budget, gds.0.clone(), opts).unwrap();
+        let after_clear = gds_cache_clear(&cache_dir).unwrap();
+        assert_eq!(after_clear.entries, 0);
+        cold2.wait_cache_write();
+        assert_eq!(gds_cache_stats(&cache_dir, 32 << 20).unwrap().entries, 0);
+        drop(cold2);
+
+        let _ = std::fs::remove_dir_all(&cache_dir);
+    }
+
+    #[test]
+    fn concurrent_save_async_and_gds_cache_clear_never_deadlock_or_resurrect() {
+        use crate::{GdsCacheConfig, PreparedGds, gds_cache_clear, gds_cache_stats};
+        use std::sync::{Arc, Barrier};
+
+        // Build a ~2,400-rect GDS so background .llcache serialization + fsync overlaps with clear.
+        let rect_boundary = |layer: i16, x0: i32, y0: i32, x1: i32, y1: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(0x08, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x0e, &[0]));
+            out.extend(i32_rec(0x10, &[x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        let mut cells = Vec::new();
+        let mut top_body = Vec::new();
+        for c in 0..8i32 {
+            let name = format!("C{c:02}");
+            let mut body = Vec::new();
+            for i in 0..300i32 {
+                let x = (i % 20) * 20;
+                let y = (i / 20) * 20;
+                body.extend(rect_boundary((c as i16) + 1, x, y, x + 12, y + 12));
+            }
+            cells.push(wrap_cell(name.as_bytes(), &body));
+            top_body.extend(sref_to(name.as_bytes(), c * 500, 0, None, None, None));
+        }
+        cells.push(wrap_cell(b"TOP", &top_body));
+        let raw_gds = build_library(&cells);
+        let gds = TempGds::write("concurrent-clear", &raw_gds);
+        let cache_dir = std::env::temp_dir().join(format!(
+            "laylark-conc-clear-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&cache_dir).unwrap();
+
+        let opts = GdsOptions {
+            workers: Some(2),
+            cache: Some(GdsCacheConfig { dir: cache_dir.clone(), max_bytes: 32 << 20 }),
+            ..Default::default()
+        };
+
+        // Interleave concurrent cold opens (`save_async`) with `gds_cache_clear` across 10 rounds.
+        // Any AB-BA deadlock between DIRECTORY and PENDING_WRITES would hang immediately.
+        for round in 0..10u64 {
+            let barrier = Arc::new(Barrier::new(2));
+            let b_clear = Arc::clone(&barrier);
+            let dir_clear = cache_dir.clone();
+            let clearer = std::thread::spawn(move || {
+                b_clear.wait();
+                if round % 3 == 1 {
+                    std::thread::sleep(std::time::Duration::from_micros(250));
+                } else if round % 3 == 2 {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                gds_cache_clear(&dir_clear).unwrap()
+            });
+
+            let prepared = PreparedGds::prepare(gds.0.clone(), opts.clone(), 128 << 20).unwrap();
+            barrier.wait();
+            let cleared = clearer.join().unwrap();
+            assert_eq!(cleared.entries, 0, "clear must report 0 entries (round {round})");
+            prepared.wait_cache_write();
+            drop(prepared);
+
+            // Because `gds_cache_clear` ran after `PreparedGds::prepare` captured `clear_epoch`
+            // and started `save_async`, the background write must NEVER resurrect a cache entry.
+            let stats = gds_cache_stats(&cache_dir, 32 << 20).unwrap();
+            assert_eq!(
+                stats.entries, 0,
+                "stale save_async resurrected a .llcache entry after gds_cache_clear (round {round})"
+            );
+            let has_tmp = std::fs::read_dir(&cache_dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .any(|e| e.path().extension().is_some_and(|ext| ext == "tmp"));
+            assert!(!has_tmp, "orphaned .tmp remained after cancelled save_async (round {round})");
+        }
+
+        // A subsequent fresh open after all clears completes cleanly and writes a valid cache.
+        let fresh = PreparedGds::prepare(gds.0.clone(), opts, 128 << 20).unwrap();
+        fresh.wait_cache_write();
+        assert_eq!(gds_cache_stats(&cache_dir, 32 << 20).unwrap().entries, 1);
+        drop(fresh);
+
+        let _ = std::fs::remove_dir_all(&cache_dir);
+    }
+
+    #[test]
+    fn giant_flat_structure_parallel_slices_match_1t_deterministically_with_compat_warnings_and_cancel()
+     {
+        use crate::OpenStage;
+        use laylark_gds::ReadPolicy;
+        use std::sync::{Arc, atomic::AtomicBool};
+
+        let rect_boundary = |layer: i16, dtype: i16, x0: i32, y0: i32, x1: i32, y1: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(0x08, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x0e, &[dtype]));
+            out.extend(i32_rec(0x10, &[x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        let plain_text = |layer: i16, ttype: i16, x: i32, y: i32, text: &[u8]| {
+            let mut out = Vec::new();
+            out.extend(rec(0x0c, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x16, &[ttype]));
+            out.extend(i32_rec(0x10, &[x, y]));
+            out.extend(str_rec(0x19, text));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        // Oversized >10 KiB closed polygon (> PAGE_SIZE / 2) to exercise `IndexingGuard` +
+        // `begin_gds_element` external blob streaming across parallel slices.
+        let oversized_polygon = |layer: i16, base_x: i32| {
+            let mut pts = Vec::with_capacity(1400 * 2);
+            for i in 0..700i32 {
+                pts.push(base_x + i * 2);
+                pts.push(0);
+            }
+            for i in (0..700i32).rev() {
+                pts.push(base_x + i * 2);
+                pts.push(50);
+            }
+            pts.push(base_x);
+            pts.push(0);
+            let mut out = Vec::new();
+            out.extend(rec(0x08, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x0e, &[0]));
+            out.extend(i32_rec(0x10, &pts));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+
+        // Part A: ~180 KiB single-structure flat GDS containing STRCLASS, canonical rects,
+        // non-canonical reordered boundaries, plain TEXT, attributed TEXT with MAG=0 +
+        // non-normalized zero Real8 ANGLE, and an oversized external-blob polygon.
+        let mut body = Vec::new();
+        body.extend(rec(0x34, 1, &0x0001u16.to_be_bytes())); // STRCLASS
+        for i in 0..2400i32 {
+            let l = (i % 4) as i16 + 1;
+            let d = (i % 2) as i16;
+            let x = (i % 60) * 30;
+            let y = (i / 60) * 30;
+            body.extend(rect_boundary(l, d, x, y, x + 20, y + 20));
+            if i == 400 {
+                body.extend(plain_text(6, 0, x, y, b"NET_CLK"));
+                body.extend(plain_text(6, 0, x + 5, y, b"PIN_1"));
+            }
+            if i == 900 {
+                let nonnorm_zero: [u8; 8] = [0x41, 0, 0, 0, 0, 0, 0, 0];
+                body.extend(rec(0x0c, 0, &[]));
+                body.extend(i16_rec(0x0d, &[7]));
+                body.extend(i16_rec(0x16, &[0]));
+                body.extend(rec(0x1a, 1, &0u16.to_be_bytes()));
+                body.extend(rec(0x1b, 5, &[0; 8]));
+                body.extend(rec(0x1c, 5, &nonnorm_zero));
+                body.extend(i32_rec(0x10, &[x, y]));
+                body.extend(str_rec(0x19, b"COMPAT_WARN"));
+                body.extend(rec(0x11, 0, &[]));
+            }
+            if i == 1500 {
+                body.extend(oversized_polygon(8, 2000));
+            }
+            if i == 1900 {
+                // Non-canonical BOUNDARY with PROPATTR/PROPVALUE -> raw row fallback path.
+                body.extend(rec(0x08, 0, &[]));
+                body.extend(i16_rec(0x0d, &[9]));
+                body.extend(i16_rec(0x0e, &[2]));
+                body.extend(i32_rec(0x10, &[x, y, x + 15, y, x + 15, y + 15, x, y + 15, x, y]));
+                body.extend(i16_rec(0x2b, &[7]));
+                body.extend(str_rec(0x2c, b"P1"));
+                body.extend(rec(0x11, 0, &[]));
+            }
+        }
+        let raw_gds = build_library(&[wrap_cell(b"GIANT", &body)]);
+        let gds = TempGds::write("giant-flat-slices", &raw_gds);
+        let budget = Budget::new(
+            laylark_view::budget::Usage { limit: 128 << 20, ..Default::default() },
+            None,
+        )
+        .unwrap();
+
+        // Strict policy must still reject the TEXT MAG=0 inside the giant flat cell.
+        {
+            let opts = GdsOptions {
+                workers: Some(4),
+                read_policy: ReadPolicy::Strict,
+                ..Default::default()
+            };
+            let file = FileSource::open(&gds.0).unwrap();
+            let monitor = Monitor::new(&opts, file.stamp.0);
+            assert!(record_with_split(&budget, file, &monitor, 64 << 10, 16 << 10).is_err());
+        }
+
+        // TapeoutCompat across 1T, 4T, 8T must produce 100% byte-identical PreparedData.
+        let run_split = |workers: usize| {
+            let opts = GdsOptions {
+                workers: Some(workers),
+                read_policy: ReadPolicy::TapeoutCompat,
+                ..Default::default()
+            };
+            let file = FileSource::open(&gds.0).unwrap();
+            let monitor = Monitor::new(&opts, file.stamp.0);
+            let res = record_with_split(&budget, file, &monitor, 64 << 10, 16 << 10).unwrap();
+            let slices = res.0.flat_split_slices;
+            assert!(slices >= 4, "expected >= 4 flat slices at workers={workers}, got {slices}");
+            res
+        };
+        let (p1, dbu1, md5_1, base1) = run_split(1);
+        let (p4, dbu4, md5_4, base4) = run_split(4);
+        let (p8, dbu8, md5_8, base8) = run_split(8);
+
+        assert_eq!(dbu1, dbu4);
+        assert_eq!(dbu1, dbu8);
+        assert_eq!(md5_1, md5_4);
+        assert_eq!(md5_1, md5_8);
+        assert_eq!(base1, base4);
+        assert_eq!(base1, base8);
+        assert_eq!(p1.skeleton, p4.skeleton);
+        assert_eq!(p1.skeleton, p8.skeleton);
+        assert_eq!(p1.bytes, p4.bytes, "sidecar bytes differ between 1T and 4T");
+        assert_eq!(p1.bytes, p8.bytes, "sidecar bytes differ between 1T and 8T");
+        assert_eq!(p1.cells[1].own, p4.cells[1].own);
+        assert_eq!(p1.cells[1].own, p8.cells[1].own);
+        assert_eq!(p1.cells[1].page_spans, p4.cells[1].page_spans);
+        assert_eq!(p1.cells[1].page_spans, p8.cells[1].page_spans);
+        assert_eq!(p1.index.structures[&1].pages, p4.index.structures[&1].pages);
+        assert_eq!(p1.index.structures[&1].pages, p8.index.structures[&1].pages);
+
+        // Every page recorded in the assembled segment (including slice boundary pages and the
+        // external-blob page) must rebuild from disk via `rebuild_page_with_summary` identically.
+        let seg_hash = p4.index.structures[&1].segment;
+        let seg = &p4.segments[&seg_hash];
+        let pages = &p4.index.structures[&1].pages;
+        assert_eq!(pages.len(), seg.directory().len());
+        for (page_idx, range) in pages.iter().enumerate() {
+            let slice = &raw_gds[range.start as usize..range.end as usize];
+            let (rebuilt, summary) =
+                seg.rebuild_page_with_summary(page_idx, slice, p4.file.as_ref()).unwrap();
+            let validated = seg.validate_page(page_idx, &rebuilt).unwrap();
+            assert_eq!(summary.layers(), validated.layers());
+        }
+
+        // Mid-scan cancellation at 4T must abort cleanly with Interrupted and zero deadlock.
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_cb = Arc::clone(&cancel);
+        let cancel_opts = GdsOptions {
+            workers: Some(4),
+            read_policy: ReadPolicy::TapeoutCompat,
+            cancel: Some(cancel),
+            progress: Some(Arc::new(move |p| {
+                if p.stage == OpenStage::Scanning {
+                    cancel_cb.store(true, Ordering::Relaxed);
+                }
+            })),
+            ..Default::default()
+        };
+        let file_cancel = FileSource::open(&gds.0).unwrap();
+        let monitor_cancel = Monitor::new(&cancel_opts, file_cancel.stamp.0);
+        let cancel_err =
+            record_with_split(&budget, file_cancel, &monitor_cancel, 64 << 10, 16 << 10)
+                .err()
+                .expect("cancelled split scan must fail");
+        assert!(is_interrupted(cancel_err.as_ref()), "expected Interrupted, got {cancel_err}");
+
+        // Part B: Real >16 MiB default-threshold single-structure flat GDS open at 1T vs 4T.
+        // 270,000 canonical 64-byte rectangles = ~17.28 MiB -> splits into >= 4 slices under
+        // DEFAULT_SPLIT_THRESHOLD_BYTES (16 MiB) / DEFAULT_SPLIT_STRIDE_BYTES (4 MiB).
+        let mut big_body = Vec::with_capacity(270_000 * 64);
+        for i in 0..270_000i32 {
+            let x = (i % 1000) * 20;
+            let y = (i / 1000) * 20;
+            big_body.extend(rect_boundary((i % 3) as i16 + 1, 0, x, y, x + 12, y + 12));
+        }
+        let big_gds_bytes = build_library(&[wrap_cell(b"MEGAFLAT", &big_body)]);
+        drop(big_body);
+        assert!(big_gds_bytes.len() > DEFAULT_SPLIT_THRESHOLD_BYTES as usize);
+        let big_gds = TempGds::write("mega-flat-17m", &big_gds_bytes);
+        drop(big_gds_bytes);
+
+        let d1 = GdsDesign::open_with_options(
+            &budget,
+            big_gds.0.clone(),
+            GdsOptions { workers: Some(1), ..Default::default() },
+        )
+        .unwrap();
+        let slices_1t = d1.data.flat_split_slices;
+        assert!(slices_1t >= 4, "17 MiB flat GDS at 1T must split into >= 4 slices");
+
+        let d4 = GdsDesign::open_with_options(
+            &budget,
+            big_gds.0.clone(),
+            GdsOptions { workers: Some(4), ..Default::default() },
+        )
+        .unwrap();
+        let slices_4t = d4.data.flat_split_slices;
+        assert_eq!(slices_4t, slices_1t);
+        assert_eq!(d1.query_sidecar(), d4.query_sidecar(), "17 MiB flat GDS 1T != 4T sidecar");
+
+        // Rendered RGBA pixels must also match 100% identically between 1T and 4T opens.
+        let render_pixels = |design: &GdsDesign<'_>| {
+            use crate::{
+                EngineMode, Fill, ResolvedPass, RgbaEngines, RgbaRenderRequest, RgbaStage,
+                StyleSnapshot,
+            };
+            use laylark_view::{query::ObjectFilter, session::Ratio};
+            let engines = RgbaEngines::default();
+            let req = RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: "mega-flat".into(),
+                token: 1,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 20, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px: [0, 0, 256, 128],
+                ks: 1,
+                precision_px: 0,
+                stage: RgbaStage::Center,
+                engine_mode: EngineMode::Cached,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: StyleSnapshot {
+                    background: [10, 10, 10],
+                    passes: vec![
+                        ResolvedPass {
+                            layers: vec![Layer(1, 0)],
+                            fill: Some(Fill::new([220, 60, 40], 1.0f64.to_bits(), |s, _| s)),
+                            frame: Some([255, 120, 80]),
+                            width: 1,
+                            ..Default::default()
+                        },
+                        ResolvedPass {
+                            layers: vec![Layer(2, 0), Layer(3, 0)],
+                            fill: Some(Fill::new([40, 180, 220], 1.0f64.to_bits(), |s, _| s)),
+                            frame: Some([90, 220, 255]),
+                            width: 1,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            };
+            let buf = Mutex::new(vec![[0u8; 4]; 256 * 128]);
+            let cancel = AtomicBool::new(false);
+            let sum = design
+                .render_rgba(&engines, &req, 64 << 20, 4, &cancel, &|p| {
+                    if p.complete && !p.rgba.is_empty() {
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = buf.lock().unwrap();
+                        for row in 0..bh {
+                            let off = (b as usize + row) * 256 + a as usize;
+                            dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                        }
+                    }
+                })
+                .unwrap();
+            assert!(!sum.cancelled && sum.degraded_layers.is_empty());
+            buf.into_inner().unwrap()
+        };
+        assert!(
+            render_pixels(&d1) == render_pixels(&d4),
+            "17 MiB flat GDS rendered RGBA pixels differ between 1T and 4T"
+        );
+    }
+
+    #[test]
+    fn warm_pages_cap_gates_large_files_and_caps_small_medium_files() {
+        const MIB: u64 = 1 << 20;
+        // Tight budgets or disabled page cache disable warm pre-retention.
+        assert_eq!(warm_pages_cap(1 * MIB, 15 * MIB, 8 * MIB), 0);
+        assert_eq!(warm_pages_cap(1 * MIB, 512 * MIB, 0), 0);
+
+        // Small and medium chips (<= 256 MiB and <= page_limit / 2) are capped at 128 MiB.
+        assert_eq!(warm_pages_cap(4 * MIB, 2048 * MIB, 512 * MIB), 128 * MIB);
+        assert_eq!(warm_pages_cap(170 * MIB, 2048 * MIB, 512 * MIB), 128 * MIB);
+        assert_eq!(warm_pages_cap(256 * MIB, 2048 * MIB, 512 * MIB), 128 * MIB);
+
+        // Respects smaller `budget_limit / 4` and `page_limit / 2` thresholds.
+        assert_eq!(warm_pages_cap(64 * MIB, 256 * MIB, 128 * MIB), 64 * MIB);
+        assert_eq!(warm_pages_cap(64 * MIB + 1, 256 * MIB, 128 * MIB), 0);
+        assert_eq!(warm_pages_cap(16 * MIB, 128 * MIB, 32 * MIB), 32 * MIB);
+        assert_eq!(warm_pages_cap(16 * MIB + 1, 128 * MIB, 32 * MIB), 0);
+
+        // Large chips (> 256 MiB) always disable cold-open warm_pages regardless of budget.
+        assert_eq!(warm_pages_cap(256 * MIB + 1, 8192 * MIB, 2048 * MIB), 0);
+        assert_eq!(warm_pages_cap(512 * MIB, 8192 * MIB, 2048 * MIB), 0);
+        assert_eq!(warm_pages_cap(2048 * MIB, 16384 * MIB, 4096 * MIB), 0);
+    }
+
+    #[test]
+    fn giant_mixed_sref_aref_parallel_slices_match_1t_and_nonsplit_under_and_over_cap() {
+        use crate::{
+            EngineMode, Fill, ResolvedPass, RgbaEngines, RgbaRenderRequest, RgbaStage,
+            StyleSnapshot,
+        };
+        use laylark_view::{query::ObjectFilter, session::Ratio};
+        use std::sync::atomic::AtomicBool;
+
+        let rect_boundary = |layer: i16, dtype: i16, x0: i32, y0: i32, x1: i32, y1: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(0x08, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x0e, &[dtype]));
+            out.extend(i32_rec(0x10, &[x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        let sref_el = |name: &[u8], x: i32, y: i32, flags: u16, angle: Option<[u8; 8]>| {
+            let mut out = Vec::new();
+            out.extend(rec(0x0a, 0, &[]));
+            out.extend(str_rec(0x12, name));
+            if flags != 0 || angle.is_some() {
+                out.extend(rec(0x1a, 1, &flags.to_be_bytes()));
+            }
+            if let Some(a) = angle {
+                out.extend(rec(0x1c, 5, &a));
+            }
+            out.extend(i32_rec(0x10, &[x, y]));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        let aref_el = |name: &[u8],
+                       cols: i16,
+                       rows: i16,
+                       ox: i32,
+                       oy: i32,
+                       cx: i32,
+                       cy: i32,
+                       rx: i32,
+                       ry: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(0x0b, 0, &[]));
+            out.extend(str_rec(0x12, name));
+            out.extend(i16_rec(0x13, &[cols, rows]));
+            out.extend(i32_rec(0x10, &[ox, oy, cx, cy, rx, ry]));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+        let plain_text = |layer: i16, ttype: i16, x: i32, y: i32, text: &[u8]| {
+            let mut out = Vec::new();
+            out.extend(rec(0x0c, 0, &[]));
+            out.extend(i16_rec(0x0d, &[layer]));
+            out.extend(i16_rec(0x16, &[ttype]));
+            out.extend(i32_rec(0x10, &[x, y]));
+            out.extend(str_rec(0x19, text));
+            out.extend(rec(0x11, 0, &[]));
+            out
+        };
+
+        // Part A: Mixed flat geometry + cross-slice SREF/AREF + external blob (under cap -> edges kept).
+        let leaf_a = wrap_cell(b"LEAF_A", &rect_boundary(3, 0, 0, 0, 40, 30));
+        let leaf_b = wrap_cell(b"B1O", &rect_boundary(4, 0, 0, 0, 25, 25)); // odd-length name
+        let mut mixed_body = Vec::new();
+        let rot90 = [0x42, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        for i in 0..1600i32 {
+            let gx = (i % 40) * 60;
+            let gy = (i / 40) * 60;
+            mixed_body.extend(rect_boundary(1 + (i % 2) as i16, 0, gx, gy, gx + 20, gy + 20));
+            if i % 25 == 5 {
+                let flags = if i % 50 == 5 { 0x8000 } else { 0 };
+                let ang = if i % 75 == 5 { Some(rot90) } else { None };
+                mixed_body.extend(sref_el(b"LEAF_A", gx + 5, gy + 10, flags, ang));
+            }
+            if i % 40 == 12 {
+                mixed_body.extend(sref_el(b"B1O", gx + 15, gy + 15, 0, None));
+            }
+            if i % 160 == 20 {
+                mixed_body.extend(aref_el(
+                    b"LEAF_A",
+                    3,
+                    2,
+                    gx,
+                    gy + 25,
+                    gx + 150,
+                    gy + 25,
+                    gx,
+                    gy + 105,
+                ));
+            }
+            if i == 500 {
+                mixed_body.extend(plain_text(5, 0, gx, gy, b"MIX_PIN"));
+                // Raw-only SREF with PROPATTR/PROPVALUE must keep tables unchanged.
+                mixed_body.extend(rec(0x0a, 0, &[]));
+                mixed_body.extend(str_rec(0x12, b"B1O"));
+                mixed_body.extend(i32_rec(0x10, &[gx + 2, gy + 2]));
+                mixed_body.extend(i16_rec(0x2b, &[1]));
+                mixed_body.extend(str_rec(0x2c, b"RAW_REF"));
+                mixed_body.extend(rec(0x11, 0, &[]));
+            }
+            if i == 1000 {
+                // >16 KiB external-blob boundary inside mixed structure.
+                let mut pts = Vec::with_capacity(2201 * 2);
+                for k in 0..2200i32 {
+                    pts.push(k);
+                    pts.push((k % 7) * 2);
+                }
+                pts.push(0);
+                pts.push(0);
+                mixed_body.extend(rec(0x08, 0, &[]));
+                mixed_body.extend(i16_rec(0x0d, &[1]));
+                mixed_body.extend(i16_rec(0x0e, &[0]));
+                mixed_body.extend(i32_rec(0x10, &pts));
+                mixed_body.extend(rec(0x11, 0, &[]));
+            }
+        }
+        let mixed_raw =
+            build_library(&[leaf_a.clone(), leaf_b.clone(), wrap_cell(b"MIXED", &mixed_body)]);
+        let mixed_gds = TempGds::write("giant-mixed-under-cap", &mixed_raw);
+        let budget = Budget::new(
+            laylark_view::budget::Usage { limit: 128 << 20, ..Default::default() },
+            None,
+        )
+        .unwrap();
+
+        let run_mixed = |workers: usize, threshold: u64, stride: u64| {
+            let opts = GdsOptions { workers: Some(workers), ..Default::default() };
+            let file = FileSource::open(&mixed_gds.0).unwrap();
+            let monitor = Monitor::new(&opts, file.stamp.0);
+            record_with_split(&budget, file, &monitor, threshold, stride).unwrap()
+        };
+        let (p_ns, dbu_ns, md5_ns, base_ns) = run_mixed(1, 0, 0);
+        assert_eq!(p_ns.flat_split_slices, 0);
+        let (p1, dbu1, md5_1, base1) = run_mixed(1, 32 << 10, 16 << 10);
+        let (p4, dbu4, md5_4, base4) = run_mixed(4, 32 << 10, 16 << 10);
+        let (p8, dbu8, md5_8, base8) = run_mixed(8, 32 << 10, 16 << 10);
+
+        assert!(p1.flat_split_slices >= 5, "mixed cell must split into >= 5 slices");
+        assert_eq!(p4.flat_split_slices, p1.flat_split_slices);
+        assert_eq!(p8.flat_split_slices, p1.flat_split_slices);
+
+        assert_eq!((&dbu1, md5_1, base1), (&dbu_ns, md5_ns, base_ns));
+        assert_eq!((&dbu4, md5_4, base4), (&dbu1, md5_1, base1));
+        assert_eq!((&dbu8, md5_8, base8), (&dbu1, md5_1, base1));
+        assert_eq!(p1.bytes, p4.bytes, "mixed under-cap sidecar differs 1T vs 4T");
+        assert_eq!(p1.bytes, p8.bytes, "mixed under-cap sidecar differs 1T vs 8T");
+        assert_eq!(p1.skeleton, p4.skeleton);
+        assert_eq!(p1.skeleton, p8.skeleton);
+
+        // Verify semantic equivalence against single-pass non-split scan.
+        let mixed_id = p4.graph.roots()[0];
+        assert_eq!(p4.cells[mixed_id as usize].own, p_ns.cells[mixed_id as usize].own);
+        assert_eq!(p4.cells[mixed_id as usize].extent, p_ns.cells[mixed_id as usize].extent);
+        assert_eq!(p4.cells[mixed_id as usize].layers, p_ns.cells[mixed_id as usize].layers);
+        assert_eq!(
+            p4.graph.node(mixed_id).unwrap().counts,
+            p_ns.graph.node(mixed_id).unwrap().counts
+        );
+        assert_eq!(p4.cells[mixed_id as usize].chunks.len(), 0);
+        assert_eq!(p_ns.cells[mixed_id as usize].chunks.len(), 0);
+        let edges_4 = p4.graph.placements(mixed_id).unwrap();
+        let edges_ns = p_ns.graph.placements(mixed_id).unwrap();
+        assert_eq!(edges_4.len(), edges_ns.len());
+        assert!(!edges_4.is_empty());
+        for (e4, ens) in edges_4.iter().zip(edges_ns.iter()) {
+            assert_eq!(e4.child, ens.child);
+            assert_eq!(e4.transform, ens.transform);
+            assert_eq!(e4.extent, ens.extent);
+            let PlacementElements::Reference { element: el4, page: pg4 } = e4.elements else {
+                panic!("expected reference placement");
+            };
+            let PlacementElements::Reference { element: el_ns, .. } = ens.elements else {
+                panic!("expected reference placement");
+            };
+            assert_eq!(el4, el_ns, "rebased reference element ordinal must match non-split");
+            let seg = &p4.segments[&p4.index.structures[&mixed_id].segment];
+            assert_eq!(seg.page_for_element(el4), Some(pg4 as usize));
+        }
+
+        // Every page in the assembled segment rebuilds & validates cleanly.
+        let seg = &p4.segments[&p4.index.structures[&mixed_id].segment];
+        let pages = &p4.index.structures[&mixed_id].pages;
+        assert_eq!(pages.len(), seg.directory().len());
+        for (page_idx, range) in pages.iter().enumerate() {
+            let slice = &mixed_raw[range.start as usize..range.end as usize];
+            let (rebuilt, summary) =
+                seg.rebuild_page_with_summary(page_idx, slice, p4.file.as_ref()).unwrap();
+            let validated = seg.validate_page(page_idx, &rebuilt).unwrap();
+            assert_eq!(summary.layers(), validated.layers());
+        }
+
+        // Render RGBA parity between split (4T) and non-split (1T) across Cached and Direct.
+        let render_prepared = |path: PathBuf,
+                               data: PreparedData,
+                               dbu: Num,
+                               _md5: Md5Digest,
+                               base: Hash,
+                               mode: EngineMode| {
+            let prepared = PreparedGds {
+                options: GdsOptions::default(),
+                path,
+                assets: None,
+                observed: data.file.stamp,
+                base,
+                content: base,
+                dbu_um: crate::planner::num_to_f64(&dbu).unwrap_or(0.0),
+                data,
+                manifest: String::new(),
+                evidence: String::new(),
+                report: String::new(),
+                pending_cache: cache::PendingWriteDrop::default(),
+            };
+            let design = GdsDesign::from_prepared(&budget, prepared).unwrap();
+            let engines = RgbaEngines::default();
+            let req = RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: "mixed-split".into(),
+                token: 1,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 10, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px: [0, 0, 256, 256],
+                ks: 1,
+                precision_px: 0,
+                stage: RgbaStage::Center,
+                engine_mode: mode,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: StyleSnapshot {
+                    background: [10, 12, 14],
+                    passes: vec![
+                        ResolvedPass {
+                            layers: vec![Layer(1, 0), Layer(2, 0)],
+                            fill: Some(Fill::new([220, 60, 40], 1.0f64.to_bits(), |s, _| s)),
+                            frame: Some([255, 120, 80]),
+                            width: 1,
+                            ..Default::default()
+                        },
+                        ResolvedPass {
+                            layers: vec![Layer(3, 0), Layer(4, 0)],
+                            fill: Some(Fill::new([40, 180, 220], 1.0f64.to_bits(), |s, _| s)),
+                            frame: Some([90, 220, 255]),
+                            width: 1,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            };
+            let buf = Mutex::new(vec![[0u8; 4]; 256 * 256]);
+            let cancel = AtomicBool::new(false);
+            let sum = design
+                .render_rgba(&engines, &req, 32 << 20, 4, &cancel, &|p| {
+                    if p.complete && !p.rgba.is_empty() {
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = buf.lock().unwrap();
+                        for row in 0..bh {
+                            let off = (b as usize + row) * 256 + a as usize;
+                            dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                        }
+                    }
+                })
+                .unwrap();
+            assert!(!sum.cancelled && sum.degraded_layers.is_empty());
+            buf.into_inner().unwrap()
+        };
+        let (p_ns_d, dbu_ns_d, md5_ns_d, base_ns_d) = run_mixed(1, 0, 0);
+        let (p4_d, dbu4_d, md5_4_d, base4_d) = run_mixed(4, 32 << 10, 16 << 10);
+        let px_ns_cached =
+            render_prepared(mixed_gds.0.clone(), p_ns, dbu_ns, md5_ns, base_ns, EngineMode::Cached);
+        let px_4t_cached =
+            render_prepared(mixed_gds.0.clone(), p4, dbu4, md5_4, base4, EngineMode::Cached);
+        assert!(
+            px_ns_cached == px_4t_cached,
+            "mixed under-cap Cached RGBA differs split vs non-split"
+        );
+        let px_ns_direct = render_prepared(
+            mixed_gds.0.clone(),
+            p_ns_d,
+            dbu_ns_d,
+            md5_ns_d,
+            base_ns_d,
+            EngineMode::Direct,
+        );
+        let px_4t_direct = render_prepared(
+            mixed_gds.0.clone(),
+            p4_d,
+            dbu4_d,
+            md5_4_d,
+            base4_d,
+            EngineMode::Direct,
+        );
+        assert!(
+            px_ns_direct == px_4t_direct,
+            "mixed under-cap Direct RGBA differs split vs non-split"
+        );
+
+        // Part B: Over-cap (> 50_000 refs across >= 5 slices) forces cross-slice edge spill to
+        // ChunkDrafts deterministically across 1T, 4T, 8T and matches non-split RGBA pixel-for-pixel.
+        let mut spill_body = Vec::with_capacity(52_000 * 32);
+        for i in 0..52_000i32 {
+            let x = (i % 250) * 50;
+            let y = (i / 250) * 50;
+            if i % 200 == 0 {
+                spill_body.extend(rect_boundary(1, 0, x, y, x + 20, y + 20));
+            }
+            if i % 500 == 1 {
+                spill_body.extend(aref_el(b"B1O", 2, 2, x, y, x + 60, y, x, y + 60));
+            } else {
+                let target = if i % 3 == 0 { &b"B1O"[..] } else { &b"LEAF_A"[..] };
+                spill_body.extend(sref_el(target, x, y, 0, None));
+            }
+        }
+        let spill_raw = build_library(&[leaf_a, leaf_b, wrap_cell(b"SPILL", &spill_body)]);
+        drop(spill_body);
+        let spill_gds = TempGds::write("giant-mixed-over-cap", &spill_raw);
+        drop(spill_raw);
+
+        let run_spill = |workers: usize, threshold: u64, stride: u64| {
+            let opts = GdsOptions { workers: Some(workers), ..Default::default() };
+            let file = FileSource::open(&spill_gds.0).unwrap();
+            let monitor = Monitor::new(&opts, file.stamp.0);
+            record_with_split(&budget, file, &monitor, threshold, stride).unwrap()
+        };
+        let (sp_ns, sdbu_ns, smd5_ns, sbase_ns) = run_spill(1, 0, 0);
+        let (sp1, _, _, _) = run_spill(1, 256 << 10, 256 << 10);
+        let (sp4, sdbu4, smd5_4, sbase4) = run_spill(4, 256 << 10, 256 << 10);
+        let (sp8, _, _, _) = run_spill(8, 256 << 10, 256 << 10);
+
+        assert!(
+            sp1.flat_split_slices >= 5,
+            "over-cap spill cell must split into >= 5 slices, got {}",
+            sp1.flat_split_slices
+        );
+        assert_eq!(sp4.flat_split_slices, sp1.flat_split_slices);
+        assert_eq!(sp8.flat_split_slices, sp1.flat_split_slices);
+        assert_eq!(sp1.bytes, sp4.bytes, "over-cap spilled sidecar differs 1T vs 4T");
+        assert_eq!(sp1.bytes, sp8.bytes, "over-cap spilled sidecar differs 1T vs 8T");
+        let spill_id = sp4.graph.roots()[0];
+        assert!(
+            sp4.graph.placements(spill_id).unwrap().is_empty(),
+            "over-cap cell must spill all edges"
+        );
+        assert!(!sp4.cells[spill_id as usize].chunks.is_empty(), "over-cap cell must emit chunks");
+        let chunk_sig = |chunks: &[Chunk]| {
+            chunks
+                .iter()
+                .map(|c| {
+                    (c.max_span, c.range.clone(), c.ordinal, c.extent, c.children.clone(), c.count)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            chunk_sig(&sp4.cells[spill_id as usize].chunks),
+            chunk_sig(&sp1.cells[spill_id as usize].chunks)
+        );
+        assert_eq!(
+            chunk_sig(&sp4.cells[spill_id as usize].chunks),
+            chunk_sig(&sp8.cells[spill_id as usize].chunks)
+        );
+        assert_eq!(
+            sp4.graph.node(spill_id).unwrap().counts,
+            sp_ns.graph.node(spill_id).unwrap().counts
+        );
+        assert_eq!(sp4.cells[spill_id as usize].extent, sp_ns.cells[spill_id as usize].extent);
+
+        // Rendered RGBA must match pixel-for-pixel between spilled split (4T) and non-split (1T).
+        let px_spill_ns = render_prepared(
+            spill_gds.0.clone(),
+            sp_ns,
+            sdbu_ns,
+            smd5_ns,
+            sbase_ns,
+            EngineMode::Cached,
+        );
+        let px_spill_4t =
+            render_prepared(spill_gds.0.clone(), sp4, sdbu4, smd5_4, sbase4, EngineMode::Cached);
+        assert!(
+            px_spill_ns == px_spill_4t,
+            "over-cap spilled Cached RGBA differs between split 4T and non-split 1T"
         );
     }
 }

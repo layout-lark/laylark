@@ -33,7 +33,7 @@ pub use gds_design::parallel::{
 };
 pub use gds_design::{
     CacheStats, GdsCacheConfig, GdsDesign, GdsOptions, OpenProgress, OpenStage, PreparedGds,
-    gds_cache_clear, gds_cache_stats,
+    gds_cache_clear, gds_cache_stats, wait_pending_gds_cache_writes,
 };
 pub use laylark_eval::{SpillConfig, SpillDiskLimit};
 pub use laylark_record::sidecar::Json as ArgumentJson;

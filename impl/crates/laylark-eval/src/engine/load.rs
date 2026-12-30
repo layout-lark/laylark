@@ -129,7 +129,8 @@ impl<'a> Value<'a> {
         })
     }
     pub fn signature(self) -> Option<Signature<'a>> {
-        let Data::Function { name, closure: f, .. } = self.function() else { return None };
+        let Data::Function(func) = self.function() else { return None };
+        let f = &func.closure;
         let span = match f.body {
             Body::Def(id) => f.program.ast.statement(id).head.span,
             Body::Lambda(id) => f.program.ast.expression(id).head.span,
@@ -139,9 +140,9 @@ impl<'a> Value<'a> {
             Role::Entry(_) => FunctionKind::Entry,
             Role::Plain => FunctionKind::Function,
         };
-        let bound = usize::from(matches!(self.data(), Data::Bound { .. }));
+        let bound = usize::from(matches!(self.data(), Data::Bound(_)));
         Some(Signature {
-            name,
+            name: &func.name,
             kind,
             path: f.program.cst.source().path(),
             span,

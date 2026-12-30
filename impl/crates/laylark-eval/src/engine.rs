@@ -10,6 +10,8 @@ pub(crate) mod domain;
 mod sites;
 use domain::{Domain, Role};
 mod expressions;
+mod fast_geom;
+pub(crate) mod gc;
 mod geometry;
 mod layers;
 pub(crate) mod load;
@@ -63,12 +65,13 @@ impl Program {
 // A function captures the lexical frame index, not the current contents.
 // Frame edges are arena indices even when a closure captures its own slot.
 pub(crate) struct Env {
-    scope: ScopeId,
-    module_env: usize,
-    class: Option<Id>,
-    parent: Option<usize>,
-    slots: Vec<Option<Id>>,
-    types: Vec<Option<Ty>>,
+    pub(super) scope: ScopeId,
+    pub(super) module_env: usize,
+    pub(super) class: Option<Id>,
+    pub(super) parent: Option<usize>,
+    pub(super) slots: Vec<Option<Id>>,
+    pub(super) types: Vec<Option<Ty>>,
+    pub(super) live: bool,
 }
 impl Env {
     fn type_at(&self, slot: usize) -> Option<&Ty> {
@@ -108,8 +111,26 @@ enum Flow {
     Return(Id, Span),
 }
 
+fn type_name(kind: &str) -> &str {
+    match kind {
+        "string" => "str",
+        "NoneType" => "None",
+        other => other,
+    }
+}
 fn invalid() -> EvalError {
     error(codes::E2_2, "invalid operand types")
+}
+fn invalid_msg(msg: impl Into<String>) -> EvalError {
+    error(codes::E2_2, msg)
+}
+fn with_e2_2_context(mut err: EvalError, label: impl FnOnce() -> String) -> EvalError {
+    if let EvalError::Diagnostic(d) = &mut err
+        && d.code == laylark_diag::Code::Error(codes::E2_2)
+    {
+        d.message = format!("{}: {}", label(), d.message);
+    }
+    err
 }
 fn value_error() -> EvalError {
     error(codes::E2_10, "invalid argument value")
@@ -213,6 +234,7 @@ pub(super) fn execute(
         scope_slots,
         lit_slots,
     });
+    run.programs.push(program.clone());
     let env = run.envs.len();
     let slot_bytes = (slot_count as u64).checked_mul(16).ok_or_else(|| limit("memory"))?;
     run.budget.reserve(slot_bytes)?;
@@ -227,6 +249,7 @@ pub(super) fn execute(
         parent: None,
         slots,
         types: Vec::new(),
+        live: true,
     });
     let previous = run.loading.replace(env);
     let mut vm = Engine::new(run, &program, env);
@@ -256,8 +279,15 @@ pub(super) fn execute(
     Ok(Loaded { env, program: program.clone(), globals, exports })
 }
 
+impl Drop for Engine<'_, '_> {
+    fn drop(&mut self) {
+        self.run.active_envs.pop();
+    }
+}
+
 impl<'a, 'host> Engine<'a, 'host> {
     fn new(run: &'a mut Run<'host>, program: &'a Arc<Program>, env: usize) -> Self {
+        run.active_envs.push(env);
         let in_data_root = !program.source.root.0.is_empty()
             && run
                 .config
@@ -277,29 +307,61 @@ impl<'a, 'host> Engine<'a, 'host> {
             in_data_root,
         }
     }
+    pub(super) fn with_roots<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        let mark = self.run.gc_roots_temp.len();
+        let res = f(self);
+        self.run.gc_roots_temp.truncate(mark);
+        res
+    }
+    pub(super) fn with_pin_fence<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        let fence = self.run.next_born;
+        self.run.pin_fence_born.push(fence);
+        let res = f(self);
+        self.run.pin_fence_born.pop();
+        res
+    }
+    #[inline]
+    pub(super) fn root_temp(&mut self, id: Id) {
+        self.run.gc_roots_temp.push(id);
+    }
+    #[inline]
+    pub(super) fn maybe_gc(&mut self) {
+        if self.run.gc_alloc_bytes >= self.run.gc_threshold_bytes {
+            gc::collect(self.run, self.env);
+        }
+    }
     fn child(&mut self, scope: ScopeId, parent: usize) -> Result<usize> {
         self.child_in(self.program, scope, parent)
     }
     fn child_in(&mut self, program: &Program, scope: ScopeId, parent: usize) -> Result<usize> {
         let slot_count = program.resolution.scopes[scope.index()].bindings.len();
         let slot_bytes = (slot_count as u64).checked_mul(16).ok_or_else(|| limit("memory"))?;
-        self.run
-            .budget
-            .reserve(128u64.checked_add(slot_bytes).ok_or_else(|| limit("memory"))?)?;
+        let charge = 80u64.checked_add(slot_bytes).ok_or_else(|| limit("memory"))?;
+        self.run.budget.reserve(charge)?;
+        self.run.gc_alloc_bytes = self.run.gc_alloc_bytes.saturating_add(charge);
         let mut slots = Vec::new();
         slots.try_reserve_exact(slot_count).map_err(|_| limit("memory"))?;
         slots.resize(slot_count, None);
-        self.run.envs.try_reserve(1).map_err(|_| limit("memory"))?;
-        let id = self.run.envs.len();
         let module_env = self.run.envs[parent].module_env;
-        self.run.envs.push(Env {
+        let fresh = Env {
             scope,
             module_env,
             parent: Some(parent),
             class: None,
             slots,
             types: Vec::new(),
-        });
+            live: true,
+        };
+        if let Some(id) = self.run.env_free.pop() {
+            self.run.envs[id] = fresh;
+            return Ok(id);
+        }
+        self.run.envs.try_reserve(1).map_err(|_| limit("memory"))?;
+        let id = self.run.envs.len();
+        self.run.envs.push(fresh);
         Ok(id)
     }
     fn slot_by_name(&self, scope: ScopeId, name: &str) -> Result<usize> {
@@ -319,14 +381,13 @@ impl<'a, 'host> Engine<'a, 'host> {
             _ => self.slot_by_name(self.run.envs[self.env].scope, name),
         }
     }
-    fn lookup_captured(&self, cap: laylark_syntax::CaptureId, name: &str) -> Result<Id> {
+    pub(super) fn lookup_captured(&self, cap: laylark_syntax::CaptureId, name: &str) -> Result<Id> {
         let cur_scope = self.run.envs[self.env].scope;
         let owner = self.resolution.scopes[cur_scope.index()].captures[cap.index()].owner;
         let mut env = &self.run.envs[self.env];
         while env.scope != owner.scope {
-            env = &self.run.envs[env
-                .parent
-                .ok_or(EvalError::Internal("missing lexical parent"))?];
+            env =
+                &self.run.envs[env.parent.ok_or(EvalError::Internal("missing lexical parent"))?];
         }
         env.slots[owner.slot.index()]
             .ok_or_else(|| error(codes::E3_2, format!("{name} used before assignment")))
@@ -365,21 +426,79 @@ impl<'a, 'host> Engine<'a, 'host> {
         self.alloc(Data::Int(Num::from(n)))
     }
     fn data(&self, id: Id) -> &Data {
-        &self.run.objects[id].data
+        let data = &self.run.objects[id].data;
+        debug_assert!(!matches!(data, Data::Free { .. }), "dangling object id {id}");
+        data
+    }
+
+    fn charge_object(&mut self, id: Id, bytes: u64) -> Result<()> {
+        if bytes == 0 {
+            return Ok(());
+        }
+        self.run.budget.reserve(bytes)?;
+        self.run.charged[id] = self.run.charged[id].saturating_add(bytes);
+        self.run.gc_alloc_bytes = self.run.gc_alloc_bytes.saturating_add(bytes);
+        Ok(())
+    }
+
+    fn release_object_payload(&mut self, id: Id, bytes: u64) {
+        let payload = self.run.charged[id].saturating_sub(48);
+        let rel = bytes.min(payload);
+        if rel > 0 {
+            self.run.charged[id] -= rel;
+            self.run.budget.release(rel);
+        }
+    }
+
+    fn set_object_data(&mut self, id: Id, data: Data) -> Result<()> {
+        let target = 48u64.saturating_add(gc::data_payload_bytes(&data));
+        let current = self.run.charged[id];
+        if target > current {
+            self.charge_object(id, target - current)?;
+        } else if current > target {
+            let rel = current - target;
+            self.run.charged[id] = target;
+            self.run.budget.release(rel);
+        }
+        self.run.objects[id].data = data;
+        Ok(())
+    }
+
+    fn alloc_raw(&mut self, data: Data, frozen: bool, bytes: u64) -> Result<Id> {
+        let charge = 48u64.saturating_add(bytes);
+        self.run.budget.reserve(charge)?;
+        self.run.gc_alloc_bytes = self.run.gc_alloc_bytes.saturating_add(charge);
+        let serial = self.run.next_born;
+        self.run.next_born = self.run.next_born.checked_add(1).ok_or_else(|| limit("steps"))?;
+        let obj = Object { data, frozen, iterators: 0, tag: None };
+        if let Some(id) = self.run.free_head {
+            let Data::Free { next } = self.run.objects[id].data else {
+                return Err(EvalError::Internal("corrupt gc free list"));
+            };
+            self.run.free_head = next;
+            self.run.objects[id] = obj;
+            self.run.born[id] = serial;
+            self.run.charged[id] = charge;
+            return Ok(id);
+        }
+        let id = self.run.objects.len();
+        self.run.objects.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.run.born.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.run.charged.try_reserve(1).map_err(|_| limit("memory"))?;
+        self.run.objects.push(obj);
+        self.run.born.push(serial);
+        self.run.charged.push(charge);
+        Ok(id)
     }
 
     /// Allocate a fresh, non-interned arena slot (for placeholders mutated in place).
     fn alloc_slot(&mut self, data: Data) -> Result<Id> {
-        self.run.budget.reserve(64)?;
-        let id = self.run.objects.len();
-        self.run.objects.try_reserve(1).map_err(|_| limit("memory"))?;
-        self.run.objects.push(Object { data, frozen: false, iterators: 0, tag: None });
-        Ok(id)
+        self.alloc_raw(data, false, 0)
     }
 
     fn alloc(&mut self, data: Data) -> Result<Id> {
         // Reuse immutable scalar/builtin singletons so tight placement loops do not
-        // bloat the monotonic arena with duplicate None/bool/builtin/small-int objects.
+        // bloat the arena with duplicate None/bool/builtin/small-int objects.
         match &data {
             Data::None => {
                 if let Some(id) = self.run.intern.none {
@@ -412,29 +531,19 @@ impl<'a, 'host> Engine<'a, 'host> {
             }
             _ => {}
         }
-        let bytes = match &data {
-            Data::Num(x) | Data::Int(x) => {
-                if x.bit_size() > self.run.budget.limits.number_bits {
-                    return Err(NumError::TooLarge.into());
-                }
-                2 * x.bit_size().div_ceil(8)
+        match &data {
+            Data::Num(x) | Data::Int(x) if x.bit_size() > self.run.budget.limits.number_bits => {
+                return Err(NumError::TooLarge.into());
             }
-            Data::Range { start, stop, step, .. } => {
-                let bits = start.bit_size().max(stop.bit_size()).max(step.bit_size());
-                if bits > self.run.budget.limits.number_bits {
-                    return Err(NumError::TooLarge.into());
-                }
-                bits.div_ceil(8) * 4
+            Data::Range(r)
+                if r.start.bit_size().max(r.stop.bit_size()).max(r.step.bit_size())
+                    > self.run.budget.limits.number_bits =>
+            {
+                return Err(NumError::TooLarge.into());
             }
-            Data::Str(s) | Data::Method(_, s) => s.len() as u64,
-            Data::Builtin(s) | Data::Type(s) => s.len() as u64,
-            Data::Bytes(b) => b.len() as u64,
-            Data::Bound { member, .. } => member.len() as u64,
-            _ => 0,
-        };
-        self.run.budget.reserve(64 + bytes)?;
-        let id = self.run.objects.len();
-        self.run.objects.try_reserve(1).map_err(|_| limit("memory"))?;
+            _ => {}
+        }
+        let bytes = gc::data_payload_bytes(&data);
         let intern_key = match &data {
             Data::None => Some(0u8),
             Data::Bool(false) => Some(1),
@@ -445,9 +554,8 @@ impl<'a, 'host> Engine<'a, 'host> {
             _ => None,
         };
         let frozen = intern_key.is_some();
-        self.run.objects.push(Object { data, frozen, iterators: 0, tag: None });
+        let id = self.alloc_raw(data, frozen, bytes)?;
         if let Some(key) = intern_key {
-            self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
             match key {
                 0 => self.run.intern.none = Some(id),
                 1 => self.run.intern.bools[0] = Some(id),
@@ -559,39 +667,55 @@ impl<'a, 'host> Engine<'a, 'host> {
                     return Ok(Flow::Next);
                 }
                 let value = self.expr(*rhs)?;
-                for &target in targets {
-                    self.assign(target, value, Some(*rhs), span, false)?;
-                }
+                self.with_roots(|vm| {
+                    vm.root_temp(value);
+                    for &target in targets {
+                        vm.assign(target, value, Some(*rhs), span, false)?;
+                    }
+                    Ok(())
+                })?;
             }
             Stmt::AugAssign(op, target, rhs) => {
                 let target_id = ungroup_id(self.ast, *target);
-                match &self.ast.expression(target_id).kind {
-                    Expr::Name(name) => {
-                        let left = self.expr(*target)?;
-                        let right = self.expr(*rhs)?;
-                        let value = self.augment(op, left, right)?;
-                        let name = name.text(self.cst);
-                        let slot = self.target_slot(target_id, name)?;
-                        self.bind_slot(slot, value)?;
+                self.with_roots(|vm| {
+                    match &vm.ast.expression(target_id).kind {
+                        Expr::Name(name) => {
+                            let left = vm.expr(*target)?;
+                            vm.root_temp(left);
+                            let right = vm.expr(*rhs)?;
+                            vm.root_temp(right);
+                            let value = vm.augment(op, left, right)?;
+                            let name = name.text(vm.cst);
+                            let slot = vm.target_slot(target_id, name)?;
+                            vm.bind_slot_named(slot, name, value)?;
+                        }
+                        Expr::Subscript(base, key) => {
+                            let base = vm.expr(*base)?;
+                            vm.root_temp(base);
+                            let key = vm.expr(*key)?;
+                            vm.root_temp(key);
+                            let left = vm.read(base, key)?;
+                            vm.root_temp(left);
+                            let right = vm.expr(*rhs)?;
+                            vm.root_temp(right);
+                            let value = vm.augment(op, left, right)?;
+                            vm.write(base, key, value)?;
+                        }
+                        Expr::Attribute(base, name) => {
+                            let base = vm.expr(*base)?;
+                            vm.root_temp(base);
+                            let name = name.text(vm.cst);
+                            let left = vm.get_attr(base, name)?;
+                            vm.root_temp(left);
+                            let right = vm.expr(*rhs)?;
+                            vm.root_temp(right);
+                            let value = vm.augment(op, left, right)?;
+                            vm.class_write(base, name, value, None, span)?;
+                        }
+                        _ => return Err(invalid()),
                     }
-                    Expr::Subscript(base, key) => {
-                        let base = self.expr(*base)?;
-                        let key = self.expr(*key)?;
-                        let left = self.read(base, key)?;
-                        let right = self.expr(*rhs)?;
-                        let value = self.augment(op, left, right)?;
-                        self.write(base, key, value)?;
-                    }
-                    Expr::Attribute(base, name) => {
-                        let base = self.expr(*base)?;
-                        let name = name.text(self.cst);
-                        let left = self.get_attr(base, name)?;
-                        let right = self.expr(*rhs)?;
-                        let value = self.augment(op, left, right)?;
-                        self.class_write(base, name, value, None, span)?;
-                    }
-                    _ => return Err(invalid()),
-                }
+                    Ok(())
+                })?;
             }
             Stmt::If { test, body, otherwise } => {
                 let v = self.expr(*test)?;
@@ -616,22 +740,30 @@ impl<'a, 'host> Engine<'a, 'host> {
                         f @ Flow::Return(..) => return Ok(f),
                         _ => {}
                     }
+                    self.maybe_gc();
                 }
             }
             Stmt::For { target, iter, body, otherwise } => {
                 let source = self.expr(*iter)?;
-                let flow = self.for_each_iter(source, Flow::Next, |vm, index, value| {
-                    vm.run.budget.step()?;
-                    let captured = vm.capture_iteration(index)?;
-                    vm.assign(*target, value, None, span, captured)?;
-                    let flow = vm.block(body);
-                    if captured && let Some(q) = &mut vm.run.job.query {
-                        q.end_iteration();
-                    }
-                    match flow? {
-                        Flow::Continue | Flow::Next => Ok(std::ops::ControlFlow::Continue(())),
-                        f => Ok(std::ops::ControlFlow::Break(f)),
-                    }
+                let flow = self.with_roots(|vm| {
+                    vm.root_temp(source);
+                    vm.for_each_iter(source, Flow::Next, |vm, index, value| {
+                        vm.run.budget.step()?;
+                        let captured = vm.capture_iteration(index)?;
+                        vm.assign(*target, value, None, span, captured)?;
+                        let flow = vm.block(body);
+                        if captured && let Some(q) = &mut vm.run.job.query {
+                            q.end_iteration();
+                        }
+                        let flow = flow?;
+                        match flow {
+                            Flow::Continue | Flow::Next => {
+                                vm.maybe_gc();
+                                Ok(std::ops::ControlFlow::Continue(()))
+                            }
+                            f => Ok(std::ops::ControlFlow::Break(f)),
+                        }
+                    })
                 })?;
                 match flow {
                     Flow::Break => {}
@@ -676,47 +808,58 @@ impl<'a, 'host> Engine<'a, 'host> {
         capture: bool,
     ) -> Result<()> {
         let _depth = self.run.budget.enter()?;
-        let target_id = ungroup_id(self.ast, target);
-        let (site, assigned) = match &self.ast.expression(target_id).kind {
-            Expr::Name(name) => {
-                let target_span = name.span;
-                let name = name.text(self.cst);
-                let slot = self.target_slot(target_id, name)?;
-                let value = if let Some(ty) = self.run.envs[self.env].type_at(slot).cloned() {
-                    self.check_type(&ty, value, origin)?
-                } else {
-                    value
-                };
-                self.store_slot(slot, value);
-                (target_span, value)
-            }
-            Expr::Subscript(base, key) => {
-                let base = self.expr(*base)?;
-                let key = self.expr(*key)?;
-                let value = self.write(base, key, value)?;
-                (self.ast.expression(target).head.span, value)
-            }
-            Expr::Tuple(xs) | Expr::List(xs) => {
-                let items = self.items(value)?;
-                if items.len() != xs.len() {
-                    return Err(value_error());
+        self.with_roots(|vm| {
+            vm.root_temp(value);
+            let target_id = ungroup_id(vm.ast, target);
+            let (site, assigned) = match &vm.ast.expression(target_id).kind {
+                Expr::Name(name) => {
+                    let target_span = name.span;
+                    let name = name.text(vm.cst);
+                    let slot = vm.target_slot(target_id, name)?;
+                    let value = if let Some(ty) = vm.run.envs[vm.env].type_at(slot).cloned() {
+                        vm.check_type(&ty, value, origin).map_err(|e| {
+                            with_e2_2_context(e, || format!("assignment to `{name}`"))
+                        })?
+                    } else {
+                        value
+                    };
+                    vm.store_slot(slot, value);
+                    (target_span, value)
                 }
-                for (&x, v) in xs.iter().zip(items) {
-                    self.assign(x, v, None, span, capture)?;
+                Expr::Subscript(base, key) => {
+                    let base = vm.expr(*base)?;
+                    vm.root_temp(base);
+                    let key = vm.expr(*key)?;
+                    vm.root_temp(key);
+                    let value = vm.write(base, key, value)?;
+                    (vm.ast.expression(target).head.span, value)
                 }
-                return Ok(());
+                Expr::Tuple(xs) | Expr::List(xs) => {
+                    let items = vm.items(value)?;
+                    if items.len() != xs.len() {
+                        return Err(value_error());
+                    }
+                    for &v in &items {
+                        vm.root_temp(v);
+                    }
+                    for (&x, v) in xs.iter().zip(items) {
+                        vm.assign(x, v, None, span, capture)?;
+                    }
+                    return Ok(());
+                }
+                Expr::Attribute(base, name) => {
+                    let base = vm.expr(*base)?;
+                    vm.root_temp(base);
+                    let value = vm.class_write(base, name.text(vm.cst), value, origin, span)?;
+                    (vm.ast.expression(target).head.span, value)
+                }
+                _ => return Err(invalid()),
+            };
+            if capture {
+                vm.capture_loop_slot(site, assigned)?;
             }
-            Expr::Attribute(base, name) => {
-                let base = self.expr(*base)?;
-                let value = self.class_write(base, name.text(self.cst), value, origin, span)?;
-                (self.ast.expression(target).head.span, value)
-            }
-            _ => return Err(invalid()),
-        };
-        if capture {
-            self.capture_loop_slot(site, assigned)?;
-        }
-        Ok(())
+            Ok(())
+        })
     }
     fn store_slot(&mut self, slot: usize, val: Id) {
         self.run.envs[self.env].slots[slot] = Some(val);
@@ -724,6 +867,16 @@ impl<'a, 'host> Engine<'a, 'host> {
     fn bind_slot(&mut self, slot: usize, value: Id) -> Result<()> {
         let value = if let Some(ty) = self.run.envs[self.env].type_at(slot).cloned() {
             self.check_type(&ty, value, None)?
+        } else {
+            value
+        };
+        self.store_slot(slot, value);
+        Ok(())
+    }
+    fn bind_slot_named(&mut self, slot: usize, name: &str, value: Id) -> Result<()> {
+        let value = if let Some(ty) = self.run.envs[self.env].type_at(slot).cloned() {
+            self.check_type(&ty, value, None)
+                .map_err(|e| with_e2_2_context(e, || format!("assignment to `{name}`")))?
         } else {
             value
         };
@@ -881,6 +1034,7 @@ impl<'a, 'host> Engine<'a, 'host> {
                     | Data::Num(_)
                     | Data::Str(_)
                     | Data::Bytes(_) => {}
+                    Data::Pair(xs) => pending.extend(xs),
                     Data::Tuple(xs) | Data::List(xs) | Data::Set(xs) => pending.extend(xs),
                     Data::Dict(pairs) => {
                         for &(k, v) in pairs {

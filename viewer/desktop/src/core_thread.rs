@@ -4222,6 +4222,11 @@ def main():
         let live = core.budget_stats().unwrap();
         assert_eq!(memory.managed_used_bytes, live.pinned + live.decoded);
         assert!(memory.managed_used_bytes > 0);
+        assert!(
+            memory.page_cache_bytes > 0 && memory.page_cache_bytes <= (64 << 20),
+            "cold open should report prewarmed warm_pages within page_cache_limit_bytes, got {}",
+            memory.page_cache_bytes
+        );
         assert_eq!(
             serde_json::to_value(&memory).unwrap(),
             serde_json::json!({
@@ -4230,7 +4235,7 @@ def main():
                 "processPrivateBytes": memory.process_private_bytes,
                 "pageEntriesBytes":0,"pageChunksBytes":0,"pageRefsBytes":0,"pageCacheHits":0,
                 "pageCacheMisses":0,"pageCacheRebuilds":0,"sharedCacheLimitBytes":0,"maskCacheBytes":0,
-                "tileCacheBytes": 0, "pageCacheBytes": 0, "pageCacheLimitBytes": 64 << 20,
+                "tileCacheBytes": 0, "pageCacheBytes": memory.page_cache_bytes, "pageCacheLimitBytes": 64 << 20,
                 "diskCacheUsedBytes": stats.total_bytes, "diskCacheMaxBytes": 512 << 20, "diskCacheEnabled": true,
             })
         );

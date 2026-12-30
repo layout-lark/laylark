@@ -1,5 +1,5 @@
 use super::*;
-use laylark_record::{CompactElement, ElementData, Segment};
+use laylark_record::Segment;
 use laylark_view::{
     traverse::Visit,
     vector::{self, PageInput},
@@ -207,52 +207,54 @@ fn simple(
     let len = u64::from(e.byte_length);
     charge(&mut r.tile.work, len)?;
     let _lease = budget.reserve(Class::Decoded, len)?;
-    let page = segment.open_page(index(u64::from(p.page))?, bytes)?;
-    charge(&mut r.tile.work, e.element_count)?;
-    let layer = Some(r.spec().layer);
-    for row in page.elements() {
-        let row = row?;
-        if row.layer == layer
-            && !matches!(
-                row.data,
-                ElementData::Rectangle { .. } | ElementData::Compact(CompactElement::Text { .. })
-            )
-        {
-            return Ok(false);
+    let page_idx = index(u64::from(p.page))?;
+    // Decide simplicity strictly before painting any shape so `r.tile.work` is never
+    // double-charged by a halfway fallback into the full W16 decoder.
+    let owned_summary;
+    let summary = match store
+        .verified_page_summary(segment.hash(), e.hash)
+        .filter(|summary| summary.matches(segment.hash(), e.hash))
+    {
+        Some(summary) => summary,
+        None => {
+            owned_summary = segment.validate_page(page_idx, bytes)?;
+            &owned_summary
         }
+    };
+    charge(&mut r.tile.work, e.element_count)?;
+    if !summary.is_simple(s.layer) {
+        return Ok(false);
     }
+    let page = segment.open_page_verified(page_idx, bytes)?;
     charge(&mut r.tile.work, e.element_count)?;
     let point = |xy| vectors::position(view, p, xy);
     let ef = r.element_filter();
-    for row in page.elements() {
-        let row = row?;
-        if row.layer != layer {
-            continue;
-        }
-        r.paint(match row.data {
-            ElementData::Rectangle { min, max, .. } => {
+    page.visit_simple_layer(
+        s.layer,
+        |elem| match elem {
+            laylark_record::SimpleElement::Rectangle { min, max } => {
                 if !ef.allows(false, false) {
-                    continue;
+                    return Ok(());
                 }
                 let a = point(min)?;
                 let b = point(max)?;
                 if !filter.accepts(a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1]))) {
-                    continue;
+                    return Ok(());
                 }
-                vectors::rectangle(a, b, true)
+                r.paint(vectors::rectangle(a, b, true))
             }
-            ElementData::Compact(CompactElement::Text { origin, .. }) => {
+            laylark_record::SimpleElement::Text { origin } => {
                 if !ef.allows(true, false) {
-                    continue;
+                    return Ok(());
                 }
                 if !filter.accepts(0) {
-                    continue;
+                    return Ok(());
                 }
-                Shape::Text(point(origin)?)
+                r.paint(Shape::Text(point(origin)?))
             }
-            _ => return Err(BAD),
-        })?;
-    }
+        },
+        Error::from,
+    )?;
     Ok(true)
 }
 
@@ -460,9 +462,9 @@ impl LocalPage {
         let mut sides: Vec<_> = contours.layered_sides().collect();
         sides.sort_unstable_by_key(|v| (v.0, v.1));
         let has_complex = !sides.is_empty()
-            || rows
-                .iter()
-                .any(|&(_, _, kind, _, whole)| kind == Primitive::Edge || (kind == Primitive::Rect && !whole));
+            || rows.iter().any(|&(_, _, kind, _, whole)| {
+                kind == Primitive::Edge || (kind == Primitive::Rect && !whole)
+            });
         let complex_bounds = if has_complex {
             let mut map: std::collections::BTreeMap<(Layer, u64), (Local, Local)> =
                 std::collections::BTreeMap::new();
@@ -527,7 +529,8 @@ impl LocalPage {
         let mut skip_ords = Vec::new();
         if draw_shapes && (limit > 0 || has_filter) && !self.complex_bounds.is_empty() {
             let start = self.complex_bounds.partition_point(|v| v.0 < layer);
-            for &(_, ord, lo, hi) in self.complex_bounds[start..].iter().take_while(|v| v.0 == layer)
+            for &(_, ord, lo, hi) in
+                self.complex_bounds[start..].iter().take_while(|v| v.0 == layer)
             {
                 let a = vectors::position(view, p, lo)?;
                 let b = vectors::position(view, p, hi)?;

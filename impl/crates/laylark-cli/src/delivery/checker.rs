@@ -84,6 +84,19 @@ fn emit_aborts(doc: &CheckReport, sink: &mut Sink<'_>) -> Result<(), Failure> {
     Ok(())
 }
 
+const LARGE_GDS_RECORDS_THRESHOLD_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Scale the checker's GDS record budget proportionally when `gds_bytes > 512 MiB`
+/// so large designs (>512 MiB) are not prematurely capped by the 10M default,
+/// while preserving exact cache-key parity between online `build --check` and offline `assert`.
+pub(crate) fn effective_gds_records(default_records: u64, gds_bytes: u64) -> u64 {
+    if gds_bytes > LARGE_GDS_RECORDS_THRESHOLD_BYTES {
+        default_records.max(gds_bytes / 16)
+    } else {
+        default_records
+    }
+}
+
 pub(super) struct Options {
     tops: Vec<String>,
     level: CheckLevel,
@@ -129,6 +142,7 @@ impl Options {
         if let Some(n) = limit(f, "memory_bytes").or_else(|| limit(f, "memory")) {
             limits.geometry.scratch_bytes = n;
             limits.gds_bytes = n;
+            limits.gds_records = effective_gds_records(limits.gds_records, n);
         }
         if let Some(n) = limit(f, "rational_bits") {
             limits.geometry.number_bits = n;
@@ -384,11 +398,18 @@ pub(crate) fn offline(args: &[String], sink: &mut Sink<'_>) -> Result<Reply, Fai
             continue;
         }
         let (k, v) = arg.split_once('=').map_or((arg, None), |(k, v)| (k, Some(v)));
-        let k = if k == "-o" { "--out" } else { k };
+        let k = match k {
+            "-o" => "--out",
+            "--overwrite" => "--force",
+            other => other,
+        };
         if !seen.insert(k) {
             return Err(Failure::usage(format!("duplicate {k}")));
         }
-        if arg == "--force" {
+        if k == "--force" {
+            if v.is_some() {
+                return Err(Failure::usage(format!("{arg} takes no value")));
+            }
             outputs.force = true;
             continue;
         }
@@ -409,6 +430,7 @@ pub(crate) fn offline(args: &[String], sink: &mut Sink<'_>) -> Result<Reply, Fai
                 cap = number(v)?;
                 opt.limits.geometry.scratch_bytes = cap;
                 opt.limits.gds_bytes = cap;
+                opt.limits.gds_records = effective_gds_records(opt.limits.gds_records, cap);
             }
             _ => return Err(Failure::usage(format!("unknown option {k}"))),
         }
@@ -434,5 +456,36 @@ pub(crate) fn offline(args: &[String], sink: &mut Sink<'_>) -> Result<Reply, Fai
             let result = laylark_check::check_offline(&e, &g, root, opt.level, opt.limits);
             opt.finish(result, outputs, sink)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effective_gds_records_scales_above_512_mib_and_preserves_default_below() {
+        let default = Limits::default().gds_records;
+        assert_eq!(default, 10_000_000);
+        assert_eq!(effective_gds_records(default, 256 << 20), default);
+        assert_eq!(effective_gds_records(default, 512 << 20), default);
+        assert_eq!(effective_gds_records(default, (512 << 20) + 1), (512 << 20) / 16);
+        assert_eq!(effective_gds_records(default, 1 << 30), (1 << 30) / 16);
+        assert_eq!(effective_gds_records(default, 2 << 30), (2 << 30) / 16);
+        assert_eq!(effective_gds_records(default, 4 << 30), (4 << 30) / 16);
+
+        // Verify online Options::build scales gds_records deterministically from memory_bytes.
+        let mut actions = Actions::default();
+        actions.check = true;
+        let mut rl = Object::new();
+        rl.insert("memory_bytes".into(), Value::Integer((2u64 << 30).to_string()));
+        let mut root = Object::new();
+        root.insert("resource_limits".into(), Value::Object(rl));
+        let built = match Options::build(&mut actions, &root) {
+            Ok(v) => v,
+            Err(_) => panic!("build checker options failed"),
+        };
+        assert_eq!(built.limits.gds_bytes, 2u64 << 30);
+        assert_eq!(built.limits.gds_records, (2u64 << 30) / 16);
     }
 }

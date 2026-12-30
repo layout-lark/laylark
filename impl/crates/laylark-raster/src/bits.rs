@@ -106,13 +106,10 @@ impl Tile<'_> {
             return Ok(());
         }
         if self.micro.is_empty() {
-            let lease = self
-                .budget
-                .reserve(Class::Scratch, self.stride)
-                .map_err(|e| match e {
-                    Error::Reduce => Error::Capacity,
-                    other => other,
-                })?;
+            let lease = self.budget.reserve(Class::Scratch, self.stride).map_err(|e| match e {
+                Error::Reduce => Error::Capacity,
+                other => other,
+            })?;
             let n = index(self.stride)?;
             let mut buf = buffer(n).map_err(|e| match e {
                 Error::Reduce => Error::Capacity,
@@ -129,6 +126,212 @@ impl Tile<'_> {
         }
         Ok(())
     }
+
+    pub(super) fn blit_stamp_layer(
+        &mut self,
+        stamp_origin: Point,
+        width: u16,
+        row_words: u16,
+        layer: &StampLayer,
+    ) -> Result<()> {
+        let s = self.spec;
+        if s.step != 1 {
+            return Err(Error::Protocol("stamp blit requires step 1"));
+        }
+        let rw = usize::from(row_words);
+        if width == 0 || width > 128 || rw == 0 || rw > 2 || layer.y_lo >= layer.y_hi {
+            return Ok(());
+        }
+        let src_dev_x0 = i128::from(stamp_origin[0]);
+        let src_dev_x1 = src_dev_x0 + i128::from(width);
+        let clip_x0 = src_dev_x0.max(s.lo(0));
+        let clip_x1 = src_dev_x1.min(s.hi(0));
+        if clip_x0 >= clip_x1 {
+            return Ok(());
+        }
+        let src_dev_y0 = i128::from(stamp_origin[1]) + i128::from(layer.y_lo);
+        let src_dev_y1 = i128::from(stamp_origin[1]) + i128::from(layer.y_hi);
+        let clip_y0 = src_dev_y0.max(s.lo(1));
+        let clip_y1 = src_dev_y1.min(s.hi(1));
+        if clip_y0 >= clip_y1 {
+            return Ok(());
+        }
+
+        let src_x0 = (clip_x0 - src_dev_x0) as usize;
+        let cols = (clip_x1 - clip_x0) as usize;
+        let dst_x0 = (clip_x0 - s.lo(0)) as usize;
+        let dst_x1 = (clip_x1 - s.lo(0)) as usize;
+        let src_row_start = (clip_y0 - src_dev_y0) as usize;
+        let src_row_end = (clip_y1 - src_dev_y0) as usize;
+        let dst_y0 = (clip_y0 - s.lo(1)) as usize;
+        let dst_y1 = (clip_y1 - s.lo(1)) as usize;
+        let rows = src_row_end - src_row_start;
+        let active_rows = usize::from(layer.y_hi - layer.y_lo);
+        let plane_stride = active_rows * rw;
+        let mask = if cols == 128 { u128::MAX } else { (1u128 << cols) - 1 };
+
+        let touched_planes = layer.plane_mask & s.planes;
+        let plane_ops = u64::from(touched_planes.count_ones()) + u64::from(layer.has_micro);
+        if plane_ops == 0 {
+            return Ok(());
+        }
+        charge(&mut self.work, (rows as u64) * (rw as u64 + 1) * plane_ops)?;
+
+        let row_bits = |plane_offset: usize, r: usize| -> u128 {
+            let base = plane_offset + r * rw;
+            let raw = if rw == 1 {
+                u128::from(layer.words[base])
+            } else {
+                u128::from(layer.words[base]) | (u128::from(layer.words[base + 1]) << 64)
+            };
+            (raw >> src_x0) & mask
+        };
+
+        if let Some(map) = &mut self.changes
+            && map.sparse()
+        {
+            let col = dst_x0 / 64;
+            let shift = dst_x0 % 64;
+            let mut offset = 0usize;
+            for plane in crate::stamp::ALL_PLANE_LIST {
+                if layer.plane_mask & (1u16 << (plane as u8)) == 0 {
+                    continue;
+                }
+                if s.has(plane) {
+                    for (dy, r) in (src_row_start..src_row_end).enumerate() {
+                        let bits = row_bits(offset, r);
+                        if bits == 0 {
+                            continue;
+                        }
+                        let dst_y = dst_y0 + dy;
+                        let w0 = (bits as u64) << shift;
+                        if w0 != 0 {
+                            map.put(plane, col, dst_y, w0)?;
+                        }
+                        let rem = if shift == 0 { bits >> 64 } else { bits >> (64 - shift) };
+                        let w1 = rem as u64;
+                        if w1 != 0 {
+                            map.put(plane, col + 1, dst_y, w1)?;
+                        }
+                        let w2 = (rem >> 64) as u64;
+                        if w2 != 0 {
+                            map.put(plane, col + 2, dst_y, w2)?;
+                        }
+                    }
+                }
+                offset += plane_stride;
+            }
+            if layer.has_micro {
+                for (dy, r) in (src_row_start..src_row_end).enumerate() {
+                    let bits = row_bits(offset, r);
+                    if bits == 0 {
+                        continue;
+                    }
+                    let dst_y = dst_y0 + dy;
+                    let w0 = (bits as u64) << shift;
+                    if w0 != 0 {
+                        map.put_micro(col, dst_y, w0)?;
+                    }
+                    let rem = if shift == 0 { bits >> 64 } else { bits >> (64 - shift) };
+                    let w1 = rem as u64;
+                    if w1 != 0 {
+                        map.put_micro(col + 1, dst_y, w1)?;
+                    }
+                    let w2 = (rem >> 64) as u64;
+                    if w2 != 0 {
+                        map.put_micro(col + 2, dst_y, w2)?;
+                    }
+                }
+            }
+            return Ok(());
+        }
+
+        // Dense (or tracked-dense) tile path.
+        let mut mark_bits = 0u16;
+        let mut offset = 0usize;
+        for plane in crate::stamp::ALL_PLANE_LIST {
+            if layer.plane_mask & (1u16 << (plane as u8)) == 0 {
+                continue;
+            }
+            if s.has(plane) {
+                let range = self.range(plane)?;
+                let data = self.bytes.get_mut(range).ok_or(Error::Capacity)?;
+                let mut wrote = false;
+                for (dy, r) in (src_row_start..src_row_end).enumerate() {
+                    let bits = row_bits(offset, r);
+                    if bits == 0 {
+                        continue;
+                    }
+                    wrote = true;
+                    let dst_y = dst_y0 + dy;
+                    let top_row = u64::from(s.height) - 1 - dst_y as u64;
+                    let bit_start = top_row * u64::from(s.width) + dst_x0 as u64;
+                    or_bits_dense(data, bit_start, bits)?;
+                }
+                if wrote {
+                    mark_bits |= 1u16 << (plane as u8);
+                }
+            }
+            offset += plane_stride;
+        }
+        if layer.has_micro {
+            let mut wrote_micro = false;
+            for (dy, r) in (src_row_start..src_row_end).enumerate() {
+                let bits = row_bits(offset, r);
+                if bits == 0 {
+                    continue;
+                }
+                if self.micro.is_empty() {
+                    let lease =
+                        self.budget.reserve(Class::Scratch, self.stride).map_err(|e| match e {
+                            Error::Reduce => Error::Capacity,
+                            other => other,
+                        })?;
+                    let n = index(self.stride)?;
+                    let mut buf = buffer(n).map_err(|e| match e {
+                        Error::Reduce => Error::Capacity,
+                        other => other,
+                    })?;
+                    buf.resize(n, 0);
+                    self.micro = buf;
+                    self.micro_lease = Some(lease);
+                }
+                wrote_micro = true;
+                let dst_y = dst_y0 + dy;
+                let top_row = u64::from(s.height) - 1 - dst_y as u64;
+                let bit_start = top_row * u64::from(s.width) + dst_x0 as u64;
+                or_bits_dense(&mut self.micro, bit_start, bits)?;
+            }
+            if wrote_micro {
+                mark_bits |= changes::MICRO_BIT;
+            }
+        }
+        if mark_bits != 0
+            && let Some(map) = &mut self.changes
+        {
+            map.mark(mark_bits, [dst_x0, dst_y0], [dst_x1 - 1, dst_y1 - 1]);
+        }
+        Ok(())
+    }
+}
+
+#[inline]
+fn or_bits_dense(data: &mut [u8], bit_start: u64, mut bits: u128) -> Result<()> {
+    let mut idx = index(bit_start / 8)?;
+    let shift = (bit_start % 8) as u32;
+    if shift != 0 {
+        let slot = data.get_mut(idx).ok_or(Error::Capacity)?;
+        *slot |= (bits as u8) << shift;
+        bits >>= 8 - shift;
+        idx += 1;
+    }
+    while bits != 0 {
+        let slot = data.get_mut(idx).ok_or(Error::Capacity)?;
+        *slot |= bits as u8;
+        bits >>= 8;
+        idx += 1;
+    }
+    Ok(())
 }
 
 pub(super) fn bit(data: &[u8], i: u64) -> Result<bool> {

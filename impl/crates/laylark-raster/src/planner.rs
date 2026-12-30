@@ -247,11 +247,7 @@ pub fn is_standalone_gds(graph: &Graph) -> bool {
 /// Shared subpixel cell-folding gate used identically by Mode A, Mode B, and Reference.
 /// Ensures 99.9% of non-text subpixel standard cells still fold when text is hidden, while
 /// preventing false fold boxes when a filtered subtree has text, external macros, or depth cutoff.
-pub fn can_fold_cell(
-    cell: &CellInfo,
-    filter: query::ObjectFilter,
-    max_depth: Option<u32>,
-) -> bool {
+pub fn can_fold_cell(cell: &CellInfo, filter: query::ObjectFilter, max_depth: Option<u32>) -> bool {
     let subtree_all_full = !cell.has_children
         || (filter.cells == query::CellDisplay::Full
             && (filter.external_gds == query::CellDisplay::Full || !cell.has_subtree_external));
@@ -291,8 +287,7 @@ pub fn collapse_frame_array(
             continue;
         }
         let step_dbu = steps[axis][0].unsigned_abs().max(steps[axis][1].unsigned_abs());
-        let step_px =
-            ((u128::from(step_dbu) * den).div_ceil(num)).min(u128::from(u64::MAX)) as u64;
+        let step_px = ((u128::from(step_dbu) * den).div_ceil(num)).min(u128::from(u64::MAX)) as u64;
         let axis_aligned = steps[axis][0] == 0 || steps[axis][1] == 0;
         let dense = axis_aligned
             && member_span_px <= 2 * ks_u64
@@ -397,11 +392,9 @@ impl CellInfo {
         info
     }
     pub fn set_own_counts(&mut self, counts: [u64; 7], is_external: bool) {
-        let shapes = counts[0]
-            .saturating_add(counts[1])
-            .saturating_add(counts[3])
-            .saturating_add(counts[4])
-            > 0;
+        let shapes =
+            counts[0].saturating_add(counts[1]).saturating_add(counts[3]).saturating_add(counts[4])
+                > 0;
         let text = counts[2] > 0;
         self.has_own_shapes = shapes;
         self.has_own_text = text;
@@ -822,13 +815,9 @@ impl Layout<'_> {
             .flatten()
             .filter(|e| matches!(e.elements, PlacementElements::Reference { .. }))
             .chain(
-                self.graph
-                    .reference_pages(node)
-                    .into_iter()
-                    .flatten()
-                    .flat_map(move |page| {
-                        self.store.companion(node, page.page).into_iter().flatten()
-                    }),
+                self.graph.reference_pages(node).into_iter().flatten().flat_map(move |page| {
+                    self.store.companion(node, page.page).into_iter().flatten()
+                }),
             )
     }
 
@@ -1429,6 +1418,11 @@ pub struct PlanStats {
 const MAX_PARTS: usize = 200_000;
 type Instance = (u32, Orientation, [i64; 2]);
 
+pub enum StreamEvent {
+    Part(Part<'static>),
+    CellStamp { node: u32, linear: Orientation, offset: [i64; 2] },
+}
+
 impl Layout<'_> {
     pub fn plan<'a>(
         &self,
@@ -1477,6 +1471,42 @@ impl Layout<'_> {
         chunk_done: &mut dyn FnMut(),
         emit: &mut dyn FnMut(Part<'static>) -> Result<()>,
     ) -> Result<u64> {
+        self.stream_with_stamps(
+            begin,
+            view,
+            budget,
+            cancel,
+            precision,
+            root,
+            max_depth,
+            object_filter,
+            None,
+            chunk_done,
+            &mut |ev| match ev {
+                StreamEvent::Part(p) => {
+                    emit(p)?;
+                    Ok(false)
+                }
+                StreamEvent::CellStamp { .. } => Ok(false),
+            },
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn stream_with_stamps<'a>(
+        &self,
+        begin: Begin,
+        view: Viewport,
+        budget: &'a Budget<'a>,
+        cancel: &std::sync::atomic::AtomicBool,
+        precision: u8,
+        root: Option<u32>,
+        max_depth: Option<u32>,
+        object_filter: query::ObjectFilter,
+        stamp_eligible: Option<&[bool]>,
+        chunk_done: &mut dyn FnMut(),
+        emit: &mut dyn FnMut(StreamEvent) -> Result<bool>,
+    ) -> Result<u64> {
         if self.stats.non_d4 != 0 || self.stats.fractional != 0 {
             return Err(Error::Unsupported {
                 ordinal: 0,
@@ -1495,6 +1525,7 @@ impl Layout<'_> {
                 standalone_gds,
                 stamp: begin.key.stamp,
                 folded: 0,
+                stamp_eligible,
                 emit,
             }),
             occupancy: None,
@@ -1518,6 +1549,59 @@ impl Layout<'_> {
         };
         walk.world(root.as_ref().map(std::slice::from_ref).unwrap_or_else(|| self.graph.roots()))?;
         Ok(walk.stream.unwrap().folded)
+    }
+
+    /// Stream one cell subtree rooted at `(node, linear, [0, 0])` without folding or stamping
+    /// (used to rasterize a single canonical `CellStamp` tile).
+    #[allow(clippy::too_many_arguments)]
+    pub fn stream_subtree<'a>(
+        &self,
+        node: u32,
+        linear: Orientation,
+        begin: Begin,
+        view: Viewport,
+        budget: &'a Budget<'a>,
+        cancel: &std::sync::atomic::AtomicBool,
+        object_filter: query::ObjectFilter,
+        emit: &mut dyn FnMut(Part<'static>) -> Result<()>,
+    ) -> Result<()> {
+        let standalone_gds = is_standalone_gds(self.graph);
+        let object_filter = object_filter.normalize_for_standalone_gds(standalone_gds);
+        let mut parts = Storage::new(budget);
+        let mut noop = || {};
+        let mut walk = Walk {
+            stream: Some(Stream {
+                chunk_done: &mut noop,
+                precision: 0,
+                max_depth: None,
+                object_filter,
+                standalone_gds,
+                stamp: begin.key.stamp,
+                folded: 0,
+                stamp_eligible: None,
+                emit: &mut |ev| {
+                    if let StreamEvent::Part(p) = ev {
+                        emit(p)?;
+                    }
+                    Ok(false)
+                },
+            }),
+            occupancy: None,
+            cancel: Some(cancel),
+            data: self,
+            clip: false,
+            layer_index: self.graph.layers().binary_search(&begin.scope.layer).ok(),
+            scope: begin.scope,
+            view,
+            parts: &mut parts,
+            stack: Storage::new(budget),
+            remaining: 1_000_000,
+            visible: Default::default(),
+            disk_left: 0,
+            reduce_reason: None,
+        };
+        walk.stack.push(&mut walk.remaining, ((node, linear, [0, 0]), 0))?;
+        walk.drain_stack(0, 0)
     }
 
     fn plan_inner<'a>(
@@ -1773,7 +1857,8 @@ struct Stream<'s> {
     precision: u8,
     stamp: laylark_view::session::Stamp,
     folded: u64,
-    emit: &'s mut dyn FnMut(Part<'static>) -> Result<()>,
+    stamp_eligible: Option<&'s [bool]>,
+    emit: &'s mut dyn FnMut(StreamEvent) -> Result<bool>,
 }
 
 struct Walk<'s, 'a> {
@@ -2186,8 +2271,8 @@ impl Walk<'_, '_> {
         let Some(s) = &self.stream else {
             return query::CellDisplay::Full;
         };
-        let is_ext = !s.standalone_gds
-            && self.data.graph.node(node).is_some_and(|n| n.external.is_some());
+        let is_ext =
+            !s.standalone_gds && self.data.graph.node(node).is_some_and(|n| n.external.is_some());
         s.object_filter.child_mode(is_ext)
     }
 
@@ -2228,10 +2313,9 @@ impl Walk<'_, '_> {
     ) -> Result<bool> {
         let cell = &self.data.cells[node as usize];
         if self.occupancy.is_none()
-            && self
-                .stream
-                .as_ref()
-                .is_none_or(|s| s.precision == 0 || !can_fold_cell(cell, s.object_filter, s.max_depth))
+            && self.stream.as_ref().is_none_or(|s| {
+                s.precision == 0 || !can_fold_cell(cell, s.object_filter, s.max_depth)
+            })
         {
             return Ok(false);
         }
@@ -2254,7 +2338,10 @@ impl Walk<'_, '_> {
             }
             let min = [a[0].min(b[0]), a[1].min(b[1])];
             let max = std::array::from_fn(|i| a[i].max(b[i]).max(min[i].saturating_add(1)));
-            (stream.emit)(Part::Device(stream.stamp, crate::Shape::Rect(min, max)))?;
+            let _ = (stream.emit)(StreamEvent::Part(Part::Device(
+                stream.stamp,
+                crate::Shape::Rect(min, max),
+            )))?;
             stream.folded += 1;
             return Ok(true);
         }
@@ -2286,6 +2373,12 @@ impl Walk<'_, '_> {
                 continue;
             }
             if self.aggregate(node, info.extent, linear, offset)? {
+                continue;
+            }
+            if let Some(s) = &mut self.stream
+                && s.stamp_eligible.is_some_and(|e| e.get(node as usize).copied().unwrap_or(false))
+                && (s.emit)(StreamEvent::CellStamp { node, linear, offset })?
+            {
                 continue;
             }
             // Exact traversal must reject a fully visible oversized subtree.
@@ -2391,7 +2484,8 @@ impl Walk<'_, '_> {
                             }
                             let Template { node: child, linear: orientation, dims, steps } =
                                 refs.templates[id as usize];
-                            if self.stream_cell_action(child, level + 1) != query::CellAction::Expand
+                            if self.stream_cell_action(child, level + 1)
+                                != query::CellAction::Expand
                                 || (!same
                                     && (!self.contains(child)?
                                         || !self
@@ -2413,8 +2507,10 @@ impl Walk<'_, '_> {
                             } else if self.visible(extent, orientation, pos)?
                                 && !self.aggregate(child, extent, orientation, pos)?
                             {
-                                self.stack
-                                    .push(&mut self.remaining, ((child, orientation, pos), level + 1))?;
+                                self.stack.push(
+                                    &mut self.remaining,
+                                    ((child, orientation, pos), level + 1),
+                                )?;
                             }
                         }
                     }
@@ -2481,7 +2577,13 @@ impl Walk<'_, '_> {
                     .ok_or(Error::Stale)?;
                 let donor_cell = &self.data.cells[span.donor as usize];
                 if self.stream_has_own_work(donor_cell) {
-                    self.pages_for_segment(span.donor, seg_hash, child_linear, child_offset, local)?;
+                    self.pages_for_segment(
+                        span.donor,
+                        seg_hash,
+                        child_linear,
+                        child_offset,
+                        local,
+                    )?;
                 }
                 if !self.data.graph.virtual_flattens(span.donor).is_empty() {
                     next.push((span.donor, child_linear, child_offset));
@@ -2554,7 +2656,7 @@ impl Walk<'_, '_> {
                     }
                 }
                 self.remaining = self.remaining.checked_sub(1).ok_or(Error::Reduce)?;
-                (stream.emit)(Part::Page(page))?;
+                let _ = (stream.emit)(StreamEvent::Part(Part::Page(page)))?;
                 continue;
             }
             if self.visible.unique.insert((node, page.page)) {

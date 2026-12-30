@@ -1,5 +1,5 @@
 //! Native references and exact placement handles (8.1.4–7).
-use std::sync::Arc;
+use std::{borrow::Cow, num::NonZeroU64, sync::Arc};
 
 use crate::{FrozenCell, Grid, LayoutError, Pin, Result, Shape, reserve};
 use laylark_diag::codes;
@@ -321,6 +321,180 @@ impl Instance {
             result.push(p.placed(ctx, &self.spec.pose)?);
         }
         Ok(result)
+    }
+}
+
+/// Zero-allocation view over either a full [`Instance`] or a compact orthogonal SREF stored
+/// inline inside [`crate::EventRun::PlainRef`].
+#[derive(Clone, Copy)]
+pub enum InstanceRef<'a> {
+    Borrowed(&'a Instance),
+    PlainRef {
+        grid: &'a Grid,
+        place_seq: u32,
+        target: &'a Arc<FrozenCell>,
+        occurrence_plus_one: Option<NonZeroU64>,
+        origin_dbu: [i32; 2],
+        orient: Orient,
+        angle_from_orient: bool,
+    },
+}
+
+impl std::fmt::Debug for InstanceRef<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Borrowed(inst) => inst.fmt(f),
+            Self::PlainRef { .. } => self.to_instance().fmt(f),
+        }
+    }
+}
+
+pub(crate) fn expected_orient_angle(orient: Orient) -> Option<i64> {
+    match orient {
+        Orient::R0 | Orient::MX => None,
+        Orient::R90 | Orient::MXR90 => Some(90),
+        Orient::R180 | Orient::MY => Some(180),
+        Orient::R270 | Orient::MYR90 => Some(270),
+    }
+}
+
+pub(crate) fn plain_ref_pose(
+    grid: &Grid,
+    origin_dbu: [i32; 2],
+    orient: Orient,
+    angle_from_orient: bool,
+) -> Pose {
+    let origin =
+        Point::new(grid.dbu() * &Num::from(origin_dbu[0]), grid.dbu() * &Num::from(origin_dbu[1]));
+    let mut pose = Pose::new(orient, origin);
+    pose.angle_from_orient = angle_from_orient;
+    pose
+}
+
+pub(crate) fn plain_ref_reference(
+    grid: &Grid,
+    occurrence_plus_one: Option<NonZeroU64>,
+    origin_dbu: [i32; 2],
+    orient: Orient,
+    angle_from_orient: bool,
+) -> Reference {
+    Reference {
+        pose: plain_ref_pose(grid, origin_dbu, orient, angle_from_orient),
+        array: None,
+        fields: RecordFields::default(),
+        correspondence: None,
+        occurrence: occurrence_plus_one.map(|v| v.get() - 1),
+    }
+}
+
+pub(crate) fn plain_ref_to_instance(
+    grid: &Grid,
+    place_seq: u32,
+    target: &Arc<FrozenCell>,
+    occurrence_plus_one: Option<NonZeroU64>,
+    origin_dbu: [i32; 2],
+    orient: Orient,
+    angle_from_orient: bool,
+) -> Instance {
+    Instance {
+        token: Arc::new(()),
+        id: PlacementId { place_seq: u64::from(place_seq), flatten_copy: None, member: None },
+        target: target.clone(),
+        spec: plain_ref_reference(grid, occurrence_plus_one, origin_dbu, orient, angle_from_orient),
+    }
+}
+
+impl<'a> InstanceRef<'a> {
+    pub fn id(&self) -> PlacementId {
+        match self {
+            Self::Borrowed(inst) => inst.id(),
+            Self::PlainRef { place_seq, .. } => {
+                PlacementId { place_seq: u64::from(*place_seq), flatten_copy: None, member: None }
+            }
+        }
+    }
+    pub fn target(&self) -> &'a FrozenCell {
+        match self {
+            Self::Borrowed(inst) => inst.target(),
+            Self::PlainRef { target, .. } => target,
+        }
+    }
+    pub fn target_arc(&self) -> &'a Arc<FrozenCell> {
+        match self {
+            Self::Borrowed(inst) => inst.target_arc(),
+            Self::PlainRef { target, .. } => target,
+        }
+    }
+    pub fn occurrence(&self) -> Option<u64> {
+        match self {
+            Self::Borrowed(inst) => inst.spec.occurrence,
+            Self::PlainRef { occurrence_plus_one, .. } => occurrence_plus_one.map(|v| v.get() - 1),
+        }
+    }
+    pub fn correspondence(&self) -> Option<&'a [u8]> {
+        match self {
+            Self::Borrowed(inst) => inst.spec.correspondence.as_deref(),
+            Self::PlainRef { .. } => None,
+        }
+    }
+    pub fn is_absolute(&self) -> bool {
+        match self {
+            Self::Borrowed(inst) => inst.spec.pose.abs_mag || inst.spec.pose.abs_angle,
+            Self::PlainRef { .. } => false,
+        }
+    }
+    pub fn reference(&self) -> Cow<'a, Reference> {
+        match self {
+            Self::Borrowed(inst) => Cow::Borrowed(inst.reference()),
+            Self::PlainRef {
+                grid,
+                occurrence_plus_one,
+                origin_dbu,
+                orient,
+                angle_from_orient,
+                ..
+            } => Cow::Owned(plain_ref_reference(
+                grid,
+                *occurrence_plus_one,
+                *origin_dbu,
+                *orient,
+                *angle_from_orient,
+            )),
+        }
+    }
+    pub fn pos(&self) -> Cow<'a, Point> {
+        match self {
+            Self::Borrowed(inst) => Cow::Borrowed(inst.pos()),
+            Self::PlainRef { grid, origin_dbu, .. } => Cow::Owned(Point::new(
+                grid.dbu() * &Num::from(origin_dbu[0]),
+                grid.dbu() * &Num::from(origin_dbu[1]),
+            )),
+        }
+    }
+    pub fn check_depth_cost(&self) -> u64 {
+        u64::from(!self.target().info().check_flatten)
+    }
+    pub fn to_instance(&self) -> Instance {
+        match self {
+            Self::Borrowed(inst) => (*inst).clone(),
+            Self::PlainRef {
+                grid,
+                place_seq,
+                target,
+                occurrence_plus_one,
+                origin_dbu,
+                orient,
+                angle_from_orient,
+            } => plain_ref_to_instance(
+                grid,
+                *place_seq,
+                target,
+                *occurrence_plus_one,
+                *origin_dbu,
+                *orient,
+                *angle_from_orient,
+            ),
+        }
     }
 }
 

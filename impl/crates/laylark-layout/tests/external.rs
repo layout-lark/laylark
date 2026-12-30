@@ -356,15 +356,18 @@ fn oversized_external_row_streams_through_blob() -> Test {
     let mut opt = options();
     opt.layers.insert((3, 4), Some(Layer::new(3, 4)?));
     let root = store.mount(&g, &data, &opt)?.root;
-    let segment = root.segment();
+    assert!(store.pages.is_empty(), "normal mount must not materialize segment pages");
+    let other = store.mount(&g, &data, &opt)?.root;
+    let passthrough_out = store.export(&[&other])?;
+    let segment = root.materialize_segment(&store.blobs, |h, b| {
+        store.pages.insert(h, Arc::from(b));
+        Ok(())
+    })?;
     let page = segment.open_page(0, &store.pages[&segment.directory()[0].hash])?;
     assert!(matches!(
         page.elements().next().unwrap()?.data,
         laylark_record::ElementData::External { .. }
     ));
-    // The row resides only in the staged store. A second mount forces
-    // record comparison between distinct objects, including the raw values.
-    let other = store.mount(&g, &data, &opt)?.root;
     let mut ctx = GeomContext::default();
     let mut load = |h| store.load(h);
     let r = &mut ReadContext::new(&mut ctx, &mut load);
@@ -375,6 +378,7 @@ fn oversized_external_row_streams_through_blob() -> Test {
     assert_eq!(labels[0].position, Point::new(11, -9));
     assert_eq!(labels[0].utf8(), Some("large"));
     let output = store.export(&[&root, &other])?;
+    assert_eq!(output, passthrough_out);
     assert_eq!(index_library(Input::Slice(&output), LIMITS)?.structures.len(), 1);
     let start =
         usize::try_from(index_library(Input::Slice(&data), LIMITS)?.structures[0].range.start)?
@@ -397,11 +401,11 @@ fn opaque_byte_identity_and_generated_reference() -> Test {
     }
     let info = CellInfo {
         name: "Top".into(),
-        cell_source: Some(CellSource {
+        cell_source: Some(Arc::new(CellSource {
             root: DefinitionRoot::workspace(),
             module: "top.lyk".into(),
             definition: "Top".into(),
-        }),
+        })),
         check_flatten: false,
     };
     let ctx = &mut GeomContext::default();
@@ -526,5 +530,243 @@ fn source_pair_is_significant_only_for_special_imports() -> Test {
             assert_eq!(index_library(Input::Slice(&output), LIMITS)?.structures.len(), 2);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn passthrough_reencode_zero_pages_and_snapshot_reuse() -> Test {
+    // 1. Build an external library exercising 5-pt rects, simple L-shape polygon, BOX, NODE, TEXT,
+    //    zero-width Flush (P3) & Round (P2) paths, even-width Flush & HalfWidth paths, PATHTYPE 4
+    //    custom path, SREF & AREF with properties, and an extra layer for dropping/special mapping.
+    let rect = |x: i32, y: i32| [[x, y], [x + 10, y], [x + 10, y + 6], [x, y + 6], [x, y]];
+    let lshape = [[0, 0], [20, 0], [20, 4], [4, 4], [4, 16], [0, 16], [0, 0]];
+    let mut leaf_elems = Vec::new();
+    let rects: Vec<[[i32; 2]; 5]> = (0..256).map(|i| rect(i * 20, 0)).collect();
+    for pts in &rects {
+        leaf_elems.push(elem(Body::Boundary { layer: (1, 0), points: pts }));
+    }
+    leaf_elems.push(elem(Body::Boundary { layer: (1, 0), points: &lshape }));
+    let box_pts = rect(0, 30);
+    leaf_elems.push(elem(Body::Box { layer: (1, 0), points: &box_pts }));
+    leaf_elems.push(elem(Body::Node { layer: (2, 0), points: &[[1, 2]] }));
+    leaf_elems.push(elem(Body::Text {
+        layer: (1, 0),
+        origin: [5, 5],
+        text: b"lbl",
+        presentation: None,
+        fields: PathFields::default(),
+        transform: None,
+    }));
+    // Zero-width Flush path (P3: empty region, must NOT expand bbox to x=9000!).
+    let p3_pts = [[0, 0], [9000, 0]];
+    leaf_elems.push(elem(Body::Path {
+        layer: (1, 0),
+        points: &p3_pts,
+        fields: PathFields { width: Some(0), path_type: Some(0) },
+        begin_extension: None,
+        end_extension: None,
+    }));
+    // Even-width Flush and HalfWidth paths.
+    let p_flush = [[0, 40], [40, 40]];
+    leaf_elems.push(elem(Body::Path {
+        layer: (1, 0),
+        points: &p_flush,
+        fields: PathFields { width: Some(4), path_type: Some(0) },
+        begin_extension: None,
+        end_extension: None,
+    }));
+    let p_hw = [[0, 50], [20, 50], [20, 70]];
+    leaf_elems.push(elem(Body::Path {
+        layer: (1, 0),
+        points: &p_hw,
+        fields: PathFields { width: Some(4), path_type: Some(2) },
+        begin_extension: None,
+        end_extension: None,
+    }));
+    // Element with trailing properties on layer (9, 0) (will be dropped in re-encode test).
+    let drop_props: &[(u16, &[u8])] = &[(1, b"drop_me_1"), (2, b"drop_me_2")];
+    let drop_pts = rect(100, 100);
+    leaf_elems.push(Element {
+        flags: Some(1),
+        plex: Some(7),
+        properties: drop_props,
+        body: Body::Boundary { layer: (9, 0), points: &drop_pts },
+    });
+    // Custom PATHTYPE 4 path on layer (2, 0).
+    let p4_pts = [[0, 80], [20, 80]];
+    leaf_elems.push(elem(Body::Path {
+        layer: (2, 0),
+        points: &p4_pts,
+        fields: PathFields { width: Some(4), path_type: Some(4) },
+        begin_extension: Some(2),
+        end_extension: Some(4),
+    }));
+
+    let top_props: &[(u16, &[u8])] = &[(5, b"ref_prop")];
+    let top_elems = [
+        Element {
+            flags: Some(0),
+            plex: Some(3),
+            properties: top_props,
+            body: Body::SRef { target: b"LEAF", origin: [10, 20], transform: None },
+        },
+        elem(Body::ARef {
+            target: b"LEAF",
+            columns: 2,
+            rows: 1,
+            points: [[0, 0], [40, 0], [0, 0]],
+            transform: None,
+        }),
+    ];
+    let data = library(2, &[(b"LEAF", None, &leaf_elems), (b"TOP", None, &top_elems)]);
+    let snap = Arc::new(ExternalSnapshot::from_bytes(
+        VPath::new(RootId(0), "combo.gds")?,
+        Arc::from(data.as_slice()),
+    ));
+    let wide_limits = ReadLimits { max_records: u64::MAX, max_bytes: u64::MAX, ..LIMITS };
+
+    // Case A: Verbatim Passthrough (ratio == 1, identity physical layers, no renames).
+    let g2 = grid(2, 2);
+    let pass_opts = MountOptions {
+        layers: BTreeMap::from([
+            ((1, 0), Some(Layer::new(1, 0)?)),
+            ((2, 0), Some(Layer::new(2, 0)?)),
+            ((9, 0), Some(Layer::new(9, 0)?)),
+        ]),
+        ..Default::default()
+    };
+    let store_pass = Store::default();
+    let mounted_a =
+        pass_opts.mount_snapshot(&mut GeomContext::default(), &g2, snap.clone(), wide_limits)?;
+    let root_a = mounted_a.root;
+    let leaf_a = root_a.instances().next().unwrap().target();
+    // 264 geometry elements collapse into a single ExternalSpan run (zero Box<Event> per element).
+    let expected_count = leaf_elems.len() as u64;
+    assert_eq!(leaf_a.event_runs().len(), 1);
+    assert!(
+        matches!(leaf_a.event_runs()[0], EventRun::ExternalSpan { count, .. } if count == expected_count)
+    );
+    // Verify P3 zero-width Flush path did NOT pull leaf bbox out to x=9000!
+    let leaf_bbox = leaf_a.bbox()?.expect("leaf bbox");
+    assert!(leaf_bbox.x1() < &Num::from(12000), "P3 zero-width Flush path must not widen bbox");
+    assert_eq!(leaf_bbox.x1(), &Num::from(2 * (255 * 20 + 10)));
+
+    let gds_passthrough = store_pass.export(&[&root_a])?;
+    // Snapshot reuse: second identical mount merges in O(1) via external_fast_equal (still zero pages!).
+    let root_a2 =
+        pass_opts.mount_snapshot(&mut GeomContext::default(), &g2, snap.clone(), wide_limits)?.root;
+    assert_eq!(store_pass.export(&[&root_a, &root_a2])?, gds_passthrough);
+
+    // Materialize segments (--record path) and confirm byte-for-byte parity with passthrough!
+    let mut mat_store = Store::default();
+    for cell in [&root_a, leaf_a] {
+        cell.materialize_segment(&mat_store.blobs, |h, b| {
+            mat_store.pages.insert(h, Arc::from(b));
+            Ok(())
+        })?;
+    }
+    let gds_materialized = mat_store.export(&[&root_a])?;
+    assert_eq!(
+        gds_passthrough, gds_materialized,
+        "passthrough GDS must match materialized segment"
+    );
+
+    // Case B: Streaming Re-Encode (layer remap + None drop with props + L<0 special + rename/prefix + ratio != 1).
+    let g1 = grid(1, 1);
+    let reencode_opts = MountOptions {
+        prefix: b"PRE_".to_vec(),
+        rename: BTreeMap::from([(b"LEAF".to_vec(), b"SUB".to_vec())]),
+        layers: BTreeMap::from([
+            ((1, 0), Some(Layer::new(11, 2)?)),
+            ((2, 0), Some(Layer::new(-3, 0)?)), // L < 0 special layer
+            ((9, 0), None),                     // explicit drop including trailing properties
+        ]),
+        ..Default::default()
+    };
+    let root_b = reencode_opts
+        .mount_snapshot(&mut GeomContext::default(), &g1, snap.clone(), wide_limits)?
+        .root;
+    let leaf_b = root_b.instances().next().unwrap().target();
+    assert_eq!(leaf_b.name_bytes(), b"PRE_SUB");
+    assert_eq!(root_b.name_bytes(), b"PRE_TOP");
+    let gds_reencode = store_pass.export(&[&root_b])?;
+
+    // Confirm dropped layer (9,0) and special layer (-3,0) never enter physical output, while
+    // special layer remains readable via region().
+    let idx_b = index_library(Input::Slice(&gds_reencode), wide_limits)?;
+    assert_eq!(idx_b.structures.len(), 2);
+    let mut ctx = GeomContext::default();
+    let mut load = |h| store_pass.load(h);
+    let r = &mut ReadContext::new(&mut ctx, &mut load);
+    assert!(!leaf_b.region(r, &Layer::new(-3, 0)?, Window::All)?.is_empty(r.geom)?);
+    assert!(!leaf_b.region(r, &Layer::new(11, 2)?, Window::All)?.is_empty(r.geom)?);
+
+    // Materialize re-encoded cells and confirm byte-for-byte parity with streaming re-encode!
+    let mut mat_store_b = Store::default();
+    for cell in [&root_b, leaf_b] {
+        cell.materialize_segment(&mat_store_b.blobs, |h, b| {
+            mat_store_b.pages.insert(h, Arc::from(b));
+            Ok(())
+        })?;
+    }
+    let gds_reencode_mat = mat_store_b.export(&[&root_b])?;
+    assert_eq!(
+        gds_reencode, gds_reencode_mat,
+        "streaming re-encode must match materialized segment"
+    );
+
+    // Same snapshot with different layer map MUST NOT falsely fast-equal: triggers E11-1.
+    let conflict_opts = MountOptions {
+        layers: BTreeMap::from([
+            ((1, 0), Some(Layer::new(1, 0)?)),
+            ((2, 0), Some(Layer::new(2, 0)?)),
+            ((9, 0), None),
+        ]),
+        ..Default::default()
+    };
+    let root_conflict = conflict_opts
+        .mount_snapshot(&mut GeomContext::default(), &g2, snap.clone(), wide_limits)?
+        .root;
+    error(store_pass.export(&[&root_a, &root_conflict]), "E11-1");
+
+    // Case C: Zero-width Round path (P2) DOES expand implicit bbox; negative-width path (P1) yields E8-9.
+    let p2_data = library(
+        1,
+        &[(
+            b"P2",
+            None,
+            &[elem(Body::Path {
+                layer: (1, 0),
+                points: &[[0, 0], [500, 0]],
+                fields: PathFields { width: Some(0), path_type: Some(1) },
+                begin_extension: None,
+                end_extension: None,
+            })],
+        )],
+    );
+    let mut store_c = Store::default();
+    let opts_1 = MountOptions {
+        layers: BTreeMap::from([((1, 0), Some(Layer::new(1, 0)?))]),
+        ..Default::default()
+    };
+    let p2_cell = store_c.mount(&g1, &p2_data, &opts_1)?.root;
+    assert_eq!(p2_cell.bbox()?.expect("P2 bbox").x1(), &Num::from(500));
+
+    let p1_data = library(
+        1,
+        &[(
+            b"P1",
+            None,
+            &[elem(Body::Path {
+                layer: (1, 0),
+                points: &[[0, 0], [50, 0]],
+                fields: PathFields { width: Some(-4), path_type: Some(0) },
+                begin_extension: None,
+                end_extension: None,
+            })],
+        )],
+    );
+    let p1_cell = store_c.mount(&g1, &p1_data, &opts_1)?.root;
+    error(p1_cell.bbox(), "E8-9");
     Ok(())
 }

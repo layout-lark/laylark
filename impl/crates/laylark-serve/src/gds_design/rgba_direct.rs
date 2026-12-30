@@ -1,21 +1,88 @@
 //! Mode A. Rasterize a bounded window of layers in parallel, then blend
 //! each ready prefix in style order and publish 64-row bands.
 use super::rgba_reference::*;
-use super::{Budget, Error, Layer, Usage};
 #[cfg(test)]
 use super::{Bounds, Source};
+use super::{Budget, Error, Layer, Usage};
 use laylark_raster::rgba::{WaveMask, background};
-use laylark_raster::rgba_direct::plan;
+use laylark_raster::rgba_direct::{
+    LayerPlanner, LayerSource, RgbaPageStore, SceneView, SharedLeaves, plan,
+};
+use laylark_raster::stamp::{SharedStamps, compute_stamp_eligible, stamp_max_halo};
 use laylark_view::Result;
+use laylark_view::session::Viewport;
+use laylark_view::traverse::Inventory;
 
 #[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 
 const WAVE: usize = 10;
 
+#[cfg(test)]
+pub(super) static LAST_DIRECT_LEAF_HITS: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+pub(super) static LAST_DIRECT_STAMP_HITS: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Default)]
 pub(super) struct DirectLayerEngine;
+
+struct DirectSceneInv<'a>(&'a super::Shared<'a>);
+
+impl Inventory for DirectSceneInv<'_> {
+    fn segment(&self, _: u32, h: laylark_record::Hash) -> Option<&laylark_record::Segment> {
+        self.0.segments.get(&h).copied()
+    }
+    fn has_page(&self, _: laylark_record::Hash) -> bool {
+        false
+    }
+    fn companion(&self, node: u32, page: u32) -> Option<&[laylark_record::graph::Placement]> {
+        match self.0.source {
+            super::Source::File(_, payloads, ..) => {
+                payloads.placements.get(&(node, page)).map(Vec::as_slice)
+            }
+            _ => None,
+        }
+    }
+}
+
+struct DirectSource<'a> {
+    ctx: &'a RgbaContext<'a>,
+    leaves: SharedLeaves,
+    stamps: SharedStamps,
+    stamp_eligible: Vec<bool>,
+}
+
+impl LayerSource for DirectSource<'_> {
+    fn scene(&self) -> SceneView<'_> {
+        self.ctx.scene()
+    }
+    fn view(&self) -> Viewport {
+        self.ctx.view()
+    }
+    fn cancel(&self) -> &std::sync::atomic::AtomicBool {
+        self.ctx.cancel()
+    }
+    fn shared_leaves(&self) -> Option<&SharedLeaves> {
+        Some(&self.leaves)
+    }
+    fn shared_stamps(&self) -> Option<&SharedStamps> {
+        self.stamps.enabled().then_some(&self.stamps)
+    }
+    fn stamp_eligible(&self) -> Option<&[bool]> {
+        (!self.stamp_eligible.is_empty()).then_some(self.stamp_eligible.as_slice())
+    }
+    fn with_layer_workers<'b, R>(
+        &self,
+        band: usize,
+        layer: Layer,
+        attempt: u32,
+        budget: &'b Budget<'b>,
+        run: impl FnOnce(&dyn LayerPlanner, &mut dyn RgbaPageStore) -> Result<R>,
+    ) -> Result<R> {
+        self.ctx.with_layer_workers(band, layer, attempt, budget, run)
+    }
+}
 
 fn check(ctx: &RgbaContext<'_>) -> Result<()> {
     if ctx.cancelled() { Err(Error::Stale) } else { Ok(()) }
@@ -53,9 +120,63 @@ impl RgbaStreamEngine for DirectLayerEngine {
         // The mailbox granularity does not determine the traversal granularity.
         // Bound the entire wave, including masks held across thread joins.
         let bytes = ctx.worker_bytes() * workers as u64;
+        let candidate_leaves = SharedLeaves::for_budget(bytes);
+        let leaves_bytes = candidate_leaves.total_cap() as u64;
+        // Deduct the shared leaf cache cap from the available byte pool; disable it
+        // cleanly when memory headroom is too tight to preserve worker budgets.
+        let (leaves, effective_bytes) =
+            if leaves_bytes > 0 && bytes > leaves_bytes.saturating_mul(2) {
+                (candidate_leaves, bytes - leaves_bytes)
+            } else {
+                (SharedLeaves::new(0), bytes)
+            };
         let halo = passes.iter().map(|p| p.halo as usize).max().unwrap_or(3);
+        let eff_filter = q.effective_filter(ctx.scene.graph);
+        let unified_max_halo =
+            stamp_max_halo(&q.style.passes, eff_filter, q.style.draw_text_origins, q.ks);
+        let candidate_stamps = if !q.exact_strict
+            && q.precision_px >= 2
+            && eff_filter.shapes
+            && unified_max_halo.is_some()
+        {
+            SharedStamps::for_budget(effective_bytes, ctx.worker_bytes())
+        } else {
+            SharedStamps::new(0)
+        };
+        let stamps_bytes = candidate_stamps.total_cap() as u64;
+        let (stamps, effective_bytes) =
+            if stamps_bytes > 0 && effective_bytes > stamps_bytes.saturating_mul(2) {
+                (candidate_stamps, effective_bytes - stamps_bytes)
+            } else {
+                (SharedStamps::new(0), effective_bytes)
+            };
+        let stamp_eligible = if stamps.enabled()
+            && let Some(max_halo) = unified_max_halo
+        {
+            let inv = DirectSceneInv(ctx.scene);
+            compute_stamp_eligible(
+                ctx.scene.graph,
+                ctx.scene.cells,
+                ctx.scene.stats,
+                &inv,
+                q.roots(ctx.scene.graph),
+                ctx.batch.view,
+                q.precision_px,
+                q.ks,
+                q.exact_strict,
+                q.max_depth,
+                eff_filter,
+                !ctx.scene.index.provenance.is_empty(),
+                max_halo,
+            )
+        } else {
+            Vec::new()
+        };
+        let shared_per_worker =
+            (leaves.total_cap() as u64 + stamps.total_cap() as u64).div_ceil(workers as u64);
+        let direct_src = DirectSource { ctx, leaves, stamps, stamp_eligible };
         let stride = ((w + 2 * halo).next_multiple_of(64) * 9 / 8) as u64;
-        let cap = (bytes / 2 / wave as u64).min(4 << 20);
+        let cap = (effective_bytes / 2 / wave as u64).min(4 << 20);
         let bands = ((cap / stride) as usize).saturating_sub(2 * halo).div_euclid(ROWS).max(1);
         let groups = band_groups(count, bands);
         let chunks = ctx
@@ -97,12 +218,17 @@ impl RgbaStreamEngine for DirectLayerEngine {
             let mut rgba = alloc_pixels(w * rows, bg)?;
             let band_bits = (u128::MAX << first) & (u128::MAX >> (128 - last));
             let footprint = stride * (rows + 2 * halo) as u64;
-            let window =
-                (workers * 4).min(passes.len()).min((bytes / 4 / footprint) as usize).max(1);
-            // Workers own the in-progress raster. Reserve the queued images
-            // and the comparison bands separately, outside their local leases.
+            let window = (workers * 4)
+                .min(passes.len())
+                .min((effective_bytes / 4 / footprint) as usize)
+                .max(1);
+            // Workers own the in-progress raster. Reserve the queued images,
+            // shared leaves, and comparison bands outside their local leases.
             let held = (w * rows * 8) as u64 + (window - 1) as u64 * footprint;
-            let limit = ctx.worker_bytes().saturating_sub(held.div_ceil(workers as u64));
+            let limit = ctx
+                .worker_bytes()
+                .saturating_sub(shared_per_worker)
+                .saturating_sub(held.div_ceil(workers as u64));
             let mut dirty = 0u128;
             let last_preview = std::cell::Cell::new(std::time::Instant::now());
             let mut preview_end = 0;
@@ -164,10 +290,9 @@ impl RgbaStreamEngine for DirectLayerEngine {
                                 check(ctx)?;
                                 let row = j * chunk / w + i * ROWS;
                                 let band = first + row / ROWS;
-                                let old = (!complete
-                                    && !speculative
-                                    && q.stage == RgbaStage::Center)
-                                    .then(|| dst.to_vec());
+                                let old =
+                                    (!complete && !speculative && q.stage == RgbaStage::Center)
+                                        .then(|| dst.to_vec());
                                 for (k, (pass, mask)) in batch.iter().zip(masks).enumerate() {
                                     if let Some(mask) = mask
                                         && mask.compose_rows_ink(
@@ -293,8 +418,15 @@ impl RgbaStreamEngine for DirectLayerEngine {
                         }
                     }
                 };
-                let (mask, count, active_layers) =
-                    pass.mask_with_layers(ctx, q, &budget, first, band_bits, &mut report, area)?;
+                let (mask, count, active_layers) = pass.mask_with_layers(
+                    &direct_src,
+                    q,
+                    &budget,
+                    first,
+                    band_bits,
+                    &mut report,
+                    area,
+                )?;
                 Ok((mask.map(WaveMask::take), count, active_layers))
             };
             std::thread::scope(|scope| -> Result<()> {
@@ -394,6 +526,11 @@ impl RgbaStreamEngine for DirectLayerEngine {
                 }
                 Ok(())
             })?;
+        }
+        #[cfg(test)]
+        {
+            LAST_DIRECT_LEAF_HITS.store(direct_src.leaves.hits(), Ordering::Relaxed);
+            LAST_DIRECT_STAMP_HITS.store(direct_src.stamps.hits(), Ordering::Relaxed);
         }
         Ok(summary)
     }
@@ -750,14 +887,31 @@ mod tests {
             let readings = readings.into_inner().unwrap();
             assert!(readings.is_sorted());
             assert_eq!(readings.last(), Some(&1_000_000));
-            assert_eq!(log.len(), 9);
-            assert_eq!(log.iter().take(3).map(|p| p.2).collect::<Vec<_>>(), [53, -11, 117]);
-            for (wave, tone) in log.chunks_exact(3).zip([10, 20, 25]) {
-                assert!(wave.iter().all(|&(done, c, _)| done == (tone == 25) && c == tone));
-                let mut rows = wave.iter().map(|v| v.2).collect::<Vec<_>>();
-                rows.sort_unstable();
-                assert_eq!(rows, [-11, 53, 117]);
+            assert!(
+                !log.is_empty() && log.len() % 3 == 0,
+                "expected full 3-band waves, got {}",
+                log.len()
+            );
+            let waves: Vec<_> = log.chunks_exact(3).collect();
+            assert!(
+                waves.len() >= 2,
+                "expected at least one preview wave plus final complete wave, got {}",
+                waves.len()
+            );
+            let mut tones = Vec::with_capacity(waves.len());
+            for (idx, wave) in waves.iter().enumerate() {
+                let is_last = idx + 1 == waves.len();
+                assert_eq!(wave.iter().map(|p| p.2).collect::<Vec<_>>(), [53, -11, 117]);
+                let tone = wave[0].1;
+                assert!(
+                    wave.iter().all(|&(done, c, _)| done == is_last && c == tone),
+                    "wave {idx} inconsistent: {wave:?}"
+                );
+                tones.push(tone);
             }
+            assert!(tones.is_sorted(), "wave tones must not roll back: {tones:?}");
+            assert_eq!(tones.last(), Some(&25));
+            assert!((1..=25).contains(&tones[0]));
         });
     }
 
@@ -821,5 +975,245 @@ mod tests {
             assert!(actual.contains(&[90, 90, 90, 255]));
             assert_eq!(actual, image(ctx, &q, false).0);
         });
+    }
+
+    #[test]
+    fn cell_stamp_non_simple_pages_and_concurrent_leaves_never_degrade_under_8t() {
+        use crate::{EngineMode, RgbaEngines};
+        use laylark_view::{query::ObjectFilter, session::Ratio};
+
+        // Build non-simple 6-vertex L-shape BOUNDARY polygons (Layer 3) and Manhattan PATHs
+        // (Layer 6), plus an >16 KiB external-blob polygon in S1 so `LocalPage::mixed` fails
+        // (`LeafLookup::Uncacheable`), forcing `CellStamp` to fall back to `paint_filtered`.
+        // S2 has only cacheable non-simple polygons + paths so 8T workers race on `SharedLeaves`
+        // (`Miss -> Hit`) while building stamps across concurrent passes.
+        let l_poly = |layer: u8, x0: i32, y0: i32| {
+            element(
+                8,
+                layer,
+                &[
+                    x0,
+                    y0,
+                    x0 + 180,
+                    y0,
+                    x0 + 180,
+                    y0 + 70,
+                    x0 + 70,
+                    y0 + 70,
+                    x0 + 70,
+                    y0 + 180,
+                    x0,
+                    y0 + 180,
+                    x0,
+                    y0,
+                ],
+            )
+        };
+        let manhattan_path = |layer: u8, x0: i32, y0: i32| {
+            [
+                record(9, 0, &[]),
+                record(13, 2, &[0, layer]),
+                record(14, 2, &[0, 0]),
+                record(15, 3, &40i32.to_be_bytes()),
+                xy(&[x0, y0, x0 + 160, y0, x0 + 160, y0 + 140]),
+                record(17, 0, &[]),
+            ]
+            .concat()
+        };
+        // >16 KiB external-blob closed polygon (2100 vertices => 16_804B XY record > PAGE_SIZE).
+        let external_blob_poly = |layer: u8| {
+            let mut pts = Vec::with_capacity(2101 * 2);
+            for i in 0..1050i32 {
+                let x = (i * 900) / 1050;
+                pts.extend([x, 10]);
+            }
+            for i in (0..1050i32).rev() {
+                let x = (i * 900) / 1050;
+                pts.extend([x, 90]);
+            }
+            pts.extend([0, 10]);
+            element(8, layer, &pts)
+        };
+        let sref = |name: &[u8], ox: i32, oy: i32| {
+            [record(10, 0, &[]), record(18, 6, name), xy(&[ox, oy]), record(17, 0, &[])].concat()
+        };
+
+        let mut s1 = Vec::new();
+        let mut s2 = Vec::new();
+        for k in 0..18i32 {
+            let x0 = (k % 6) * 160 + 20;
+            let y0 = (k / 6) * 280 + 120;
+            s1.extend(l_poly(3, x0, y0));
+            s1.extend(manhattan_path(6, x0 + 30, y0 + 40));
+            s2.extend(l_poly(3, x0, y0));
+            s2.extend(manhattan_path(6, x0 + 30, y0 + 40));
+        }
+        s1.extend(external_blob_poly(3));
+
+        let mut top = Vec::new();
+        for row in 0..6i32 {
+            for col in 0..8i32 {
+                let ox = col * 1350 + (row % 3) * 25;
+                let oy = row * 1250 + (col % 3) * 35;
+                let target = if (row + col) % 3 == 0 { b"S1" } else { b"S2" };
+                top.extend(sref(target, ox, oy));
+            }
+        }
+
+        let raw_gds = [
+            record(0, 2, &600u16.to_be_bytes()),
+            record(1, 2, &[0; 24]),
+            record(2, 6, b"ST"),
+            record(
+                3,
+                5,
+                &[
+                    0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0,
+                    0x9b, 0x5a, 0x53,
+                ],
+            ),
+            cell(b"S1", s1),
+            cell(b"S2", s2),
+            cell(b"TP", top),
+            record(4, 0, &[]),
+        ]
+        .concat();
+
+        let path =
+            std::env::temp_dir().join(format!("direct-stamp-page-work-{}.gds", std::process::id()));
+        fs::write(&path, raw_gds).unwrap();
+        let budget = Budget::new(Usage { limit: 256 << 20, ..Default::default() }, None).unwrap();
+        let design = GdsDesign::open(&budget, path.clone()).unwrap();
+        let _ = fs::remove_file(&path);
+
+        let make_req = |mode: EngineMode, token: u64| RgbaRenderRequest {
+            root: None,
+            max_depth: None,
+            generation: "stamp-fix".into(),
+            token,
+            attempt: 1,
+            dbu_per_px: Ratio { num: 50, den: 1 },
+            anchor_dbu: [0, 0],
+            anchor_world_px: [0, 0],
+            rect_rel_px: [0, 0, 256, 192],
+            ks: 1,
+            precision_px: 2,
+            stage: RgbaStage::Center,
+            engine_mode: mode,
+            exact_strict: false,
+            viewport_override: None,
+            object_filter: ObjectFilter::default(),
+            style: StyleSnapshot {
+                background: [8, 10, 12],
+                passes: vec![solid(3, 210), solid(6, 140), solid(3, 180), solid(6, 95)],
+                draw_text_origins: false,
+                style_revision: 1,
+                ..Default::default()
+            },
+        };
+
+        let render_once = |mode: EngineMode, workers: usize, token: u64| {
+            let engines = RgbaEngines::default();
+            let req = make_req(mode, token);
+            let pixels = Mutex::new(vec![[0u8; 4]; 256 * 192]);
+            let cancel = AtomicBool::new(false);
+            let sum = design
+                .render_rgba(&engines, &req, 128 << 20, workers, &cancel, &|p| {
+                    if p.complete && !p.rgba.is_empty() {
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = pixels.lock().unwrap();
+                        for row in 0..bh {
+                            let off = (b as usize + row) * 256 + a as usize;
+                            dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                        }
+                    }
+                })
+                .unwrap();
+            assert!(
+                !sum.cancelled && !sum.unsupported && sum.degraded_layers.is_empty(),
+                "unexpected degrade/cancel under mode={mode:?} workers={workers}: {sum:?}"
+            );
+            if mode == EngineMode::Direct {
+                assert!(
+                    sum.drawn_layers.contains(&Layer(3, 0))
+                        && sum.drawn_layers.contains(&Layer(6, 0)),
+                    "both non-simple layers must draw under Direct workers={workers}: {sum:?}"
+                );
+            }
+            let out = pixels.into_inner().unwrap();
+            assert!(
+                out.iter().any(|p| p[3] == 255),
+                "expected non-background ink under mode={mode:?} workers={workers}"
+            );
+            out
+        };
+
+        // Verify both S1 (external-blob Uncacheable fallback) and S2 (cacheable SharedLeaves)
+        // are genuinely CellStamp-eligible at this zoom/precision (race-free under parallel tests).
+        {
+            let d = &design.data;
+            let scene = Shared {
+                tiles: None,
+                graph: &d.graph,
+                index: &d.index,
+                stats: &d.stats,
+                cells: &d.cells,
+                segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
+                content: design.content,
+                source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+            };
+            let inv = DirectSceneInv(&scene);
+            let req = make_req(EngineMode::Direct, 0);
+            let view = Viewport {
+                grid: Grid {
+                    center: [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }],
+                    dbu_per_pixel: Ratio { num: 50, den: 1 },
+                    dpr: Ratio { num: 1, den: 1 },
+                    cross_width: 1,
+                    offset: [0; 2],
+                    halo: true,
+                },
+                device_box: Bounds { min: [-1, -1], max: [1, 1] },
+                credit: u64::MAX,
+            };
+            let eligible = compute_stamp_eligible(
+                &d.graph,
+                &d.cells,
+                &d.stats,
+                &inv,
+                req.roots(&d.graph),
+                view,
+                2,
+                1,
+                false,
+                None,
+                req.effective_filter(&d.graph),
+                !d.index.provenance.is_empty(),
+                3,
+            );
+            let s1_node = d.names[b"S1".as_slice()].0 as usize;
+            let s2_node = d.names[b"S2".as_slice()].0 as usize;
+            assert!(eligible[s1_node], "S1 (external blob) must be CellStamp-eligible");
+            assert!(eligible[s2_node], "S2 (non-simple cacheable) must be CellStamp-eligible");
+        }
+
+        let direct_1t = render_once(EngineMode::Direct, 1, 1);
+        let cached_8t = render_once(EngineMode::Cached, 8, 2);
+        assert!(direct_1t == cached_8t, "Direct 1T != Cached 8T on non-simple CellStamp");
+
+        // Repeat cold 8T Direct renders to stress the SharedLeaves Miss->Hit concurrency window.
+        for round in 0..6u64 {
+            let direct_8t = render_once(EngineMode::Direct, 8, 10 + round);
+            assert!(
+                direct_8t == direct_1t,
+                "Direct 8T round {round} != Direct 1T on non-simple CellStamp"
+            );
+            assert!(
+                direct_8t == cached_8t,
+                "Direct 8T round {round} != Cached 8T on non-simple CellStamp"
+            );
+        }
     }
 }

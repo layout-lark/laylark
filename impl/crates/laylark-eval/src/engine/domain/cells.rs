@@ -130,15 +130,18 @@ impl Engine<'_, '_> {
         }
         let site = site.unwrap_or_else(|| c.site.clone());
         let depth = self.run.budget.depth.get();
+        let arguments: Arc<[u8]> = key.into();
+        let nets_key: Option<Arc<[Keys]>> = (!nets.is_empty()).then(|| nets.into());
+        let explicit_arc: Option<Arc<str>> = explicit.as_deref().map(Arc::from);
         let pre_key = if cache {
             Some(PreCellKey {
                 definition: c.identity,
                 source: c.source.clone(),
                 check_flatten: c.flat,
-                explicit_name: explicit.clone(),
+                explicit_name: explicit_arc.clone(),
                 dependencies: self.run.dependencies.clone(),
-                arguments: key.clone(),
-                nets: nets.clone(),
+                arguments: arguments.clone(),
+                nets: nets_key.clone(),
             })
         } else {
             None
@@ -146,8 +149,12 @@ impl Engine<'_, '_> {
         if let Some(pk) = &pre_key
             && let Some(hit) = self.run.job.pre_cache.get(pk)
             && depth <= hit.depth
-            && self.matches_net_views(&hit.net_views, &net_views)
-            && hit.routes.iter().all(|r| r.matches(&self.run.dependencies))
+            && self
+                .matches_net_views(hit.extras.as_deref().map_or(&[], |e| &e.net_views), &net_views)
+            && hit
+                .extras
+                .as_deref()
+                .is_none_or(|e| e.routes.iter().all(|r| r.matches(&self.run.dependencies)))
             && let Some(total) = self.run.budget.usage.steps.checked_add(hit.total_work)
             && total <= self.run.budget.limits.steps
         {
@@ -156,24 +163,29 @@ impl Engine<'_, '_> {
             let hit_marks = hit.marks.clone();
             let children = hit.children.clone();
             let cell = hit.cell.clone();
-            let warnings = hit.warnings.clone();
-            let owners = hit.warning_owners.clone();
-            let prefix = hit.prefix;
-            let routes = hit.routes.clone();
-            let relaxations = hit.relaxations.clone();
+            let extras = hit.extras.clone();
+            let prefix = hit.prefix as usize;
             if self.run.job.geom.work(geom_work).is_ok() {
                 let hit_res = (|| {
                     self.run.budget.reserve(hit_name.len() as u64)?;
-                    self.run.job.trials.push((hit_name, site.clone()));
-                    self.run.job.routes.extend(routes);
-                    self.run.job.trace.relaxations.extend(relaxations);
+                    record_trial_name(&mut self.run.job.invalid_trial, &hit_name, &site);
+                    if let Some(ext) = &extras {
+                        self.run.job.routes.extend(ext.routes.iter().cloned());
+                        self.run.job.trace.relaxations.extend(ext.relaxations.iter().cloned());
+                    }
                     self.run.budget.usage.steps = total;
                     self.run.job.hits += 1;
                     let body_warnings = self.run.warnings.len();
-                    if !warnings.is_empty() {
-                        self.run.job.frames.push(Frame::new(&c.source.definition, Some(site.clone())));
+                    if let Some(ext) = &extras
+                        && !ext.warnings.is_empty()
+                    {
+                        self.run
+                            .job
+                            .frames
+                            .push(Frame::new(&c.source.definition, Some(site.clone())));
                         let replay_res: Result<()> = (|| {
-                            for mut warning in warnings {
+                            for warning in &ext.warnings {
+                                let mut warning = warning.clone();
                                 self.run.budget.reserve(256)?;
                                 if let Some(Context::Generation(frames)) = &mut warning.context {
                                     let tail = frames.split_off(prefix.min(frames.len()));
@@ -189,7 +201,10 @@ impl Engine<'_, '_> {
                         self.run.job.frames.pop();
                         replay_res?;
                     }
-                    if !owners.is_empty() {
+                    if !self.run.job.light_trace
+                        && let Some(ext) = &extras
+                        && !ext.warning_owners.is_empty()
+                    {
                         let offset = self
                             .run
                             .job
@@ -197,21 +212,29 @@ impl Engine<'_, '_> {
                             .checked_add(1)
                             .and_then(|n| n.checked_sub(children.start))
                             .ok_or_else(|| limit("steps"))?;
-                        for (i, id) in owners {
+                        for &(i, id) in &ext.warning_owners {
                             self.run.job.trace.warning_owners.insert(
                                 body_warnings + i,
                                 id.checked_add(offset).ok_or_else(|| limit("steps"))?,
                             );
                         }
                     }
+                    let hit_light_sites = if self.run.job.light_trace {
+                        self.run.job.trace.light_sites.get(&children.end).cloned()
+                    } else {
+                        None
+                    };
                     self.replay_calls(children)?;
-                    self.register(cell, hit_marks, site.clone(), params)
+                    self.register(cell, hit_marks, hit_light_sites, site.clone(), params)
                 })();
                 return hit_res.map_err(|mut e| {
                     if let EvalError::Diagnostic(d) = &mut e
                         && d.context.is_none()
                     {
-                        self.run.job.frames.push(Frame::new(&c.source.definition, Some(site.clone())));
+                        self.run
+                            .job
+                            .frames
+                            .push(Frame::new(&c.source.definition, Some(site.clone())));
                         d.context = Some(Context::Generation(self.run.job.frames.clone()));
                         self.run.job.frames.pop();
                     }
@@ -220,8 +243,23 @@ impl Engine<'_, '_> {
             }
         }
         // Cold miss (or budget fallback): materialize the lexical cell Env and run template + body.
-        let env = self.child(f.scope, f.parent)?;
+        let parent_env = self.env;
+        let root_mark = self.run.gc_roots_temp.len();
+        for &(_, id) in &params {
+            self.run.gc_roots_temp.push(id);
+        }
+        for &id in &net_views {
+            self.run.gc_roots_temp.push(id);
+        }
+        let env = match self.child(f.scope, f.parent) {
+            Ok(e) => e,
+            Err(e) => {
+                self.run.gc_roots_temp.truncate(root_mark);
+                return Err(e);
+            }
+        };
         self.env = env;
+        self.run.active_envs.push(env);
         {
             let frame = &mut self.run.envs[env];
             for (formal, (_, id)) in f.params.iter().zip(&params) {
@@ -233,18 +271,23 @@ impl Engine<'_, '_> {
         }
         self.run.job.frames.push(Frame::new(&c.source.definition, Some(site.clone())));
         let capture = if let Some(q) = self.run.job.query.as_mut() { q.begin()? } else { false };
+        let light_trace = self.run.job.light_trace;
+        let recording = self.run.job.recording;
         self.run.job.active.push(Active {
             builder: None,
             tech: c.tech.clone(),
             devices: BTreeSet::new(),
+            assertion_names: BTreeSet::new(),
             sites: delivery::SiteList::default(),
+            light_sites: Vec::new(),
+            light_sites_len: 0,
             rendering: false,
             retained_net_reference: Default::default(),
             marks: delivery::Marks {
-                owner: Some(c.source.clone()),
+                owner: if light_trace { None } else { Some(c.source.clone()) },
                 slots,
                 capture,
-                frame_start: self.run.job.frames.len(),
+                frame_start: if recording { self.run.job.frames.len() } else { 0 },
                 ..Default::default()
             },
         });
@@ -273,21 +316,19 @@ impl Engine<'_, '_> {
                     name
                 }
             };
-            self.run.job.trials.push((name.clone(), site.clone()));
+            record_trial_name(&mut self.run.job.invalid_trial, &name, &site);
             self.run.budget.reserve(name.len() as u64)?;
-            let mut key_name = String::new();
-            key_name.try_reserve_exact(name.len()).map_err(|_| limit("memory"))?;
-            key_name.push_str(&name);
-            let cached_name = name.clone();
+            let name_arc: Arc<str> =
+                if let Some(ex) = explicit_arc { ex } else { Arc::from(name.as_str()) };
             let key = CellKey {
                 definition: c.identity,
                 source: c.source.clone(),
                 check_flatten: c.flat,
                 explicit: has_explicit_name,
-                name: key_name,
+                name: name_arc.clone(),
                 dependencies: self.run.dependencies.clone(),
-                arguments: key,
-                nets,
+                arguments,
+                nets: nets_key,
             };
             // Avoid substituting a body whose saved reads refer to a previous
             // template's producers. A template is always evaluated exactly once.
@@ -303,8 +344,14 @@ impl Engine<'_, '_> {
             if cache
                 && let Some(hit) = self.run.job.cache.get(&key)
                 && depth <= hit.depth
-                && self.matches_net_views(&hit.net_views, &net_views)
-                && hit.routes.iter().all(|r| r.matches(&self.run.dependencies))
+                && self.matches_net_views(
+                    hit.extras.as_deref().map_or(&[], |e| &e.net_views),
+                    &net_views,
+                )
+                && hit
+                    .extras
+                    .as_deref()
+                    .is_none_or(|e| e.routes.iter().all(|r| r.matches(&self.run.dependencies)))
                 && let Some(total) = self.run.budget.usage.steps.checked_add(hit.work)
                 && total <= self.run.budget.limits.steps
             {
@@ -312,42 +359,55 @@ impl Engine<'_, '_> {
                 let hit_marks = hit.marks.clone();
                 let children = hit.children.clone();
                 let cell = hit.cell.clone();
-                let warnings = hit.warnings.clone();
-                self.run.job.routes.extend_from_slice(&hit.routes);
-                self.run.job.trace.relaxations.extend_from_slice(&hit.relaxations);
-                let prefix = hit.prefix;
+                let extras = hit.extras.clone();
+                let prefix = hit.prefix as usize;
+                if let Some(ext) = &extras {
+                    self.run.job.routes.extend_from_slice(&ext.routes);
+                    self.run.job.trace.relaxations.extend_from_slice(&ext.relaxations);
+                }
                 self.run.budget.usage.steps = total;
                 self.run.job.hits += 1;
                 let body_warnings = self.run.warnings.len();
-                let owners = hit.warning_owners.clone();
-                for mut warning in warnings {
-                    self.run.budget.reserve(256)?;
-                    if let Some(Context::Generation(frames)) = &mut warning.context {
-                        let tail = frames.split_off(prefix.min(frames.len()));
-                        frames.clone_from(&self.run.job.frames);
-                        frames.extend(tail);
+                if let Some(ext) = &extras {
+                    for warning in &ext.warnings {
+                        let mut warning = warning.clone();
+                        self.run.budget.reserve(256)?;
+                        if let Some(Context::Generation(frames)) = &mut warning.context {
+                            let tail = frames.split_off(prefix.min(frames.len()));
+                            frames.clone_from(&self.run.job.frames);
+                            frames.extend(tail);
+                        }
+                        let index = self.run.warnings.len();
+                        self.run.warnings.push(warning);
+                        self.run.emit(crate::Event::Warning(index))
                     }
-                    let index = self.run.warnings.len();
-                    self.run.warnings.push(warning);
-                    self.run.emit(crate::Event::Warning(index))
+                    if !self.run.job.light_trace && !ext.warning_owners.is_empty() {
+                        let offset = self
+                            .run
+                            .job
+                            .next
+                            .checked_add(1)
+                            .and_then(|n| n.checked_sub(children.start))
+                            .ok_or_else(|| limit("steps"))?;
+                        for &(i, id) in &ext.warning_owners {
+                            self.run.job.trace.warning_owners.insert(
+                                body_warnings + i,
+                                id.checked_add(offset).ok_or_else(|| limit("steps"))?,
+                            );
+                        }
+                    }
                 }
-                let offset = self
-                    .run
-                    .job
-                    .next
-                    .checked_add(1)
-                    .and_then(|n| n.checked_sub(children.start))
-                    .ok_or_else(|| limit("steps"))?;
-                for (i, id) in owners {
-                    self.run.job.trace.warning_owners.insert(
-                        body_warnings + i,
-                        id.checked_add(offset).ok_or_else(|| limit("steps"))?,
-                    );
-                }
+                let hit_light_sites = if self.run.job.light_trace {
+                    self.run.job.trace.light_sites.get(&children.end).cloned()
+                } else {
+                    None
+                };
                 self.replay_calls(children)?;
-                let result = self.register(cell, hit_marks, site, params)?;
-                for i in warning_start..body_warnings {
-                    self.run.job.trace.warning_owners.entry(i).or_insert(self.run.job.next);
+                let result = self.register(cell, hit_marks, hit_light_sites, site, params)?;
+                if !self.run.job.light_trace {
+                    for i in warning_start..body_warnings {
+                        self.run.job.trace.warning_owners.entry(i).or_insert(self.run.job.next);
+                    }
                 }
                 return Ok(result);
             }
@@ -357,14 +417,28 @@ impl Engine<'_, '_> {
             let warnings = self.run.warnings.len();
             let first_route = self.run.job.routes.len();
             let observed = self.run.job.trace.relaxations.len();
-            self.begin_cell(c, name, site.clone())?;
+            self.begin_cell(c, name)?;
             let Stmt::Def(def) = &self.ast.statement(c.stmt).kind else { return Err(invalid()) };
             self.observe_sites(&def.body)?;
             self.block(&def.body)?;
             let cell = self.seal_cell()?;
-            let active = self.run.job.active.last_mut().ok_or_else(phase)?;
-            active.marks.sites = std::mem::take(&mut active.sites);
+            let mut light_sites: Option<delivery::LightSites> = None;
+            if !self.run.job.light_trace {
+                let active = self.run.job.active.last_mut().ok_or_else(phase)?;
+                active.marks.sites = std::mem::take(&mut active.sites);
+            } else if self
+                .run
+                .job
+                .covered_connectivity
+                .as_ref()
+                .is_some_and(|cov| cell_has_unmodeled_connectivity(&cell, cov))
+            {
+                self.materialize_active_light_sites()?;
+            } else if cell.instances().next().is_some() {
+                light_sites = self.extract_instance_light_sites(&cell)?;
+            }
             if self.run.job.recording {
+                let active = self.run.job.active.last_mut().ok_or_else(phase)?;
                 active.marks.descendants =
                     self.run.job.next.checked_sub(before_template).ok_or_else(invalid)?;
                 active.marks.explicit = has_explicit_name;
@@ -378,13 +452,23 @@ impl Engine<'_, '_> {
                         u64::from(t.end.line.saturating_sub(t.start.line)) + 1;
                 }
             }
-            let active = self.run.job.active.last_mut().ok_or_else(phase)?;
-            let retained_net_reference = active.retained_net_reference.get();
-            let marks = Arc::new(std::mem::take(&mut active.marks));
-            let result = self.register(cell.clone(), marks.clone(), site, params)?;
+            let (retained_net_reference, marks) = {
+                let job = &mut self.run.job;
+                let active = job.active.last_mut().ok_or_else(phase)?;
+                let retained = active.retained_net_reference.get();
+                let marks = if active.marks.is_empty() {
+                    job.empty_marks.clone()
+                } else {
+                    Arc::new(std::mem::take(&mut active.marks))
+                };
+                (retained, marks)
+            };
+            let result = self.register(cell.clone(), marks.clone(), light_sites, site, params)?;
             let job = &mut self.run.job;
-            for index in warning_start..self.run.warnings.len() {
-                job.trace.warning_owners.entry(index).or_insert(job.next);
+            if !job.light_trace {
+                for index in warning_start..self.run.warnings.len() {
+                    job.trace.warning_owners.entry(index).or_insert(job.next);
+                }
             }
             if cache {
                 // Keep provenance views for pre-template caching whenever a template
@@ -404,12 +488,15 @@ impl Engine<'_, '_> {
                 {
                     net_views = Vec::new();
                 }
-                let warning_owners: Vec<(usize, u64)> = job
-                    .trace
-                    .warning_owners
-                    .range(warnings..)
-                    .map(|(&i, &id)| (i - warnings, id))
-                    .collect();
+                let warning_owners: Vec<(usize, u64)> = if job.light_trace {
+                    Vec::new()
+                } else {
+                    job.trace
+                        .warning_owners
+                        .range(warnings..)
+                        .map(|(&i, &id)| (i - warnings, id))
+                        .collect()
+                };
                 let work = self.run.budget.usage.steps - start;
                 let total_work = self.run.budget.usage.steps - generation_start;
                 let geometry_work = self.run.job.geom.usage().work - geometry_start;
@@ -418,18 +505,43 @@ impl Engine<'_, '_> {
                 let routes = self.run.job.routes[first_route..].to_vec();
                 let relaxations = self.run.job.trace.relaxations[observed..].to_vec();
                 let children = first_child..self.run.job.next;
-                let prefix = self.run.job.frames.len();
+                let prefix = u32::try_from(self.run.job.frames.len()).unwrap_or(u32::MAX);
+                let has_base_extras = !net_views.is_empty()
+                    || !warning_list.is_empty()
+                    || !routes.is_empty()
+                    || !relaxations.is_empty()
+                    || !warning_owners.is_empty();
+                let pre_views =
+                    if !pre_net_views.is_empty() { pre_net_views } else { net_views.clone() };
+                let pre_differs = template_pure && pre_key.is_some() && pre_views != net_views;
+                let pre_extras = if pre_differs {
+                    Some(Arc::new(CachedExtras {
+                        net_views: pre_views.clone(),
+                        warnings: warning_list.clone(),
+                        routes: routes.clone(),
+                        relaxations: relaxations.clone(),
+                        warning_owners: warning_owners.clone(),
+                    }))
+                } else {
+                    None
+                };
+                let base_extras = has_base_extras.then(|| {
+                    Arc::new(CachedExtras {
+                        net_views: net_views.clone(),
+                        warnings: warning_list,
+                        routes,
+                        relaxations,
+                        warning_owners,
+                    })
+                });
                 if template_pure && let Some(pk) = pre_key {
-                    let pre_views = if !pre_net_views.is_empty() {
-                        pre_net_views
-                    } else {
-                        net_views.clone()
-                    };
+                    if !pre_views.is_empty() {
+                        self.run.job.cache_net_roots.extend_from_slice(&pre_views);
+                    }
                     self.run.job.pre_cache.insert(
                         pk,
                         CachedPre {
-                            name: cached_name,
-                            net_views: pre_views,
+                            name: name_arc,
                             children: children.clone(),
                             marks: marks.clone(),
                             cell: cell.clone(),
@@ -437,17 +549,16 @@ impl Engine<'_, '_> {
                             total_geometry_work,
                             depth,
                             prefix,
-                            warnings: warning_list.clone(),
-                            warning_owners: warning_owners.clone(),
-                            routes: routes.clone(),
-                            relaxations: relaxations.clone(),
+                            extras: if pre_differs { pre_extras } else { base_extras.clone() },
                         },
                     );
+                }
+                if !net_views.is_empty() {
+                    self.run.job.cache_net_roots.extend_from_slice(&net_views);
                 }
                 self.run.job.cache.insert(
                     key,
                     Cached {
-                        net_views,
                         children,
                         marks,
                         cell,
@@ -455,10 +566,7 @@ impl Engine<'_, '_> {
                         geometry_work,
                         depth,
                         prefix,
-                        warnings: warning_list,
-                        warning_owners,
-                        routes,
-                        relaxations,
+                        extras: base_extras,
                     },
                 );
             }
@@ -474,6 +582,7 @@ impl Engine<'_, '_> {
             e
         });
         if let Some(ac) = self.run.job.active.pop()
+            && !self.run.job.light_trace
             && result.is_err()
             && let Some(loc) = self.run.job.frames.last().and_then(|f| f.loc.as_ref())
             && (!ac.marks.candidates.is_empty() || ac.marks.boxes.len() > 1)
@@ -481,85 +590,221 @@ impl Engine<'_, '_> {
             self.run.job.trace.aborted.push((loc.clone(), ac.marks));
         }
         self.run.job.frames.pop();
+        self.run.active_envs.pop();
+        self.env = parent_env;
+        self.run.gc_roots_temp.truncate(root_mark);
+        if let Ok(out_id) = result {
+            self.run.gc_roots_temp.push(out_id);
+            self.maybe_gc();
+            self.run.gc_roots_temp.pop();
+        }
         result
     }
-    fn begin_cell(&mut self, c: &Cell, name: String, site: Loc) -> Result<()> {
+    pub(in crate::engine) fn active_site_loc(&self, seq: usize) -> Option<Loc> {
+        let ac = self.run.job.active.last()?;
+        if let Some(loc) = ac.sites.get(seq) {
+            return Some(loc.clone());
+        }
+        let target = u64::try_from(seq).ok()?;
+        if target >= ac.light_sites_len {
+            return None;
+        }
+        let pos = ac.light_sites.partition_point(|&(_, end)| end <= target);
+        let &((module_id, eff), _) = ac.light_sites.get(pos)?;
+        let program = self.run.programs.get(module_id)?;
+        let source = program.cst.source();
+        let text = std::str::from_utf8(source.bytes()).ok()?;
+        Some(TextLoc::of(program.path().clone(), text, &program.lines, eff).into())
+    }
+    fn extract_instance_light_sites(
+        &mut self,
+        cell: &layout::FrozenCell,
+    ) -> Result<Option<delivery::LightSites>> {
+        let ac = self.run.job.active.last_mut().ok_or_else(phase)?;
+        let runs = std::mem::take(&mut ac.light_sites);
+        if runs.is_empty() {
+            return Ok(None);
+        }
+        let mut kept: Vec<((u32, Span), u64)> = Vec::new();
+        let mut ri = 0usize;
+        for inst in cell.instances() {
+            let seq = inst.id().place_seq;
+            while ri < runs.len() && runs[ri].1 <= seq {
+                ri += 1;
+            }
+            let Some(&((module_id, span), _)) = runs.get(ri) else {
+                break;
+            };
+            let mod_u32 = u32::try_from(module_id).map_err(|_| limit("memory"))?;
+            let key = (mod_u32, span);
+            let end = seq.checked_add(1).ok_or_else(|| limit("steps"))?;
+            if let Some(last) = kept.last_mut()
+                && last.0 == key
+            {
+                last.1 = last.1.max(end);
+            } else {
+                kept.try_reserve(1).map_err(|_| limit("memory"))?;
+                kept.push((key, end));
+            }
+        }
+        if kept.is_empty() { Ok(None) } else { Ok(Some(Arc::from(kept))) }
+    }
+    fn materialize_active_light_sites(&mut self) -> Result<()> {
+        let runs = {
+            let ac = self.run.job.active.last_mut().ok_or_else(phase)?;
+            std::mem::take(&mut ac.light_sites)
+        };
+        let mut prev_end = 0u64;
+        let mut sites = delivery::SiteList::default();
+        for ((module_id, eff), end) in runs {
+            let count = end.saturating_sub(prev_end);
+            prev_end = end;
+            if let Some(program) = self.run.programs.get(module_id) {
+                let source = program.cst.source();
+                let text = std::str::from_utf8(source.bytes()).expect("checked UTF-8");
+                let loc: Loc =
+                    TextLoc::of(program.path().clone(), text, &program.lines, eff).into();
+                if sites.push_repeated(loc, count)? {
+                    self.run.budget.reserve(128)?;
+                }
+            }
+        }
+        self.run.job.active.last_mut().ok_or_else(phase)?.marks.sites = sites;
+        Ok(())
+    }
+    fn begin_cell(&mut self, c: &Cell, name: String) -> Result<()> {
         let info =
             layout::CellInfo { name, cell_source: Some(c.source.clone()), check_flatten: c.flat };
         let grid = self.run.job.grid.clone().ok_or_else(phase)?;
         let limit = self.run.budget.limits.memory_bytes;
-        let limits =
-            layout::Limits { placements: limit / 96, elements: limit / 64, points: limit / 16 };
+        let step_cap = self.run.budget.limits.steps.max(65_536);
+        let limits = layout::Limits {
+            placements: step_cap.saturating_mul(4).max(limit / 96),
+            elements: step_cap.saturating_mul(16).max(limit / 64),
+            points: step_cap.saturating_mul(64).max(limit / 16),
+        };
         let shared = self.run.budget.shared.clone();
         let trace = &mut self.run.job.trace;
-        let token = trace.assembly_sites.len();
-        trace.assembly_sites.try_reserve(1).map_err(|_| crate::limit("memory"))?;
-        trace.assembly_sites.push(site);
-        self.run.job.active.last_mut().ok_or_else(phase)?.marks.assembly_site = token;
+        let token = trace.next_assembly_token;
+        trace.next_assembly_token = token.saturating_add(1);
+        let mut transient_live = 0u64;
+        let mut retained_live = 0u64;
         let builder = layout::CellBuilder::with_budget(info, grid, limits, move |charge| {
             use layout::Charge;
-            let amount = match charge {
-                Charge::RawBytes(n) => n,
-                Charge::Element { points } => points.saturating_mul(8).saturating_add(16),
-                Charge::Seal { events } => events.saturating_mul(32),
-                Charge::Copy => 512,
-                _ => 48,
+            match charge {
+                Charge::Release(n) => {
+                    let rel = n.min(transient_live);
+                    transient_live -= rel;
+                    shared.release(rel);
+                    return true;
+                }
+                Charge::RetainTransient(n) => {
+                    let moved = n.min(transient_live);
+                    transient_live -= moved;
+                    retained_live = retained_live.saturating_add(moved);
+                    return true;
+                }
+                Charge::ReleaseTransient => {
+                    let rel = std::mem::take(&mut transient_live);
+                    shared.release(rel);
+                    return true;
+                }
+                Charge::ReleaseAll => {
+                    let rel = std::mem::take(&mut transient_live)
+                        .saturating_add(std::mem::take(&mut retained_live));
+                    shared.release(rel);
+                    return true;
+                }
+                _ => {}
+            }
+            let (amount, retained) = match charge {
+                Charge::Cell | Charge::Declaration => (48, true),
+                Charge::Copy => (512, true),
+                Charge::Retained(n) => (n, true),
+                Charge::RawBytes(n) => (n, false),
+                Charge::Element { points } => (points.saturating_mul(8).saturating_add(16), false),
+                Charge::Seal { events } => (events.min(16_384).saturating_mul(32), false),
+                Charge::Placement => (24, false),
+                _ => (48, false),
             };
-            shared.charge(amount, limit)
+            if !shared.charge(amount, limit) {
+                return false;
+            }
+            if retained {
+                retained_live = retained_live.saturating_add(amount);
+            } else {
+                transient_live = transient_live.saturating_add(amount);
+            }
+            true
         })?
-        .at(Loc::config(format!("assembly:{token}")));
+        .at_assembly_token(token);
+        let spill_cfg = self.run.job.pages.config();
+        let builder = if spill_cfg.is_enabled() {
+            let pending_cap = (limit / 8).clamp(4 << 20, 256 << 20);
+            builder.with_pending_spill(spill_cfg.clone(), pending_cap)
+        } else {
+            builder
+        };
         self.run.job.active.last_mut().ok_or_else(phase)?.builder = Some(Box::new(builder));
 
         Ok(())
     }
     fn seal_cell(&mut self) -> Result<Arc<layout::FrozenCell>> {
-        let job = &mut self.run.job;
-        let ac = job.active.last_mut().ok_or_else(phase)?;
-        let builder = ac.builder.take().ok_or_else(phase)?;
-        let pages = &job.pages;
-        let blobs = &job.blobs;
-        let mut load = |h| load_page(pages, blobs, h);
-        let mut read = layout::ReadContext::new(&mut job.geom, &mut load);
-        let mut budget_err = None;
-        let cell = builder
-            .freeze_with_loader(&mut read, |h, b| {
-                let charge = if pages.is_spilled() { 64 } else { b.len() as u64 };
-                if let Err(err) = self.run.budget.reserve(charge) {
-                    budget_err = Some(err);
-                    return Err(RecordError::Limit);
-                }
-                pages.insert(h, b)?;
-                Ok(())
-            })
-            .map_err(|err| {
-                let mut err = budget_err.unwrap_or_else(|| EvalError::from(err));
+        let cell = {
+            let job = &mut self.run.job;
+            let ac = job.active.last_mut().ok_or_else(phase)?;
+            let builder = ac.builder.take().ok_or_else(phase)?;
+            let pages = &job.pages;
+            let blobs = &job.blobs;
+            let mut load = |h| load_page(pages, blobs, h);
+            let mut read = layout::ReadContext::new(&mut job.geom, &mut load);
+            let mut budget_err = None;
+            builder
+                .freeze_with_loader(&mut read, |h, b| {
+                    save_page_budgeted(pages, &mut self.run.budget, h, b, &mut budget_err)
+                })
+                .map_err(|err| budget_err.unwrap_or_else(|| EvalError::from(err)))
+        };
+        let cell = match cell {
+            Ok(cell) => cell,
+            Err(mut err) => {
                 if let EvalError::Diagnostic(d) = &mut err
                     && d.loc.is_none()
                 {
-                    d.loc = d.extra.iter().rev().find_map(|(key, value)| match value {
+                    let seq = d.extra.iter().rev().find_map(|(key, value)| match value {
                         laylark_diag::Value::Exact(n) if key == "place_seq" => {
-                            ac.sites.get(n.text.parse::<usize>().ok()?).cloned()
+                            n.text.parse::<usize>().ok()
                         }
                         _ => None,
                     });
+                    if let Some(seq) = seq {
+                        d.loc = self.active_site_loc(seq);
+                    }
                 }
-                err
-            })?;
+                return Err(err);
+            }
+        };
         // A flattened event and its donor can each have many copies with
         // the same place_seq. Join only by the complete sealed placement ID.
-        for item in cell.full_items() {
-            if let Some(copy) = item.donor
-                && item.special.is_none()
-                && let Some((id, t)) = ac.marks.donors.get(&item.place_seq)
-                && let Some(g) = job.trace.calls.get(id)
-                && let Some(s) = g.marks.shapes.get(&copy.source)
-                && matches!(
-                    s,
-                    layout::Shape::Polygon(_) | layout::Shape::Path(_) | layout::Shape::Record(_)
-                )
-            {
-                self.run.budget.reserve(256)?;
-                ac.marks.shapes.insert(item.id(), s.transformed(&mut job.geom, t)?);
+        if !self.run.job.light_trace {
+            let job = &mut self.run.job;
+            let ac = job.active.last_mut().ok_or_else(phase)?;
+            for item in cell.full_items() {
+                if let Some(copy) = item.donor
+                    && item.special.is_none()
+                    && let Some((id, t)) = ac.marks.donors.get(&item.place_seq)
+                    && let Some(g) = job.trace.calls.get(id)
+                    && let Some(s) = g.marks.shapes.get(&copy.source)
+                    && matches!(
+                        s,
+                        layout::Shape::Polygon(_)
+                            | layout::Shape::Path(_)
+                            | layout::Shape::Record(_)
+                    )
+                {
+                    self.run.budget.reserve(256)?;
+                    ac.marks.shapes.insert(item.id(), s.transformed(&mut job.geom, t)?);
+                }
             }
         }
         let cell = Arc::new(cell);
@@ -571,6 +816,41 @@ impl Engine<'_, '_> {
 
         Ok(cell)
     }
+}
+fn record_trial_name(invalid: &mut Option<Loc>, name: &str, site: &Loc) {
+    if invalid.is_none()
+        && (name.is_empty()
+            || name.len() > 32
+            || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+    {
+        *invalid = Some(site.clone());
+    }
+}
+fn cell_has_unmodeled_connectivity(
+    cell: &layout::FrozenCell,
+    covered: &BTreeSet<(Num, i32)>,
+) -> bool {
+    for name in cell.pin_names() {
+        if let Some(ps) = cell.pins(name) {
+            for p in ps {
+                let l = p.layer();
+                if !covered.contains(&(l.number().clone(), l.datatype())) {
+                    return true;
+                }
+            }
+        }
+    }
+    for e in cell.full_items() {
+        if e.net.is_some()
+            && let Some(l) = &e.layer
+            && l.datatype() >= 0
+            && (!e.physical.is_empty() || e.special.is_some())
+            && !covered.contains(&(l.number().clone(), l.datatype()))
+        {
+            return true;
+        }
+    }
+    false
 }
 fn bad_tech_call() -> EvalError {
     error(codes::E18_4, "incompatible technology receiver")

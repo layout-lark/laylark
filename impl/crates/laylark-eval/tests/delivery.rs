@@ -1243,3 +1243,470 @@ fn artifact_mask_report_on_error_emits_valid_report() {
     assert!(ok_delivered.evidence.is_none());
     assert!(ok_delivered.report.is_none());
 }
+
+#[test]
+fn wave_c_gds_only_light_trace_parity_warnings_hcells_and_gc() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let entry_path = VPath::new(root, "top.lyk").unwrap();
+    let src = format!(
+        "{HEAD}
+class ConnT(T):
+    connectivity = connectivity(conductors=[A])
+
+@cell(name='Leaf_{{k}}', tech=ConnT)
+def Leaf(k, tag):
+    place(box((0, 0), (4 + k, 4)), layer=A)
+    place(box((0, 0), (2, 2)), layer=A, net='n_' + tag)
+    p = pin('P', layer=A, shape=box((0, 0), (2, 2)), label_pos=(1, 1))
+    place(p)
+    place(pin('U', layer=B, shape=box((3, 0), (4, 1)), label_pos=(3, 0)), render_pin=False)
+    place(box((0, 0), (1, 1)), layer=A.neg)
+    set_bbox(box((0, 0), (10, 10)))
+    set_bbox(box((0, 0), (12, 12)))
+    assert_width(A, 1, name='w_ok')
+    waiver('ok', target='w_ok')
+
+@cell(name='Macro_{{k}}', tech=ConnT)
+def Macro(k):
+    sub = Leaf(k, 't' + str(k))
+    place(sub, x=0, y=0)
+    place(sub, x=20, y=0, flatten=True)
+
+@cell(name='Top', tech=ConnT)
+def Top():
+    for i in range(4):
+        place(Macro(i), x=i * 50, y=0)
+
+@entry(tech=ConnT, dbu=nm, grid=nm)
+def main():
+    place(Top())
+"
+    );
+    host.insert_file(&entry_path, src).unwrap();
+    let cfg = Config::new(entry_path);
+
+    // 1. GDS_ONLY (light_trace=true) vs ALL (light_trace=false) vs record_spilled_light (recording=true)
+    let mut gds_light = Vec::new();
+    let d_light = laylark_eval::deliver_to_with_options(
+        &host,
+        &cfg,
+        &GenerateOptions { cache: true, ..Default::default() },
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        &mut gds_light,
+    )
+    .unwrap();
+    assert!(d_light.manifest.is_none());
+    assert!(d_light.evidence.is_none());
+    assert!(d_light.report.is_none());
+    let g_light = d_light.outcome.unwrap();
+
+    let mut gds_full = Vec::new();
+    let d_full = laylark_eval::deliver_to_with_options(
+        &host,
+        &cfg,
+        &GenerateOptions { cache: true, ..Default::default() },
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::ALL,
+            skip_placements: true,
+        },
+        &mut gds_full,
+    )
+    .unwrap();
+    let g_full = d_full.outcome.unwrap();
+
+    let mut gds_rec = Vec::new();
+    let rec = laylark_eval::record_spilled_light(
+        &host,
+        &cfg,
+        &GenerateOptions { cache: true, ..Default::default() },
+        laylark_eval::SpillConfig::disabled(),
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::ALL,
+            skip_placements: true,
+        },
+        Some(&mut gds_rec),
+    )
+    .unwrap();
+
+    // Byte-identical GDS across all three modes.
+    assert_eq!(gds_light, gds_full);
+    assert_eq!(gds_light, gds_rec);
+    assert_eq!(g_light.gds_md5, g_full.gds_md5);
+    assert_eq!(g_light.gds_length, g_full.gds_length);
+    assert_eq!(rec.generated.gds_md5, g_full.gds_md5);
+
+    // Identical warnings (including BBOX_REDEFINED, pin-render-cut, label-deleted, unmodeled connectivity).
+    assert_eq!(g_light.evaluation.warnings, g_full.evaluation.warnings);
+    assert_eq!(g_light.evaluation.events, g_full.evaluation.events);
+    let warn_codes: Vec<&str> =
+        g_light.evaluation.warnings.iter().map(|w| w.code.as_str()).collect();
+    assert!(warn_codes.contains(&"warning:bbox-redefined"), "got {warn_codes:?}");
+    assert!(warn_codes.contains(&"warning:pin-render-cut"), "got {warn_codes:?}");
+    assert!(warn_codes.contains(&"warning:unmodeled-connectivity-layer"), "got {warn_codes:?}");
+
+    // Evidence / record remain lossless (including unrendered_pins, assertions, waivers).
+    let ev_full = d_full.evidence.unwrap().encode();
+    let ev_rec = rec.evidence.as_ref().unwrap().encode();
+    assert_eq!(ev_full, ev_rec);
+    let ev_text = String::from_utf8(ev_full).unwrap();
+    assert!(
+        ev_text.contains("\"rendered\":false"),
+        "unrendered_pins must survive in full evidence"
+    );
+    assert!(ev_text.contains("\"w_ok\""), "assertions/waivers must survive in full evidence");
+    assert!(rec.read_sidecar_all().unwrap().starts_with(b"LLRC"));
+
+    // 2. E16-3 duplicate assertion name still fires in GDS_ONLY.
+    let dup_path = VPath::new(root, "dup_assert.lyk").unwrap();
+    host.insert_file(
+        &dup_path,
+        format!(
+            "{HEAD}@cell(name='D', tech=T)\ndef D():\n    place(box((0,0),(2,2)), layer=A)\n    assert_width(A, 1, name='dup')\n    assert_width(A, 1, name='dup')\n@entry(tech=T, dbu=nm, grid=nm)\ndef main():\n    place(D())\n"
+        ),
+    )
+    .unwrap();
+    let mut sink = std::io::sink();
+    let dup_res = laylark_eval::deliver_to_with_options(
+        &host,
+        &Config::new(dup_path),
+        &GenerateOptions::default(),
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        &mut sink,
+    )
+    .unwrap();
+    let Err(EvalError::Diagnostic(d)) = dup_res.outcome else {
+        panic!("expected E16-3 in GDS_ONLY");
+    };
+    assert_eq!(d.code.as_str(), "E16-3");
+
+    // 3. E11-7 hcell conflict still fires in GDS_ONLY.
+    let sp_path = VPath::new(root, "net.sp").unwrap();
+    host.insert_file(
+        &sp_path,
+        ".subckt S1 a\n.ends\n.subckt S2 a\n.ends\n.subckt TOP a\nX1 a S1\nX2 a S2\n.ends\n",
+    )
+    .unwrap();
+    let hc_path = VPath::new(root, "hcell.lyk").unwrap();
+    host.insert_file(
+        &hc_path,
+        format!(
+            "{HEAD}@cell(name='S', tech=T)\ndef S():\n    place(box((0,0),(2,2)), layer=A)\n@cell(name='Top', tech=T)\ndef Top(top):\n    place(S(), x=0, y=0, inst=top.instances['x1'])\n    place(S(), x=10, y=0, inst=top.instances['x2'])\n@entry(tech=T, dbu=nm, grid=nm, netlists={{'n': {{'path': 'net.sp', 'format': 'spice'}}}})\ndef main():\n    t = netlist('n').subckts['top']\n    place(Top(t), subckt=t)\n"
+        ),
+    )
+    .unwrap();
+    let hc_res = laylark_eval::deliver_to_with_options(
+        &host,
+        &Config::new(hc_path),
+        &GenerateOptions::default(),
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        &mut sink,
+    )
+    .unwrap();
+    let Err(EvalError::Diagnostic(d)) = hc_res.outcome else {
+        panic!("expected E11-7 in GDS_ONLY");
+    };
+    assert_eq!(d.code.as_str(), "E11-7");
+
+    // 4. Unique-cell argument reclamation in GDS_ONLY lowers peak evaluator memory vs ALL.
+    let burst_path = VPath::new(root, "burst.lyk").unwrap();
+    host.insert_file(
+        &burst_path,
+        format!(
+            "{HEAD}@cell(name='U_{{k}}', tech=T)\ndef U(k, payload):\n    place(box((0, 0), (1 + (k % 5), 2)), layer=A)\n@cell(name='Top', tech=T)\ndef Top():\n    for i in range(400):\n        place(U(i, 'arg_payload_' + str(i) * 8), x=i * 10, y=0)\n@entry(tech=T, dbu=nm, grid=nm)\ndef main():\n    place(Top())\n"
+        ),
+    )
+    .unwrap();
+    let burst_cfg = Config::new(burst_path);
+    let burst_light = laylark_eval::deliver_to_with_options(
+        &host,
+        &burst_cfg,
+        &GenerateOptions { cache: true, ..Default::default() },
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+            skip_placements: true,
+        },
+        &mut sink,
+    )
+    .unwrap()
+    .outcome
+    .unwrap();
+    let burst_all = laylark_eval::deliver_to_with_options(
+        &host,
+        &burst_cfg,
+        &GenerateOptions { cache: true, ..Default::default() },
+        laylark_eval::DeliveryOptions {
+            cache: true,
+            artifacts: laylark_eval::ArtifactMask::ALL,
+            skip_placements: true,
+        },
+        &mut sink,
+    )
+    .unwrap()
+    .outcome
+    .unwrap();
+    assert_eq!(burst_light.gds_md5, burst_all.gds_md5);
+    assert!(
+        burst_light.evaluation.usage.memory_bytes < burst_all.evaluation.usage.memory_bytes,
+        "GDS_ONLY memory ({}) should stay below ALL ({})",
+        burst_light.evaluation.usage.memory_bytes,
+        burst_all.evaluation.usage.memory_bytes
+    );
+}
+
+#[test]
+fn wave_c_light_trace_placement_error_parity_and_cached_parents() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+    let sub_path = VPath::new(root, "sub.lyk").unwrap();
+    let top_path = VPath::new(root, "top.lyk").unwrap();
+
+    // Cross-module multi-level hierarchy with cached non-leaf parents + nested child replay
+    // that triggers an E11-1 structure name conflict inside Assembly::new.
+    let sub_src = format!(
+        "{HEAD}
+@cell(name='DUP', tech=T)
+def Leaf(w):
+    place(box((0, 0), (w, 2)), layer=A)
+
+@cell(name='Inner_{{k}}', tech=T)
+def Inner(k, w):
+    place(box((0, 0), (1, 1)), layer=A)
+    place(Leaf(w), x=10, y=0)
+
+@cell(name='Mid_{{k}}', tech=T)
+def Mid(k, w):
+    place(box((0, 0), (1, 1)), layer=A)
+    place(Inner(k, w), x=20, y=0)
+"
+    );
+    let top_src = "from __future__ import laylark_0_2
+load('sub.lyk', 'T', 'Mid')
+
+@cell(name='Top', tech=T)
+def Top():
+    # First call populates cache; second identical call hits cache and replays Inner;
+    # third call produces a different 'DUP' body, triggering E11-1 across modules.
+    place(Mid(1, 2), x=0, y=0)
+    place(Mid(1, 2), x=100, y=0)
+    place(Mid(2, 4), x=200, y=0)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(Top())
+";
+    host.insert_file(&sub_path, sub_src).unwrap();
+    host.insert_file(&top_path, top_src).unwrap();
+    let cfg = Config::new(top_path);
+
+    let run = |artifacts: laylark_eval::ArtifactMask| {
+        let mut sink = std::io::sink();
+        let res = laylark_eval::deliver_to_with_options(
+            &host,
+            &cfg,
+            &GenerateOptions { cache: true, ..Default::default() },
+            laylark_eval::DeliveryOptions { cache: true, artifacts, skip_placements: true },
+            &mut sink,
+        )
+        .unwrap();
+        let Err(EvalError::Diagnostic(diag)) = res.outcome else {
+            panic!("expected E11-1 diagnostic");
+        };
+        diag
+    };
+
+    let d_light = run(laylark_eval::ArtifactMask::GDS_ONLY);
+    let d_all = run(laylark_eval::ArtifactMask::ALL);
+    assert_eq!(d_light.code.as_str(), "E11-1");
+    assert_eq!(
+        d_light, d_all,
+        "GDS_ONLY and ALL must produce field-for-field identical E11-1 diagnostics and Context::Placement paths"
+    );
+    let Some(laylark_diag::Context::Placement { path: steps, .. }) = &d_light.context else {
+        panic!("expected Context::Placement, got {:?}", d_light.context);
+    };
+    assert_eq!(steps.len(), 3, "expected Top -> Mid -> Inner -> DUP placement path");
+    // Verify each placement step points to the actual place(...) site in its module, not a fallback.
+    let files: Vec<&str> = steps
+        .iter()
+        .map(|s| match &s.loc {
+            laylark_diag::Loc::Text(t) => t.path.rel(),
+            other => panic!("expected Text loc, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(files, vec!["workspace/top.lyk", "workspace/sub.lyk", "workspace/sub.lyk"]);
+
+    // Also verify the conflict when the colliding child is reached through a cache-hit parent.
+    let hit_path = VPath::new(root, "hit.lyk").unwrap();
+    let hit_src = "from __future__ import laylark_0_2
+load('sub.lyk', 'T', 'A', 'Mid')
+
+@cell(name='DUP', tech=T)
+def OtherDup():
+    place(box((0, 0), (9, 9)), layer=A)
+
+@cell(name='TopHit', tech=T)
+def TopHit():
+    _ = Mid(1, 2)
+    place(OtherDup(), x=0, y=0)
+    place(Mid(1, 2), x=100, y=0)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(TopHit())
+";
+    host.insert_file(&hit_path, hit_src).unwrap();
+    let hit_cfg = Config::new(hit_path);
+    let run_hit = |artifacts: laylark_eval::ArtifactMask| {
+        let mut sink = std::io::sink();
+        let res = laylark_eval::deliver_to_with_options(
+            &host,
+            &hit_cfg,
+            &GenerateOptions { cache: true, ..Default::default() },
+            laylark_eval::DeliveryOptions { cache: true, artifacts, skip_placements: true },
+            &mut sink,
+        )
+        .unwrap();
+        let Err(EvalError::Diagnostic(diag)) = res.outcome else {
+            panic!("expected E11-1 diagnostic on cache-hit parent");
+        };
+        diag
+    };
+    let dh_light = run_hit(laylark_eval::ArtifactMask::GDS_ONLY);
+    let dh_all = run_hit(laylark_eval::ArtifactMask::ALL);
+    assert_eq!(dh_light.code.as_str(), "E11-1");
+    assert_eq!(
+        dh_light, dh_all,
+        "cached non-leaf parent E11-1 placement path in GDS_ONLY must match ALL identically"
+    );
+    let Some(laylark_diag::Context::Placement { path: hit_steps, .. }) = &dh_light.context else {
+        panic!("expected Context::Placement on cache-hit parent, got {:?}", dh_light.context);
+    };
+    assert_eq!(hit_steps.len(), 3, "expected TopHit -> Mid(hit) -> Inner(replayed) -> DUP");
+    let hit_files: Vec<&str> = hit_steps
+        .iter()
+        .map(|s| match &s.loc {
+            laylark_diag::Loc::Text(t) => t.path.rel(),
+            other => panic!("expected Text loc, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(hit_files, vec!["workspace/hit.lyk", "workspace/sub.lyk", "workspace/sub.lyk"]);
+}
+
+#[test]
+fn wave_c_unmodeled_connectivity_light_sites_budget_accounting() {
+    let mut host = MemHost::new();
+    let root = host.add_root(RootKind::Workspace, "");
+
+    // Cell with 300 distinct placement source lines on an unmodeled layer B -> 300 unique Locs
+    // materialized by materialize_active_light_sites() (+300 * 128 B = 38,400 B).
+    let mut body_distinct = String::new();
+    for i in 0..300 {
+        body_distinct.push_str(&format!(
+            "    place(box(({x}, 0), ({x2}, 2)), layer=B, net='n')\n",
+            x = i * 4,
+            x2 = i * 4 + 2
+        ));
+    }
+    let distinct_path = VPath::new(root, "distinct_unmodeled.lyk").unwrap();
+    host.insert_file(
+        &distinct_path,
+        format!(
+            "{HEAD}
+class ConnT(T):
+    connectivity = connectivity(conductors=[A])
+
+@cell(name='Distinct', tech=ConnT)
+def Distinct():
+{body_distinct}
+@entry(tech=ConnT, dbu=nm, grid=nm)
+def main():
+    place(Distinct())
+"
+        ),
+    )
+    .unwrap();
+
+    // Same 300 placements from a single loop line -> only 1 unique Loc (+128 B).
+    let loop_path = VPath::new(root, "loop_unmodeled.lyk").unwrap();
+    host.insert_file(
+        &loop_path,
+        format!(
+            "{HEAD}
+class ConnT(T):
+    connectivity = connectivity(conductors=[A])
+
+@cell(name='Looped', tech=ConnT)
+def Looped():
+    for i in range(300):
+        place(box((i * 4, 0), (i * 4 + 2, 2)), layer=B, net='n')
+
+@entry(tech=ConnT, dbu=nm, grid=nm)
+def main():
+    place(Looped())
+"
+        ),
+    )
+    .unwrap();
+
+    let run_with_limit = |path: VPath, mem: u64| {
+        let mut cfg = Config::new(path);
+        cfg.limits.memory_bytes = mem;
+        let mut sink = std::io::sink();
+        laylark_eval::deliver_to_with_options(
+            &host,
+            &cfg,
+            &GenerateOptions::default(),
+            laylark_eval::DeliveryOptions {
+                cache: false,
+                artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
+                skip_placements: true,
+            },
+            &mut sink,
+        )
+        .unwrap()
+        .outcome
+    };
+
+    // Baseline measurement under generous budget.
+    let g_distinct = run_with_limit(distinct_path.clone(), 16 << 20).unwrap();
+    let g_loop = run_with_limit(loop_path.clone(), 16 << 20).unwrap();
+    assert!(
+        g_distinct
+            .evaluation
+            .warnings
+            .iter()
+            .any(|w| w.code.as_str() == "warning:unmodeled-connectivity-layer")
+    );
+    let distinct_mem = g_distinct.evaluation.usage.memory_bytes;
+    let loop_mem = g_loop.evaluation.usage.memory_bytes;
+    // 299 additional unique Locs * 128 B = 38,272 B minimum additional charge.
+    assert!(
+        distinct_mem >= loop_mem + 299 * 128,
+        "materialize_active_light_sites must charge 128 B per new unique Loc (distinct={distinct_mem}, loop={loop_mem})"
+    );
+
+    // Under a tight budget just below distinct_mem (leaving headroom for AST/placements but not
+    // the materialized unique-site charge), distinct_unmodeled must cleanly abort with limit:memory.
+    let tight = distinct_mem.saturating_sub(2048);
+    let aborted = run_with_limit(distinct_path, tight);
+    let Err(EvalError::Diagnostic(d)) = aborted else {
+        panic!("expected limit:memory abort at tight budget {tight} (actual usage {distinct_mem})");
+    };
+    assert_eq!(d.code.as_str(), "limit:memory");
+}

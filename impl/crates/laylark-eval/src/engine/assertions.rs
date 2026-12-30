@@ -285,8 +285,8 @@ impl Engine<'_, '_> {
                 V::from(&a)
             }
             "axis" => {
-                let Data::Tuple(xs) = self.data(i) else { return Err(bad()) };
-                let &[x, y] = xs.as_slice() else { return Err(bad()) };
+                let Some(xs) = self.data(i).tuple_slice() else { return Err(bad()) };
+                let &[x, y] = xs else { return Err(bad()) };
                 let axis = self.string_arg(x)?;
                 if !matches!(axis, "x" | "y") {
                     return Err(bad());
@@ -418,24 +418,31 @@ impl Engine<'_, '_> {
         let label = label.map(|i| self.string_arg(i).map(str::to_owned)).transpose()?;
         let site = self.location(span);
         let key = (self.cst.source().path().clone(), span.start);
-        let marks = &mut self.run.job.active.last_mut().ok_or_else(domain::phase)?.marks;
+        let light_trace = self.run.job.light_trace;
+        let ac = self.run.job.active.last_mut().ok_or_else(domain::phase)?;
         if let Some(s) = &label {
             if !valid_name(s) {
                 return Err(bad());
             }
-            if !marks.names.insert(s.clone()) {
+            if !ac.assertion_names.insert(s.clone()) {
                 return Err(error(codes::E16_3, "duplicate assertion name"));
             }
         }
-        let seq = marks.executed.entry(key).or_default();
+        let exec_seq = if light_trace {
+            0
+        } else {
+            let seq = ac.marks.executed.entry(key).or_default();
+            let cur = *seq;
+            *seq += 1;
+            cur
+        };
         let row = obj([
             ("cls", text(cls)),
             ("loc", loc(&site)),
-            ("exec_seq", int(*seq)),
+            ("exec_seq", int(exec_seq)),
             ("name", label.map_or(V::Null, text)),
             ("params", V::Object(params)),
         ]);
-        *seq += 1;
         self.save_mark(row, None, false)
     }
     fn waive(&mut self, a: &[Id], kw: &[Kw<'_>], span: Span) -> Result<Id> {
@@ -546,6 +553,7 @@ impl Engine<'_, '_> {
     fn save_mark(&mut self, row: V, path: Option<Id>, is_waiver: bool) -> Result<Id> {
         self.charge_tree(&row)?;
         let handle = path.map(|i| self.dv(i)).transpose()?;
+        let light_trace = self.run.job.light_trace;
         let ac = self.run.job.active.last_mut().ok_or_else(domain::phase)?;
         let builder = ac.builder.as_mut().ok_or_else(domain::phase)?;
         let mut canonical = row.as_object().ok_or_else(invalid)?.clone();
@@ -558,9 +566,11 @@ impl Engine<'_, '_> {
         } else {
             builder.annotate(key)?;
         }
-        let rows = if is_waiver { &mut ac.marks.waivers } else { &mut ac.marks.assertions };
-        rows.try_reserve(1).map_err(|_| limit("memory"))?;
-        rows.push(row);
+        if !light_trace {
+            let rows = if is_waiver { &mut ac.marks.waivers } else { &mut ac.marks.assertions };
+            rows.try_reserve(1).map_err(|_| limit("memory"))?;
+            rows.push(row);
+        }
         self.alloc(Data::None)
     }
 }

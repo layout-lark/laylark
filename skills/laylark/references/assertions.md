@@ -184,7 +184,7 @@ chooses expansion automatically. All three evaluate top assertions only.
 `check_flatten=True` affects geometry depth cost alone. Select a particular
 logical root with `--top root:0`. Bound checker traversal and geometry cost on
 `build --check`, `deliver --check` or `assert` with `--max-occurrences N`
-(default `1000000`) and `--max-check-work N` (default `100000000`), overriding
+(default `1000000`) and `--max-check-work N` (default `500000000`), overriding
 `resource_limits` in `eval-config.json`. Exceeding a checker budget exits `2`
 with a structured `resource_abort` diagnostic (`limit:geometry-work`,
 `limit:geometry-vertices`, `limit:geometry-scratch`, `limit:number-size`,

@@ -205,6 +205,19 @@ impl SiteList {
         self.last_key = Some(key);
         Ok(res)
     }
+    pub(super) fn push_repeated(&mut self, loc: Loc, count: u64) -> Result<bool> {
+        if count == 0 {
+            return Ok(false);
+        }
+        let (new_unique, _) = self.push(loc)?;
+        if count > 1
+            && let Some(last) = self.runs.last_mut()
+        {
+            self.len = self.len.checked_add(count - 1).ok_or_else(|| limit("steps"))?;
+            last.1 = self.len;
+        }
+        Ok(new_unique)
+    }
     pub(super) fn get(&self, index: usize) -> Option<&Loc> {
         let target = u64::try_from(index).ok()?;
         if target >= self.len {
@@ -290,7 +303,7 @@ impl StackList {
 
 #[derive(Default)]
 pub(super) struct Marks {
-    pub owner: Option<l::CellSource>,
+    pub owner: Option<Arc<l::CellSource>>,
     pub capture: bool,
     pub frame_start: usize,
     pub stacks: StackList,
@@ -306,17 +319,46 @@ pub(super) struct Marks {
     pub bindings: BTreeMap<l::PlacementId, Binding>,
     pub shapes: BTreeMap<l::PlacementId, l::Shape>,
     pub donors: BTreeMap<u64, (u64, g::Transform)>,
-    pub assembly_site: usize,
     pub boxes: Vec<(g::Box2, Loc)>,
 
     pub devices: Vec<V>,
     pub assertions: Vec<V>,
     pub waivers: Vec<V>,
-    pub names: BTreeSet<String>,
     pub unrendered_pins: BTreeSet<u64>,
     pub candidates: BTreeMap<(VPath, u32), V>,
     pub executed: BTreeMap<(VPath, u32), u64>,
 }
+impl Marks {
+    pub(super) fn is_empty(&self) -> bool {
+        self.owner.is_none()
+            && !self.capture
+            && self.frame_start == 0
+            && self.stacks.runs_len() == 0
+            && self.reads.is_empty()
+            && self.descendants == 0
+            && !self.explicit
+            && self.work == 0
+            && self.definition.is_none()
+            && self.lines == 0
+            && self.statements.is_empty()
+            && self.slots.is_empty()
+            && self.sites.len() == 0
+            && self.bindings.is_empty()
+            && self.shapes.is_empty()
+            && self.donors.is_empty()
+            && self.boxes.is_empty()
+            && self.devices.is_empty()
+            && self.assertions.is_empty()
+            && self.waivers.is_empty()
+            && self.unrendered_pins.is_empty()
+            && self.candidates.is_empty()
+            && self.executed.is_empty()
+    }
+}
+/// Compact RLE placement-site table `((module_id, span), end_seq_exclusive)`
+/// retained only for non-leaf cells under `light_trace` (0 bytes on leaf cells).
+pub(super) type LightSites = Arc<[((u32, Span), u64)]>;
+
 #[derive(Clone)]
 pub(super) struct Generation {
     pub marks: Arc<Marks>,
@@ -338,12 +380,16 @@ pub(super) struct Trace {
     pub entry_reads: Vec<(u64, ReadKind)>,
     pub entry_statements: BTreeSet<(VPath, u32)>,
     pub calls: BTreeMap<u64, Generation>,
+    /// Per-generation compact instance-placement sites populated only for non-leaf
+    /// cells under `light_trace` (when `marks.sites` was not materialized).
+    pub light_sites: BTreeMap<u64, LightSites>,
+    pub arg_roots: Vec<Id>,
     remap: BTreeMap<(u64, u64), u64>,
     pub entry: Option<(String, Loc)>,
     pub contexts: Vec<V>,
     pub context_keys: BTreeMap<String, usize>,
     pub mounts: BTreeMap<u64, (usize, Arc<Mount>)>,
-    pub assembly_sites: Vec<Loc>,
+    pub next_assembly_token: u32,
     pub gds_files: BTreeMap<VPath, V>,
     pub net_inputs: Vec<V>,
     pub snapshots: Vec<V>,
@@ -386,8 +432,8 @@ impl Trace {
     pub(super) fn occurrence(&self, parent: u64, original: u64) -> u64 {
         self.remap.get(&(parent, original)).copied().unwrap_or(original)
     }
-    pub(super) fn target(&self, mut id: u64, p: &l::Instance) -> u64 {
-        let Some(original) = p.reference().occurrence else { return id };
+    pub(super) fn target(&self, mut id: u64, p: l::InstanceRef<'_>) -> u64 {
+        let Some(original) = p.occurrence() else { return id };
         // A shared reference can be copied from several cached calls. Its
         // occurrence belongs to the original donor, not the flattening cell.
         let mut placement = p.id();
@@ -402,21 +448,35 @@ impl Trace {
         }
         self.occurrence(id, original)
     }
-    pub(super) fn placement_error(&self, mut e: EvalError, roots: &[l::Root<'_>]) -> EvalError {
+    fn light_site_loc(&self, id: u64, seq: u64, programs: &[Arc<Program>]) -> Option<Loc> {
+        let runs = self.light_sites.get(&id)?;
+        let pos = runs.partition_point(|&(_, end)| end <= seq);
+        let &((module_id, eff), _) = runs.get(pos)?;
+        let program = programs.get(module_id as usize)?;
+        let source = program.cst.source();
+        let text = std::str::from_utf8(source.bytes()).ok()?;
+        Some(TextLoc::of(program.path().clone(), text, &program.lines, eff).into())
+    }
+    pub(super) fn placement_error(
+        &self,
+        mut e: EvalError,
+        roots: &[l::Root<'_>],
+        programs: &[Arc<Program>],
+    ) -> EvalError {
         let EvalError::Diagnostic(d) = &mut e else { return e };
         // I-08 carries the builder site through name conflicts. Resolve its
         // private occurrence token before returning either diagnostic location.
         let resolve = |loc: &mut Loc| {
             let Loc::Config { item, .. } = loc else { return None };
-            let i = item.strip_prefix("assembly:")?.parse::<usize>().ok()?;
-            *loc = self.assembly_sites.get(i)?.clone();
+            let i = item.strip_prefix("assembly:")?.parse::<u32>().ok()?;
+            let found = self.calls.values().find(|g| g.cell.assembly_token() == Some(i))?;
+            *loc = found.site.clone();
             Some(i)
         };
         let occurrence = d.loc.as_mut().and_then(resolve);
-        let related_tokens: Vec<Option<usize>> =
+        let related_tokens: Vec<Option<u32>> =
             d.related.iter_mut().map(|related| resolve(&mut related.loc)).collect();
-        let mut related_resolved: Vec<bool> =
-            related_tokens.iter().map(Option::is_none).collect();
+        let mut related_resolved: Vec<bool> = related_tokens.iter().map(Option::is_none).collect();
         let name = d.extra.iter().find_map(|(k, v)| match v {
             laylark_diag::Value::Str(s) if k == "structure" => Some(s),
             _ => None,
@@ -433,8 +493,9 @@ impl Trace {
             }
             let call = self.calls.get(&id);
             if let Some(c) = call {
+                let tok_c = c.cell.assembly_token();
                 for (i, tok) in related_tokens.iter().enumerate() {
-                    if !related_resolved[i] && *tok == Some(c.marks.assembly_site) {
+                    if !related_resolved[i] && tok.is_some() && *tok == tok_c {
                         d.related[i].loc = c.site.clone();
                         related_resolved[i] = true;
                     }
@@ -444,7 +505,7 @@ impl Trace {
                 && name.is_none_or(|n| n == &cell.info().name)
                 && occurrence.map_or_else(
                     || d.loc.is_none() || call.is_some_and(|c| Some(&c.site) == d.loc.as_ref()),
-                    |i| call.is_some_and(|c| c.marks.assembly_site == i),
+                    |i| call.is_some_and(|c| c.cell.assembly_token() == Some(i)),
                 )
             {
                 if occurrence.is_some()
@@ -462,6 +523,7 @@ impl Trace {
                 let site = call
                     .and_then(|c| c.marks.sites.get(usize::try_from(seq).ok()?))
                     .cloned()
+                    .or_else(|| self.light_site_loc(id, seq, programs))
                     .or_else(|| d.loc.clone())
                     .unwrap_or_else(|| Loc::config("output"));
                 let mut next = path.clone();
@@ -513,11 +575,11 @@ impl Engine<'_, '_> {
         let trace = &mut job.trace;
         for old in range.start..=range.end {
             let new = old.checked_add(offset).ok_or_else(|| limit("steps"))?;
-            if let Some(call) = trace.calls.get(&old).cloned() {
+            if let Some(mut call) = trace.calls.get(&old).cloned() {
                 for p in call.cell.instances().filter(|p| p.id().flatten_copy.is_none()) {
                     let child = trace.target(old, p);
                     if range.contains(&child)
-                        && let Some(key) = p.reference().occurrence
+                        && let Some(key) = p.occurrence()
                     {
                         self.run.budget.reserve(48)?;
                         trace.remap.insert(
@@ -545,6 +607,14 @@ impl Engine<'_, '_> {
                 }
                 if old < range.end {
                     self.run.budget.reserve(256)?;
+                    if job.light_trace {
+                        call.args.clear();
+                        if let Some(ls) = trace.light_sites.get(&old).cloned() {
+                            trace.light_sites.insert(new, ls);
+                        }
+                    } else if !call.args.is_empty() {
+                        trace.arg_roots.extend(call.args.iter().map(|&(_, id)| id));
+                    }
                     trace.calls.insert(new, call);
                 }
             } else if let Some(mount) = trace.mounts.get(&old).cloned() {
@@ -564,11 +634,23 @@ impl Engine<'_, '_> {
         &mut self,
         cell: Arc<l::FrozenCell>,
         marks: Arc<Marks>,
+        light_sites: Option<LightSites>,
         site: Loc,
         args: Vec<(String, Id)>,
     ) -> Result<Id> {
         let out = self.structure(cell.clone())?;
         let job = &mut self.run.job;
+        let args = if job.light_trace {
+            Vec::new()
+        } else {
+            if !args.is_empty() {
+                job.trace.arg_roots.extend(args.iter().map(|&(_, id)| id));
+            }
+            args
+        };
+        if let Some(ls) = light_sites {
+            job.trace.light_sites.insert(job.next, ls);
+        }
         job.trace.calls.insert(job.next, Generation { marks, site, args, cell });
         Ok(out)
     }
@@ -588,7 +670,7 @@ impl Engine<'_, '_> {
                     stack.remove(&id);
                     let mut items = out.split_off(start);
                     let value = match self.data(id) {
-                        Data::Tuple(_) => V::Array(items),
+                        Data::Pair(_) | Data::Tuple(_) => V::Array(items),
                         Data::List(_) => obj([("list", V::Array(items))]),
                         Data::Set(_) => {
                             items.sort_by_cached_key(|v| format!("{v:?}"));
@@ -619,7 +701,10 @@ impl Engine<'_, '_> {
                 continue;
             }
             let data = self.data(id);
-            if matches!(data, Data::Tuple(_) | Data::List(_) | Data::Dict(_) | Data::Set(_)) {
+            if matches!(
+                data,
+                Data::Pair(_) | Data::Tuple(_) | Data::List(_) | Data::Dict(_) | Data::Set(_)
+            ) {
                 if comparable && matches!(data, Data::Set(_)) {
                     return Err(invalid());
                 }
@@ -637,6 +722,7 @@ impl Engine<'_, '_> {
                 stack.insert(id, stack.len() as u64);
                 pending.push(Task::End(id, out.len()));
                 match data {
+                    Data::Pair(xs) => pending.extend(xs.iter().rev().copied().map(Task::Visit)),
                     Data::Tuple(xs) | Data::List(xs) | Data::Set(xs) => {
                         pending.extend(xs.iter().rev().copied().map(Task::Visit))
                     }
@@ -729,7 +815,9 @@ impl Engine<'_, '_> {
             ("netlist_dev", arr(refs)),
             ("loc", loc(&self.location(span))),
         ]);
-        self.run.job.active.last_mut().ok_or_else(domain::phase)?.marks.devices.push(row);
+        if !self.run.job.light_trace {
+            self.run.job.active.last_mut().ok_or_else(domain::phase)?.marks.devices.push(row);
+        }
         Ok(())
     }
 }

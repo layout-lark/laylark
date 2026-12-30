@@ -54,12 +54,16 @@ impl Default for Limits {
 }
 
 impl Limits {
-    /// Effective ceilings are target independent, even for a config with
-    /// unbounded shifts, powers or recursion.
+    /// Effective ceilings cap unbounded shifts, powers or recursion.
+    /// Native 64-bit allows up to 64 GiB; wasm32 remains capped at 1 GiB.
     pub fn effective(self) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        const MAX_MEMORY_BYTES: u64 = 1 << 30;
+        #[cfg(not(target_arch = "wasm32"))]
+        const MAX_MEMORY_BYTES: u64 = 1 << 36;
         Self {
             number_bits: self.number_bits.min(1 << 20),
-            memory_bytes: self.memory_bytes.min(1 << 30),
+            memory_bytes: self.memory_bytes.min(MAX_MEMORY_BYTES),
             depth: self.depth.min(50),
             ..self
         }
@@ -489,6 +493,35 @@ impl Recording {
         }
     }
 
+    /// Stream the complete sidecar container to `writer` without loading spilled bytes into RAM.
+    pub fn write_sidecar_to(&self, writer: &mut dyn std::io::Write) -> laylark_record::Result<()> {
+        match &self.sidecar_store {
+            Some(store) => {
+                use laylark_record::blob::ReadAt;
+                let total = store.len();
+                let mut offset = 0u64;
+                let mut buf = vec![0u8; 64 * 1024];
+                while offset < total {
+                    let want = usize::try_from((total - offset).min(buf.len() as u64))
+                        .unwrap_or(buf.len());
+                    let n = store.read_at(offset, &mut buf[..want])?;
+                    if n == 0 {
+                        return Err(laylark_record::RecordError::Format(
+                            "truncated spilled sidecar",
+                        ));
+                    }
+                    writer.write_all(&buf[..n])?;
+                    offset += n as u64;
+                }
+                Ok(())
+            }
+            None => {
+                writer.write_all(&self.sidecar)?;
+                Ok(())
+            }
+        }
+    }
+
     /// Streaming byte-for-byte sidecar equality across inline and spilled recordings.
     pub fn sidecar_eq(&self, other: &Self) -> laylark_record::Result<bool> {
         match (&self.sidecar_store, &other.sidecar_store) {
@@ -646,6 +679,35 @@ impl LightRecording {
         match &self.sidecar_store {
             Some(store) => store.read_all(),
             None => Ok(self.sidecar.clone()),
+        }
+    }
+
+    /// Stream the complete sidecar container to `writer` without loading spilled bytes into RAM.
+    pub fn write_sidecar_to(&self, writer: &mut dyn std::io::Write) -> laylark_record::Result<()> {
+        match &self.sidecar_store {
+            Some(store) => {
+                use laylark_record::blob::ReadAt;
+                let total = store.len();
+                let mut offset = 0u64;
+                let mut buf = vec![0u8; 64 * 1024];
+                while offset < total {
+                    let want = usize::try_from((total - offset).min(buf.len() as u64))
+                        .unwrap_or(buf.len());
+                    let n = store.read_at(offset, &mut buf[..want])?;
+                    if n == 0 {
+                        return Err(laylark_record::RecordError::Format(
+                            "truncated spilled sidecar",
+                        ));
+                    }
+                    writer.write_all(&buf[..n])?;
+                    offset += n as u64;
+                }
+                Ok(())
+            }
+            None => {
+                writer.write_all(&self.sidecar)?;
+                Ok(())
+            }
         }
     }
 
@@ -959,15 +1021,35 @@ pub fn replay_interval_light(
 }
 
 // The L2 geometry and L3 layout hooks require owned, synchronous callbacks.
-// They and the interpreter update the same job-local logical total.
+// They and the interpreter update the same job-local live/peak logical total.
 #[derive(Clone, Default)]
-struct SharedBytes(std::sync::Arc<std::sync::Mutex<u64>>);
+struct SharedMem {
+    live: u64,
+    peak: u64,
+}
+#[derive(Clone, Default)]
+struct SharedBytes(std::sync::Arc<std::sync::Mutex<SharedMem>>);
 impl SharedBytes {
     fn charge(&self, bytes: u64, cap: u64) -> bool {
-        let Ok(mut total) = self.0.lock() else { return false };
-        let Some(next) = total.checked_add(bytes).filter(|&n| n <= cap) else { return false };
-        *total = next;
+        let Ok(mut mem) = self.0.lock() else { return false };
+        let Some(next) = mem.live.checked_add(bytes).filter(|&n| n <= cap) else { return false };
+        mem.live = next;
+        if next > mem.peak {
+            mem.peak = next;
+        }
         true
+    }
+    fn release(&self, bytes: u64) {
+        if let Ok(mut mem) = self.0.lock() {
+            mem.live = mem.live.saturating_sub(bytes);
+        }
+    }
+    #[allow(dead_code)]
+    fn live(&self) -> u64 {
+        self.0.lock().map(|m| m.live).unwrap_or(0)
+    }
+    fn peak(&self) -> u64 {
+        self.0.lock().map(|m| m.peak).unwrap_or(0)
     }
 }
 struct Budget<'a> {
@@ -999,22 +1081,31 @@ impl<'a> Budget<'a> {
     }
 
     fn reserve(&mut self, bytes: u64) -> Result<()> {
-        let memory_bytes = self
-            .shared
-            .0
-            .lock()
-            .map_err(|_| EvalError::Internal("job budget lock"))?
-            .checked_add(bytes)
-            .ok_or_else(|| limit("memory"))?;
-        let proposed = Usage { memory_bytes, ..self.usage };
-        if memory_bytes > self.limits.memory_bytes || !(self.accept)(proposed) {
+        let (next_live, next_peak) = {
+            let mem = self.shared.0.lock().map_err(|_| EvalError::Internal("job budget lock"))?;
+            let next_live = mem.live.checked_add(bytes).ok_or_else(|| limit("memory"))?;
+            (next_live, mem.peak.max(next_live))
+        };
+        if next_live > self.limits.memory_bytes {
+            return Err(limit("memory"));
+        }
+        let proposed = Usage { memory_bytes: next_peak, ..self.usage };
+        if !(self.accept)(proposed) {
             return Err(limit("memory"));
         }
         if !self.shared.charge(bytes, self.limits.memory_bytes) {
             return Err(limit("memory"));
         }
-        self.usage = proposed;
+        self.usage.memory_bytes = self.shared.peak();
         Ok(())
+    }
+
+    fn release(&mut self, bytes: u64) {
+        self.shared.release(bytes);
+    }
+
+    fn sync_peak(&mut self) {
+        self.usage.memory_bytes = self.usage.memory_bytes.max(self.shared.peak());
     }
 
     fn step(&mut self) -> Result<()> {
@@ -1058,5 +1149,43 @@ mod tests {
         budget.reserve(1).unwrap();
         assert_eq!(budget.usage.memory_bytes, 7);
         assert_eq!(proposed, [6, 10, 7]);
+    }
+
+    #[test]
+    fn budget_tracks_live_and_monotonic_peak_across_release() {
+        let mut accept = |_: Usage| true;
+        let depth = Cell::new(0);
+        let mut budget =
+            Budget::new(Limits { memory_bytes: 100, ..Limits::default() }, &mut accept, &depth);
+        budget.reserve(60).unwrap();
+        assert_eq!(budget.shared.live(), 60);
+        assert_eq!(budget.usage.memory_bytes, 60);
+        budget.release(40);
+        assert_eq!(budget.shared.live(), 20);
+        assert_eq!(budget.usage.memory_bytes, 60);
+        // Live is 20, so reserving 70 fits under 100 and raises peak to 90.
+        budget.reserve(70).unwrap();
+        assert_eq!(budget.shared.live(), 90);
+        assert_eq!(budget.usage.memory_bytes, 90);
+        // Reserving 20 more would exceed 100 live.
+        assert!(budget.reserve(20).is_err());
+        assert_eq!(budget.shared.live(), 90);
+        assert_eq!(budget.usage.memory_bytes, 90);
+    }
+
+    #[test]
+    fn effective_memory_ceiling_lifts_on_native_and_preserves_default() {
+        assert_eq!(Limits::default().memory_bytes, 256 << 20);
+        let large = Limits { memory_bytes: 8 << 30, ..Limits::default() }.effective();
+        #[cfg(not(target_arch = "wasm32"))]
+        assert_eq!(large.memory_bytes, 8 << 30);
+        #[cfg(target_arch = "wasm32")]
+        assert_eq!(large.memory_bytes, 1 << 30);
+
+        let huge = Limits { memory_bytes: u64::MAX, ..Limits::default() }.effective();
+        #[cfg(not(target_arch = "wasm32"))]
+        assert_eq!(huge.memory_bytes, 1 << 36);
+        #[cfg(target_arch = "wasm32")]
+        assert_eq!(huge.memory_bytes, 1 << 30);
     }
 }

@@ -6,7 +6,7 @@ use crate::{
     GdsError, Result,
     error::invalid,
     real8::Real8,
-    record::{Record, RecordKind, Scope},
+    record::{Record, RecordKind, Scope, framed_length},
     units::Units,
     validate::Grammar,
 };
@@ -91,6 +91,93 @@ impl<W: Write> Writer<W> {
     /// Copy a record from a validated input and return its absolute output offset.
     pub fn copy_record(&mut self, record: Record<'_>) -> Result<u64> {
         self.run(|this| this.transmit(record.bytes()))
+    }
+
+    /// Validate and transmit a single framed GDS record byte slice (header + payload).
+    pub fn write_raw_record(&mut self, bytes: &[u8]) -> Result<u64> {
+        self.run(|this| {
+            let header = bytes
+                .first_chunk::<4>()
+                .ok_or_else(|| invalid(this.offset, "malformed raw GDS record framing"))?;
+            let expected = usize::from(framed_length(header, this.offset)?);
+            if expected != bytes.len() {
+                return Err(invalid(this.offset, "malformed raw GDS record framing"));
+            }
+            this.transmit(bytes)
+        })
+    }
+
+    /// Copy a pre-validated contiguous range of complete elements (`[first_elem .. endstr)`)
+    /// directly to the sink in coarse chunks without re-validating each record.
+    ///
+    /// The caller guarantees the range contains exactly `element_count` strictly validated
+    /// complete GDS elements (each ending with `ENDEL`).
+    pub fn write_validated_elements(
+        &mut self,
+        input: crate::reader::Input<'_>,
+        range: crate::ByteRange,
+        element_count: u64,
+        buf: &mut Vec<u8>,
+    ) -> Result<()> {
+        self.run(|this| {
+            let structure_offset = this.grammar.element_boundary().ok_or_else(|| {
+                invalid(this.offset, "elements must start at an element boundary")
+            })?;
+            if element_count == 0 {
+                if range.start != range.end {
+                    return Err(invalid(this.offset, "non-empty range with zero elements"));
+                }
+                return Ok(());
+            }
+            if range.end <= range.start {
+                return Err(invalid(this.offset, "empty range with nonzero elements"));
+            }
+            let first_ordinal = this.grammar.enter_structure_body_bulk(element_count);
+            if let Some(page) = &mut this.page {
+                if page.structure_offset != structure_offset {
+                    return Err(invalid(this.offset, "page structure mismatch"));
+                }
+                page.first_element.get_or_insert(first_ordinal);
+                page.element_count += element_count;
+            }
+            match input {
+                crate::reader::Input::Slice(bytes) => {
+                    let start = usize::try_from(range.start)
+                        .map_err(|_| invalid(this.offset, "validated range overflow"))?;
+                    let end = usize::try_from(range.end)
+                        .map_err(|_| invalid(this.offset, "validated range overflow"))?;
+                    let slice = bytes
+                        .get(start..end)
+                        .ok_or_else(|| invalid(this.offset, "validated range out of bounds"))?;
+                    this.emit(slice)?;
+                }
+                crate::reader::Input::Source(source) => {
+                    const CHUNK: usize = 4 << 20;
+                    let total = range.end - range.start;
+                    let target_len = usize::try_from(total.min(CHUNK as u64)).unwrap_or(CHUNK);
+                    if buf.len() < target_len {
+                        buf.resize(target_len, 0);
+                    }
+                    let mut pos = range.start;
+                    while pos < range.end {
+                        let want = usize::try_from((range.end - pos).min(buf.len() as u64))
+                            .unwrap_or(buf.len());
+                        let n = source
+                            .read_at(pos, &mut buf[..want])
+                            .map_err(|source| GdsError::Io { offset: this.offset, source })?;
+                        if n == 0 {
+                            return Err(invalid(
+                                this.offset,
+                                "unexpected EOF in validated element stream",
+                            ));
+                        }
+                        this.emit(&buf[..n])?;
+                        pos += n as u64;
+                    }
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Copy optional zero padding after `ENDLIB`.
@@ -207,5 +294,53 @@ impl<W: Write> Writer<W> {
             return Err(GdsError::Io { offset: self.offset, source });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laylark_diag::codes;
+
+    fn open_structure_writer() -> Writer<Vec<u8>> {
+        let mut w = Writer::new(Vec::new());
+        w.write_record(RecordKind::Header, Payload::I16(600)).unwrap();
+        w.write_record(RecordKind::BeginLibrary, Payload::I16s(&[0; 12])).unwrap();
+        w.write_record(RecordKind::LibraryName, Payload::Bytes(b"LIB")).unwrap();
+        w.write_record(
+            RecordKind::Units,
+            Payload::Units(
+                Units::from_bytes([
+                    0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0,
+                    0x9b, 0x5a, 0x53,
+                ])
+                .unwrap(),
+            ),
+        )
+        .unwrap();
+        w.write_record(RecordKind::BeginStructure, Payload::I16s(&[0; 12])).unwrap();
+        w.write_record(RecordKind::StructureName, Payload::Bytes(b"TOP")).unwrap();
+        w
+    }
+
+    #[test]
+    fn write_raw_record_rejects_odd_and_malformed_framing() {
+        for bad in [
+            &[0x00u8, 0x05, 0x08, 0x00, 0x00][..], // odd length = 5
+            &[0x00, 0x02, 0x08, 0x00][..],         // length < 4
+            &[0x00, 0x06, 0x08, 0x00][..],         // length != slice len
+            &[0x00, 0x04][..],                     // truncated header
+        ] {
+            let mut w = open_structure_writer();
+            let err = w.write_raw_record(bad).unwrap_err();
+            assert!(
+                matches!(err, GdsError::Invalid { code, .. } if code == codes::E10_4),
+                "expected E10-4 for {bad:02x?}, got {err:?}"
+            );
+        }
+
+        // Valid 4-byte BOUNDARY record succeeds.
+        let mut w = open_structure_writer();
+        assert!(w.write_raw_record(&[0x00, 0x04, 0x08, 0x00]).is_ok());
     }
 }

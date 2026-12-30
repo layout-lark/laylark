@@ -32,10 +32,16 @@ pub(super) fn join_text(a: &str, times: u64, b: &str) -> Result<String> {
 
 impl Engine<'_, '_> {
     pub(super) fn number(&self, id: Id) -> Result<Num> {
-        self.data(id).number().cloned().ok_or_else(invalid)
+        self.data(id).number().cloned().ok_or_else(|| {
+            invalid_msg(format!("expected int or num, got {}", type_name(self.data(id).kind())))
+        })
     }
     pub(super) fn integer(&self, id: Id) -> Result<Num> {
-        if let Data::Int(n) = self.data(id) { Ok(n.clone()) } else { Err(invalid()) }
+        if let Data::Int(n) = self.data(id) {
+            Ok(n.clone())
+        } else {
+            Err(invalid_msg(format!("expected int, got {}", type_name(self.data(id).kind()))))
+        }
     }
     pub(super) fn count(&self, id: Id) -> Result<i64> {
         let n = self.integer(id)?;
@@ -49,28 +55,35 @@ impl Engine<'_, '_> {
             return Err(value_error());
         }
         let len = stop.sub(&start).div(&step)?.ceil().max(Num::ZERO);
-        self.alloc(Data::Range { start, stop, step, len })
+        self.alloc(Data::Range(Box::new(crate::value::RangeData { start, stop, step, len })))
     }
     pub(super) fn items(&mut self, id: Id) -> Result<Vec<Id>> {
         if let Data::Domain(d) = self.data(id) {
             return self.domain_items(d.clone());
         }
         let count = match self.data(id) {
-            Data::Range { len, .. } => len.to_i64().ok_or_else(|| limit("memory"))?.unsigned_abs(),
+            Data::Range(r) => r.len.to_i64().ok_or_else(|| limit("memory"))?.unsigned_abs(),
             Data::Elems(base, _) => self.data(*base).length().ok_or_else(invalid)? as u64,
+            Data::Pair(_) => 2,
             Data::Tuple(v) | Data::List(v) | Data::Set(v) => v.len() as u64,
             Data::Dict(v) => v.len() as u64,
             Data::EmptyLayerMap => 0,
-            _ => return Err(invalid()),
+            _ => {
+                return Err(invalid_msg(format!(
+                    "value of type {} is not iterable",
+                    type_name(self.data(id).kind())
+                )));
+            }
         };
         self.run.budget.reserve(count.checked_mul(16).ok_or_else(|| limit("memory"))?)?;
         let mut out = buffer(count)?;
         match self.data(id) {
+            Data::Pair(v) => out.extend_from_slice(v),
             Data::Tuple(v) | Data::List(v) | Data::Set(v) => out.extend_from_slice(v),
             Data::Dict(v) => out.extend(v.iter().map(|(k, _)| *k)),
             Data::EmptyLayerMap => {}
-            Data::Range { start, step, .. } => {
-                let (mut n, step) = (start.clone(), step.clone());
+            Data::Range(r) => {
+                let (mut n, step) = (r.start.clone(), r.step.clone());
                 for _ in 0..count {
                     self.run.budget.step()?;
                     out.push(self.alloc(Data::Int(n.clone()))?);
@@ -105,7 +118,10 @@ impl Engine<'_, '_> {
     ) -> Result<T> {
         let items = self.items(source)?;
         self.run.objects[source].iterators += 1;
+        let root_mark = self.run.gc_roots_temp.len();
+        self.run.gc_roots_temp.extend_from_slice(&items);
         let result = f(self, items);
+        self.run.gc_roots_temp.truncate(root_mark);
         self.run.objects[source].iterators -= 1;
         result
     }
@@ -116,11 +132,11 @@ impl Engine<'_, '_> {
         default: T,
         mut f: impl FnMut(&mut Self, u64, Id) -> Result<std::ops::ControlFlow<T>>,
     ) -> Result<T> {
-        if let Data::Range { start, step, len, .. } = self.data(source) {
-            if len.is_zero() {
+        if let Data::Range(r) = self.data(source) {
+            if r.len.is_zero() {
                 return Ok(default);
             }
-            let (start, step, len) = (start.clone(), step.clone(), len.clone());
+            let (start, step, len) = (r.start.clone(), r.step.clone(), r.len.clone());
             self.run.objects[source].iterators += 1;
             let result = (|| -> Result<T> {
                 if let (Some(start_i), Some(step_i), Some(count)) =
@@ -134,7 +150,11 @@ impl Engine<'_, '_> {
                     for index in 0..count.cast_unsigned() {
                         self.run.budget.step()?;
                         let value = self.alloc_int_i64(cur)?;
-                        match f(self, index, value)? {
+                        let root_mark = self.run.gc_roots_temp.len();
+                        self.run.gc_roots_temp.push(value);
+                        let step = f(self, index, value);
+                        self.run.gc_roots_temp.truncate(root_mark);
+                        match step? {
                             std::ops::ControlFlow::Continue(()) => {}
                             std::ops::ControlFlow::Break(out) => return Ok(out),
                         }
@@ -148,7 +168,11 @@ impl Engine<'_, '_> {
                 while remaining.is_positive() {
                     self.run.budget.step()?;
                     let value = self.alloc(Data::Int(cur.clone()))?;
-                    match f(self, index, value)? {
+                    let root_mark = self.run.gc_roots_temp.len();
+                    self.run.gc_roots_temp.push(value);
+                    let step_res = f(self, index, value);
+                    self.run.gc_roots_temp.truncate(root_mark);
+                    match step_res? {
                         std::ops::ControlFlow::Continue(()) => {}
                         std::ops::ControlFlow::Break(out) => return Ok(out),
                     }
@@ -184,14 +208,21 @@ impl Engine<'_, '_> {
             .tree(self.tree)
             .expression_scope(id)
             .ok_or(EvalError::Internal("comprehension scope"))?;
-        let first = self.expr(clauses.first().ok_or_else(invalid)?.iter)?;
-        let out =
-            self.alloc(if value.is_some() { Data::Dict(vec![]) } else { Data::List(vec![]) })?;
-        let parent = self.env;
-        self.env = self.child(scope, parent)?;
-        let result = self.clause(first, clauses, element, value, out);
-        self.env = parent;
-        result.map(|()| out)
+        self.with_roots(|vm| {
+            let first = vm.expr(clauses.first().ok_or_else(invalid)?.iter)?;
+            vm.root_temp(first);
+            let out =
+                vm.alloc(if value.is_some() { Data::Dict(vec![]) } else { Data::List(vec![]) })?;
+            vm.root_temp(out);
+            let parent = vm.env;
+            let child_env = vm.child(scope, parent)?;
+            vm.env = child_env;
+            vm.run.active_envs.push(child_env);
+            let result = vm.clause(first, clauses, element, value, out);
+            vm.run.active_envs.pop();
+            vm.env = parent;
+            result.map(|()| out)
+        })
     }
     fn clause(
         &mut self,
@@ -206,13 +237,7 @@ impl Engine<'_, '_> {
         self.for_each_iter(source, (), |vm, index, v| {
             vm.run.budget.step()?;
             let captured = vm.capture_iteration(index)?;
-            vm.assign(
-                first.target,
-                v,
-                None,
-                vm.ast.expression(first.target).head.span,
-                captured,
-            )?;
+            vm.assign(first.target, v, None, vm.ast.expression(first.target).head.span, captured)?;
             let result = (|| -> Result<()> {
                 for &filter in &first.filters {
                     let test = vm.expr(filter)?;
@@ -243,6 +268,7 @@ impl Engine<'_, '_> {
         let bytes = match self.data(seq) {
             Data::Str(s) => s.len() as u64,
             Data::Bytes(s) => s.len() as u64,
+            Data::Pair(_) => 16,
             Data::Tuple(v) | Data::List(v) => v.len() as u64 * 8,
             _ => return Err(invalid()),
         };
@@ -251,7 +277,8 @@ impl Engine<'_, '_> {
         let data = match self.data(seq) {
             Data::Str(s) => Data::Str(join_text(s, times, "")?),
             Data::Bytes(s) => Data::Bytes(join(s, times, &[])?),
-            Data::Tuple(v) => Data::Tuple(join(v, times, &[])?),
+            Data::Pair(v) => Data::tuple_from_vec(join(v, times, &[])?),
+            Data::Tuple(v) => Data::tuple_from_vec(join(v, times, &[])?),
             Data::List(v) => Data::List(join(v, times, &[])?),
             _ => return Err(invalid()),
         };
@@ -272,9 +299,31 @@ impl Engine<'_, '_> {
         stride: Option<ExprId>,
     ) -> Result<Id> {
         // Evaluate the bounds before validating operand types.
-        let lo = lo.map(|x| self.expr(x)).transpose()?;
-        let hi = hi.map(|x| self.expr(x)).transpose()?;
-        let stride = stride.map(|x| self.expr(x)).transpose()?;
+        self.with_roots(|vm| {
+            vm.root_temp(seq);
+            let lo = lo.map(|x| vm.expr(x)).transpose()?;
+            if let Some(id) = lo {
+                vm.root_temp(id);
+            }
+            let hi = hi.map(|x| vm.expr(x)).transpose()?;
+            if let Some(id) = hi {
+                vm.root_temp(id);
+            }
+            let stride = stride.map(|x| vm.expr(x)).transpose()?;
+            if let Some(id) = stride {
+                vm.root_temp(id);
+            }
+            vm.slice_eval(seq, lo, hi, stride)
+        })
+    }
+
+    fn slice_eval(
+        &mut self,
+        seq: Id,
+        lo: Option<Id>,
+        hi: Option<Id>,
+        stride: Option<Id>,
+    ) -> Result<Id> {
         let bound = |x: Option<Id>| {
             x.filter(|&id| !matches!(self.data(id), Data::None))
                 .map(|id| self.integer(id))
@@ -287,8 +336,8 @@ impl Engine<'_, '_> {
             return Err(value_error());
         }
         let n = match self.data(seq) {
-            Data::Range { len, .. } => len.clone(),
-            Data::List(_) | Data::Tuple(_) | Data::Bytes(_) | Data::Str(_) => {
+            Data::Range(r) => r.len.clone(),
+            Data::List(_) | Data::Pair(_) | Data::Tuple(_) | Data::Bytes(_) | Data::Str(_) => {
                 Num::from(self.data(seq).length().ok_or_else(invalid)? as u64)
             }
             _ => return Err(invalid()),
@@ -308,11 +357,11 @@ impl Engine<'_, '_> {
         };
         let first = clip(lo, true);
         let stop = clip(hi, false);
-        if let Data::Range { start, step, .. } = self.data(seq) {
+        if let Data::Range(r) = self.data(seq) {
             return self.range(
-                start.add(&step.mul(&first)),
-                start.add(&step.mul(&stop)),
-                step.mul(&stride),
+                r.start.add(&r.step.mul(&first)),
+                r.start.add(&r.step.mul(&stop)),
+                r.step.mul(&stride),
             );
         }
         let len =
@@ -330,7 +379,8 @@ impl Engine<'_, '_> {
         }
         let data = match self.data(seq) {
             Data::List(v) => Data::List(indices.iter().map(|&i| v[i]).collect()),
-            Data::Tuple(v) => Data::Tuple(indices.iter().map(|&i| v[i]).collect()),
+            Data::Pair(v) => Data::tuple_from_vec(indices.iter().map(|&i| v[i]).collect()),
+            Data::Tuple(v) => Data::tuple_from_vec(indices.iter().map(|&i| v[i]).collect()),
             Data::Bytes(v) => Data::Bytes(indices.iter().map(|&i| v[i]).collect()),
             Data::Str(s) => {
                 let chars: Vec<_> = s.chars().collect();

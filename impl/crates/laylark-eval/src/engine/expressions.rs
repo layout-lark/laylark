@@ -12,70 +12,20 @@ impl Engine<'_, '_> {
         self.expr_mode(id, true).map(|_| ())
     }
 
-    fn is_ephemeral_expr(&self, id: ExprId) -> bool {
-        match &self.ast.expression(id).kind {
-            Expr::None
-            | Expr::Bool(_)
-            | Expr::Number(_)
-            | Expr::String(_)
-            | Expr::Bytes(_)
-            | Expr::Name(_) => true,
-            Expr::Group(x) | Expr::Unary(_, x) => self.is_ephemeral_expr(*x),
-            Expr::Binary(op, a, b) => {
-                matches!(*op, "+" | "-" | "*" | "/" | "//")
-                    && self.is_ephemeral_expr(*a)
-                    && self.is_ephemeral_expr(*b)
-            }
-            Expr::Tuple(xs) => xs.iter().all(|&x| self.is_ephemeral_expr(x)),
-            Expr::Call { function, args } => {
-                let func_id = ungroup_id(self.ast, *function);
-                let Expr::Name(n) = &self.ast.expression(func_id).kind else {
-                    return false;
-                };
-                if !matches!(
-                    self.resolution.tree(self.tree).reference(func_id),
-                    Some(Reference::Predeclared(_))
-                ) || n.text(self.cst) != "box"
-                {
-                    return false;
-                }
-                args.iter().all(|a| match a {
-                    Argument::Positional(x) | Argument::Named(_, x) => self.is_ephemeral_expr(*x),
-                    Argument::Star(_) | Argument::DoubleStar(_) => false,
-                })
-            }
-            _ => false,
-        }
-    }
-
     fn expr_mode(&mut self, id: ExprId, discard: bool) -> Result<Id> {
         let node = self.ast.expression(id);
         let _depth = self.run.budget.enter().map_err(|e| e.at(|| self.location(node.head.span)))?;
         let previous = std::mem::replace(&mut self.current, node.head.span);
         let result = if let Expr::Call { function, args } = &node.kind {
-            let callee = self.expr(*function)?;
-            let ephemeral = discard
-                && !self.run.job.recording
-                && self.run.job.query.is_none()
-                && matches!(self.data(callee), Data::Builtin(n) if n.as_ref() == "place")
-                && args.iter().all(|a| match a {
-                    Argument::Positional(x) | Argument::Named(_, x) => self.is_ephemeral_expr(*x),
-                    Argument::Star(_) | Argument::DoubleStar(_) => false,
-                });
-            let (mark, epoch) = if ephemeral {
-                (self.run.objects.len(), self.run.intern_epoch)
-            } else {
-                (0, 0)
-            };
-            let res = self.call_expr_mode(callee, args, node.head.span, discard);
-            if ephemeral
-                && let Ok(ret) = res
-                && self.run.intern_epoch == epoch
-                && ret < mark
-            {
-                self.run.objects.truncate(mark);
+            match self.try_fast_call(*function, args, node.head.span, discard) {
+                Ok(Some(fast)) => Ok(fast),
+                Ok(None) => self.with_roots(|vm| {
+                    let callee = vm.expr(*function)?;
+                    vm.root_temp(callee);
+                    vm.call_expr_mode(callee, args, node.head.span, discard)
+                }),
+                Err(err) => Err(err),
             }
-            res
         } else {
             self.evaluate(id, &node.kind, node.head.span)
         };
@@ -90,7 +40,6 @@ impl Engine<'_, '_> {
         let id = self.alloc(Data::Num(make()?))?;
         self.run.objects[id].frozen = true;
         self.run.intern.units[slot] = Some(id);
-        self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
         Ok(id)
     }
 
@@ -103,15 +52,19 @@ impl Engine<'_, '_> {
         value: ExprId,
         literal: bool,
     ) -> Result<()> {
-        let k = self.expr(key)?;
-        let v = self.expr(value)?;
-        self.insert(dict, k, v, literal).map_err(|e| {
-            e.at(|| {
-                let mut x = key;
-                while let Expr::Group(inner) = self.ast.expression(x).kind {
-                    x = inner;
-                }
-                self.location(self.ast.expression(x).head.span)
+        self.with_roots(|vm| {
+            let k = vm.expr(key)?;
+            vm.root_temp(k);
+            let v = vm.expr(value)?;
+            vm.root_temp(v);
+            vm.insert(dict, k, v, literal).map_err(|e| {
+                e.at(|| {
+                    let mut x = key;
+                    while let Expr::Group(inner) = vm.ast.expression(x).kind {
+                        x = inner;
+                    }
+                    vm.location(vm.ast.expression(x).head.span)
+                })
             })
         })
     }
@@ -250,7 +203,6 @@ impl Engine<'_, '_> {
                 {
                     self.run.predeclared_cache[self.program.module_id][pid.index()] =
                         Some(resolved);
-                    self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
                 }
                 return Ok(resolved);
             }
@@ -265,17 +217,15 @@ impl Engine<'_, '_> {
                 if let Some(slot) = cache_slot
                     && let Some((is_int, value)) = &self.run.lit_cache[self.program.module_id][slot]
                 {
-                    let data = if *is_int {
-                        Data::Int(value.clone())
-                    } else {
-                        Data::Num(value.clone())
-                    };
+                    let data =
+                        if *is_int { Data::Int(value.clone()) } else { Data::Num(value.clone()) };
                     return self.alloc(data);
                 }
                 let value = n.value(self.cst, self.run.budget.limits.number_bits)?;
                 let is_int = n.is_int_literal(self.cst);
                 if let Some(slot) = cache_slot {
-                    self.run.lit_cache[self.program.module_id][slot] = Some((is_int, value.clone()));
+                    self.run.lit_cache[self.program.module_id][slot] =
+                        Some((is_int, value.clone()));
                 }
                 let data = if is_int { Data::Int(value) } else { Data::Num(value) };
                 return self.alloc(data);
@@ -283,22 +233,65 @@ impl Engine<'_, '_> {
             Expr::String(s) => Data::Str(s.to_string()),
             Expr::Bytes(b) => Data::Bytes(b.to_vec()),
             Expr::Group(x) => return self.expr(*x),
-            Expr::Tuple(items) | Expr::List(items) => {
-                self.run.budget.reserve(items.len() as u64 * 8)?;
-                let values = items.iter().map(|&x| self.expr(x)).collect::<Result<Vec<_>>>()?;
-                if matches!(node, Expr::Tuple(_)) {
-                    Data::Tuple(values)
-                } else {
-                    Data::List(values)
+            Expr::Tuple(items) => {
+                if items.len() == 2 {
+                    return self.with_roots(|vm| {
+                        let a = vm.expr(items[0])?;
+                        vm.root_temp(a);
+                        let b = vm.expr(items[1])?;
+                        vm.root_temp(b);
+                        vm.alloc(Data::Pair([a, b]))
+                    });
                 }
+                let pre = items.len() as u64 * 8;
+                self.run.budget.reserve(pre)?;
+                let mut pre_held = true;
+                let res = self.with_roots(|vm| {
+                    let mut values = Vec::with_capacity(items.len());
+                    for &x in items.iter() {
+                        let v = vm.expr(x)?;
+                        vm.root_temp(v);
+                        values.push(v);
+                    }
+                    vm.run.budget.release(pre);
+                    pre_held = false;
+                    vm.alloc(Data::Tuple(values))
+                });
+                if pre_held {
+                    self.run.budget.release(pre);
+                }
+                return res;
+            }
+            Expr::List(items) => {
+                let pre = items.len() as u64 * 8;
+                self.run.budget.reserve(pre)?;
+                let mut pre_held = true;
+                let res = self.with_roots(|vm| {
+                    let mut values = Vec::with_capacity(items.len());
+                    for &x in items.iter() {
+                        let v = vm.expr(x)?;
+                        vm.root_temp(v);
+                        values.push(v);
+                    }
+                    vm.run.budget.release(pre);
+                    pre_held = false;
+                    vm.alloc(Data::List(values))
+                });
+                if pre_held {
+                    self.run.budget.release(pre);
+                }
+                return res;
             }
             Expr::Dict(entries) => {
                 let dict = self.alloc(Data::Dict(Vec::new()))?;
-                for &(key, value) in entries {
-                    let key = key.ok_or(EvalError::NotImplemented("dictionary expansion"))?;
-                    self.dict_entry(dict, key, value, true)?;
-                }
-                return Ok(dict);
+                return self.with_roots(|vm| {
+                    vm.root_temp(dict);
+                    for &(key, value) in entries {
+                        let key = key.ok_or(EvalError::NotImplemented("dictionary expansion"))?;
+                        vm.dict_entry(dict, key, value, true)?;
+                    }
+                    Ok(dict)
+                });
             }
             Expr::Unary(op, x) => {
                 let x = self.expr(*x)?;
@@ -308,13 +301,22 @@ impl Engine<'_, '_> {
                     ("-", Data::Int(n)) => Data::Int(n.neg()),
                     ("-", Data::Num(n)) => Data::Num(n.neg()),
                     ("~", Data::Int(n)) => Data::Int(n.bit_not()?),
-                    _ => return Err(error(codes::E2_2, "invalid unary operand")),
+                    _ => {
+                        return Err(invalid_msg(format!(
+                            "invalid operand type for unary `{op}`: {}",
+                            type_name(self.data(x).kind())
+                        )));
+                    }
                 }
             }
             Expr::Binary(op, a, b) => {
-                let left = self.expr(*a)?;
-                let right = self.expr(*b)?;
-                return self.binary(op, left, right);
+                return self.with_roots(|vm| {
+                    let left = vm.expr(*a)?;
+                    vm.root_temp(left);
+                    let right = vm.expr(*b)?;
+                    vm.root_temp(right);
+                    vm.binary(op, left, right)
+                });
             }
             Expr::Logic(op, items) => {
                 let mut iter = items.iter();
@@ -329,12 +331,17 @@ impl Engine<'_, '_> {
                 return Ok(value);
             }
             Expr::Compare(x, tests) => {
-                let left = self.expr(*x)?;
                 let [(op, right)] = tests.as_ref() else {
                     return Err(EvalError::Internal("comparison chain"));
                 };
-                let right = self.expr(*right)?;
-                Data::Bool(self.compare(op, left, right)?)
+                return self.with_roots(|vm| {
+                    let left = vm.expr(*x)?;
+                    vm.root_temp(left);
+                    let right = vm.expr(*right)?;
+                    vm.root_temp(right);
+                    let ok = vm.compare(op, left, right)?;
+                    vm.alloc(Data::Bool(ok))
+                });
             }
             Expr::Conditional { test, then, otherwise } => {
                 let test = self.expr(*test)?;
@@ -343,20 +350,27 @@ impl Engine<'_, '_> {
             }
 
             Expr::Subscript(base, key) => {
-                let base_value = self.expr(*base)?;
-                if let Expr::Slice(a, b, c) = self.ast.expression(*key).kind {
-                    return self.slice(base_value, a, b, c);
+                if let Some(fast) = self.try_fast_interface_subscript(*base, *key)? {
+                    return Ok(fast);
                 }
-                if let Expr::Name(name) = ungroup(self.ast, *base)
-                    && matches!(name.text(self.cst), "list" | "tuple" | "dict" | "set")
-                    && matches!(self.data(base_value), Data::Builtin(s) if s.as_ref() == name.text(self.cst))
-                {
-                    let t = self.type_expr(id, false, true)?;
-                    Data::Constructor(t)
-                } else {
-                    let key = self.expr(*key)?;
-                    return self.read(base_value, key);
-                }
+                return self.with_roots(|vm| {
+                    let base_value = vm.expr(*base)?;
+                    vm.root_temp(base_value);
+                    if let Expr::Slice(a, b, c) = vm.ast.expression(*key).kind {
+                        return vm.slice(base_value, a, b, c);
+                    }
+                    if let Expr::Name(name) = ungroup(vm.ast, *base)
+                        && matches!(name.text(vm.cst), "list" | "tuple" | "dict" | "set")
+                        && matches!(vm.data(base_value), Data::Builtin(s) if s.as_ref() == name.text(vm.cst))
+                    {
+                        let t = vm.type_expr(id, false, true)?;
+                        vm.alloc(Data::Constructor(Box::new(t)))
+                    } else {
+                        let key = vm.expr(*key)?;
+                        vm.root_temp(key);
+                        vm.read(base_value, key)
+                    }
+                });
             }
             Expr::Attribute(base, name) => {
                 let base = self.expr(*base)?;

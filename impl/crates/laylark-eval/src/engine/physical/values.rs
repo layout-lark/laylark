@@ -314,44 +314,57 @@ impl Engine<'_, '_> {
         };
         self.alloc(data)
     }
+    pub(in crate::engine) fn materialize_interface_entry(
+        &mut self,
+        parent: &Domain,
+        name: &str,
+        pins: bool,
+    ) -> Result<Data> {
+        if pins {
+            let items = match parent {
+                Domain::Placement(p) => p.pins(&mut self.run.job.geom, name)?,
+                Domain::Structure(s, _) => s.pins(name).ok_or_else(bounds)?.to_vec(),
+                _ => return Err(invalid()),
+            };
+            let ids = items
+                .into_iter()
+                .map(|p| self.domain(Domain::Pin(Box::new(p))))
+                .collect::<Result<Vec<_>>>()?;
+            Ok(Data::tuple_from_vec(ids))
+        } else {
+            let anchor = match parent {
+                Domain::Placement(p) => p.anchor(&mut self.run.job.geom, name)?,
+                Domain::Structure(s, _) => s.anchor(name).ok_or_else(bounds)?.clone(),
+                _ => return Err(invalid()),
+            };
+            Ok(match anchor {
+                Anchor::Shape(s) => Data::Domain(Arc::new(Domain::Shape(s))),
+                Anchor::Point(p) => {
+                    let x = self.alloc(Data::Num(p.x))?;
+                    let y = self.alloc(Data::Num(p.y))?;
+                    Data::pair(x, y)
+                }
+            })
+        }
+    }
     // A nonorthogonal placement can have both exact and irrational
     // entries. Merely enumerating its keys must not project any value.
     pub(in crate::engine) fn resolve_entry(&mut self, id: Id) -> Result<Id> {
         let Data::Domain(d) = self.data(id) else { return Ok(id) };
         let Domain::Access(owner, name, pins) = d.as_ref() else { return Ok(id) };
-        let parent = self.dv(*owner)?;
+        let owner = *owner;
         let name = name.clone();
-        let value = if *pins {
-            let items = match parent.as_ref() {
-                Domain::Placement(p) => p.pins(&mut self.run.job.geom, &name)?,
-                Domain::Structure(s, _) => s.pins(&name).ok_or_else(bounds)?.to_vec(),
-                _ => return Err(invalid()),
-            };
-            let ids = items
-                .into_iter()
-                .map(|p| self.domain(Domain::Pin(p)))
-                .collect::<Result<Vec<_>>>()?;
-            Data::Tuple(ids)
-        } else {
-            let anchor = match parent.as_ref() {
-                Domain::Placement(p) => p.anchor(&mut self.run.job.geom, &name)?,
-                Domain::Structure(s, _) => s.anchor(&name).ok_or_else(bounds)?.clone(),
-                _ => return Err(invalid()),
-            };
-            match anchor {
-                Anchor::Shape(s) => Data::Domain(Arc::new(Domain::Shape(s))),
-                Anchor::Point(p) => {
-                    let x = self.alloc(Data::Num(p.x))?;
-                    let y = self.alloc(Data::Num(p.y))?;
-                    Data::Tuple(vec![x, y])
-                }
-            }
-        };
-        self.run.objects[id].data = value;
-        // Materializing a lazy anchors/pins entry writes new child Ids back into an
-        // existing object; advance intern_epoch so ephemeral call truncation never reclaims them.
-        self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
-        Ok(id)
+        let pins = *pins;
+        self.with_roots(|vm| {
+            vm.root_temp(id);
+            vm.root_temp(owner);
+            vm.with_pin_fence(|vm| {
+                let parent = vm.dv(owner)?;
+                let value = vm.materialize_interface_entry(parent.as_ref(), &name, pins)?;
+                vm.set_object_data(id, value)?;
+                Ok(id)
+            })
+        })
     }
     fn interface(&mut self, owner: Id, cell: &l::FrozenCell, pins: bool) -> Result<Id> {
         let names = if pins {
@@ -396,7 +409,7 @@ impl Engine<'_, '_> {
                     return Err(error(codes::E18_12, format!("undeclared technology member {n}")));
                 }
                 let value = self.class_read(*t, n)?;
-                if !declared.is_empty() && matches!(self.data(value), Data::Bound { .. }) {
+                if !declared.is_empty() && matches!(self.data(value), Data::Bound(_)) {
                     let gates = declared
                         .iter()
                         .filter(|&&id| {
@@ -406,8 +419,8 @@ impl Engine<'_, '_> {
                         })
                         .filter_map(|&id| self.class(id).contract(&self.run.objects, n))
                         .filter_map(|id| {
-                            if let Data::Function { closure, .. } = self.data(id) {
-                                Some(closure.clone())
+                            if let Data::Function(f) = self.data(id) {
+                                Some(f.closure.clone())
                             } else {
                                 None
                             }
@@ -474,8 +487,7 @@ impl Engine<'_, '_> {
                 if n != "keys" {
                     for key in &mut values {
                         let v = self.domain_read(d.clone(), *key)?;
-                        *key =
-                            if n == "items" { self.alloc(Data::Tuple(vec![*key, v]))? } else { v };
+                        *key = if n == "items" { self.alloc(Data::pair(*key, v))? } else { v };
                     }
                 }
                 self.alloc(Data::List(values))
@@ -498,7 +510,7 @@ impl Engine<'_, '_> {
                 .map(|&(l, d)| {
                     let x = self.alloc(Data::Int(Num::from(u32::from(l))))?;
                     let y = self.alloc(Data::Int(Num::from(u32::from(d))))?;
-                    self.alloc(Data::Tuple(vec![x, y]))
+                    self.alloc(Data::pair(x, y))
                 })
                 .collect(),
             Domain::Net(v) => self.net_items(v),
@@ -527,7 +539,7 @@ impl Engine<'_, '_> {
                     self.narrow(x).map_err(|_| bounds())?,
                     self.narrow(y).map_err(|_| bounds())?,
                 )?;
-                self.domain(Domain::Placement(i))
+                self.domain(Domain::Placement(Box::new(i)))
             }
             _ => Err(invalid()),
         }

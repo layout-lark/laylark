@@ -1,9 +1,9 @@
 //! OpenPDK dual-build SHA-256 delivery manifests: separates public inputs from
 //! protected/private mounts & `load_overrides`, ensuring zero host/private path leaks.
 
-use super::sha256::{Sha256, sha256_hex};
+use super::sha256::Sha256;
 use super::*;
-use laylark_host::{Blob, RootKind};
+use laylark_host::RootKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct SnapshotFile {
@@ -11,7 +11,8 @@ pub(super) struct SnapshotFile {
     pub(super) root_kind: RootKind,
     pub(super) root_name: String,
     pub(super) rel_path: String,
-    pub(super) blob: Blob,
+    pub(super) len: u64,
+    pub(super) sha256: String,
 }
 
 fn host_absolute(value: &str) -> bool {
@@ -151,8 +152,8 @@ pub(super) fn build_delivery_manifests(
     let mut net_index_map: BTreeMap<usize, usize> = BTreeMap::new();
 
     for item in files {
-        let digest = sha256_hex(&item.blob);
-        let bytes_str = Value::Integer((item.blob.len() as u64).to_string());
+        let digest = item.sha256.clone();
+        let bytes_str = Value::Integer(item.len.to_string());
         let file_kind = classify_file_kind(&item.rel_path, item.root_kind);
         match item.root_kind {
             RootKind::Mounted | RootKind::Workspace => {

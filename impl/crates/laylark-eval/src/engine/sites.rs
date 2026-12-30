@@ -7,13 +7,13 @@ use laylark_evidence::Value as V;
 type Aliases = BTreeMap<String, String>;
 impl Engine<'_, '_> {
     pub(super) fn observe_sites(&mut self, body: &[StmtId]) -> Result<()> {
-        if self.run.job.active.is_empty() {
+        if self.run.job.active.is_empty() || self.run.job.light_trace {
             return Ok(());
         }
         self.scan_sites(body, &mut Aliases::new())
     }
     pub(super) fn observe_lambda(&mut self, body: ExprId) -> Result<()> {
-        if self.run.job.active.is_empty() {
+        if self.run.job.active.is_empty() || self.run.job.light_trace {
             return Ok(());
         }
         self.observe_span(self.ast.expression(body).head.span, &Aliases::new())

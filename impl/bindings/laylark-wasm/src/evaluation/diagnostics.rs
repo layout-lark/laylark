@@ -23,7 +23,11 @@ fn memory_limit_fields(limit_bytes: u64, session_limit_bytes: u64) -> String {
     )
 }
 
-fn attach_memory_limit_fields(mut rendered: String, limit_bytes: u64, session_limit_bytes: u64) -> String {
+fn attach_memory_limit_fields(
+    mut rendered: String,
+    limit_bytes: u64,
+    session_limit_bytes: u64,
+) -> String {
     if rendered.ends_with('}') {
         rendered.pop();
         rendered.push(',');
@@ -49,7 +53,17 @@ pub(super) fn error(
     match e {
         eval::EvalError::Diagnostic(d) => {
             let rendered = render(&d, config, logical);
-            if d.kind == Kind::ResourceAbort && d.code.as_str() == "limit:memory" {
+            if d.kind == Kind::ResourceAbort
+                && matches!(
+                    d.code.as_str(),
+                    "limit:memory"
+                        | "limit:layout-budget"
+                        | "limit:layout-capacity"
+                        | "limit:geometry-budget"
+                        | "limit:geometry-scratch"
+                        | "limit:geometry-capacity"
+                )
+            {
                 Problem::Rendered(attach_memory_limit_fields(
                     rendered,
                     config.limits.memory_bytes,

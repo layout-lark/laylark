@@ -45,6 +45,8 @@ pub(crate) struct Actions {
     pub(crate) verify_cache: bool,
     pub(crate) input_files: Vec<String>,
     pub(crate) record: Option<String>,
+    pub(crate) spill_dir: Option<String>,
+    pub(crate) no_spill: bool,
     pub(crate) public_roots: BTreeSet<String>,
     pub(crate) private_roots: BTreeSet<String>,
 }
@@ -132,7 +134,12 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
             || (matches!(command, "build" | "deliver")
                 && matches!(
                     key,
-                    "--check" | "--force" | "--cache" | "--no-cache" | "--verify-cache"
+                    "--check"
+                        | "--force"
+                        | "--cache"
+                        | "--no-cache"
+                        | "--verify-cache"
+                        | "--no-spill"
                 ))
         {
             if inline.is_some() {
@@ -150,6 +157,7 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
                 "--cache" => opts.actions.cache = true,
                 "--no-cache" => opts.actions.no_cache = true,
                 "--verify-cache" => opts.actions.verify_cache = true,
+                "--no-spill" => opts.actions.no_spill = true,
                 _ => unreachable!(),
             }
             continue;
@@ -300,11 +308,11 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
                 }
                 continue;
             }
-            "--out" | "--out-dir" | "--record" | "--cache-dir"
+            "--out" | "--out-dir" | "--record" | "--cache-dir" | "--spill-dir"
                 if matches!(command, "build" | "deliver") =>
             {
                 let path = validate_path(value)?;
-                if matches!(key, "--out-dir" | "--cache-dir") {
+                if matches!(key, "--out-dir" | "--cache-dir" | "--spill-dir") {
                     crate::import::output_directory(path)?;
                 } else if let Some(dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
                     crate::import::output_directory(dir)?;
@@ -313,6 +321,7 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
                     "--out" => opts.actions.out = Some(value.into()),
                     "--out-dir" => opts.actions.dir = Some(value.into()),
                     "--cache-dir" => opts.actions.cache_dir = Some(value.into()),
+                    "--spill-dir" => opts.actions.spill_dir = Some(value.into()),
                     _ => opts.actions.record = Some(value.into()),
                 }
                 if matches!(key, "--out" | "--record") {
@@ -393,6 +402,9 @@ fn parse<'a>(command: &str, args: &'a [String], cwd: &Path) -> Result<Options<'a
     }
     if opts.actions.no_cache && opts.actions.verify_cache {
         return Err(Failure::usage("--no-cache conflicts with --verify-cache"));
+    }
+    if opts.actions.no_spill && opts.actions.spill_dir.is_some() {
+        return Err(Failure::usage("--no-spill conflicts with --spill-dir"));
     }
     if command == "deliver" && opts.actions.dir.is_none() {
         return Err(Failure::usage("deliver requires --out-dir DIR"));

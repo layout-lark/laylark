@@ -6,6 +6,28 @@ pub(crate) type Id = usize;
 pub(crate) type Bindings = BTreeMap<String, Id>;
 
 #[derive(Debug)]
+pub(crate) struct FunctionData {
+    pub(crate) name: String,
+    pub(crate) defaults: Vec<Id>,
+    pub(crate) closure: std::sync::Arc<crate::engine::Closure>,
+}
+
+#[derive(Debug)]
+pub(crate) struct RangeData {
+    pub(crate) start: Num,
+    pub(crate) stop: Num,
+    pub(crate) step: Num,
+    pub(crate) len: Num,
+}
+
+#[derive(Debug)]
+pub(crate) struct BoundData {
+    pub(crate) receiver: Id,
+    pub(crate) raw: Id,
+    pub(crate) member: String,
+}
+
+#[derive(Debug)]
 pub(crate) enum Data {
     None,
     Bool(bool),
@@ -13,35 +35,74 @@ pub(crate) enum Data {
     Num(Num),
     Str(String),
     Bytes(Vec<u8>),
+    /// Inline 2-tuple (e.g. `(x, y)` points and `(p0, p1)` pairs) avoiding heap allocation.
+    Pair([Id; 2]),
     Tuple(Vec<Id>),
     List(Vec<Id>),
     Dict(Vec<(Id, Id)>),
-    Function { name: String, defaults: Vec<Id>, closure: std::sync::Arc<crate::engine::Closure> },
-    Range { start: Num, stop: Num, step: Num, len: Num },
+    Function(Box<FunctionData>),
+    Range(Box<RangeData>),
     Set(Vec<Id>),
     Elems(Id, &'static str),
     Type(std::sync::Arc<str>),
-    Constructor(crate::engine::Ty),
+    Constructor(Box<crate::engine::Ty>),
     Builtin(std::sync::Arc<str>),
-    Method(Id, String),
+    Method(Id, std::sync::Arc<str>),
     Class(Box<crate::engine::Class>),
-    Bound { receiver: Id, raw: Id, member: String },
+    Bound(Box<BoundData>),
     Abstract,
     EmptyLayerMap,
     Domain(std::sync::Arc<crate::engine::domain::Domain>),
+    /// Reclaimed GC slot linked into `Run::free_head`.
+    Free {
+        next: Option<Id>,
+    },
 }
 
 impl Data {
+    #[inline]
+    pub(crate) fn pair(a: Id, b: Id) -> Self {
+        Self::Pair([a, b])
+    }
+
+    #[inline]
+    pub(crate) fn tuple_from_vec(items: Vec<Id>) -> Self {
+        if items.len() == 2 { Self::Pair([items[0], items[1]]) } else { Self::Tuple(items) }
+    }
+
+    #[inline]
+    pub(crate) fn tuple_slice(&self) -> Option<&[Id]> {
+        match self {
+            Self::Pair(pair) => Some(pair.as_slice()),
+            Self::Tuple(items) => Some(items.as_slice()),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn seq_slice(&self) -> Option<&[Id]> {
+        match self {
+            Self::Pair(pair) => Some(pair.as_slice()),
+            Self::Tuple(items) | Self::List(items) => Some(items.as_slice()),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn is_tuple(&self) -> bool {
+        matches!(self, Self::Pair(_) | Self::Tuple(_))
+    }
+
     // A saved method sees inherited contracts after finalization, but
     // remains attached to its original function after reassignment.
     pub(crate) fn bound_target(&self, objects: &[Object]) -> Option<(Id, Id)> {
-        let Self::Bound { receiver, raw, member } = self else { return None };
-        let Self::Class(c) = &objects[*receiver].data else { unreachable!("bound receiver") };
-        let target = match c.resolved(objects, member) {
-            Some((current, effective)) if current == *raw => effective,
-            _ => *raw,
+        let Self::Bound(b) = self else { return None };
+        let Self::Class(c) = &objects[b.receiver].data else { unreachable!("bound receiver") };
+        let target = match c.resolved(objects, &b.member) {
+            Some((current, effective)) if current == b.raw => effective,
+            _ => b.raw,
         };
-        Some((*receiver, target))
+        Some((b.receiver, target))
     }
 
     pub(crate) fn kind(&self) -> &'static str {
@@ -52,19 +113,20 @@ impl Data {
             Self::Num(_) => "num",
             Self::Str(_) => "string",
             Self::Bytes(_) => "bytes",
-            Self::Tuple(_) => "tuple",
+            Self::Pair(_) | Self::Tuple(_) => "tuple",
             Self::List(_) => "list",
             Self::Dict(_) => "dict",
-            Self::Function { .. } | Self::Bound { .. } => "function",
+            Self::Function(_) | Self::Bound(_) => "function",
             Self::Builtin(_) | Self::Method(..) => "builtin_function_or_method",
             Self::Set(_) => "set",
             Self::Elems(_, kind) => kind,
-            Self::Range { .. } => "range",
+            Self::Range(_) => "range",
             Self::Type(_) | Self::Constructor(_) => "type",
             Self::Class(_) => "class",
             Self::Abstract => unreachable!("placeholder read"),
             Self::EmptyLayerMap => "layer_map",
             Self::Domain(v) => v.kind(),
+            Self::Free { .. } => "free",
         }
     }
 
@@ -79,6 +141,7 @@ impl Data {
         Some(match self {
             Self::Str(s) => s.chars().count(),
             Self::Bytes(b) => b.len(),
+            Self::Pair(_) => 2,
             Self::Tuple(items) | Self::List(items) | Self::Set(items) => items.len(),
             Self::Dict(items) => items.len(),
             Self::EmptyLayerMap => 0,
@@ -90,7 +153,7 @@ impl Data {
         match self {
             Self::None => false,
             Self::Bool(b) => *b,
-            Self::Range { len, .. } => !len.is_zero(),
+            Self::Range(r) => !r.len.is_zero(),
             Self::Int(x) | Self::Num(x) => !x.is_zero(),
             _ => self.length() != Some(0),
         }
@@ -100,9 +163,9 @@ impl Data {
 #[derive(Debug)]
 pub(crate) struct Object {
     pub(crate) data: Data,
-    pub(crate) frozen: bool,
+    pub(crate) tag: Option<std::sync::Arc<crate::engine::Ty>>,
     pub(crate) iterators: u32,
-    pub(crate) tag: Option<crate::engine::Ty>,
+    pub(crate) frozen: bool,
 }
 
 /// Read-only, shareable root of an evaluation.
@@ -160,6 +223,7 @@ impl<'a> Value<'a> {
     }
     pub fn item(self, index: usize) -> Option<Self> {
         match self.data() {
+            Data::Pair(ids) => Some(Self { id: *ids.get(index)?, ..self }),
             Data::List(ids) | Data::Tuple(ids) | Data::Set(ids) => {
                 Some(Self { id: *ids.get(index)?, ..self })
             }
@@ -178,7 +242,7 @@ impl<'a> Value<'a> {
         }
     }
     pub fn function_name(self) -> Option<&'a str> {
-        if let Data::Function { name, .. } = self.function() { Some(name) } else { None }
+        if let Data::Function(f) = self.function() { Some(&f.name) } else { None }
     }
     /// Inspect a finalized class member. Abstract
     /// placeholders are absent. Methods expose their effective signature.
@@ -190,7 +254,22 @@ impl<'a> Value<'a> {
         Some(Self { id, ..self })
     }
     pub fn default_value(self, index: usize) -> Option<Self> {
-        let Data::Function { defaults, .. } = self.function() else { return None };
-        Some(Self { id: *defaults.get(index)?, ..self })
+        let Data::Function(f) = self.function() else { return None };
+        Some(Self { id: *f.defaults.get(index)?, ..self })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arena_object_data_and_domain_sizes_stay_compact() {
+        let data_size = std::mem::size_of::<Data>();
+        let object_size = std::mem::size_of::<Object>();
+        let domain_size = std::mem::size_of::<crate::engine::domain::Domain>();
+        assert!(data_size <= 32, "Data size {data_size} > 32");
+        assert!(object_size <= 48, "Object size {object_size} > 48");
+        assert!(domain_size <= 80, "Domain size {domain_size} > 80");
     }
 }

@@ -3,8 +3,11 @@
 mod pack;
 mod read;
 
-pub(crate) use pack::{PageBuffer, Row};
-pub use read::{ElementData, ElementView, Page};
+pub(crate) use pack::{PageBuffer, Row, detect_rectangle};
+pub use read::{
+    ElementData, ElementView, Page, PageLayerStats, PageSummary, SimpleElement, VerifiedElement,
+    VerifiedElementData, VerifiedPage,
+};
 
 use crate::Point;
 

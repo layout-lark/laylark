@@ -58,22 +58,26 @@ impl Engine<'_, '_> {
     pub(super) fn point_value(&mut self, p: &Point) -> Result<Id> {
         let x = self.alloc(Data::Num(p.x.clone()))?;
         let y = self.alloc(Data::Num(p.y.clone()))?;
-        self.alloc(Data::Tuple(vec![x, y]))
+        self.alloc(Data::pair(x, y))
     }
     fn points_value(&mut self, points: &[Point]) -> Result<Id> {
         let v = points.iter().map(|p| self.point_value(p)).collect::<Result<Vec<_>>>()?;
-        self.alloc(Data::Tuple(v))
+        self.alloc(Data::tuple_from_vec(v))
     }
     pub(super) fn layer(&self, id: Id) -> Result<Layer> {
         match self.dv(id)?.as_ref() {
             Domain::Layer(l) => Ok(l.clone()),
-            _ => Err(invalid()),
+            _ => {
+                Err(invalid_msg(format!("expected Layer, got {}", type_name(self.data(id).kind()))))
+            }
         }
     }
     pub(super) fn shape(&self, id: Id) -> Result<Shape> {
         match self.dv(id)?.as_ref() {
             Domain::Shape(s) => Ok(s.clone()),
-            _ => Err(invalid()),
+            _ => {
+                Err(invalid_msg(format!("expected Shape, got {}", type_name(self.data(id).kind()))))
+            }
         }
     }
     pub(super) fn area_shape(&mut self, id: Id) -> Result<Region> {
@@ -93,7 +97,7 @@ impl Engine<'_, '_> {
     }
     pub(super) fn tagged(&mut self, items: Vec<Id>, ty: Ty) -> Result<Id> {
         let id = self.alloc(Data::List(items))?;
-        self.run.objects[id].tag = Some(Ty::Generic("list", Arc::new([ty])));
+        self.run.objects[id].tag = Some(Arc::new(Ty::Generic("list", Arc::new([ty]))));
         Ok(id)
     }
     pub(super) fn narrow<T: TryFrom<i64>>(&self, id: Id) -> Result<T> {
@@ -118,8 +122,8 @@ impl Engine<'_, '_> {
         Ok(m)
     }
     pub(super) fn layer_pair(&self, id: Id) -> Result<(u16, u16)> {
-        let Data::Tuple(p) = self.data(id) else { return Err(bad_map()) };
-        let &[l, d] = p.as_slice() else { return Err(bad_map()) };
+        let Some(p) = self.data(id).tuple_slice() else { return Err(bad_map()) };
+        let &[l, d] = p else { return Err(bad_map()) };
         Ok((self.narrow(l).map_err(|_| bad_map())?, self.narrow(d).map_err(|_| bad_map())?))
     }
     fn record_string(&mut self, id: Id) -> Result<g::RecordString> {
@@ -641,7 +645,7 @@ impl Engine<'_, '_> {
                             for (p, q) in canonical.edges() {
                                 let p = self.point_value(p)?;
                                 let q = self.point_value(q)?;
-                                out.push(self.alloc(Data::Tuple(vec![p, q]))?)
+                                out.push(self.alloc(Data::pair(p, q))?)
                             }
                         } else {
                             for c in canonical.components() {
@@ -650,8 +654,8 @@ impl Engine<'_, '_> {
                                     .holes()
                                     .map(|x| self.points_value(x))
                                     .collect::<Result<Vec<_>>>()?;
-                                let holes = self.alloc(Data::Tuple(holes))?;
-                                out.push(self.alloc(Data::Tuple(vec![outer, holes]))?)
+                                let holes = self.alloc(Data::tuple_from_vec(holes))?;
+                                out.push(self.alloc(Data::pair(outer, holes))?)
                             }
                         }
                         return self.alloc(Data::List(out));

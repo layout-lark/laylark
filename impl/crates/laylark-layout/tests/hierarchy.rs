@@ -21,11 +21,11 @@ fn grid() -> Grid {
 fn info(name: &str, def: &str) -> CellInfo {
     CellInfo {
         name: name.into(),
-        cell_source: Some(CellSource {
+        cell_source: Some(Arc::new(CellSource {
             root: DefinitionRoot::workspace(),
             module: "top.lyk".into(),
             definition: def.into(),
-        }),
+        })),
         check_flatten: false,
     }
 }
@@ -1606,10 +1606,18 @@ fn virtual_flatten_pin_labels_negative_masks_specials_and_readback() -> Test {
             c_phys.region(&mut read, &spec, Window::All)?.area(read.geom)?,
             c_virt.region(&mut read, &spec, Window::All)?.area(read.geom)?
         );
-        let (g1, _) = Assembly::new(&mut read, &[root(0, &c_phys)])?
-            .write(Vec::new(), header(), &blobs, loader(&pages))?;
-        let (g2, _) = Assembly::new(&mut read, &[root(0, &c_virt)])?
-            .write(Vec::new(), header(), &blobs, loader(&pages))?;
+        let (g1, _) = Assembly::new(&mut read, &[root(0, &c_phys)])?.write(
+            Vec::new(),
+            header(),
+            &blobs,
+            loader(&pages),
+        )?;
+        let (g2, _) = Assembly::new(&mut read, &[root(0, &c_virt)])?.write(
+            Vec::new(),
+            header(),
+            &blobs,
+            loader(&pages),
+        )?;
         assert_eq!(g1, g2);
     }
 
@@ -1660,10 +1668,18 @@ fn virtual_flatten_pin_labels_negative_masks_specials_and_readback() -> Test {
     assert!(w_virt.iter().any(|(_, c)| *c == Some("warning:label-deleted")));
     let mut load = loader(&pages);
     let mut read = ReadContext::new(ctx, &mut load);
-    let (g1, _) = Assembly::new(&mut read, &[root(0, &f_phys)])?
-        .write(Vec::new(), header(), &blobs, loader(&pages))?;
-    let (g2, _) = Assembly::new(&mut read, &[root(0, &f_virt)])?
-        .write(Vec::new(), header(), &blobs, loader(&pages))?;
+    let (g1, _) = Assembly::new(&mut read, &[root(0, &f_phys)])?.write(
+        Vec::new(),
+        header(),
+        &blobs,
+        loader(&pages),
+    )?;
+    let (g2, _) = Assembly::new(&mut read, &[root(0, &f_virt)])?.write(
+        Vec::new(),
+        header(),
+        &blobs,
+        loader(&pages),
+    )?;
     assert_eq!(g1, g2);
     Ok(())
 }
@@ -1725,10 +1741,18 @@ fn virtual_flatten_m2_nested_reflect_r90_r270_angle_presence_parity() -> Test {
 
     let mut load = loader(&pages);
     let mut read = ReadContext::new(ctx, &mut load);
-    let (g_phys, _) = Assembly::new(&mut read, &[root(0, &top_phys)])?
-        .write(Vec::new(), header(), &blobs, loader(&pages))?;
-    let (g_virt, _) = Assembly::new(&mut read, &[root(0, &top_virt)])?
-        .write(Vec::new(), header(), &blobs, loader(&pages))?;
+    let (g_phys, _) = Assembly::new(&mut read, &[root(0, &top_phys)])?.write(
+        Vec::new(),
+        header(),
+        &blobs,
+        loader(&pages),
+    )?;
+    let (g_virt, _) = Assembly::new(&mut read, &[root(0, &top_virt)])?.write(
+        Vec::new(),
+        header(),
+        &blobs,
+        loader(&pages),
+    )?;
     assert_eq!(g_phys, g_virt, "M2: nested reflect+R90+R270 GDS bytes must match physical flatten");
     Ok(())
 }
@@ -1770,10 +1794,18 @@ fn virtual_flatten_m7_deep_chain_90_iterative_parity() -> Test {
     let area_virt = cur_virt.region(&mut read, &m1, Window::All)?.area(read.geom)?;
     assert_eq!(area_phys, area_virt);
     assert_eq!(cur_phys.bbox()?, cur_virt.bbox()?);
-    let (g_phys, _) = Assembly::new(&mut read, &[root(0, &cur_phys)])?
-        .write(Vec::new(), header(), &blobs, loader(&pages))?;
-    let (g_virt, _) = Assembly::new(&mut read, &[root(0, &cur_virt)])?
-        .write(Vec::new(), header(), &blobs, loader(&pages))?;
+    let (g_phys, _) = Assembly::new(&mut read, &[root(0, &cur_phys)])?.write(
+        Vec::new(),
+        header(),
+        &blobs,
+        loader(&pages),
+    )?;
+    let (g_virt, _) = Assembly::new(&mut read, &[root(0, &cur_virt)])?.write(
+        Vec::new(),
+        header(),
+        &blobs,
+        loader(&pages),
+    )?;
     assert_eq!(g_phys, g_virt, "M7: depth-90 virtual flatten chain must match physical flatten");
     Ok(())
 }
@@ -1809,7 +1841,11 @@ fn dbu_fast_path_respects_tight_number_bits_limit() -> Test {
     {
         let mut load = loader(&pages);
         let mut read = ReadContext::new(&mut ctx_flat, &mut load);
-        top_flat.flatten_arc(&mut read, leaf.clone(), &Pose::new(Orient::R0, Point::new(40_000, 0)))?;
+        top_flat.flatten_arc(
+            &mut read,
+            leaf.clone(),
+            &Pose::new(Orient::R0, Point::new(40_000, 0)),
+        )?;
     }
     let err_flat = top_flat
         .freeze(&mut ctx_flat, |h, b| {
@@ -1835,7 +1871,11 @@ fn compact_plain_box_runs_lazy_area_negative_clip_net_and_readback() -> Test {
         plain.place(ctx, m1.clone(), Shape::Box(rect(i * 2, 0, 1, 1)), None)?;
     }
     let plain_frozen = freeze(plain, &mut pages)?;
-    assert_eq!(plain_frozen.event_runs().len(), 1, "2000 same-layer boxes must coalesce into 1 run");
+    assert_eq!(
+        plain_frozen.event_runs().len(),
+        1,
+        "2000 same-layer boxes must coalesce into 1 run"
+    );
     assert_eq!(plain_frozen.usage().placements, 2000);
     assert_eq!(plain_frozen.usage().elements, 2000);
     {
@@ -1853,7 +1893,11 @@ fn compact_plain_box_runs_lazy_area_negative_clip_net_and_readback() -> Test {
         mixed.place(ctx, m2.clone(), Shape::Box(rect(i * 2, 2, 1, 1)), None)?;
     }
     let mixed_frozen = freeze(mixed, &mut pages)?;
-    assert_eq!(mixed_frozen.event_runs().len(), 1, "alternating plain boxes should stay 1 mixed run");
+    assert_eq!(
+        mixed_frozen.event_runs().len(),
+        1,
+        "alternating plain boxes should stay 1 mixed run"
+    );
     {
         let mut load = loader(&pages);
         let read = &mut ReadContext::new(ctx, &mut load);
@@ -1864,7 +1908,10 @@ fn compact_plain_box_runs_lazy_area_negative_clip_net_and_readback() -> Test {
     // 3. Plain boxes on a layer with a negative mask lazily materialize area and clip identically;
     // nets still enforce E13-1 and negatives still enforce E8-7 eagerly at place() time.
     let mut clipped = builder("Clipped");
-    error(clipped.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 0, 1)), Some("vdd".into())), "E13-1");
+    error(
+        clipped.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 0, 1)), Some("vdd".into())),
+        "E13-1",
+    );
     let label = Text::new(ctx, Point::new(0, 0), "bad")?;
     error(clipped.place(ctx, m1.negative()?, Shape::Text(label), None), "E8-7");
     clipped.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 4, 2)), None)?;
@@ -1913,5 +1960,349 @@ fn plain_box_enforces_number_bits_at_place_and_transaction_rolls_back_plain_laye
     let read = &mut ReadContext::new(ctx, &mut load);
     assert_eq!(frozen.region(read, &m1, Window::All)?.area(read.geom)?, Num::from(4));
     assert_eq!(frozen.region(read, &m2, Window::All)?.area(read.geom)?, Num::from(4));
+    Ok(())
+}
+
+#[test]
+fn wave_c_frozen_cell_and_event_run_size_guards() {
+    let fc_size = std::mem::size_of::<FrozenCell>();
+    let er_size = std::mem::size_of::<EventRun>();
+    let ci_size = std::mem::size_of::<CellInfo>();
+    eprintln!(
+        "size_of::<FrozenCell>() = {fc_size} B, EventRun = {er_size} B, CellInfo = {ci_size} B"
+    );
+    assert!(fc_size <= 280, "FrozenCell size regressed above 280 B: {fc_size} B");
+    assert!(er_size <= 40, "EventRun size regressed above 40 B: {er_size} B");
+}
+
+#[test]
+fn wave_c_compact_event_runs_lossless_materialize_and_lazy_donor_meta() -> Test {
+    let ctx = &mut GeomContext::default();
+    let mut pages = Pages::new();
+    let m1 = Layer::new(1, 0)?;
+    let m2 = Layer::new(2, 0)?;
+
+    // 1. Child with plain boxes + 10 distinct pin names (>8 exercises sorted binary search)
+    //    plus a duplicate pin name "P0" (index 0 and 1).
+    let mut child_b = builder("ChildCompact");
+    child_b.place(ctx, m1.clone(), Shape::Box(rect(0, 0, 10, 4)), None)?;
+    child_b.place(ctx, m2.clone(), Shape::Box(rect(0, 4, 10, 4)), None)?;
+    for i in 0..10 {
+        let name = format!("P{i}");
+        let p = Pin::new(
+            ctx,
+            name,
+            m1.clone(),
+            Some(Shape::Box(rect(i * 2, 0, 1, 1))),
+            Some(Point::new(i * 2, 0)),
+            Some(Direction::Input),
+            Some(PinUse::Signal),
+        )?;
+        child_b.place_pin(ctx, p, |pin, b, c| pin.render_default(b, c))?;
+    }
+    let dup = Pin::new(
+        ctx,
+        "P0",
+        m1.clone(),
+        Some(Shape::Box(rect(20, 0, 1, 1))),
+        Some(Point::new(20, 0)),
+        Some(Direction::Input),
+        Some(PinUse::Signal),
+    )?;
+    child_b.place_pin(ctx, dup, |pin, b, c| pin.render_default(b, c))?;
+    let child = freeze(child_b, &mut pages)?;
+
+    assert!(
+        child.event_runs().iter().any(|r| matches!(r, EventRun::PinReg { .. })),
+        "expected compact EventRun::PinReg"
+    );
+    assert!(
+        child.event_runs().iter().any(|r| matches!(r, EventRun::PinRender { is_text: false, .. })),
+        "expected compact EventRun::PinRender (box)"
+    );
+    assert!(
+        child.event_runs().iter().any(|r| matches!(r, EventRun::PinRender { is_text: true, .. })),
+        "expected compact EventRun::PinRender (text)"
+    );
+    // pin_label_ordinals must work eagerly BEFORE flatten_arc initializes DonorMeta.
+    assert_eq!(child.pin_label_ordinals().len(), 11);
+    assert_eq!(child.pin_names().len(), 10);
+    assert_eq!(child.pins("P0").unwrap().len(), 2);
+    assert_eq!(child.pins("P9").unwrap().len(), 1);
+    assert!(child.pins("MISSING").is_none());
+    assert_eq!(child.pin_count(), 11);
+
+    // Lossless event materialization check on child.
+    let child_events = child.events();
+    assert_eq!(child_events.len() as u64, child.usage().placements);
+    let pin_regs: Vec<_> = child_events.iter().filter(|e| e.kind == EventKind::Pin).collect();
+    assert_eq!(pin_regs.len(), 11);
+    assert_eq!(pin_regs[0].access.as_ref().map(|(n, i)| (n.as_str(), *i)), Some(("P0", 0)));
+    assert_eq!(pin_regs[10].access.as_ref().map(|(n, i)| (n.as_str(), *i)), Some(("P0", 1)));
+    for reg in &pin_regs {
+        let (exp_n, exp_i) = reg.access.as_ref().unwrap();
+        assert_eq!(child.pin_access_at_seq(reg.place_seq), Some((exp_n.as_str(), *exp_i)));
+    }
+
+    // 2. Parent with 3 compact PlainRefs (including occurrence=Some(0), Some(77), None,
+    //    angle_from_orient=true/false), 1 non-compact Full ref (mag=2), and 1 virtual flatten.
+    let mut parent_virt = builder("ParentCompact");
+    let mut parent_phys = builder("ParentCompact");
+    let specs = [
+        Reference {
+            pose: Pose::new(Orient::R90, Point::new(10, 20)),
+            occurrence: Some(0),
+            ..Default::default()
+        },
+        Reference {
+            pose: Pose::new(Orient::MX, Point::new(-5, 15)),
+            occurrence: Some(77),
+            ..Default::default()
+        },
+        Reference {
+            pose: Pose { origin: Point::new(3, 4), ..Pose::default() },
+            occurrence: None,
+            ..Default::default()
+        },
+        Reference {
+            pose: Pose { origin: Point::new(50, 60), mag: Some(Num::from(2)), ..Pose::default() },
+            occurrence: Some(99),
+            ..Default::default()
+        },
+    ];
+    for spec in &specs {
+        parent_virt.place_ref(ctx, child.clone(), spec.clone())?;
+        parent_phys.place_ref(ctx, child.clone(), spec.clone())?;
+    }
+    {
+        let mut load = loader(&pages);
+        let read = &mut ReadContext::new(ctx, &mut load);
+        parent_virt.flatten_arc(
+            read,
+            child.clone(),
+            &Pose::new(Orient::R180, Point::new(100, 200)),
+        )?;
+        parent_phys.flatten(read, &child, &Pose::new(Orient::R180, Point::new(100, 200)))?;
+    }
+    let pv = freeze(parent_virt, &mut pages)?;
+    let pp = freeze(parent_phys, &mut pages)?;
+
+    let plain_refs =
+        pv.event_runs().iter().filter(|r| matches!(r, EventRun::PlainRef { .. })).count();
+    assert_eq!(plain_refs, 3, "three orthogonal unit-scale SREFs must compress to PlainRef");
+    assert_eq!(pv.virtual_flattens().len(), 1, "lazy donor meta must allow virtual flatten");
+
+    // Verify lossless materialization and InstanceRef parity.
+    let pv_events = pv.events();
+    let pv_insts: Vec<_> = pv.instances().collect();
+    assert_eq!(pv_insts.len(), 4);
+    assert_eq!(pv_insts[0].occurrence(), Some(0));
+    assert_eq!(pv_insts[0].reference().pose.orient(), Some(Orient::R90));
+    assert!(pv_insts[0].reference().pose.angle_from_orient);
+    assert_eq!(pv_insts[1].occurrence(), Some(77));
+    assert_eq!(pv_insts[1].reference().pose.orient(), Some(Orient::MX));
+    assert_eq!(pv_insts[2].occurrence(), None);
+    assert!(!pv_insts[2].reference().pose.angle_from_orient);
+    assert_eq!(pv_insts[3].occurrence(), Some(99));
+    for (i, inst_ref) in pv_insts.iter().enumerate() {
+        let mat_inst = pv_events[i].instance.as_deref().expect("materialized instance");
+        assert_eq!(inst_ref.id(), mat_inst.id());
+        assert_eq!(inst_ref.occurrence(), mat_inst.reference().occurrence);
+        assert_eq!(*inst_ref.pos(), *mat_inst.pos());
+        assert_eq!(inst_ref.reference().pose.orient(), mat_inst.reference().pose.orient());
+        assert_eq!(
+            inst_ref.reference().pose.angle_from_orient,
+            mat_inst.reference().pose.angle_from_orient
+        );
+    }
+
+    // Verify GDS byte equality between virtual flatten (using lazy DonorMeta) and physical flatten.
+    let gds_virt = {
+        let mut load = loader(&pages);
+        let r = &mut ReadContext::new(ctx, &mut load);
+        let plan = Assembly::new(r, &[root(1, &pv)])?;
+        plan.write(Vec::new(), header(), &MemoryBlobStore::default(), loader(&pages))?.0
+    };
+    let gds_phys = {
+        let mut load = loader(&pages);
+        let r = &mut ReadContext::new(ctx, &mut load);
+        let plan = Assembly::new(r, &[root(1, &pp)])?;
+        plan.write(Vec::new(), header(), &MemoryBlobStore::default(), loader(&pages))?.0
+    };
+    assert_eq!(
+        gds_virt, gds_phys,
+        "lazy DonorMeta virtual flatten GDS must match physical flatten"
+    );
+    Ok(())
+}
+
+#[test]
+fn wave_c_deep_compact_plain_ref_dag_drop_no_stack_overflow() -> Test {
+    let ctx = &mut GeomContext::default();
+    let mut pages = Pages::new();
+    let mut leaf = builder("D0");
+    leaf.place(ctx, m(), Shape::Box(rect(0, 0, 2, 2)), None)?;
+    let mut cur = freeze(leaf, &mut pages)?;
+    for i in 1..=3000 {
+        let mut parent = builder(&format!("D{i}"));
+        parent.place_ref(
+            ctx,
+            cur,
+            Reference {
+                pose: Pose::new(Orient::R0, Point::new(0, 0)),
+                occurrence: Some(i as u64),
+                ..Default::default()
+            },
+        )?;
+        let frozen = freeze(parent, &mut pages)?;
+        assert!(
+            matches!(frozen.event_runs(), [EventRun::PlainRef { .. }]),
+            "chain link must use compact EventRun::PlainRef"
+        );
+        cur = frozen;
+    }
+    drop(cur);
+    Ok(())
+}
+
+#[test]
+fn wave_c_high_rational_bits_lazy_bbox_and_content_envelope() -> Test {
+    // Construct a REAL8-valid exact rational dbu (~1 nm) whose bit_size exceeds DEFAULT_NUMBER_BITS (4096).
+    let big = Num::from(1).shl(&Num::from(4500), 16_384)?;
+    let numer = &big + &Num::from(1);
+    let denom = &big * &Num::from(1000);
+    let dbu = numer.div(&denom)?;
+    assert!(
+        dbu.bit_size() > laylark_num::DEFAULT_NUMBER_BITS,
+        "expected dbu.bit_size() > 4096, got {}",
+        dbu.bit_size()
+    );
+    let grid = Grid::new(dbu.clone(), dbu.clone(), UnitSpec::Generated)?;
+    let mut ctx =
+        GeomContext::new(laylark_geom::GeomLimits { number_bits: 16_384, ..Default::default() });
+    let mut b = CellBuilder::new(info("HighBits", "HighBits"), grid, Limits::default());
+    let x1 = &dbu * &Num::from(10);
+    let y1 = &dbu * &Num::from(20);
+    let rect_hi =
+        Box2::new(&mut ctx, Point::new(Num::ZERO, Num::ZERO), Point::new(x1.clone(), y1.clone()))?;
+    b.place(&mut ctx, m(), Shape::Box(rect_hi), None)?;
+    let mut pages = Pages::new();
+    let frozen = Arc::new(b.freeze(&mut ctx, |h, bytes| {
+        pages.insert(h, Arc::from(bytes));
+        Ok(())
+    })?);
+
+    // Both lazy materializers must honor grid.dbu_fast_context() without panicking at >4096 bits.
+    let bb = frozen.bbox()?.expect("lazy bbox");
+    assert_eq!(bb.x0(), &Num::ZERO);
+    assert_eq!(bb.y0(), &Num::ZERO);
+    assert_eq!(bb.x1(), &x1);
+    assert_eq!(bb.y1(), &y1);
+    let env = frozen.content_envelope();
+    let Coverage::Known(eb) = &env.overall else {
+        panic!("expected Known content_envelope");
+    };
+    assert_eq!(eb, bb);
+    Ok(())
+}
+
+#[test]
+fn wave_c_dense_donor_flatten_linear_single_open_per_page() -> Test {
+    use laylark_geom::Polygon;
+    use std::cell::Cell;
+
+    let ctx = &mut GeomContext::default();
+    let mut pages = Pages::new();
+    let m1 = Layer::new(1, 0)?;
+    let m2 = Layer::new(2, 0)?;
+
+    // Build a dense donor with 400 net-annotated boxes (EventRun::Full), 150 non-rect polygons
+    // (EventRun::Full), 40 rendered pins (EventRun::PinReg + PinRender box/text), and plain boxes.
+    let mut donor_b = builder("DenseDonor");
+    for i in 0..400 {
+        let x0 = i * 4;
+        donor_b.place(
+            ctx,
+            if i % 2 == 0 { m1.clone() } else { m2.clone() },
+            Shape::Box(rect(x0, 0, 2, 3)),
+            Some(format!("net_{}", i % 8)),
+        )?;
+    }
+    for i in 0..150 {
+        let x0 = i * 6;
+        let poly = Polygon::new(
+            ctx,
+            &[
+                Point::new(x0, 10),
+                Point::new(x0 + 4, 10),
+                Point::new(x0 + 4, 12),
+                Point::new(x0 + 2, 12),
+                Point::new(x0 + 2, 14),
+                Point::new(x0, 14),
+            ],
+        )?;
+        donor_b.place(ctx, m1.clone(), Shape::Polygon(poly), None)?;
+    }
+    for i in 0..40 {
+        let p = Pin::new(
+            ctx,
+            format!("DP{i}"),
+            m2.clone(),
+            Some(Shape::Box(rect(i * 4, 20, 2, 2))),
+            Some(Point::new(i * 4 + 1, 21)),
+            Some(Direction::Input),
+            Some(PinUse::Signal),
+        )?;
+        donor_b.place_pin(ctx, p, |pin, b, c| pin.render_default(b, c))?;
+    }
+    for i in 0..60 {
+        donor_b.place(ctx, m1.clone(), Shape::Box(rect(i * 3, 30, 2, 2)), None)?;
+    }
+    let donor = freeze(donor_b, &mut pages)?;
+    let page_count = donor.segment().directory().len();
+    assert!(page_count >= 1, "donor must have at least one segment page");
+
+    let pose = Pose::new(Orient::R90, Point::new(100, 200));
+    let mut parent_virt = builder("ParentDense");
+    let mut parent_phys = builder("ParentDense");
+
+    let load_calls = Cell::new(0usize);
+    {
+        let mut counting_load = |h: Hash| {
+            load_calls.set(load_calls.get() + 1);
+            pages.get(&h).cloned().ok_or(RecordError::MissingBlob(h))
+        };
+        let read = &mut ReadContext::new(ctx, &mut counting_load);
+        parent_virt.flatten_arc(read, donor.clone(), &pose)?;
+    }
+    // Single forward scan over the donor segment must load each page at most once.
+    assert!(
+        load_calls.get() <= page_count,
+        "expected <= {page_count} page loads during linear donor meta build, got {}",
+        load_calls.get()
+    );
+
+    {
+        let mut load = loader(&pages);
+        let read = &mut ReadContext::new(ctx, &mut load);
+        parent_phys.flatten(read, &donor, &pose)?;
+    }
+    let pv = freeze(parent_virt, &mut pages)?;
+    let pp = freeze(parent_phys, &mut pages)?;
+    assert_eq!(pv.virtual_flattens().len(), 1);
+
+    let gds_virt = {
+        let mut load = loader(&pages);
+        let r = &mut ReadContext::new(ctx, &mut load);
+        let plan = Assembly::new(r, &[root(1, &pv)])?;
+        plan.write(Vec::new(), header(), &MemoryBlobStore::default(), loader(&pages))?.0
+    };
+    let gds_phys = {
+        let mut load = loader(&pages);
+        let r = &mut ReadContext::new(ctx, &mut load);
+        let plan = Assembly::new(r, &[root(1, &pp)])?;
+        plan.write(Vec::new(), header(), &MemoryBlobStore::default(), loader(&pages))?.0
+    };
+    assert_eq!(gds_virt, gds_phys, "dense donor virtual flatten GDS must match physical flatten");
     Ok(())
 }

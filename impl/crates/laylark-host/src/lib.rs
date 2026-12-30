@@ -149,6 +149,84 @@ impl fmt::Display for HostError {
 
 impl std::error::Error for HostError {}
 
+/// An immutable, positional-readable file snapshot captured on first read.
+///
+/// Backends may keep small files resident in RAM or spill large binary inputs
+/// (such as multi-100 MiB external GDS macros) to an immutable temporary file
+/// while keeping zero persistent OS file handles open.
+pub trait FileSnapshot: Send + Sync {
+    /// Total byte length of the captured snapshot.
+    fn len(&self) -> u64;
+
+    /// Returns `true` when the snapshot is empty.
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Read up to `buf.len()` bytes starting at `offset`. Zero means EOF.
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> Result<usize, HostError>;
+
+    /// Contiguous in-memory bytes when the entire snapshot is resident in RAM.
+    fn as_slice(&self) -> Option<&[u8]> {
+        None
+    }
+
+    /// Cheap clone of the underlying in-memory [`Blob`] when resident in RAM.
+    fn as_blob(&self) -> Option<Blob> {
+        None
+    }
+
+    /// Precomputed lowercase 32-hex-digit MD5 digest when already computed during capture.
+    fn md5_hex(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// In-memory [`FileSnapshot`] backed by a [`Blob`].
+#[derive(Clone, Debug)]
+pub struct BlobSnapshot {
+    bytes: Blob,
+}
+
+impl BlobSnapshot {
+    pub fn new(bytes: Blob) -> Self {
+        Self { bytes }
+    }
+
+    pub fn into_blob(self) -> Blob {
+        self.bytes
+    }
+}
+
+impl FileSnapshot for BlobSnapshot {
+    fn len(&self) -> u64 {
+        self.bytes.len() as u64
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> Result<usize, HostError> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let Ok(start) = usize::try_from(offset) else {
+            return Ok(0);
+        };
+        if start >= self.bytes.len() {
+            return Ok(0);
+        }
+        let n = buf.len().min(self.bytes.len() - start);
+        buf[..n].copy_from_slice(&self.bytes[start..start + n]);
+        Ok(n)
+    }
+
+    fn as_slice(&self) -> Option<&[u8]> {
+        Some(&self.bytes)
+    }
+
+    fn as_blob(&self) -> Option<Blob> {
+        Some(self.bytes.clone())
+    }
+}
+
 /// Where the core reads its inputs.
 pub trait Host: Send + Sync {
     /// The roots, in the order of the evaluation configuration.
@@ -198,6 +276,23 @@ pub trait Host: Send + Sync {
         Ok(Some(Arc::from(&all[start..end])))
     }
 
+    /// Capture an immutable, positional-readable snapshot of the file at `path`.
+    ///
+    /// The default calls [`Host::read`] and wraps the returned bytes in a [`BlobSnapshot`].
+    /// Native hosts override this to spill large files into immutable temporary snapshots
+    /// so external GDS indexing and streaming export stay within bounded memory.
+    fn snapshot(&self, path: &VPath) -> Result<Option<Arc<dyn FileSnapshot>>, HostError> {
+        Ok(self
+            .read(path)?
+            .map(|bytes| Arc::new(BlobSnapshot::new(bytes)) as Arc<dyn FileSnapshot>))
+    }
+
+    /// Returns `true` when [`Host::snapshot`] will keep a file of `len` bytes off-heap
+    /// (for example in a temporary disk spill snapshot) rather than loading it into RAM.
+    fn spills_snapshot(&self, _len: u64) -> bool {
+        false
+    }
+
     /// How `path` is shown in diagnostics and reports: the root's name, then the relative path.
     fn display(&self, path: &VPath) -> String {
         let name =
@@ -235,6 +330,12 @@ impl<H: Host + ?Sized> Host for Arc<H> {
     }
     fn read_range(&self, path: &VPath, offset: u64, len: u64) -> Result<Option<Blob>, HostError> {
         (**self).read_range(path, offset, len)
+    }
+    fn snapshot(&self, path: &VPath) -> Result<Option<Arc<dyn FileSnapshot>>, HostError> {
+        (**self).snapshot(path)
+    }
+    fn spills_snapshot(&self, len: u64) -> bool {
+        (**self).spills_snapshot(len)
     }
     fn display(&self, path: &VPath) -> String {
         (**self).display(path)

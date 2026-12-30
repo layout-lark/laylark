@@ -160,8 +160,14 @@ pub struct PlacementList {
 enum PlacementRun {
     Single(layout::PlacementId),
     /// Contiguous run of plain placements (`flatten_copy: None, member: None`), `count >= 2`.
-    SingleRange { first_seq: u64, count: u64 },
-    FlattenSpan { place_seq: u64, count: u64 },
+    SingleRange {
+        first_seq: u64,
+        count: u64,
+    },
+    FlattenSpan {
+        place_seq: u64,
+        count: u64,
+    },
 }
 
 impl PlacementList {
@@ -216,16 +222,14 @@ impl PlacementList {
                 let total = count.checked_add(1).ok_or_else(|| limit("memory"))?;
                 *self.runs.last_mut().expect("last run") =
                     PlacementRun::SingleRange { first_seq: start, count: total };
-                self.len =
-                    self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
+                self.len = self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
                 return Ok(());
             }
             Some(PlacementRun::SingleRange { first_seq: prev_start, count: prev_count })
                 if prev_start.checked_add(*prev_count) == Some(first_seq) =>
             {
                 *prev_count = prev_count.checked_add(count).ok_or_else(|| limit("memory"))?;
-                self.len =
-                    self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
+                self.len = self.len.saturating_add(usize::try_from(count).unwrap_or(usize::MAX));
                 return Ok(());
             }
             _ => {}
@@ -304,10 +308,8 @@ impl Iterator for PlacementListIter<'_> {
             match *self.runs.next()? {
                 PlacementRun::Single(id) => return Some(id),
                 PlacementRun::SingleRange { first_seq, count } => {
-                    self.active = Some(ActiveRun::Single {
-                        next_seq: first_seq,
-                        end_seq: first_seq + count,
-                    });
+                    self.active =
+                        Some(ActiveRun::Single { next_seq: first_seq, end_seq: first_seq + count });
                 }
                 PlacementRun::FlattenSpan { place_seq, count } => {
                     self.active = Some(ActiveRun::Flatten { place_seq, next: 0, end: count });
@@ -364,17 +366,17 @@ impl Role {
 pub(super) struct Cell {
     stmt: StmtId,
     identity: u64,
-    tech: Arc<[Id]>,
-    owner: Option<Id>,
+    pub(in crate::engine) tech: Arc<[Id]>,
+    pub(in crate::engine) owner: Option<Id>,
     flat: bool,
-    source: layout::CellSource,
+    source: Arc<layout::CellSource>,
     site: Loc,
 }
 #[derive(Debug)]
 pub(super) struct Entry {
     name: String,
     grid: layout::Grid,
-    tech: Id,
+    pub(in crate::engine) tech: Id,
     header: Header,
     nets: Vec<(String, NetInput)>,
     site: Loc,
@@ -413,11 +415,11 @@ pub(crate) enum Domain {
     Layer(layout::Layer),
     Map(Mapping),
     Tech(Id, Arc<[Id]>),
-    Pin(layout::Pin),
+    Pin(Box<layout::Pin>),
     Structure(Arc<layout::FrozenCell>, u64),
-    Placement(layout::Instance),
+    Placement(Box<layout::Instance>),
     Access(Id, String, bool),
-    Net(Net),
+    Net(Box<Net>),
 }
 impl std::fmt::Debug for Domain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -469,7 +471,10 @@ pub(super) struct Active {
     pub builder: Option<Box<layout::CellBuilder>>,
     pub tech: Arc<[Id]>,
     pub devices: BTreeSet<String>,
+    pub assertion_names: BTreeSet<String>,
     pub sites: delivery::SiteList,
+    pub light_sites: Vec<((usize, Span), u64)>,
+    pub light_sites_len: u64,
     pub rendering: bool,
     pub retained_net_reference: std::cell::Cell<bool>,
     pub marks: delivery::Marks,
@@ -477,6 +482,10 @@ pub(super) struct Active {
 pub(super) type Pages = laylark_record::spill::SpillPagePool;
 pub(super) type Keys = Vec<(laylark_netlist::Dialect, laylark_netlist::CacheKey)>;
 type Submitted = (u64, Arc<layout::FrozenCell>, Option<delivery::Binding>);
+pub(super) struct ExternalSnap {
+    pub snapshot: Arc<layout::ExternalSnapshot>,
+    pub md5_hex: String,
+}
 pub(super) struct CachedMount {
     pub root: Arc<layout::FrozenCell>,
     pub index: usize,
@@ -489,85 +498,88 @@ pub(crate) struct Job {
     pub(crate) sources: Vec<(layout::CellSource, String, Option<String>)>,
     pub(crate) enabled: bool,
     pub(crate) recording: bool,
+    pub(crate) light_trace: bool,
     pub(crate) skip_placements: bool,
     pub(crate) query: Option<Box<delivery::Query>>,
     pub(crate) options: GenerateOptions,
     pub(crate) workspace: VPath,
     single: Option<Prepared>,
     pub(super) netlist_map: Option<laylark_evidence::Value>,
-    pub(super) grid: Option<layout::Grid>,
+    pub(super) grid: Option<Arc<layout::Grid>>,
     pub(super) bound: Option<Id>,
+    pub(super) covered_connectivity: Option<BTreeSet<(Num, i32)>>,
+    pub(super) empty_marks: Arc<delivery::Marks>,
     pub(super) geom: geom::GeomContext,
     pub(super) active: Vec<Active>,
     pub(super) defaults: u32,
-    pub(super) read_only_before: Option<Id>,
-    pub(super) naming: Option<(layout::CellSource, Vec<(String, Id)>)>,
+    pub(super) read_only_before: Option<u64>,
+    pub(super) naming: Option<(Arc<layout::CellSource>, Vec<(String, Id)>)>,
     pub(super) pages: Pages,
     pub(super) blobs: MemoryBlobStore,
     pub(super) roots: Vec<Submitted>,
     pub(super) nets: BTreeMap<String, Net>,
-    pub(super) snapshots: BTreeMap<VPath, laylark_host::Blob>,
+    pub(super) snapshots: BTreeMap<VPath, ExternalSnap>,
     pub(super) external: BTreeMap<Vec<u8>, CachedMount>,
     pub(super) entries: Vec<(usize, Id)>,
     pub(super) cells: Vec<Arc<Cell>>,
     pub(super) gates: BTreeMap<Id, Vec<Arc<Closure>>>,
     pub(super) next: u64,
     pub(super) frames: Vec<Frame>,
-    pub(super) trials: Vec<(String, Loc)>,
+    pub(super) invalid_trial: Option<Loc>,
     pub(super) routes: Vec<Arc<assertions::WaiverRoute>>,
     cache: BTreeMap<CellKey, Cached>,
     pre_cache: BTreeMap<PreCellKey, CachedPre>,
+    pub(super) cache_net_roots: Vec<Id>,
     hits: u64,
 }
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 struct PreCellKey {
     definition: u64,
-    source: layout::CellSource,
+    source: Arc<layout::CellSource>,
     check_flatten: bool,
-    explicit_name: Option<String>,
+    explicit_name: Option<Arc<str>>,
     dependencies: Arc<crate::assembly::Dependencies>,
-    arguments: Vec<u8>,
-    nets: Vec<Keys>,
+    arguments: Arc<[u8]>,
+    nets: Option<Arc<[Keys]>>,
+}
+struct CachedExtras {
+    net_views: Vec<Id>,
+    warnings: Vec<laylark_diag::Diagnostic>,
+    routes: Vec<Arc<assertions::WaiverRoute>>,
+    relaxations: Vec<laylark_evidence::Value>,
+    warning_owners: Vec<(usize, u64)>,
 }
 struct CachedPre {
-    name: String,
-    net_views: Vec<Id>,
+    name: Arc<str>,
     children: std::ops::Range<u64>,
     marks: Arc<delivery::Marks>,
     cell: Arc<layout::FrozenCell>,
     total_work: u64,
     total_geometry_work: u64,
     depth: u32,
-    prefix: usize,
-    warnings: Vec<laylark_diag::Diagnostic>,
-    routes: Vec<Arc<assertions::WaiverRoute>>,
-    relaxations: Vec<laylark_evidence::Value>,
-    warning_owners: Vec<(usize, u64)>,
+    prefix: u32,
+    extras: Option<Arc<CachedExtras>>,
 }
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 struct CellKey {
     definition: u64,
-    source: layout::CellSource,
+    source: Arc<layout::CellSource>,
     check_flatten: bool,
     explicit: bool,
-    name: String,
+    name: Arc<str>,
     dependencies: Arc<crate::assembly::Dependencies>,
-    arguments: Vec<u8>,
-    nets: Vec<Keys>,
+    arguments: Arc<[u8]>,
+    nets: Option<Arc<[Keys]>>,
 }
 struct Cached {
-    net_views: Vec<Id>,
     children: std::ops::Range<u64>,
     marks: Arc<delivery::Marks>,
     cell: Arc<layout::FrozenCell>,
     work: u64,
     geometry_work: u64,
     depth: u32,
-    prefix: usize,
-    warnings: Vec<laylark_diag::Diagnostic>,
-    routes: Vec<Arc<assertions::WaiverRoute>>,
-    relaxations: Vec<laylark_evidence::Value>,
-    warning_owners: Vec<(usize, u64)>,
+    prefix: u32,
+    extras: Option<Arc<CachedExtras>>,
 }
 impl Job {
     pub(crate) fn new(
@@ -585,6 +597,7 @@ impl Job {
             sources: Vec::new(),
             enabled: options.is_some(),
             recording: false,
+            light_trace: false,
             skip_placements: false,
             query: None,
             // Single-cell inputs are borrowed and traversed under the depth guard.
@@ -603,25 +616,33 @@ impl Job {
             netlist_map: None,
             grid: None,
             bound: None,
+            covered_connectivity: None,
+            empty_marks: Arc::new(delivery::Marks::default()),
             geom: geom::GeomContext::with_budget_hook(
                 geom::GeomLimits {
                     number_bits: limits.number_bits,
                     scratch_bytes: limits.memory_bytes,
-                    vertices: limits.memory_bytes / 32,
+                    vertices: limits
+                        .steps
+                        .saturating_mul(8)
+                        .max(limits.memory_bytes / 32)
+                        .max(65_536),
                     work: limits.steps.saturating_mul(1000),
                 },
                 move |usage| {
-                    let Some(bytes) = usage
-                        .vertices
-                        .checked_mul(32)
-                        .and_then(|n| n.checked_add(usage.index_build_bytes))
-                        .and_then(|n| n.checked_add(usage.peak_scratch_bytes))
+                    let Some(bytes) = usage.index_build_bytes.checked_add(usage.peak_scratch_bytes)
                     else {
                         return false;
                     };
                     let delta = bytes.saturating_sub(previous);
+                    if delta == 0 {
+                        return true;
+                    }
+                    if !shared.charge(delta, limits.memory_bytes) {
+                        return false;
+                    }
                     previous = bytes;
-                    delta == 0 || shared.charge(delta, limits.memory_bytes)
+                    true
                 },
             ),
             active: vec![],
@@ -639,10 +660,11 @@ impl Job {
             gates: BTreeMap::new(),
             next: 0,
             frames: vec![],
-            trials: vec![],
+            invalid_trial: None,
             routes: Vec::new(),
             cache: BTreeMap::new(),
             pre_cache: BTreeMap::new(),
+            cache_net_roots: Vec::new(),
             hits: 0,
         })
     }
@@ -677,13 +699,13 @@ impl From<layout::LayoutError> for EvalError {
             {
                 limit("memory")
             }
-            layout::LayoutError::Gds(laylark_gds::GdsError::Io { source, .. }) => Self::Host(
-                laylark_host::HostError::new(
+            layout::LayoutError::Gds(laylark_gds::GdsError::Io { source, .. }) => {
+                Self::Host(laylark_host::HostError::new(
                     laylark_host::HostErrorKind::Io,
                     &VPath::root_dir(laylark_diag::RootId(u32::MAX)),
                     format!("GDS output write failed: {source}"),
-                ),
-            ),
+                ))
+            }
             layout::LayoutError::Gds(laylark_gds::GdsError::Limit { .. }) => limit("gds"),
             layout::LayoutError::Record(ref err)
                 if laylark_record::spill::spill_disk_limit(err).is_some() =>
@@ -730,8 +752,40 @@ pub(super) fn load_page(
     }
     Ok(data.into())
 }
-pub(super) fn save_page(pages: &Pages, h: Hash, b: &[u8]) -> laylark_record::Result<()> {
-    pages.insert(h, b)
+pub(super) fn save_page_budgeted(
+    pages: &Pages,
+    budget: &mut crate::Budget<'_>,
+    h: Hash,
+    b: &[u8],
+    budget_err: &mut Option<EvalError>,
+) -> laylark_record::Result<()> {
+    let pre = pages.predicted_ram_charge(h, b.len() as u64);
+    if pre > 0
+        && let Err(err) = budget.reserve(pre)
+    {
+        *budget_err = Some(err);
+        return Err(RecordError::Limit);
+    }
+    match pages.insert_delta(h, b) {
+        Ok(delta) => {
+            let pre_i = i64::try_from(pre).unwrap_or(i64::MAX);
+            if delta < pre_i {
+                budget.release((pre_i - delta).cast_unsigned());
+            } else if delta > pre_i
+                && let Err(err) = budget.reserve((delta - pre_i).cast_unsigned())
+            {
+                *budget_err = Some(err);
+                return Err(RecordError::Limit);
+            }
+            Ok(())
+        }
+        Err(err) => {
+            if pre > 0 {
+                budget.release(pre);
+            }
+            Err(err)
+        }
+    }
 }
 pub(crate) fn digest(bytes: &[u8]) -> Result<String> {
     let mut s = String::new();
@@ -773,12 +827,10 @@ pub(super) fn bind<const N: usize>(
 
 impl Engine<'_, '_> {
     pub(super) fn domain(&mut self, v: Domain) -> Result<Id> {
-        let extra = match &v {
-            Domain::Shape(layout::Shape::Box(_)) => 64,
-            _ => 320,
-        };
-        self.run.budget.reserve(extra)?;
-        self.alloc(Data::Domain(Arc::new(v)))
+        self.domain_arc(Arc::new(v))
+    }
+    pub(super) fn domain_arc(&mut self, v: Arc<Domain>) -> Result<Id> {
+        self.alloc(Data::Domain(v))
     }
     pub(super) fn dv(&self, id: Id) -> Result<Arc<Domain>> {
         match self.data(id) {
@@ -800,10 +852,7 @@ impl Engine<'_, '_> {
         v.map(|id| self.number(id)).transpose().map(|n| n.unwrap_or(Num::ZERO))
     }
     pub(super) fn seq(&self, id: Id) -> Result<&[Id]> {
-        match self.data(id) {
-            Data::Tuple(v) | Data::List(v) => Ok(v),
-            _ => Err(invalid()),
-        }
+        self.data(id).seq_slice().ok_or_else(invalid)
     }
     pub(super) fn dict(&self, id: Id) -> Result<&[(Id, Id)]> {
         match self.data(id) {
@@ -845,4 +894,24 @@ struct Prepared {
     header: Header,
     default_libname: bool,
     nets: Vec<(String, NetInput)>,
+}
+
+#[cfg(test)]
+mod wave_c_cache_size_tests {
+    use super::*;
+
+    #[test]
+    fn wave_c_eval_cache_struct_sizes() {
+        let pre_key = std::mem::size_of::<PreCellKey>();
+        let cell_key = std::mem::size_of::<CellKey>();
+        let cached_pre = std::mem::size_of::<CachedPre>();
+        let cached = std::mem::size_of::<Cached>();
+        eprintln!(
+            "PreCellKey={pre_key} B, CellKey={cell_key} B, CachedPre={cached_pre} B, Cached={cached} B"
+        );
+        assert!(pre_key <= 80, "PreCellKey regressed: {pre_key} B");
+        assert!(cell_key <= 80, "CellKey regressed: {cell_key} B");
+        assert!(cached_pre <= 80, "CachedPre regressed: {cached_pre} B");
+        assert!(cached <= 64, "Cached regressed: {cached} B");
+    }
 }

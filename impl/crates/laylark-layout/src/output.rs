@@ -1,5 +1,5 @@
 use crate::{
-    Assembly, Budget, Charge, Event, EventKind, Instance, ReadContext, Root, reserve,
+    Assembly, Budget, Charge, Event, EventKind, EventRun, Instance, ReadContext, Root, reserve,
     virtual_flatten::{apply_orient_i32, compose_dbu, dbu_to_transform},
 };
 use laylark_gds::{
@@ -18,14 +18,7 @@ use laylark_record::{
     blob::{BlobInfo, BlobStage, BlobStore, ReadAt},
 };
 
-use crate::{
-    FrozenCell, Grid, Layer, LayoutError, Limits, Result, Shape, Usage, grid::CheckedBox,
-};
-
-pub(crate) enum RefDbu {
-    SRef([i32; 2]),
-    ARef([[i32; 2]; 3]),
-}
+use crate::{FrozenCell, Grid, Layer, LayoutError, Limits, Result, Shape, Usage, grid::CheckedBox};
 
 pub(crate) struct Elements<'a, S> {
     pub(crate) grid: &'a Grid,
@@ -33,11 +26,40 @@ pub(crate) struct Elements<'a, S> {
     limits: Limits,
     pub(crate) usage: Usage,
     pub(crate) builder: SegmentBuilder<S>,
+    last_flushed_pages: usize,
+    unflushed_bytes: u64,
+    pending_elem_bytes: u64,
 }
 
 impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
     pub(crate) fn new(grid: &'a Grid, limits: Limits, save: S, budget: &'a mut Budget) -> Self {
-        Self { budget, grid, limits, usage: Usage::default(), builder: SegmentBuilder::new(save) }
+        Self {
+            budget,
+            grid,
+            limits,
+            usage: Usage::default(),
+            builder: SegmentBuilder::new(save),
+            last_flushed_pages: 0,
+            unflushed_bytes: 0,
+            pending_elem_bytes: 0,
+        }
+    }
+
+    fn release_if_flushed(&mut self) {
+        let pages = self.builder.pages_flushed();
+        let cur = std::mem::take(&mut self.pending_elem_bytes);
+        if pages != self.last_flushed_pages {
+            self.last_flushed_pages = pages;
+            let flushed = std::mem::take(&mut self.unflushed_bytes);
+            self.budget.release(flushed);
+        }
+        self.unflushed_bytes = self.unflushed_bytes.saturating_add(cur);
+    }
+
+    fn push_compact(&mut self, element: CompactElement<'_>) -> Result<()> {
+        self.builder.push_compact(element)?;
+        self.release_if_flushed();
+        Ok(())
     }
 
     fn charge(&mut self, points: u64) -> Result<()> {
@@ -48,6 +70,9 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
             return Err(LayoutError::limit("points", self.limits.points));
         }
         self.budget.accept(Charge::Element { points })?;
+        let amount = points.saturating_mul(8).saturating_add(16);
+        let prev = std::mem::replace(&mut self.pending_elem_bytes, amount);
+        self.unflushed_bytes = self.unflushed_bytes.saturating_add(prev);
         self.usage.elements += 1;
         self.usage.points += points;
         Ok(())
@@ -73,7 +98,7 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
             return self
                 .raw(ElementBody::Boundary { layer: (layer.0, layer.1), points: &xy }, fields);
         }
-        self.builder.push_compact(CompactElement::Boundary { layer, points: &xy })?;
+        self.push_compact(CompactElement::Boundary { layer, points: &xy })?;
         Ok(())
     }
 
@@ -85,14 +110,13 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
     ) -> Result<()> {
         self.charge(points.len() as u64)?;
         if *fields != RecordFields::default() {
-            return self
-                .raw(ElementBody::Boundary { layer: (layer.0, layer.1), points }, fields);
+            return self.raw(ElementBody::Boundary { layer: (layer.0, layer.1), points }, fields);
         }
-        self.builder.push_compact(CompactElement::Boundary { layer, points })?;
+        self.push_compact(CompactElement::Boundary { layer, points })?;
         Ok(())
     }
 
-    pub(crate) fn reference(&mut self, r: &Instance) -> Result<RefDbu> {
+    pub(crate) fn reference(&mut self, r: &Instance) -> Result<()> {
         let spec = r.reference();
         let p = &spec.pose;
         let target = r.target().name_bytes();
@@ -127,25 +151,25 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
                     },
                     &spec.fields,
                 )?;
-                return Ok(RefDbu::ARef(points));
+                return Ok(());
             }
-            self.builder.push_compact(CompactElement::ARef {
+            self.push_compact(CompactElement::ARef {
                 name: target,
                 points,
                 columns: a.cols,
                 rows: a.rows,
                 transform,
             })?;
-            Ok(RefDbu::ARef(points))
+            Ok(())
         } else {
             self.charge(1)?;
             let origin = self.grid.xy(&p.origin)?;
             if !compact {
                 self.raw(ElementBody::SRef { target, origin, transform: native }, &spec.fields)?;
-                return Ok(RefDbu::SRef(origin));
+                return Ok(());
             }
-            self.builder.push_compact(CompactElement::SRef { name: target, origin, transform })?;
-            Ok(RefDbu::SRef(origin))
+            self.push_compact(CompactElement::SRef { name: target, origin, transform })?;
+            Ok(())
         }
     }
 
@@ -199,9 +223,13 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
             properties: &properties,
         })?;
         drop(writer);
-        self.builder.push_gds_element(
+        let push_res = self.builder.push_gds_element(
             &bytes[usize::try_from(start).map_err(|_| crate::budget::capacity())?..],
-        )?;
+        );
+        drop(bytes);
+        self.budget.release(capacity as u64);
+        push_res?;
+        self.release_if_flushed();
         Ok(())
     }
 
@@ -297,7 +325,7 @@ impl<'a, S: FnMut(Hash, &[u8]) -> laylark_record::Result<()>> Elements<'a, S> {
                         fields,
                     );
                 }
-                self.builder.push_compact(CompactElement::Text {
+                self.push_compact(CompactElement::Text {
                     layer,
                     origin,
                     text: t.text().as_bytes(),
@@ -467,14 +495,26 @@ impl Assembly<'_> {
         reserve(&mut offsets, roots.len())?;
         let sources = OutputSources { blobs, load: RefCell::new(load) };
         let mut scratch_pts = Vec::new();
+        let mut passthrough_buf = Vec::new();
+        let mut reencode_buf = Vec::new();
         let mut ctx = GeomContext::default();
         for cell in roots {
             writer.begin_structure(StructureHeader {
                 timestamps: TIMESTAMPS,
                 name: cell.name_bytes(),
-                class: cell.interface.strclass,
+                class: cell.strclass(),
             })?;
-            if cell.virtual_flattens().is_empty() {
+            if let Some(ext) = cell.external_body() {
+                if let Some(seg) = ext.materialized_segment() {
+                    offsets.push(writer.write_segment(seg, &sources, |h| sources.lookup(h))?);
+                } else if ext.physical_elements == 0 {
+                    offsets.push(Vec::new());
+                } else {
+                    writer.begin_page()?;
+                    ext.write_elements(&mut writer, &mut passthrough_buf, &mut reencode_buf)?;
+                    offsets.push(vec![writer.end_page()?]);
+                }
+            } else if cell.virtual_flattens().is_empty() {
                 offsets
                     .push(writer.write_segment(cell.segment(), &sources, |h| sources.lookup(h))?);
             } else if cell.usage().elements == 0 {
@@ -491,21 +531,32 @@ impl Assembly<'_> {
     }
 }
 
-fn find_own_event(cell: &FrozenCell, gds_ordinal: u64) -> Result<&Event> {
+enum OwnEvent<'a> {
+    Instance,
+    Event(&'a Event),
+}
+
+fn find_own_event(cell: &FrozenCell, gds_ordinal: u64) -> Result<OwnEvent<'_>> {
     let runs = cell.event_runs();
     let idx = runs.partition_point(|r| r.phys_end() <= gds_ordinal);
     let run = runs.get(idx).ok_or(RecordError::Format("missing layout event"))?;
-    let evt = run
-        .as_full()
-        .ok_or(RecordError::Format("unexpected compact box event for raw element"))?;
+    if let EventRun::PlainRef { phys, .. } = run {
+        if u64::from(*phys) == gds_ordinal {
+            return Ok(OwnEvent::Instance);
+        }
+        return Err(RecordError::Format("layout ordinal mismatch").into());
+    }
+    let evt =
+        run.as_full().ok_or(RecordError::Format("unexpected compact box event for raw element"))?;
     if evt.kind == EventKind::Flatten {
         let cidx = evt.copies.partition_point(|e| e.physical.end <= gds_ordinal);
         evt.copies
             .get(cidx)
             .filter(|e| e.physical.contains(&gds_ordinal))
+            .map(OwnEvent::Event)
             .ok_or_else(|| RecordError::Format("missing flatten copy event").into())
     } else if evt.physical.contains(&gds_ordinal) {
-        Ok(evt)
+        Ok(OwnEvent::Event(evt))
     } else {
         Err(RecordError::Format("layout ordinal mismatch").into())
     }
@@ -798,7 +849,7 @@ fn write_virtual_elements<W: Write, B: AsRef<[u8]>, F: FnMut(Hash) -> laylark_re
             frame.next_elem_in_page += 1;
             let ord = frame.gds_ordinal;
             frame.gds_ordinal += 1;
-            if skip_pin_labels && cell.meta.is_pin_label(ord) {
+            if skip_pin_labels && cell.is_pin_label(ord) {
                 continue;
             }
             if is_root {
@@ -811,7 +862,7 @@ fn write_virtual_elements<W: Write, B: AsRef<[u8]>, F: FnMut(Hash) -> laylark_re
             match row.data {
                 ElementData::Rectangle { min, max, orientation } => {
                     let layer = row.layer.ok_or(RecordError::Format("missing layer"))?;
-                    let pts = if cell.meta.is_uncut_box(ord) {
+                    let pts = if cell.donor_meta().is_some_and(|m| m.is_uncut_box(ord)) {
                         let a = apply_orient_i32(orient, offset_dbu, min)?;
                         let b = apply_orient_i32(orient, offset_dbu, max)?;
                         let (x0, x1) = (a[0].min(b[0]), a[0].max(b[0]));
@@ -930,8 +981,12 @@ fn write_virtual_elements<W: Write, B: AsRef<[u8]>, F: FnMut(Hash) -> laylark_re
                     write_instance_direct(writer, root_cell.grid(), &vinst.instance)?;
                 }
                 ElementData::Raw(_) | ElementData::External { .. } => {
-                    let evt = find_own_event(cell, ord)?;
-                    if evt.instance.is_some() {
+                    let own = find_own_event(cell, ord)?;
+                    let is_inst = match own {
+                        OwnEvent::Instance => true,
+                        OwnEvent::Event(evt) => evt.instance.is_some(),
+                    };
+                    if is_inst {
                         let (rspan, cursor) = active_root_span
                             .as_mut()
                             .ok_or(RecordError::Format("missing root span"))?;
@@ -948,6 +1003,7 @@ fn write_virtual_elements<W: Write, B: AsRef<[u8]>, F: FnMut(Hash) -> laylark_re
                         *cursor += 1;
                         write_instance_direct(writer, root_cell.grid(), &vinst.instance)?;
                     } else {
+                        let OwnEvent::Event(evt) = own else { unreachable!() };
                         let layer = row.layer.ok_or(RecordError::Format("missing layer"))?;
                         let mut load = |h: Hash| -> laylark_record::Result<Arc<[u8]>> {
                             Ok(Arc::from(sources.lookup(h)?.as_ref()))

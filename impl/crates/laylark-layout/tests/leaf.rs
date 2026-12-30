@@ -24,11 +24,11 @@ fn grid() -> Grid {
 fn info(name: &str) -> CellInfo {
     CellInfo {
         name: name.into(),
-        cell_source: Some(CellSource {
+        cell_source: Some(std::sync::Arc::new(CellSource {
             root: DefinitionRoot::workspace(),
             module: "demo.lyk".into(),
             definition: "Tech.Via".into(),
-        }),
+        })),
         check_flatten: false,
     }
 }

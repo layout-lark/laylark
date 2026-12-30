@@ -3,15 +3,21 @@
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
 
 use crate::{
-    ALL_PLANES, Budget, ElementFilter, Error, Layer, Raster, Result, Shape, Spec, Tile,
+    ALL_PLANES, Budget, ElementFilter, Error, Layer, Raster, Result, Shape, SpatialPage, Spec,
+    Tile,
     engine::{LocalPage, Orientation, Page, Part, SizeFilter, paint_filtered},
     planner::{
-        CellInfo, Disk, Layout, Stats, Template, collapse_frame_array, is_standalone_gds, skip_px,
+        CellInfo, Disk, Layout, Stats, StreamEvent, Template, collapse_frame_array,
+        is_standalone_gds, skip_px,
     },
     project,
     rgba::{
         CellFrameStyle, Pixel, ResolvedPass, StyleSnapshot, background, compose_ink, padded_width,
         tile_has_ink,
+    },
+    stamp::{
+        CellStamp, SharedStamps, StampKey, StampLayer, StampLookup, d4_index, direct_layer_key,
+        quantize_phase_4x4, stamp_bounds_px, stamp_filter_sig, stamp_viewport,
     },
 };
 use laylark_record::{
@@ -27,12 +33,12 @@ use laylark_view::{
     vector::Limits,
 };
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet, VecDeque},
     io,
     ops::Range,
     sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -255,24 +261,193 @@ impl RgbaRenderRequest {
     }
 }
 
+pub const LEAF_SHARDS: usize = 16;
+
+struct LeafShard {
+    entries: BTreeMap<(Hash, u32), Option<Arc<LocalPage>>>,
+    order: VecDeque<((Hash, u32), usize)>,
+    bytes: usize,
+}
+
+pub enum LeafLookup {
+    Hit(Arc<LocalPage>),
+    Uncacheable,
+    Miss,
+}
+
+/// Sharded, budget-bounded decoded `LocalPage` cache shared across layers, stripes,
+/// worker threads, and coarse/detail passes within a single RGBA render.
+pub struct SharedLeaves {
+    per_shard_cap: usize,
+    max_elements: u64,
+    max_bytes: u32,
+    shards: [Mutex<LeafShard>; LEAF_SHARDS],
+    hits: AtomicU64,
+}
+
+impl SharedLeaves {
+    pub fn new(total_cap: usize) -> Self {
+        let (max_elements, max_bytes) = if total_cap < (512 << 10) {
+            (256, 8192)
+        } else if total_cap < (2 << 20) {
+            (2048, 32_768)
+        } else {
+            (4096, 65_536)
+        };
+        let per_shard_cap = total_cap / LEAF_SHARDS;
+        Self {
+            per_shard_cap,
+            max_elements,
+            max_bytes,
+            shards: std::array::from_fn(|_| {
+                Mutex::new(LeafShard { entries: BTreeMap::new(), order: VecDeque::new(), bytes: 0 })
+            }),
+            hits: AtomicU64::new(0),
+        }
+    }
+
+    pub fn for_budget(memory_budget: u64) -> Self {
+        let cap = if memory_budget < (1 << 20) {
+            0
+        } else if memory_budget < (8 << 20) {
+            256 << 10
+        } else if memory_budget < (32 << 20) {
+            1 << 20
+        } else {
+            usize::try_from((memory_budget / 16).clamp(1 << 20, 16 << 20)).unwrap_or(16 << 20)
+        };
+        Self::new(cap)
+    }
+
+    pub fn total_cap(&self) -> usize {
+        self.per_shard_cap.saturating_mul(LEAF_SHARDS)
+    }
+
+    pub fn max_elements(&self) -> u64 {
+        self.max_elements
+    }
+
+    pub fn max_bytes(&self) -> u32 {
+        self.max_bytes
+    }
+
+    pub fn hits(&self) -> u64 {
+        self.hits.load(Ordering::Relaxed)
+    }
+
+    pub fn per_shard_cap(&self) -> usize {
+        self.per_shard_cap
+    }
+
+    pub fn shard_accounting(&self) -> [(usize, usize, usize); LEAF_SHARDS] {
+        std::array::from_fn(|i| {
+            let s = self.shards[i].lock().unwrap();
+            (s.bytes, s.entries.len(), s.order.len())
+        })
+    }
+
+    fn shard_idx(p: Page) -> usize {
+        let h =
+            u32::from_le_bytes([p.segment.0[0], p.segment.0[1], p.segment.0[2], p.segment.0[3]]);
+        (h.wrapping_mul(31).wrapping_add(p.page) as usize) & (LEAF_SHARDS - 1)
+    }
+
+    pub fn get(&self, p: Page) -> LeafLookup {
+        if self.per_shard_cap == 0 {
+            return LeafLookup::Uncacheable;
+        }
+        let shard = self.shards[Self::shard_idx(p)].lock().unwrap();
+        match shard.entries.get(&(p.segment, p.page)) {
+            Some(Some(local)) => {
+                self.hits.fetch_add(1, Ordering::Relaxed);
+                LeafLookup::Hit(Arc::clone(local))
+            }
+            Some(None) => LeafLookup::Uncacheable,
+            None => LeafLookup::Miss,
+        }
+    }
+
+    pub fn insert(&self, p: Page, mut leaf: Option<Arc<LocalPage>>) {
+        const NEGATIVE_ENTRY_COST: usize = 128;
+        if self.per_shard_cap == 0 {
+            return;
+        }
+        let key = (p.segment, p.page);
+        if leaf.as_ref().is_some_and(|v| v.allocated_bytes() > self.per_shard_cap) {
+            leaf = None;
+        }
+        let cost = leaf
+            .as_ref()
+            .map_or(NEGATIVE_ENTRY_COST, |v| v.allocated_bytes().max(NEGATIVE_ENTRY_COST));
+        if cost > self.per_shard_cap {
+            return;
+        }
+        let mut shard = self.shards[Self::shard_idx(p)].lock().unwrap();
+        if shard.entries.contains_key(&key) {
+            return;
+        }
+        while shard.bytes.saturating_add(cost) > self.per_shard_cap {
+            let Some((old_key, old_cost)) = shard.order.pop_front() else {
+                shard.entries.clear();
+                shard.bytes = 0;
+                break;
+            };
+            shard.entries.remove(&old_key);
+            shard.bytes = shard.bytes.saturating_sub(old_cost);
+        }
+        shard.order.push_back((key, cost));
+        shard.bytes = shard.bytes.saturating_add(cost);
+        shard.entries.insert(key, leaf);
+    }
+}
+
 type LeafSlot = Option<(Hash, u32, Option<Arc<LocalPage>>)>;
 
-/// Request-local direct-mapped cache. A small decoded leaf can be instanced
-/// millions of times. The larger mixed-page table is capped independently of its slot count.
+/// Request-local direct-mapped cache. A small or medium decoded leaf can be instanced
+/// millions of times. Capacity scales automatically with the available worker budget.
 #[derive(Default)]
 pub struct Leaves {
     capacity: usize,
+    max_elements: u64,
+    max_bytes: u32,
     bytes: usize,
     slots: Vec<LeafSlot>,
 }
 
 impl Leaves {
     pub fn new() -> Self {
-        Self { capacity: 0, bytes: 0, slots: (0..128).map(|_| None).collect() }
+        Self::for_budget(64 << 20)
+    }
+
+    pub fn for_budget(budget_bytes: u64) -> Self {
+        let (capacity, max_elements, max_bytes, slots) = if budget_bytes < (8 << 20) {
+            (256 << 10, 256, 8192, 64)
+        } else if budget_bytes < (32 << 20) {
+            (1 << 20, 2048, 32_768, 128)
+        } else {
+            (4 << 20, 4096, 65_536, 256)
+        };
+        Self {
+            capacity,
+            max_elements,
+            max_bytes,
+            bytes: 0,
+            slots: (0..slots).map(|_| None).collect(),
+        }
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.capacity
     }
 
     pub fn mixed(capacity: usize) -> Self {
-        Self { capacity, bytes: 0, slots: (0..512).map(|_| None).collect() }
+        Self {
+            capacity,
+            max_elements: 4096,
+            max_bytes: 65_536,
+            bytes: 0,
+            slots: (0..512).map(|_| None).collect(),
+        }
     }
 
     pub fn prepare_mixed(&mut self, p: Page, budget: &Budget<'_>, store: &dyn Store) {
@@ -320,10 +495,27 @@ impl Leaves {
         else {
             return;
         };
-        if entry.element_count <= 32 && entry.byte_length <= 4096 {
-            self.slots[slot] =
-                Some((p.segment, p.page, LocalPage::prepare(budget, p, store).ok().map(Arc::new)));
+        let leaf =
+            if entry.element_count <= self.max_elements && entry.byte_length <= self.max_bytes {
+                LocalPage::mixed(budget, p, store).ok().map(Arc::new)
+            } else {
+                None
+            };
+        let cost = |l: &Option<Arc<LocalPage>>| l.as_ref().map_or(0, |v| v.allocated_bytes());
+        if let Some((_, _, old)) = self.slots[slot].take() {
+            self.bytes = self.bytes.saturating_sub(cost(&old));
         }
+        let next_cost = cost(&leaf);
+        if next_cost > self.capacity {
+            self.slots[slot] = Some((p.segment, p.page, None));
+            return;
+        }
+        if self.bytes.saturating_add(next_cost) > self.capacity {
+            self.slots.fill_with(|| None);
+            self.bytes = 0;
+        }
+        self.bytes = self.bytes.saturating_add(next_cost);
+        self.slots[slot] = Some((p.segment, p.page, leaf));
     }
 }
 
@@ -349,6 +541,10 @@ pub trait RgbaPageStore: Store {
     fn check_cancel(&self) -> Result<()>;
     fn clear_active(&mut self);
     fn load_page(&mut self, page: Page, need_prov: bool) -> Result<()>;
+    /// Optional 2D spatial rectangle index for already-loaded large simple pages.
+    fn spatial_page(&mut self, _page: Page) -> Result<Option<Arc<SpatialPage>>> {
+        Ok(None)
+    }
     /// Load missing external blob `hash` if not already active. Returns `true` when newly
     /// supplied and the caller should retry painting, or `false` if already active.
     fn supply_blob(&mut self, hash: Hash) -> Result<bool>;
@@ -360,6 +556,18 @@ pub trait LayerSource {
     fn scene(&self) -> SceneView<'_>;
     fn view(&self) -> Viewport;
     fn cancel(&self) -> &AtomicBool;
+    /// Optional render-wide shared `LocalPage` leaf cache reused across layers and worker threads.
+    fn shared_leaves(&self) -> Option<&SharedLeaves> {
+        None
+    }
+    /// Optional render-wide shared preview `CellStamp` cache (`!exact_strict && precision_px >= 2`).
+    fn shared_stamps(&self) -> Option<&SharedStamps> {
+        None
+    }
+    /// Optional precomputed per-cell stamp eligibility mask aligned with `scene().cells`.
+    fn stamp_eligible(&self) -> Option<&[bool]> {
+        None
+    }
     fn with_layer_workers<'b, R>(
         &self,
         band: usize,
@@ -511,6 +719,33 @@ impl DirectPass<'_> {
         };
         let need_prov = ef.needs_provenance() && !scene.index.provenance.is_empty();
         let use_leaves = !need_prov;
+        let shared_leaves = src.shared_leaves();
+        let shared_stamps =
+            if !q.exact_strict && q.precision_px >= 2 && eff_filter.shapes && !need_prov {
+                src.shared_stamps().filter(|s| s.enabled())
+            } else {
+                None
+            };
+        let stamp_eligible = shared_stamps.and_then(|_| src.stamp_eligible());
+        let filter_sig = stamp_filter_sig(ef, q.style.draw_text_origins);
+        let mut _local_leaves_lease = None;
+        let mut local_leaves = if shared_leaves.is_none() {
+            let avail = budget.usage().limit.saturating_sub(budget.managed_bytes());
+            if avail >= (1 << 20) {
+                let candidate = Leaves::for_budget(avail);
+                match budget.reserve(Class::Scratch, candidate.capacity() as u64) {
+                    Ok(lease) => {
+                        _local_leaves_lease = Some(lease);
+                        Some(candidate)
+                    }
+                    Err(_) => None,
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         for &(layer, bands) in &self.layers {
             check_cancel(cancel)?;
             if bands & bits == 0 {
@@ -531,7 +766,6 @@ impl DirectPass<'_> {
                     covered_box,
                 },
             };
-            let mut leaves = Leaves::new();
             let mut touched = false;
             let mut layer_raster = None;
             folded +=
@@ -545,7 +779,7 @@ impl DirectPass<'_> {
                         disk: planner.disk(),
                         sidecar: scene.sidecar,
                     };
-                    layout.stream(
+                    layout.stream_with_stamps(
                         begin,
                         view,
                         budget,
@@ -554,15 +788,14 @@ impl DirectPass<'_> {
                         q.root,
                         q.max_depth,
                         eff_filter,
+                        stamp_eligible,
                         chunk_done,
-                        &mut |part| {
+                        &mut |event| {
                             pages.check_cancel()?;
-                            touched = true;
                             let slot =
                                 if split_ink_check { &mut layer_raster } else { &mut raster };
-                            let target = match slot {
-                                Some(mask) => mask,
-                                None => {
+                            let ensure_target = |slot: &mut Option<Raster<'b>>| {
+                                if slot.is_none() {
                                     let work_limit = if q.exact_strict {
                                         u64::MAX / 4
                                     } else {
@@ -591,34 +824,342 @@ impl DirectPass<'_> {
                                         fresh.set_subpixel_limit(2 * u64::from(q.ks));
                                     }
                                     fresh.set_element_filter(ef);
-                                    slot.insert(fresh)
+                                    *slot = Some(fresh);
                                 }
+                                Ok::<_, Error>(())
                             };
+                            if let StreamEvent::CellStamp { node, linear, offset } = event {
+                                let Some(stamps) = shared_stamps else {
+                                    return Ok(false);
+                                };
+                                let Extent::Known(local) = scene.cells[node as usize].extent else {
+                                    return Ok(false);
+                                };
+                                let Some((base_px, [qx, qy], canon_rem)) =
+                                    quantize_phase_4x4(offset, q.anchor_dbu, q.dbu_per_px)
+                                else {
+                                    return Ok(false);
+                                };
+                                let key = StampKey {
+                                    cell_id: node,
+                                    layer_key: direct_layer_key(layer, self.stroke),
+                                    orient: d4_index(linear),
+                                    phase_x_q4: qx,
+                                    phase_y_q4: qy,
+                                    filter_sig,
+                                    precision_px: q.precision_px,
+                                    ks: q.ks as u8,
+                                };
+                                let stamp = match stamps.get(key) {
+                                    StampLookup::Hit(s) => s,
+                                    StampLookup::Miss => {
+                                        let Some(mut sview) = stamp_viewport(view, canon_rem)
+                                        else {
+                                            return Ok(false);
+                                        };
+                                        sview.grid.cross_width = self.stroke;
+                                        let Some((so, sw, sh)) = stamp_bounds_px(
+                                            sview,
+                                            linear,
+                                            local,
+                                            self.stroke.max(3),
+                                        )?
+                                        else {
+                                            return Ok(false);
+                                        };
+                                        let mut sr = Raster::new(
+                                            budget,
+                                            Spec {
+                                                revision: begin.key.stamp.revision,
+                                                view: begin.key.stamp.view,
+                                                layer,
+                                                group: 0,
+                                                origin: so,
+                                                width: sw,
+                                                height: sh,
+                                                step: 1,
+                                                planes: ALL_PLANES,
+                                                k: self.stroke,
+                                                cross_width: self.stroke,
+                                            },
+                                            5_000_000_000,
+                                        )?;
+                                        sr.set_subpixel_limit(2 * u64::from(q.ks));
+                                        sr.set_element_filter(ef);
+                                        let sbegin = Begin {
+                                            scope: Scope {
+                                                covered_box: Bounds {
+                                                    min: [i64::from(so[0]), i64::from(so[1])],
+                                                    max: [
+                                                        i64::from(so[0]) + i64::from(sw),
+                                                        i64::from(so[1]) + i64::from(sh),
+                                                    ],
+                                                },
+                                                ..begin.scope
+                                            },
+                                            ..begin
+                                        };
+                                        layout.stream_subtree(
+                                            node,
+                                            linear,
+                                            sbegin,
+                                            sview,
+                                            budget,
+                                            cancel,
+                                            eff_filter,
+                                            &mut |sub_part| {
+                                                pages.check_cancel()?;
+                                                pages.clear_active();
+                                                if let Part::Page(p) = sub_part {
+                                                    if use_leaves {
+                                                        if let Some(shared) = shared_leaves {
+                                                            if let LeafLookup::Hit(local) =
+                                                                shared.get(p)
+                                                            {
+                                                                return local.paint_filtered(
+                                                                    &mut sr,
+                                                                    sview,
+                                                                    p,
+                                                                    layer,
+                                                                    &mut SizeFilter::new(q.skip()),
+                                                                );
+                                                            }
+                                                        } else if let Some(local) = local_leaves
+                                                            .as_ref()
+                                                            .and_then(|l| l.get(p))
+                                                        {
+                                                            return local.paint_filtered(
+                                                                &mut sr,
+                                                                sview,
+                                                                p,
+                                                                layer,
+                                                                &mut SizeFilter::new(q.skip()),
+                                                            );
+                                                        }
+                                                    }
+                                                    pages.load_page(p, false)?;
+                                                    if let Some(spatial) =
+                                                        pages.spatial_page(p)?.filter(|sp| {
+                                                            sp.matches(p.segment, p.page_hash)
+                                                        })
+                                                        && spatial.has_layer(layer)
+                                                    {
+                                                        return spatial.paint_layer(
+                                                            &mut sr,
+                                                            sview,
+                                                            p,
+                                                            layer,
+                                                            &mut SizeFilter::new(q.skip()),
+                                                        );
+                                                    }
+                                                    if use_leaves
+                                                        && let Some(shared) = shared_leaves
+                                                    {
+                                                        match shared.get(p) {
+                                                            LeafLookup::Hit(local) => {
+                                                                return local.paint_filtered(
+                                                                    &mut sr,
+                                                                    sview,
+                                                                    p,
+                                                                    layer,
+                                                                    &mut SizeFilter::new(q.skip()),
+                                                                );
+                                                            }
+                                                            LeafLookup::Miss => {
+                                                                let built = planner
+                                                                    .segment(p.node, p.segment)
+                                                                    .and_then(|s| {
+                                                                        s.directory()
+                                                                            .get(p.page as usize)
+                                                                    })
+                                                                    .filter(|e| {
+                                                                        e.element_count
+                                                                            <= shared.max_elements()
+                                                                            && e.byte_length
+                                                                                <= shared
+                                                                                    .max_bytes()
+                                                                    })
+                                                                    .and_then(|_| {
+                                                                        LocalPage::mixed(
+                                                                            budget, p, pages,
+                                                                        )
+                                                                        .ok()
+                                                                        .map(Arc::new)
+                                                                    });
+                                                                shared.insert(p, built.clone());
+                                                                if let Some(local) = built {
+                                                                    return local.paint_filtered(
+                                                                        &mut sr,
+                                                                        sview,
+                                                                        p,
+                                                                        layer,
+                                                                        &mut SizeFilter::new(
+                                                                            q.skip(),
+                                                                        ),
+                                                                    );
+                                                                }
+                                                            }
+                                                            LeafLookup::Uncacheable => {}
+                                                        }
+                                                    }
+                                                }
+                                                let limits = Limits {
+                                                    unit_scale: true,
+                                                    frame_bytes: 65536,
+                                                    path_scratch: 1 << 20,
+                                                    work: (sr.tile.work / 2).min(PAGE_WORK),
+                                                };
+                                                loop {
+                                                    pages.check_cancel()?;
+                                                    match paint_filtered(
+                                                        &mut sr,
+                                                        layer,
+                                                        sview,
+                                                        sub_part,
+                                                        pages,
+                                                        limits,
+                                                        q.skip(),
+                                                    ) {
+                                                        Err(Error::MissingBlob(h))
+                                                            if pages.supply_blob(h)? => {}
+                                                        result => return result,
+                                                    }
+                                                }
+                                            },
+                                        )?;
+                                        let tile = sr.finish()?;
+                                        let layers =
+                                            StampLayer::from_tile(layer, self.stroke, &tile)
+                                                .into_iter()
+                                                .collect();
+                                        let built = Arc::new(CellStamp::new(so, sw, sh, layers));
+                                        stamps.insert(key, Arc::clone(&built));
+                                        built
+                                    }
+                                };
+                                if let Some(sl) = stamp.layers.first() {
+                                    touched = true;
+                                    ensure_target(slot)?;
+                                    let target = slot.as_mut().unwrap();
+                                    let dst_origin = [
+                                        base_px[0] + i64::from(stamp.origin[0]),
+                                        base_px[1] + i64::from(stamp.origin[1]),
+                                    ];
+                                    target.blit_stamp_layer(
+                                        dst_origin,
+                                        stamp.width,
+                                        stamp.row_words,
+                                        sl,
+                                    )?;
+                                }
+                                return Ok(true);
+                            }
+                            let StreamEvent::Part(part) = event else {
+                                return Ok(false);
+                            };
+                            touched = true;
+                            ensure_target(slot)?;
+                            let target = slot.as_mut().unwrap();
                             pages.clear_active();
                             if let Part::Page(p) = part {
-                                if use_leaves && let Some(local) = leaves.get(p) {
-                                    return local.paint_filtered(
-                                        target,
-                                        view,
-                                        p,
-                                        layer,
-                                        &mut SizeFilter::new(q.skip()),
-                                    );
+                                if use_leaves {
+                                    if let Some(shared) = shared_leaves {
+                                        if let LeafLookup::Hit(local) = shared.get(p) {
+                                            local.paint_filtered(
+                                                target,
+                                                view,
+                                                p,
+                                                layer,
+                                                &mut SizeFilter::new(q.skip()),
+                                            )?;
+                                            return Ok(false);
+                                        }
+                                    } else if let Some(local) =
+                                        local_leaves.as_ref().and_then(|l| l.get(p))
+                                    {
+                                        local.paint_filtered(
+                                            target,
+                                            view,
+                                            p,
+                                            layer,
+                                            &mut SizeFilter::new(q.skip()),
+                                        )?;
+                                        return Ok(false);
+                                    }
                                 }
                                 // The streaming decoder requests external blobs on demand.
                                 // Avoid decoding and verifying the page twice per instance.
                                 pages.load_page(p, need_prov)?;
-                                if use_leaves {
-                                    leaves.prepare(p, budget, pages, planner);
-                                }
-                                if use_leaves && let Some(local) = leaves.get(p) {
-                                    return local.paint_filtered(
+                                if !need_prov
+                                    && let Some(spatial) = pages
+                                        .spatial_page(p)?
+                                        .filter(|sp| sp.matches(p.segment, p.page_hash))
+                                    && spatial.has_layer(layer)
+                                {
+                                    spatial.paint_layer(
                                         target,
                                         view,
                                         p,
                                         layer,
                                         &mut SizeFilter::new(q.skip()),
-                                    );
+                                    )?;
+                                    return Ok(false);
+                                }
+                                if use_leaves {
+                                    if let Some(shared) = shared_leaves {
+                                        match shared.get(p) {
+                                            LeafLookup::Hit(local) => {
+                                                local.paint_filtered(
+                                                    target,
+                                                    view,
+                                                    p,
+                                                    layer,
+                                                    &mut SizeFilter::new(q.skip()),
+                                                )?;
+                                                return Ok(false);
+                                            }
+                                            LeafLookup::Miss => {
+                                                let built = planner
+                                                    .segment(p.node, p.segment)
+                                                    .and_then(|s| {
+                                                        s.directory().get(p.page as usize)
+                                                    })
+                                                    .filter(|e| {
+                                                        e.element_count <= shared.max_elements()
+                                                            && e.byte_length <= shared.max_bytes()
+                                                    })
+                                                    .and_then(|_| {
+                                                        LocalPage::mixed(budget, p, pages)
+                                                            .ok()
+                                                            .map(Arc::new)
+                                                    });
+                                                shared.insert(p, built.clone());
+                                                if let Some(local) = built {
+                                                    local.paint_filtered(
+                                                        target,
+                                                        view,
+                                                        p,
+                                                        layer,
+                                                        &mut SizeFilter::new(q.skip()),
+                                                    )?;
+                                                    return Ok(false);
+                                                }
+                                            }
+                                            LeafLookup::Uncacheable => {}
+                                        }
+                                    } else if let Some(leaves) = local_leaves.as_mut() {
+                                        leaves.prepare(p, budget, pages, planner);
+                                        if let Some(local) = leaves.get(p) {
+                                            local.paint_filtered(
+                                                target,
+                                                view,
+                                                p,
+                                                layer,
+                                                &mut SizeFilter::new(q.skip()),
+                                            )?;
+                                            return Ok(false);
+                                        }
+                                    }
                                 }
                             }
                             // Cap single-page decode work strictly below the remaining band work so
@@ -646,7 +1187,8 @@ impl DirectPass<'_> {
                                     q.skip(),
                                 ) {
                                     Err(Error::MissingBlob(h)) if pages.supply_blob(h)? => {}
-                                    result => return result,
+                                    Ok(()) => return Ok(false),
+                                    Err(e) => return Err(e),
                                 }
                             }
                         },

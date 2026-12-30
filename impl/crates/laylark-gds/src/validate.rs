@@ -96,6 +96,21 @@ impl Grammar {
         matches!(self.state, State::Padding)
     }
 
+    pub(crate) fn in_structure_body(&self) -> bool {
+        matches!(self.state, State::StructureBody)
+    }
+
+    pub(crate) fn bump_skimmed_elements(&mut self, elements: u64) {
+        self.next_element = self.next_element.wrapping_add(elements);
+    }
+
+    pub(crate) fn enter_structure_body_bulk(&mut self, elements: u64) -> u64 {
+        self.state = State::StructureBody;
+        let first = self.next_element;
+        self.next_element = self.next_element.wrapping_add(elements);
+        first
+    }
+
     pub(crate) fn element_boundary(&self) -> Option<u64> {
         if matches!(self.state, State::StructureHeader(1..) | State::StructureBody) {
             self.structure

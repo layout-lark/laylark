@@ -13,7 +13,7 @@ use laylark_geom::{
 use laylark_num::Num;
 use laylark_record::RecordError;
 
-use crate::{Array, Grid, Pose, Reference, Result, Shape, reserve};
+use crate::{Grid, Result, Shape, reserve};
 
 fn bad() -> RecordError {
     RecordError::Format("invalid layout element field")
@@ -32,7 +32,6 @@ pub(crate) struct Geometry {
     path: PathFields,
     text: TextFields,
     string: Option<RecordString>,
-    counts: Option<(u16, u16)>,
 }
 
 impl Geometry {
@@ -78,7 +77,6 @@ impl Geometry {
             K::String => {
                 self.string = Some(RecordString::bytes(ctx, b.strip_suffix(&[0]).unwrap_or(b))?)
             }
-            K::ColumnsRows if b.len() == 4 => self.counts = Some((word(&b[..2])?, word(&b[2..])?)),
             _ => {}
         }
         Ok(())
@@ -104,37 +102,6 @@ impl Geometry {
             _ => return Err(bad().into()),
         };
         Ok(Shape::Record(Box::new(RecordShape::from_xy(ctx, kind, &self.points, common)?)))
-    }
-
-    pub(crate) fn reference(self, fields: RecordFields) -> Result<Reference> {
-        let origin = self.points.first().ok_or_else(bad)?.clone();
-        let array = if let Some((cols, rows)) = self.counts {
-            let step = |p: &Point, n: u16| -> Result<Point> {
-                let n = Num::from(i32::from(n));
-                Ok(Point::new(
-                    (&p.x - &origin.x).div(&n).map_err(|_| bad())?,
-                    (&p.y - &origin.y).div(&n).map_err(|_| bad())?,
-                ))
-            };
-            let [_, col, row] = self.points.as_slice() else { return Err(bad().into()) };
-            Some(Array { cols, rows, col_step: step(col, cols)?, row_step: step(row, rows)? })
-        } else {
-            None
-        };
-        Ok(Reference {
-            pose: Pose {
-                origin,
-                reflect: self.text.reflect,
-                abs_mag: self.text.abs_mag,
-                abs_angle: self.text.abs_angle,
-                mag: self.text.mag,
-                angle: self.text.angle,
-                angle_from_orient: false,
-            },
-            array,
-            fields,
-            ..Reference::default()
-        })
     }
 }
 

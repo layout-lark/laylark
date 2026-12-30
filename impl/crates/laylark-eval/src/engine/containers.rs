@@ -120,6 +120,7 @@ impl Engine<'_, '_> {
         for x in &mut items {
             *x = self.element(base, 0, *x)?;
         }
+        self.charge_object(base, (items.len() as u64).saturating_mul(16))?;
         let Data::List(v) = &mut self.run.objects[base].data else { return Err(invalid()) };
         v.extend(items);
         Ok(())
@@ -136,13 +137,13 @@ impl Engine<'_, '_> {
             ("extend", [x]) => self.extend(base, *x)?,
             ("clear", []) => {
                 self.mutable(base)?;
-                self.run.objects[base].data = Data::List(vec![]);
+                self.set_object_data(base, Data::List(vec![]))?;
             }
             ("insert", [index, x]) => {
                 self.mutable(base)?;
                 let i = self.clip(*index, len)?;
                 let x = self.element(base, 0, *x)?;
-                self.run.budget.reserve(16)?;
+                self.charge_object(base, 16)?;
                 if let Data::List(v) = &mut self.run.objects[base].data {
                     v.insert(i, x);
                 }
@@ -154,7 +155,9 @@ impl Engine<'_, '_> {
                     None => len.checked_sub(1).ok_or_else(bounds)?,
                 };
                 if let Data::List(v) = &mut self.run.objects[base].data {
-                    return Ok(v.remove(i));
+                    let removed = v.remove(i);
+                    self.release_object_payload(base, 16);
+                    return Ok(removed);
                 }
             }
             ("index", [_, ..]) if args.len() <= 3 => return self.list_search(base, args, false),
@@ -190,6 +193,7 @@ impl Engine<'_, '_> {
                 if let Data::List(v) = &mut self.run.objects[base].data {
                     v.remove(i);
                 }
+                self.release_object_payload(base, 16);
                 return self.alloc(Data::None);
             }
         }
@@ -203,53 +207,55 @@ impl Engine<'_, '_> {
         named: &[Kw<'_>],
     ) -> Result<()> {
         let mut pairs = Vec::new();
-        if let Some(src) = source {
-            if let Data::Dict(v) = self.data(src) {
-                let n = v.len();
-                self.run.budget.reserve(n as u64 * 16)?;
+        let mut staged_bytes = 0u64;
+        let res = (|| -> Result<()> {
+            if let Some(src) = source {
                 if let Data::Dict(v) = self.data(src) {
-                    pairs.extend_from_slice(v);
-                }
-            } else {
-                for item in self.items(src)? {
-                    let (Data::List(xs) | Data::Tuple(xs)) = self.data(item) else {
-                        return Err(invalid());
-                    };
-                    let [k, v] = xs.as_slice() else { return Err(value_error()) };
-                    pairs.push((*k, *v));
+                    let n = v.len() as u64 * 16;
+                    self.run.budget.reserve(n)?;
+                    staged_bytes = n;
+                    if let Data::Dict(v) = self.data(src) {
+                        pairs.extend_from_slice(v);
+                    }
+                } else {
+                    for item in self.items(src)? {
+                        let Some(xs) = self.data(item).seq_slice() else {
+                            return Err(invalid());
+                        };
+                        let [k, v] = xs else { return Err(value_error()) };
+                        pairs.push((*k, *v));
+                    }
                 }
             }
-        }
-        for &(_, v) in &pairs {
-            self.resolve_entry(v)?;
-        }
-        for (name, v) in named {
-            pairs.push((self.alloc(Data::Str(name.as_ref().to_owned()))?, *v));
-        }
-        // Stage typed writes before modifying the original dictionary.
-        if self.run.objects[base].tag.is_some() {
-            for (k, v) in &mut pairs {
-                *k = self.element(base, 0, *k)?;
-                *v = self.element(base, 1, *v)?;
-                self.hashable(*k)?;
+            for &(_, v) in &pairs {
+                self.resolve_entry(v)?;
             }
+            for (name, v) in named {
+                pairs.push((self.alloc(Data::Str(name.as_ref().to_owned()))?, *v));
+            }
+            // Stage typed writes before modifying the original dictionary.
+            if self.run.objects[base].tag.is_some() {
+                for (k, v) in &mut pairs {
+                    *k = self.element(base, 0, *k)?;
+                    *v = self.element(base, 1, *v)?;
+                    self.hashable(*k)?;
+                }
+            }
+            for (k, v) in pairs {
+                self.insert(base, k, v, false)?;
+            }
+            Ok(())
+        })();
+        if staged_bytes > 0 {
+            self.run.budget.release(staged_bytes);
         }
-        for (k, v) in pairs {
-            self.insert(base, k, v, false)?;
-        }
-        Ok(())
+        res
     }
-    fn dict_method(
-        &mut self,
-        base: Id,
-        name: &str,
-        args: &[Id],
-        kw: &[Kw<'_>],
-    ) -> Result<Id> {
+    fn dict_method(&mut self, base: Id, name: &str, args: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
         match (name, args) {
             ("clear", []) => {
                 self.mutable(base)?;
-                self.run.objects[base].data = Data::Dict(vec![]);
+                self.set_object_data(base, Data::Dict(vec![]))?;
             }
             ("update", [] | [_]) => {
                 self.mutable(base)?;
@@ -264,25 +270,31 @@ impl Engine<'_, '_> {
                     return Err(value_error());
                 }
                 let (k, v) = entries.remove(0);
-                return self.alloc(Data::Tuple(vec![k, v]));
+                self.release_object_payload(base, 32);
+                return self.alloc(Data::pair(k, v));
             }
             ("keys" | "items" | "values", []) => {
                 let n = self.data(base).length().ok_or_else(invalid)?;
-                self.run.budget.reserve(n as u64 * 24)?;
-                let mut out = Vec::new();
-                for i in 0..n {
-                    let Data::Dict(v) = self.data(base) else { return Err(invalid()) };
-                    let (k, x) = v[i];
-                    if name != "keys" {
-                        self.resolve_entry(x)?;
+                let pre = n as u64 * 24;
+                self.run.budget.reserve(pre)?;
+                let built = (|| -> Result<Vec<Id>> {
+                    let mut out = Vec::new();
+                    for i in 0..n {
+                        let Data::Dict(v) = self.data(base) else { return Err(invalid()) };
+                        let (k, x) = v[i];
+                        if name != "keys" {
+                            self.resolve_entry(x)?;
+                        }
+                        out.push(match name {
+                            "keys" => k,
+                            "values" => x,
+                            _ => self.alloc(Data::pair(k, x))?,
+                        });
                     }
-                    out.push(match name {
-                        "keys" => k,
-                        "values" => x,
-                        _ => self.alloc(Data::Tuple(vec![k, x]))?,
-                    });
-                }
-                return self.alloc(Data::List(out));
+                    Ok(out)
+                })();
+                self.run.budget.release(pre);
+                return self.alloc(Data::List(built?));
             }
             ("pop" | "setdefault" | "get", [key] | [key, _]) => {
                 if name != "get" {
@@ -292,7 +304,13 @@ impl Engine<'_, '_> {
                     let Data::Dict(entries) = &mut self.run.objects[base].data else {
                         return Err(invalid());
                     };
-                    let v = if name == "pop" { entries.remove(i).1 } else { entries[i].1 };
+                    let v = if name == "pop" {
+                        let removed = entries.remove(i).1;
+                        self.release_object_payload(base, 32);
+                        removed
+                    } else {
+                        entries[i].1
+                    };
                     return self.resolve_entry(v);
                 }
                 let default = match args.get(1) {
@@ -324,7 +342,7 @@ impl Engine<'_, '_> {
     pub(super) fn add_set(&mut self, base: Id, key: Id) -> Result<()> {
         let key = self.element(base, 0, key)?;
         if self.set_find(base, key)?.is_none() {
-            self.run.budget.reserve(16)?;
+            self.charge_object(base, 16)?;
             if let Data::Set(v) = &mut self.run.objects[base].data {
                 v.push(key);
             }
@@ -351,6 +369,7 @@ impl Engine<'_, '_> {
         }
         if in_place {
             self.run.objects.swap(a, out);
+            self.run.charged.swap(a, out);
             Ok(a)
         } else {
             Ok(out)
@@ -364,7 +383,7 @@ impl Engine<'_, '_> {
             }
             ("clear", []) => {
                 self.mutable(base)?;
-                self.run.objects[base].data = Data::Set(vec![]);
+                self.set_object_data(base, Data::Set(vec![]))?;
             }
             ("pop", []) => {
                 self.mutable(base)?;
@@ -372,7 +391,9 @@ impl Engine<'_, '_> {
                 if v.is_empty() {
                     return Err(value_error());
                 }
-                return Ok(v.remove(0));
+                let removed = v.remove(0);
+                self.release_object_payload(base, 16);
+                return Ok(removed);
             }
             ("remove" | "discard", [x]) => {
                 self.mutable(base)?;
@@ -380,6 +401,7 @@ impl Engine<'_, '_> {
                     if let Data::Set(v) = &mut self.run.objects[base].data {
                         v.remove(i);
                     }
+                    self.release_object_payload(base, 16);
                 } else if name == "remove" {
                     return Err(value_error());
                 }
@@ -426,6 +448,7 @@ impl Engine<'_, '_> {
                     return Ok(work);
                 }
                 self.run.objects.swap(base, work);
+                self.run.charged.swap(base, work);
             }
         }
         self.alloc(Data::None)

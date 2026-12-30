@@ -1,19 +1,50 @@
 use super::*;
 use delivery::{arr, int, layer, loc, obj, object, text};
-use laylark_evidence::Value as V;
-use laylark_gds::reader::{Input, ReadLimits};
-use laylark_host::{HostError, HostErrorKind};
+use laylark_evidence::{Md5State, Value as V};
+use laylark_gds::reader::{ByteSource, ExternalLibraryIndex, ReadLimits};
+use laylark_host::{FileSnapshot, HostError, HostErrorKind};
 
-// I-08 counts mapped pairs over the mount. E.4 additionally groups them
-// by original definition and element kind, even for explicitly dropped layers.
+const KIND_NAMES: [&str; 5] = ["BOUNDARY", "BOX", "NODE", "PATH", "TEXT"];
+
+struct HostSnapshotSource(Arc<dyn FileSnapshot>);
+
+impl ByteSource for HostSnapshotSource {
+    fn read_at(&self, offset: u64, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read_at(offset, buffer).map_err(|e| std::io::Error::other(e.to_string()))
+    }
+}
+
+fn snapshot_md5(snap: &dyn FileSnapshot) -> Result<String> {
+    if let Some(hex) = snap.md5_hex() {
+        return Ok(hex.to_owned());
+    }
+    if let Some(slice) = snap.as_slice() {
+        return domain::digest(slice);
+    }
+    let mut state = Md5State::new().map_err(|_| EvalError::Internal("MD5 state"))?;
+    let mut buf = vec![0u8; 4 << 20];
+    let mut offset = 0u64;
+    loop {
+        let n = snap.read_at(offset, &mut buf).map_err(failure)?;
+        if n == 0 {
+            break;
+        }
+        state.update(&buf[..n]).map_err(|_| EvalError::Internal("MD5 update"))?;
+        offset = offset.saturating_add(n as u64);
+    }
+    let digest = state.finish().map_err(|_| EvalError::Internal("MD5 finish"))?;
+    let mut out = String::with_capacity(32);
+    digest.write_hex(&mut out).map_err(|_| EvalError::Internal("MD5 hex"))?;
+    Ok(out)
+}
+
+// I-08 counts mapped pairs over the mount. E.4 additionally groups them by original
+// definition and element kind, using pre-aggregated single-pass stats with zero re-scan.
 fn layer_details(
     budget: &mut crate::Budget<'_>,
     root: &l::FrozenCell,
-    bytes: &[u8],
-    limits: ReadLimits,
     opts: &l::MountOptions,
 ) -> Result<(V, V)> {
-    use laylark_gds::{reader::RawReader, record::RecordKind as K};
     let mut used = Vec::new();
     let mut dropped = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
@@ -24,40 +55,21 @@ fn layer_details(
         if !seen.insert(src.original_name.as_ref()) {
             continue;
         }
-        let mut reader = RawReader::new(Input::Slice(bytes), src.range, limits);
-        let mut entries = BTreeMap::<_, BTreeMap<_, u64>>::new();
-        let mut kind = "";
-        let mut number = 0;
-        while let Some(r) = reader.next_record().map_err(|_| bad())? {
-            budget.step()?;
-            let word = || {
-                Ok::<_, EvalError>(u16::from_be_bytes(r.payload().try_into().map_err(|_| bad())?))
-            };
-            match r.kind().ok_or_else(bad)? {
-                K::Boundary => kind = "BOUNDARY",
-                K::Box => kind = "BOX",
-                K::Node => kind = "NODE",
-                K::Path => kind = "PATH",
-                K::Text => kind = "TEXT",
-                K::Layer => number = word()?,
-                K::DataType | K::TextType | K::BoxType | K::NodeType => {
-                    let counts = entries.entry((number, word()?)).or_default();
-                    *counts.entry(kind).or_default() += 1;
-                }
-                _ => {}
-            }
-        }
-        for ((x, y), counts) in entries {
+        let stats = c.external_layer_stats().ok_or_else(bad)?;
+        for (&(x, y), entry) in stats {
             budget.reserve(512)?;
             let target = opts.layers.get(&(x, y)).ok_or_else(bad)?;
+            let counts = KIND_NAMES
+                .iter()
+                .zip(entry.kind_counts)
+                .filter(|&(_, n)| n > 0)
+                .map(|(&k, n)| (k.to_owned(), int(n)))
+                .collect();
             let mut fields = object([
                 ("source_strname", V::logical_bytes(&src.original_name)),
                 ("source_ld", arr([int(x), int(y)])),
                 ("target_ld", target.as_ref().map_or(V::Null, layer)),
-                (
-                    "element_counts",
-                    V::Object(counts.into_iter().map(|(k, v)| (k.to_owned(), int(v))).collect()),
-                ),
+                ("element_counts", V::Object(counts)),
             ]);
             if target.is_some() {
                 used.try_reserve(1).map_err(|_| limit("memory"))?;
@@ -76,25 +88,36 @@ fn layer_details(
     Ok((arr(used), arr(dropped)))
 }
 
-// Report the physical UNITS field before §10.2.6 identifies the grid
-// used by I-08 for coordinate conversion.
-fn source_dbu(bytes: &[u8], limits: ReadLimits) -> Result<V> {
-    use laylark_gds::{ByteRange, reader::RawReader, record::RecordKind, units::Units};
-    let mut reader = RawReader::new(
-        Input::Slice(bytes),
-        ByteRange { start: 0, end: bytes.len() as u64 },
-        limits,
-    );
-    while let Some(r) = reader.next_record().map_err(|_| config())? {
-        if r.kind() == Some(RecordKind::Units) {
-            let units = Units::from_bytes(r.payload().try_into().map_err(|_| config())?)
-                .map_err(|_| config())?;
-            let (_, meters) = units.values().map_err(|_| config())?;
-            return Ok(V::from(&(&meters * &Num::from(1_000_000))));
+// Report the physical UNITS field directly from the cached single-pass index.
+fn source_dbu(index: &ExternalLibraryIndex) -> Result<V> {
+    let (_, meters) = index.units.values().map_err(|_| config())?;
+    Ok(V::from(&(&meters * &Num::from(1_000_000))))
+}
+
+fn materialize_external_dag(
+    root: &l::FrozenCell,
+    job: &domain::Job,
+    budget: &mut crate::Budget<'_>,
+) -> Result<()> {
+    let mut seen = std::collections::BTreeSet::<*const l::FrozenCell>::new();
+    let mut stack = vec![root];
+    let mut budget_err = None;
+    while let Some(c) = stack.pop() {
+        if !seen.insert(std::ptr::from_ref(c)) {
+            continue;
+        }
+        c.materialize_segment(&job.blobs, |h, b| {
+            domain::save_page_budgeted(&job.pages, budget, h, b, &mut budget_err)
+        })
+        .map_err(|err| budget_err.take().unwrap_or_else(|| EvalError::from(err)))?;
+        for child in c.instances().rev() {
+            stack.try_reserve(1).map_err(|_| limit("memory"))?;
+            stack.push(child.target());
         }
     }
-    Err(config())
+    Ok(())
 }
+
 fn config() -> EvalError {
     error(codes::E12_9, "invalid GDS config")
 }
@@ -115,7 +138,10 @@ fn candidate(result: std::result::Result<Option<VPath>, HostError>) -> Result<Op
     }
 }
 impl Engine<'_, '_> {
-    fn external_file(&mut self, name: &str) -> Result<(VPath, Arc<[u8]>, V)> {
+    fn external_file(
+        &mut self,
+        name: &str,
+    ) -> Result<(VPath, Arc<l::ExternalSnapshot>, String, V)> {
         if name.is_empty()
             || name.starts_with('/')
             || name.contains('\\')
@@ -142,18 +168,47 @@ impl Engine<'_, '_> {
             } else {
                 obj([("kind", text("search_path")), ("index", int(index - 1))])
             };
-            if let Some(bytes) = self.run.job.snapshots.get(&real) {
-                return Ok((real, bytes.clone(), found));
+            if let Some(existing) = self.run.job.snapshots.get(&real) {
+                return Ok((real, existing.snapshot.clone(), existing.md5_hex.clone(), found));
             }
             let Some(laylark_host::Entry::File { len }) =
                 self.run.host.stat(&real).map_err(failure)?
             else {
                 continue;
             };
-            self.run.budget.reserve(len)?;
-            let bytes = self.run.host.read(&real).map_err(failure)?.ok_or_else(missing_file)?;
-            self.run.job.snapshots.insert(real.clone(), bytes.clone());
-            return Ok((real, bytes, found));
+            // Pre-check memory budget BEFORE reading or hashing non-spilled inputs
+            // (--no-spill, check --deep, in-memory hosts, wasm32).
+            let pre_reserved = !self.run.host.spills_snapshot(len);
+            if pre_reserved {
+                self.run.budget.reserve(len)?;
+            }
+            let snap = self.run.host.snapshot(&real).map_err(failure)?.ok_or_else(missing_file)?;
+            let md5_hex = snapshot_md5(snap.as_ref())?;
+            let ext_snap = if let Some(blob) = snap.as_blob() {
+                let actual = blob.len() as u64;
+                if pre_reserved {
+                    if actual > len {
+                        self.run.budget.reserve(actual - len)?;
+                    }
+                } else {
+                    self.run.budget.reserve(actual)?;
+                }
+                Arc::new(l::ExternalSnapshot::from_bytes(real.clone(), blob))
+            } else {
+                // Spilled input snapshot stays on disk with bounded streaming windows.
+                if !pre_reserved {
+                    self.run.budget.reserve(4096)?;
+                }
+                Arc::new(l::ExternalSnapshot::from_source(
+                    real.clone(),
+                    Arc::new(HostSnapshotSource(snap)),
+                ))
+            };
+            self.run.job.snapshots.insert(
+                real.clone(),
+                domain::ExternalSnap { snapshot: ext_snap.clone(), md5_hex: md5_hex.clone() },
+            );
+            return Ok((real, ext_snap, md5_hex, found));
         }
         Err(missing_file())
     }
@@ -207,17 +262,19 @@ impl Engine<'_, '_> {
             laylark_evidence::Md5Digest::from_config_hex(s).map_err(|_| config())?;
         }
         opts.validate()?;
-        let (path, bytes, found) = self.external_file(&name)?;
-        let md5 = domain::digest(&bytes)?;
+        let (path, snapshot, md5, found) = self.external_file(&name)?;
         if expect.as_ref().is_some_and(|s| s != &md5) {
             return Err(error(codes::E12_7, format!("GDS MD5 mismatch, read {md5}")));
         }
         // Within one job the canonical input and entry grid are immutable.
+        // Distinguish `root = None` from `root = Some(b"")` explicitly.
+        let root_present = [u8::from(opts.root.is_some())];
         let mut key = vec![];
         for p in [
             path.root().0.to_le_bytes().as_slice(),
             path.rel().as_bytes(),
             md5.as_bytes(),
+            root_present.as_slice(),
             opts.root.as_deref().unwrap_or_default(),
             &opts.prefix,
         ] {
@@ -284,23 +341,33 @@ impl Engine<'_, '_> {
             return Ok(id);
         }
         let limit = self.run.budget.limits;
+        // Decouple external GDS record/structure counts and byte size from Laylark
+        // interpreter step and RAM limits so multi-100 MiB external macros stream cleanly.
         let limits = ReadLimits {
-            max_bytes: limit.memory_bytes,
-            max_records: limit.steps,
-            max_structures: limit.steps,
+            max_bytes: u64::MAX,
+            max_records: u64::MAX,
+            max_structures: u64::MAX,
             max_reference_depth: limit.depth.into(),
             max_record_bytes: 65534,
         };
-        let source = l::ExternalSource { path: path.clone(), input: Input::Slice(&bytes), limits };
         let job = &mut self.run.job;
         let start = self.run.budget.usage.steps;
         let geometry_start = job.geom.usage().work;
-        let mounted = opts.mount(&mut job.geom, &grid, source, &job.blobs, |h, b| {
-            let charge = if job.pages.is_spilled() { 64 } else { b.len() as u64 };
-            self.run.budget.reserve(charge).map_err(|_| laylark_record::RecordError::Capacity)?;
-            domain::save_page(&job.pages, h, b)
-        })?;
+        let mut budget_err: Option<EvalError> = None;
+        let mounted = opts
+            .mount_snapshot_budgeted(&mut job.geom, &grid, snapshot.clone(), limits, |bytes| {
+                if let Err(err) = self.run.budget.reserve(bytes) {
+                    budget_err = Some(err);
+                    Err(l::LayoutError::from(laylark_record::RecordError::Capacity))
+                } else {
+                    Ok(())
+                }
+            })
+            .map_err(|err| budget_err.take().unwrap_or_else(|| EvalError::from(err)))?;
         let root = mounted.root;
+        if job.recording {
+            materialize_external_dag(&root, job, &mut self.run.budget)?;
+        }
         let result = self.structure(root.clone())?;
         let job = &mut self.run.job;
         if job.recording {
@@ -317,7 +384,7 @@ impl Engine<'_, '_> {
                 ("target_ld", l.as_ref().map_or(V::Null, layer)),
             ])
         }));
-        let (used, dropped) = layer_details(&mut self.run.budget, &root, &bytes, limits, &opts)?;
+        let (used, dropped) = layer_details(&mut self.run.budget, &root, &opts)?;
         // §17.2.4 groups by the resolved root. The mount cache separately
         // includes the caller's DBU validation and requested root.
         let group = format!("{path:?}|{source_root:?}|{:?}|{rename:?}|{layers:?}", opts.prefix);
@@ -335,10 +402,11 @@ impl Engine<'_, '_> {
         if let std::collections::btree_map::Entry::Vacant(entry) =
             job.trace.gds_files.entry(path.clone())
         {
+            let lib_index = snapshot.index(limits).map_err(EvalError::from)?;
             entry.insert(obj([
                 ("path", text(path.rel())),
                 ("md5", text(md5)),
-                ("src_dbu", source_dbu(&bytes, limits)?),
+                ("src_dbu", source_dbu(lib_index)?),
                 ("found_in", arr([])),
                 ("md5_checks", arr([])),
             ]));
@@ -380,5 +448,87 @@ mod tests {
         assert!(
             matches!(failure(HostErrorKind::Io),Err(EvalError::Host(e)) if e.kind==HostErrorKind::Io)
         );
+    }
+
+    #[test]
+    fn non_spilling_host_prechecks_memory_budget_before_snapshot_or_read() {
+        use laylark_diag::RootId;
+        use laylark_host::{Blob, Entry, FileSnapshot, Host, Root, RootKind};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CountingHost {
+            roots: Vec<Root>,
+            src: Blob,
+            huge_reads: AtomicUsize,
+        }
+
+        impl Host for CountingHost {
+            fn roots(&self) -> &[Root] {
+                &self.roots
+            }
+            fn stat(&self, p: &VPath) -> std::result::Result<Option<Entry>, HostError> {
+                match p.rel() {
+                    "" => Ok(Some(Entry::Dir)),
+                    "top.lyk" => Ok(Some(Entry::File { len: self.src.len() as u64 })),
+                    "huge.gds" => Ok(Some(Entry::File { len: 4 << 20 })),
+                    _ => Ok(None),
+                }
+            }
+            fn canonical(&self, p: &VPath) -> std::result::Result<Option<VPath>, HostError> {
+                if self.stat(p)?.is_some() { Ok(Some(p.clone())) } else { Ok(None) }
+            }
+            fn read(&self, p: &VPath) -> std::result::Result<Option<Blob>, HostError> {
+                match p.rel() {
+                    "top.lyk" => Ok(Some(self.src.clone())),
+                    "huge.gds" => {
+                        self.huge_reads.fetch_add(1, Ordering::SeqCst);
+                        panic!("budget precheck failed to abort before Host::read");
+                    }
+                    _ => Ok(None),
+                }
+            }
+            fn snapshot(
+                &self,
+                p: &VPath,
+            ) -> std::result::Result<Option<Arc<dyn FileSnapshot>>, HostError> {
+                if p.rel() == "huge.gds" {
+                    self.huge_reads.fetch_add(1, Ordering::SeqCst);
+                    panic!("budget precheck failed to abort before Host::snapshot");
+                }
+                let Some(blob) = self.read(p)? else { return Ok(None) };
+                Ok(Some(Arc::new(laylark_host::BlobSnapshot::new(blob))))
+            }
+            fn list(
+                &self,
+                _: &VPath,
+            ) -> std::result::Result<Option<Vec<(String, Entry)>>, HostError> {
+                Ok(Some(Vec::new()))
+            }
+        }
+
+        let src = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+    def render_pin(self, p): pass
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(gds_file("huge.gds", layers={(1, 0): T.M1}))
+"#;
+        let host = CountingHost {
+            roots: vec![Root::new(RootId(0), RootKind::Workspace, "ws")],
+            src: Blob::from(src.as_bytes()),
+            huge_reads: AtomicUsize::new(0),
+        };
+        let entry = VPath::root_dir(RootId(0)).join("top.lyk").unwrap();
+        let mut cfg = crate::Config::new(entry);
+        cfg.limits.memory_bytes = 1 << 20; // 1 MiB < 4 MiB huge.gds
+        let err = crate::generate(&host, &cfg, &crate::GenerateOptions::default()).unwrap_err();
+        assert_eq!(host.huge_reads.load(Ordering::SeqCst), 0);
+        match err {
+            EvalError::Diagnostic(d) => assert_eq!(d.code.to_string(), "limit:memory"),
+            other => panic!("expected limit:memory diagnostic, got {other:?}"),
+        }
     }
 }

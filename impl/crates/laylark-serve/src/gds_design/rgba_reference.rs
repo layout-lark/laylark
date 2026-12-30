@@ -188,7 +188,8 @@ impl GdsDesign<'_> {
         let (graph, cells, stats) = (d.graph.clone(), d.cells.clone(), d.stats.clone());
         let (index, content, segments) = (d.index.clone(), self.content, d.segments.clone());
         let (file, payloads, names) = (d.file.clone(), d.payloads.clone(), d.names.clone());
-        let (page_limit, pages) = (d.page_limit, d.rgba_pages.clone());
+        let (page_limit, pages, warm_pages) =
+            (d.page_limit, d.rgba_pages.clone(), d.warm_pages.clone());
         Box::new(move |engines, request, memory, workers, cancel, publish| {
             file.check()?;
             let shared = Shared {
@@ -201,7 +202,15 @@ impl GdsDesign<'_> {
                 segments: segments.iter().map(|(&h, s)| (h, s)).collect(),
                 source: Source::File(&file, &payloads, &names, page_limit),
             };
-            let result = engines.run(&shared, request, memory, workers, cancel, publish);
+            let result = engines.run_with_warm(
+                &shared,
+                request,
+                memory,
+                workers,
+                cancel,
+                publish,
+                Some(&warm_pages),
+            );
             if let Some((_, _, cache)) = &*engines.pages.lock().unwrap() {
                 *pages.lock().unwrap() = Arc::downgrade(cache);
             }
@@ -392,6 +401,20 @@ impl RgbaEngines {
         cancel: &AtomicBool,
         publish: &PublishRgba<'_>,
     ) -> io::Result<RgbaStreamSummary> {
+        self.run_with_warm(scene, q, memory, workers, cancel, publish, None)
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "internal RGBA dispatch entry")]
+    pub(crate) fn run_with_warm(
+        &self,
+        scene: &Shared<'_>,
+        q: &RgbaRenderRequest,
+        memory: u64,
+        workers: usize,
+        cancel: &AtomicBool,
+        publish: &PublishRgba<'_>,
+        warm_pages: Option<&Mutex<Option<Vec<super::WarmPage>>>>,
+    ) -> io::Result<RgbaStreamSummary> {
         let start = Instant::now();
         let [_, height] = q.dimensions()?;
         if scene.stats.non_d4 != 0 || scene.stats.fractional != 0 {
@@ -428,8 +451,13 @@ impl RgbaEngines {
             .iter()
             .flat_map(|cell| &cell.chunks)
             .map(|c| crate::planner::SimpleRefs::bytes(c.count))
-            .sum::<u64>()
-            .min(shared * 3 / 8);
+            .sum::<u64>();
+        let chunks_bytes = scene
+            .cells
+            .iter()
+            .flat_map(|cell| &cell.chunks)
+            .map(|c| (c.count * size_of::<laylark_record::graph::Placement>()) as u64 + 128)
+            .sum::<u64>();
         let cache = {
             let mut slot = self.pages.lock().unwrap();
             if slot.as_ref().is_some_and(|(content, cap, _)| {
@@ -439,15 +467,23 @@ impl RgbaEngines {
             }) {
                 *slot = None;
             }
-            slot.get_or_insert_with(|| {
+            if let Some((_, _, existing)) = slot.as_ref() {
+                if let Some(wp) = warm_pages {
+                    let _ = wp.lock().unwrap().take();
+                }
+                Arc::clone(existing)
+            } else {
                 let cache = match scene.source {
                     Source::Spilled(..) => PageCache::for_pages_only(shared),
-                    _ => PageCache::with_refs(shared, refs),
+                    _ => PageCache::with_budgets(shared, refs, chunks_bytes),
                 };
-                (scene.content, shared, Arc::new(cache))
-            })
-            .2
-            .clone()
+                if let Some(pages) = warm_pages.and_then(|wp| wp.lock().unwrap().take()) {
+                    cache.seed_warm_pages(scene.content, pages);
+                }
+                let arc = Arc::new(cache);
+                *slot = Some((scene.content, shared, Arc::clone(&arc)));
+                arc
+            }
         };
         let ctx = RgbaContext { scene, batch: Batch { view, limit, cancel, cache }, workers };
         let result = if q.exact_strict {

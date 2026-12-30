@@ -149,8 +149,13 @@ laylark build --cell src/lib.lyk:Chip --mount fab=tech --tech @fab/t.lyk:Process
 `check [FILE] [--deep]` never writes. For ordinary entries the default
 uses I-10 `load` and reports module effects without calling the entry.
 `--deep` and configured single cells run the complete W15 evaluation.
-`build [FILE] [-o FILE | --out FILE] [--out-dir DIR] [--cache] [--check]`
-uses W15 delivery. `--cache` enables in-run evaluation reuse.
+`build [FILE] [-o FILE | --out FILE] [--out-dir DIR] [--cache] [--check] [--spill-dir DIR | --no-spill]`
+uses W15 delivery. `--cache` enables in-run evaluation reuse. Large `build` and
+`deliver` runs spill intermediate page/pending data automatically using thresholds
+derived proportionally from the effective memory budget (`--max-memory`); `--spill-dir DIR`
+chooses the temporary spill directory (disjoint from inputs and outputs, checked with the
+same directory safety rules), and `--no-spill` forces purely in-memory evaluation (conflicts
+with `--spill-dir`). `check` never writes temporary spill files.
 `--record FILE` requests the I-06 sidecar. For caching or recording,
 validate through `deliver_config` first and project the successful assembly
 onto the typed API using the same captured bytes and grants. Require matching

@@ -5,9 +5,9 @@ use crate::gds::{
     ELEMENT_END, GdsElement, copy_geometry_record, is_element_field, is_geometry_field, is_opener,
     record_length,
 };
-use crate::page::PAGE_SIZE;
+use crate::page::{PAGE_SIZE, PageSummary};
 use crate::wire::size;
-use crate::{Hash, RecordError, Result, verify_hash};
+use crate::{Hash, RecordError, Result};
 
 use super::{Segment, SegmentBuilder};
 
@@ -164,9 +164,20 @@ impl Segment {
     pub fn rebuild_page(
         &self,
         page: usize,
-        mut gds: impl Read,
+        gds: impl Read,
         store: &dyn BlobStore,
     ) -> Result<Vec<u8>> {
+        self.rebuild_page_with_summary(page, gds, store).map(|(bytes, _)| bytes)
+    }
+
+    /// Rebuild and validate one page in a single BLAKE3 + zero-copy structural pass,
+    /// returning both the immutable page bytes and its certified per-layer summary.
+    pub fn rebuild_page_with_summary(
+        &self,
+        page: usize,
+        mut gds: impl Read,
+        store: &dyn BlobStore,
+    ) -> Result<(Vec<u8>, PageSummary)> {
         let expected =
             self.directory().get(page).ok_or(RecordError::Format("unknown page index"))?;
         let mut found = Vec::new();
@@ -200,8 +211,7 @@ impl Segment {
         if found.is_empty() || gds.read(&mut [0])? != 0 {
             return Err(RecordError::Format("GDS range does not contain exactly one page"));
         }
-        verify_hash(expected.hash, &found)?;
-        self.open_page(page, &found)?;
-        Ok(found)
+        let summary = self.validate_page(page, &found)?;
+        Ok((found, summary))
     }
 }

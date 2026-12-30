@@ -133,7 +133,11 @@ impl From<CellFrameStyleWire> for CellFrameStyle {
             ext_stroke: w.ext_stroke,
             ext_fill,
             dash: Vec::new(),
-            visible_layers: w.visible_layers.into_iter().map(|[l, d]| Layer(l, d)).collect(),
+            visible_layers: w
+                .visible_layers
+                .into_iter()
+                .map(|[l, d]| Layer(l, d))
+                .collect(),
         }
     }
 }
@@ -811,5 +815,132 @@ mod tests {
 
         cf_json["cellFrames"]["unknownField"] = serde_json::json!(1);
         assert!(serde_json::from_value::<Request>(cf_json).is_err());
+    }
+
+    #[test]
+    fn mailbox_serialized_band_previews_preserve_seqlock_and_monotonic_pixels() {
+        use std::sync::{
+            Arc, Mutex,
+            atomic::{AtomicBool, Ordering},
+        };
+
+        let w = 128i32;
+        let bands = 4usize;
+        let h = (bands * 64) as i32;
+        let mail = Arc::new(Mailbox::new([0, 0, w, h], [w as usize, h as usize]));
+        let band_locks: Arc<Vec<Mutex<u8>>> =
+            Arc::new((0..bands).map(|_| Mutex::new(0u8)).collect());
+        let done_producing = Arc::new(AtomicBool::new(false));
+
+        // Consumer concurrently drains `Mailbox::take` while 4 producer threads publish
+        // per-band serialized RGBA previews plus concurrent progress-only patches.
+        let mail_c = Arc::clone(&mail);
+        let done_c = Arc::clone(&done_producing);
+        let consumer = std::thread::spawn(move || {
+            let mut last_seen = [0u8; 4];
+            while !done_c.load(Ordering::Acquire) {
+                mail_c
+                    .take(|rect, attempt, _complete, bytes, _progress| {
+                        assert_eq!(attempt, 1);
+                        if !bytes.is_empty() {
+                            let b = (rect[1] / 64) as usize;
+                            let v = bytes[0];
+                            // Every pixel in a band snapshot must be uniform (no torn seqlock read).
+                            assert!(
+                                bytes.chunks_exact(4).all(|px| px == [v, v, v, 255]),
+                                "torn seqlock read observed on band {b}"
+                            );
+                            assert!(
+                                v >= last_seen[b],
+                                "band {b} regressed from {} to {v}",
+                                last_seen[b]
+                            );
+                            last_seen[b] = v;
+                        }
+                        Ok(())
+                    })
+                    .unwrap();
+                std::thread::yield_now();
+            }
+            last_seen
+        });
+
+        std::thread::scope(|s| {
+            for t in 0..4usize {
+                let mail_p = Arc::clone(&mail);
+                let locks_p = Arc::clone(&band_locks);
+                s.spawn(move || {
+                    let band_len = (w as usize) * 64;
+                    for step in 1..=20u8 {
+                        let b = (t + step as usize) % bands;
+                        // Concurrent progress-only update does not hold the band pixel lock.
+                        mail_p.publish(RgbaPatch {
+                            progress_done: 10,
+                            progress_total: 10_000,
+                            rect_rel_px: [0; 4],
+                            attempt: 1,
+                            codec: 0,
+                            rgba: &[],
+                            complete: false,
+                        });
+                        // Per-band serialized non-empty RGBA preview matching `BandSlot::emit`.
+                        let mut seq = locks_p[b].lock().unwrap();
+                        *seq = seq.saturating_add(1);
+                        let val = *seq;
+                        let rgba = vec![[val, val, val, 255]; band_len];
+                        mail_p.publish(RgbaPatch {
+                            progress_done: 20,
+                            progress_total: 10_000,
+                            rect_rel_px: [0, (b * 64) as i32, w, ((b + 1) * 64) as i32],
+                            attempt: 1,
+                            codec: 0,
+                            rgba: &rgba,
+                            complete: false,
+                        });
+                    }
+                });
+            }
+        });
+
+        // Final complete pass for every band.
+        let band_len = (w as usize) * 64;
+        for b in 0..bands {
+            let rgba = vec![[250, 250, 250, 255]; band_len];
+            mail.publish(RgbaPatch {
+                progress_done: 10_000,
+                progress_total: 10_000,
+                rect_rel_px: [0, (b * 64) as i32, w, ((b + 1) * 64) as i32],
+                attempt: 1,
+                codec: 0,
+                rgba: &rgba,
+                complete: true,
+            });
+        }
+        mail.finish();
+        done_producing.store(true, Ordering::Release);
+        let _ = consumer.join().unwrap();
+
+        let mut final_bands = [false; 4];
+        mail.drain(|rect, attempt, complete, bytes, _| {
+            if !bytes.is_empty() {
+                assert_eq!(attempt, 1);
+                assert!(complete);
+                let b = (rect[1] / 64) as usize;
+                assert!(bytes.chunks_exact(4).all(|px| px == [250, 250, 250, 255]));
+                final_bands[b] = true;
+            }
+            Ok(())
+        })
+        .unwrap();
+        // Either the consumer saw the final complete band or `drain` collected it; re-verify
+        // every band's mailbox version is even (no stuck odd seqlock).
+        for (b, slot) in mail.bands.iter().enumerate() {
+            assert_eq!(
+                slot.version.load(Ordering::Acquire) % 2,
+                0,
+                "band {b} left with odd seqlock version"
+            );
+        }
+        let _ = final_bands;
     }
 }

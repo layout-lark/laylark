@@ -161,16 +161,34 @@ pub(crate) fn check_names<'a>(
 }
 
 pub(crate) fn check(path: &Path, replace: bool, input: Option<&Path>) -> Result<(), Failure> {
+    check_inner(path, replace, true, input)
+}
+
+pub(crate) fn check_no_replace(path: &Path) -> Result<(), Failure> {
+    check_inner(path, false, false, None)
+}
+
+fn check_inner(
+    path: &Path,
+    replace: bool,
+    hint_force: bool,
+    input: Option<&Path>,
+) -> Result<(), Failure> {
     spelling(path)?;
     let absolute = std::path::absolute(path)?;
     directory(absolute.parent().ok_or_else(|| Failure::usage("missing output parent"))?)?;
-    if let Some(meta) = inspect(&absolute)?
-        && (!replace
-            || !meta.is_file()
+    if let Some(meta) = inspect(&absolute)? {
+        let protected = !meta.is_file()
             || meta.permissions().readonly()
-            || input == Some(fs::canonicalize(&absolute)?.as_path()))
-    {
-        return Err(Failure::usage("cannot overwrite"));
+            || input == Some(fs::canonicalize(&absolute)?.as_path());
+        if protected || (!replace && !hint_force) {
+            return Err(Failure::usage("cannot overwrite"));
+        }
+        if !replace {
+            return Err(Failure::usage(
+                "cannot overwrite existing file (pass --force to overwrite)",
+            ));
+        }
     }
     Ok(())
 }
@@ -226,6 +244,46 @@ impl Staged {
                 return Err(Failure::usage(format!("read-only output {:?}", staged.target)));
             }
             writer.set_permissions(meta.permissions())?;
+        }
+        Ok(staged)
+    }
+
+    pub(crate) fn from_stream(
+        target: PathBuf,
+        replace: bool,
+        feed: impl FnOnce(&mut dyn Write) -> Result<(), Failure>,
+    ) -> Result<Self, Failure> {
+        struct HashingWriter {
+            inner: BufWriter<fs::File>,
+            md5: Md5State,
+        }
+        impl Write for HashingWriter {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                let n = self.inner.write(buf)?;
+                self.md5.update(&buf[..n]).map_err(|e| io::Error::other(e.to_string()))?;
+                Ok(n)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.inner.flush()
+            }
+        }
+
+        let parent = target.parent().unwrap_or(Path::new("."));
+        let parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
+        fs::create_dir_all(parent)?;
+        let (temp, file) = open_temp_file(parent)?;
+        let mut staged = Self { temp, target, digest: [0; 16], replace };
+        let md5 = Md5State::new().map_err(|e| Failure::usage(e.to_string()))?;
+        let mut writer = HashingWriter { inner: BufWriter::with_capacity(64 * 1024, file), md5 };
+        feed(&mut writer)?;
+        writer.flush()?;
+        let file = writer.inner.into_inner().map_err(io::IntoInnerError::into_error)?;
+        staged.digest = writer.md5.finish().map_err(|e| Failure::usage(e.to_string()))?.bytes();
+        if replace && let Some(meta) = inspect(&staged.target)? {
+            if meta.permissions().readonly() {
+                return Err(Failure::usage(format!("read-only output {:?}", staged.target)));
+            }
+            file.set_permissions(meta.permissions())?;
         }
         Ok(staged)
     }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::{Blob, Entry, Host, HostError, HostErrorKind, Root, VPath};
+use crate::{Blob, Entry, FileSnapshot, Host, HostError, HostErrorKind, Root, VPath};
 
 /// Answers from `upper` where it has something, otherwise from `lower`.
 ///
@@ -99,6 +99,14 @@ impl Host for Overlay {
 
     fn read_range(&self, path: &VPath, offset: u64, len: u64) -> Result<Option<Blob>, HostError> {
         self.upper_first(|h| h.read_range(path, offset, len))
+    }
+
+    fn snapshot(&self, path: &VPath) -> Result<Option<Arc<dyn FileSnapshot>>, HostError> {
+        self.upper_first(|h| h.snapshot(path))
+    }
+
+    fn spills_snapshot(&self, len: u64) -> bool {
+        self.upper.spills_snapshot(len) && self.lower.spills_snapshot(len)
     }
 
     fn display(&self, path: &VPath) -> String {

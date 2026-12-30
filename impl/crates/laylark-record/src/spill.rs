@@ -14,18 +14,20 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::verify_hash;
 use crate::{
     Hash, RecordError, Result,
     blob::ReadAt,
     wire::{index, size},
 };
-#[cfg(not(target_arch = "wasm32"))]
-use crate::verify_hash;
 
 /// Default threshold below which recordings stay purely in RAM (64 MiB).
 pub const DEFAULT_MEMORY_THRESHOLD_BYTES: u64 = 64 << 20;
 /// Default ceiling for temporary spill files on disk (2 GiB).
 pub const DEFAULT_MAX_DISK_BYTES: u64 = 2 << 30;
+/// Default ceiling for memory-budget-scaled temporary spill files (16 GiB).
+pub const DEFAULT_SCALED_MAX_DISK_BYTES: u64 = 16 << 30;
 /// Default sequential flush chunk size for spilled data (16 MiB).
 pub const DEFAULT_CHUNK_BYTES: usize = 16 << 20;
 /// Default bounded LRU cache budget for lazy page reads (32 MiB).
@@ -108,6 +110,26 @@ impl SpillConfig {
             chunk_bytes: DEFAULT_CHUNK_BYTES,
             page_cache_bytes: DEFAULT_PAGE_CACHE_BYTES,
             dir: None,
+        }
+    }
+
+    /// Derive proportional spill thresholds from an effective memory budget `M`.
+    ///
+    /// - `memory_threshold_bytes = clamp(M / 4, 4 MiB, 1 GiB)`
+    /// - `page_cache_bytes       = clamp(M / 8, 4 MiB, 256 MiB)`
+    /// - `chunk_bytes            = clamp(M / 16, 1 MiB, 16 MiB)`
+    /// - `max_disk_bytes         = 16 GiB`
+    pub fn for_memory_budget(memory_bytes: u64, dir: Option<PathBuf>) -> Self {
+        let memory_threshold_bytes = (memory_bytes / 4).clamp(4 << 20, 1 << 30);
+        let page_cache_bytes = (memory_bytes / 8).clamp(4 << 20, 256 << 20);
+        let chunk_u64 = (memory_bytes / 16).clamp(1 << 20, 16 << 20);
+        let chunk_bytes = usize::try_from(chunk_u64).unwrap_or(16 << 20);
+        Self {
+            memory_threshold_bytes,
+            max_disk_bytes: DEFAULT_SCALED_MAX_DISK_BYTES,
+            chunk_bytes,
+            page_cache_bytes,
+            dir,
         }
     }
 
@@ -210,10 +232,8 @@ mod native {
             let mut last_err = None;
             for _ in 0..32 {
                 let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-                let nanos = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
+                let nanos =
+                    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
                 let path = base.join(format!("laylark-spill-{pid}-{seq}-{nanos}.bin"));
                 let mut opts = OpenOptions::new();
                 opts.read(true).write(true).create_new(true);
@@ -263,10 +283,8 @@ mod native {
             let mut file =
                 self.file.as_ref().ok_or_else(|| io::Error::other("spill file closed"))?;
             #[cfg(not(unix))]
-            let _guard = self
-                .io_lock
-                .lock()
-                .map_err(|_| io::Error::other("spill io lock poisoned"))?;
+            let _guard =
+                self.io_lock.lock().map_err(|_| io::Error::other("spill io lock poisoned"))?;
             file.seek(SeekFrom::Start(cur))?;
             file.write_all(data)?;
             self.len.store(next, Ordering::Release);
@@ -332,10 +350,8 @@ mod native {
             #[cfg(not(any(unix, windows)))]
             let n = {
                 use std::io::Read;
-                let _guard = self
-                    .io_lock
-                    .lock()
-                    .map_err(|_| io::Error::other("spill io lock poisoned"))?;
+                let _guard =
+                    self.io_lock.lock().map_err(|_| io::Error::other("spill io lock poisoned"))?;
                 let mut handle =
                     self.file.as_ref().ok_or_else(|| io::Error::other("spill file closed"))?;
                 handle.seek(SeekFrom::Start(offset))?;
@@ -901,6 +917,10 @@ impl SpillPagePool {
         self.config.is_enabled()
     }
 
+    pub fn config(&self) -> &SpillConfig {
+        &self.config
+    }
+
     pub fn is_spilled(&self) -> bool {
         let Ok(guard) = self.inner.lock() else {
             return false;
@@ -937,14 +957,94 @@ impl SpillPagePool {
     }
 
     pub fn insert(&self, hash: Hash, bytes: &[u8]) -> Result<()> {
+        self.insert_delta(hash, bytes).map(|_| ())
+    }
+
+    pub fn insert_arc(&self, hash: Hash, bytes: Arc<[u8]>) -> Result<()> {
+        self.insert_arc_delta(hash, bytes).map(|_| ())
+    }
+
+    /// Logical RAM footprint currently accounted for this pool (unique page bytes
+    /// while resident in RAM, or 64 bytes per index entry once spilled to disk).
+    pub fn resident_bytes(&self) -> u64 {
+        let Ok(guard) = self.inner.lock() else {
+            return 0;
+        };
+        Self::backing_resident_bytes(&guard.backing)
+    }
+
+    /// Positive RAM bytes that inserting `(hash, len)` is expected to add before
+    /// the write occurs. Returns `0` on deduplication hits or when transitioning
+    /// resident pages to disk lowers RAM usage.
+    pub fn predicted_ram_charge(&self, hash: Hash, len: u64) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        const SPILLED_ENTRY_BYTES: u64 = 64;
+        let Ok(guard) = self.inner.lock() else {
+            return len;
+        };
+        match &guard.backing {
+            PoolBacking::Memory { pages, bytes } => {
+                let _ = bytes;
+                if pages.contains_key(&hash) {
+                    return 0;
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if self.config.is_enabled()
+                    && bytes.saturating_add(len) > self.config.memory_threshold_bytes
+                {
+                    let next_entries = (pages.len() as u64).saturating_add(1);
+                    let spilled_ram = next_entries.saturating_mul(SPILLED_ENTRY_BYTES);
+                    return spilled_ram.saturating_sub(*bytes);
+                }
+                len
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            PoolBacking::Spilled(state) => {
+                if state.index.contains_key(&hash) {
+                    0
+                } else {
+                    SPILLED_ENTRY_BYTES
+                }
+            }
+        }
+    }
+
+    /// Insert a page and return the signed change in logical resident RAM bytes:
+    /// - `0` for duplicate hashes
+    /// - `+(bytes.len())` while staying in RAM
+    /// - negative when the insert triggers transitioning resident pages to disk
+    /// - `+64` for a new index entry once spilled
+    pub fn insert_delta(&self, hash: Hash, bytes: &[u8]) -> Result<i64> {
         let mut guard = self.lock()?;
         self.insert_locked(&mut guard, hash, bytes, None)
     }
 
-    pub fn insert_arc(&self, hash: Hash, bytes: Arc<[u8]>) -> Result<()> {
+    /// Insert an `Arc<[u8]>` page and return the signed change in logical resident RAM bytes.
+    pub fn insert_arc_delta(&self, hash: Hash, bytes: Arc<[u8]>) -> Result<i64> {
         let mut guard = self.lock()?;
         let slice_ref = Arc::clone(&bytes);
         self.insert_locked(&mut guard, hash, &slice_ref, Some(bytes))
+    }
+
+    fn backing_resident_bytes(backing: &PoolBacking) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        const SPILLED_ENTRY_BYTES: u64 = 64;
+        match backing {
+            PoolBacking::Memory { bytes, .. } => *bytes,
+            #[cfg(not(target_arch = "wasm32"))]
+            PoolBacking::Spilled(state) => {
+                (state.index.len() as u64).saturating_mul(SPILLED_ENTRY_BYTES)
+            }
+        }
+    }
+
+    fn signed_delta(before: u64, after: u64) -> i64 {
+        if after >= before {
+            i64::try_from(after - before).unwrap_or(i64::MAX)
+        } else {
+            let diff = before - after;
+            i64::try_from(diff).map_or(i64::MIN, |v| -v)
+        }
     }
 
     fn insert_locked(
@@ -953,19 +1053,22 @@ impl SpillPagePool {
         hash: Hash,
         bytes: &[u8],
         owned: Option<Arc<[u8]>>,
-    ) -> Result<()> {
+    ) -> Result<i64> {
         let len = bytes.len() as u64;
         let _len32 = u32::try_from(bytes.len()).map_err(|_| RecordError::Limit)?;
+        let before = Self::backing_resident_bytes(&guard.backing);
         match &mut guard.backing {
             PoolBacking::Memory { pages, bytes: total } => {
                 if pages.contains_key(&hash) {
-                    return Ok(());
+                    return Ok(0);
                 }
                 let next_total = total.checked_add(len).ok_or(RecordError::Limit)?;
                 #[cfg(not(target_arch = "wasm32"))]
                 if self.config.is_enabled() && next_total > self.config.memory_threshold_bytes {
                     self.transition_to_disk_locked(guard, len)?;
-                    return self.insert_locked(guard, hash, bytes, None);
+                    self.insert_locked(guard, hash, bytes, None)?;
+                    let after = Self::backing_resident_bytes(&guard.backing);
+                    return Ok(Self::signed_delta(before, after));
                 }
                 let arc = match owned {
                     Some(arc) => arc,
@@ -978,12 +1081,12 @@ impl SpillPagePool {
                 };
                 pages.insert(hash, arc);
                 *total = next_total;
-                Ok(())
+                Ok(Self::signed_delta(before, next_total))
             }
             #[cfg(not(target_arch = "wasm32"))]
             PoolBacking::Spilled(state) => {
                 if state.index.contains_key(&hash) {
-                    return Ok(());
+                    return Ok(0);
                 }
                 let next_total = state.total_len.checked_add(len).ok_or_else(|| {
                     RecordError::Io(disk_limit_io(u64::MAX, self.config.max_disk_bytes))
@@ -1003,7 +1106,10 @@ impl SpillPagePool {
                     if bytes.len() >= self.chunk_bytes {
                         state.flushed_len = state.file.append_all(bytes)?;
                     } else {
-                        state.pending.try_reserve(bytes.len()).map_err(|_| RecordError::Capacity)?;
+                        state
+                            .pending
+                            .try_reserve(bytes.len())
+                            .map_err(|_| RecordError::Capacity)?;
                         state.pending.extend_from_slice(bytes);
                     }
                 } else {
@@ -1012,7 +1118,8 @@ impl SpillPagePool {
                 }
                 state.total_len = next_total;
                 state.index.insert(hash, (offset, _len32));
-                Ok(())
+                let after = Self::backing_resident_bytes(&guard.backing);
+                Ok(Self::signed_delta(before, after))
             }
         }
     }
@@ -1130,9 +1237,9 @@ impl SpillPagePool {
         let PoolBacking::Memory { pages, bytes } = &mut guard.backing else {
             return Ok(());
         };
-        let attempted = bytes.checked_add(incoming).ok_or_else(|| {
-            RecordError::Io(disk_limit_io(u64::MAX, self.config.max_disk_bytes))
-        })?;
+        let attempted = bytes
+            .checked_add(incoming)
+            .ok_or_else(|| RecordError::Io(disk_limit_io(u64::MAX, self.config.max_disk_bytes)))?;
         if attempted > self.config.max_disk_bytes {
             return Err(RecordError::Io(disk_limit_io(attempted, self.config.max_disk_bytes)));
         }
@@ -1167,14 +1274,109 @@ impl SpillPagePool {
             pending.clear();
         }
         let flushed_len = file.len();
-        guard.backing = PoolBacking::Spilled(SpilledPoolState {
-            file,
-            pending,
-            flushed_len,
-            total_len,
-            index,
-        });
+        guard.backing =
+            PoolBacking::Spilled(SpilledPoolState { file, pending, flushed_len, total_len, index });
         Ok(())
+    }
+}
+
+/// Append-only temporary spill log for fixed- or variable-size binary blocks.
+///
+/// Backed by an RAII temporary file on native targets; automatically deleted on drop.
+/// Never created when spilling is disabled or on `wasm32`.
+pub struct SpillBlockLog {
+    #[cfg(not(target_arch = "wasm32"))]
+    file: native::SpilledFile,
+    #[cfg(not(target_arch = "wasm32"))]
+    max_disk_bytes: u64,
+    #[cfg(not(target_arch = "wasm32"))]
+    len: u64,
+}
+
+impl fmt::Debug for SpillBlockLog {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SpillBlockLog").field("disk_bytes", &self.disk_bytes()).finish()
+    }
+}
+
+impl SpillBlockLog {
+    pub fn create(config: &SpillConfig) -> Result<Self> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = config;
+            Err(RecordError::Capacity)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let file = native::SpilledFile::create(config.dir.as_deref())?;
+            Ok(Self { file, max_disk_bytes: config.max_disk_bytes, len: 0 })
+        }
+    }
+
+    /// Append `bytes` to the log and return the byte offset where they start.
+    pub fn append(&mut self, bytes: &[u8]) -> Result<u64> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = bytes;
+            Err(RecordError::Capacity)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let add = bytes.len() as u64;
+            let next = self
+                .len
+                .checked_add(add)
+                .ok_or_else(|| RecordError::Io(disk_limit_io(u64::MAX, self.max_disk_bytes)))?;
+            if next > self.max_disk_bytes {
+                return Err(RecordError::Io(disk_limit_io(next, self.max_disk_bytes)));
+            }
+            let offset = self.len;
+            self.len = self.file.append_all(bytes)?;
+            Ok(offset)
+        }
+    }
+
+    /// Read exactly `buf.len()` bytes starting at `offset`.
+    pub fn read_exact(&self, offset: u64, buf: &mut [u8]) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (offset, buf);
+            Err(RecordError::Capacity)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut got = 0usize;
+            while got < buf.len() {
+                let n = self.file.read_at_bytes(offset + got as u64, &mut buf[got..])?;
+                if n == 0 {
+                    return Err(RecordError::Format("truncated spilled block read"));
+                }
+                got += n;
+            }
+            Ok(())
+        }
+    }
+
+    pub fn disk_bytes(&self) -> u64 {
+        #[cfg(target_arch = "wasm32")]
+        {
+            0
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.len
+        }
+    }
+
+    pub fn spill_path(&self) -> Option<&Path> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            None
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Some(self.file.path())
+        }
     }
 }
 
@@ -1187,10 +1389,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "laylark-spill-test-{tag}-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -1356,6 +1555,83 @@ mod tests {
         for (h, expected) in &appended {
             assert_eq!(pool.get(*h).unwrap().unwrap().as_ref(), expected.as_slice());
         }
+        drop(pool);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn for_memory_budget_scales_and_clamps_proportionally() {
+        let small = SpillConfig::for_memory_budget(4 << 20, None);
+        assert_eq!(small.memory_threshold_bytes, 4 << 20);
+        assert_eq!(small.page_cache_bytes, 4 << 20);
+        assert_eq!(small.chunk_bytes, 1 << 20);
+        assert_eq!(small.max_disk_bytes, 16 << 30);
+
+        let default_m = SpillConfig::for_memory_budget(256 << 20, None);
+        assert_eq!(default_m.memory_threshold_bytes, 64 << 20);
+        assert_eq!(default_m.page_cache_bytes, 32 << 20);
+        assert_eq!(default_m.chunk_bytes, 16 << 20);
+
+        let four_gb = SpillConfig::for_memory_budget(4 << 30, Some(PathBuf::from("/tmp/spill")));
+        assert_eq!(four_gb.memory_threshold_bytes, 1 << 30);
+        assert_eq!(four_gb.page_cache_bytes, 256 << 20);
+        assert_eq!(four_gb.chunk_bytes, 16 << 20);
+        assert_eq!(four_gb.dir, Some(PathBuf::from("/tmp/spill")));
+
+        let huge = SpillConfig::for_memory_budget(64 << 30, None);
+        assert_eq!(huge.memory_threshold_bytes, 1 << 30);
+        assert_eq!(huge.page_cache_bytes, 256 << 20);
+        assert_eq!(huge.chunk_bytes, 16 << 20);
+    }
+
+    #[test]
+    fn page_pool_insert_delta_tracks_dedup_and_spill_release() {
+        let dir = temp_dir("delta");
+        let cfg = SpillConfig {
+            memory_threshold_bytes: 2048,
+            max_disk_bytes: 256 * 1024,
+            chunk_bytes: 64 * 1024,
+            page_cache_bytes: 4096,
+            dir: Some(dir.clone()),
+        };
+        let pool = SpillPagePool::new(cfg);
+        let p0 = vec![1u8; 1024];
+        let h0 = Hash::of(&p0);
+        assert_eq!(pool.predicted_ram_charge(h0, 1024), 1024);
+        assert_eq!(pool.insert_delta(h0, &p0).unwrap(), 1024);
+        assert_eq!(pool.resident_bytes(), 1024);
+        // Duplicate insert in RAM charges 0.
+        assert_eq!(pool.predicted_ram_charge(h0, 1024), 0);
+        assert_eq!(pool.insert_delta(h0, &p0).unwrap(), 0);
+        assert_eq!(pool.resident_bytes(), 1024);
+
+        let p1 = vec![2u8; 1024];
+        let h1 = Hash::of(&p1);
+        assert_eq!(pool.insert_delta(h1, &p1).unwrap(), 1024);
+        assert_eq!(pool.resident_bytes(), 2048);
+
+        // Next unique page exceeds 2048 threshold -> transitions to disk and frees prior RAM.
+        let p2 = vec![3u8; 1024];
+        let h2 = Hash::of(&p2);
+        assert_eq!(pool.predicted_ram_charge(h2, 1024), 0);
+        let delta = pool.insert_delta(h2, &p2).unwrap();
+        assert!(pool.is_spilled());
+        // 3 index entries * 64 = 192 bytes vs 2048 bytes before -> -1856 bytes.
+        assert_eq!(delta, 3 * 64 - 2048);
+        assert_eq!(pool.resident_bytes(), 3 * 64);
+
+        // Duplicate insert after spill charges 0.
+        assert_eq!(pool.predicted_ram_charge(h2, 1024), 0);
+        assert_eq!(pool.insert_delta(h2, &p2).unwrap(), 0);
+
+        // New unique page after spill charges 64 (index entry).
+        let p3 = vec![4u8; 1024];
+        let h3 = Hash::of(&p3);
+        assert_eq!(pool.predicted_ram_charge(h3, 1024), 64);
+        assert_eq!(pool.insert_delta(h3, &p3).unwrap(), 64);
+        assert_eq!(pool.resident_bytes(), 4 * 64);
+
         drop(pool);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         fs::remove_dir_all(&dir).unwrap();

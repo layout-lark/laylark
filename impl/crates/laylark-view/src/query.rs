@@ -62,6 +62,15 @@ pub trait Store: Inventory {
         if group == 0 { Ok(true) } else { Err(Error::Unavailable("missing filter definition")) }
     }
     fn bytes(&self, hash: Hash) -> Option<InputBytes<'_>>;
+    /// Certified per-layer summary for immutable `(segment, page_hash)`, when the host has already
+    /// run `Segment::validate_page` on the bytes returned by `bytes(page_hash)` against `segment`.
+    fn verified_page_summary(
+        &self,
+        _segment: Hash,
+        _page_hash: Hash,
+    ) -> Option<&laylark_record::PageSummary> {
+        None
+    }
     fn origins(&self, _node: NodeId) -> Option<(&DefaultProvenance, Hash)> {
         None
     }

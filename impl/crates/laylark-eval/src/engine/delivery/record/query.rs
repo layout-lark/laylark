@@ -54,6 +54,11 @@ impl Query {
         self.next = self.next.checked_add(1).ok_or_else(|| limit("steps"))?;
         Ok(self.next == self.request.cold)
     }
+    pub(in crate::engine) fn mark_roots(&self, mark: &mut impl FnMut(Id)) {
+        for &(_, id) in &self.bindings {
+            mark(id);
+        }
+    }
     pub(in crate::engine) fn end_iteration(&mut self) {
         if let Some(frame) = self.loops.pop() {
             self.bindings.truncate(frame.slots.start);

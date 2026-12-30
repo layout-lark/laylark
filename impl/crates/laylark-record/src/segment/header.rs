@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::page::{PAGE_SIZE, Page};
+use crate::page::{PAGE_SIZE, Page, PageSummary, VerifiedPage};
 use crate::wire::{Reader, index, put_var, size};
 use crate::{Bounds, Hash, LayerBounds, RecordError, Result, verify_hash};
 
@@ -31,13 +31,66 @@ pub struct Segment {
 
 impl Segment {
     pub(super) fn new(
-        tables: Tables,
-        directory: Vec<PageEntry>,
+        mut tables: Tables,
+        mut directory: Vec<PageEntry>,
         element_count: u64,
     ) -> Result<Self> {
+        tables.layers.shrink_to_fit();
+        tables.names.shrink_to_fit();
+        tables.strings.shrink_to_fit();
+        for entry in &mut directory {
+            entry.layer_bounds.shrink_to_fit();
+        }
+        directory.shrink_to_fit();
         let mut segment = Self { tables, directory, element_count, hash: Hash([0; 32]) };
         segment.hash = Hash::of(&segment.encode_header()?);
         Ok(segment)
+    }
+
+    /// Assemble contiguous [`SealedSlice`]s encoded against the same [`SegmentTables`]
+    /// into a single canonical [`Segment`] header.
+    pub fn assemble_slices(tables: SegmentTables, slices: Vec<SealedSlice>) -> Result<Self> {
+        let expected_digest = tables.0.digest();
+        let total_pages: usize = slices.iter().map(|s| s.directory.len()).sum();
+        let mut directory = Vec::with_capacity(total_pages);
+        let mut elem_offset = 0u64;
+        let mut byte_offset = 0u64;
+        for slice in slices {
+            if !slice.tables_unchanged || slice.tables_digest != expected_digest {
+                return Err(RecordError::Format(
+                    "slice segment tables do not match pre-populated tables",
+                ));
+            }
+            let mut slice_elems = 0u64;
+            let mut slice_bytes = 0u64;
+            for mut entry in slice.directory {
+                if entry.first_element != slice_elems
+                    || entry.byte_offset != slice_bytes
+                    || entry.element_count == 0
+                    || !(1..=PAGE_SIZE).contains(&index(u64::from(entry.byte_length))?)
+                {
+                    return Err(RecordError::Format("nonconsecutive or invalid slice page range"));
+                }
+                entry.first_element =
+                    elem_offset.checked_add(entry.first_element).ok_or(RecordError::Limit)?;
+                entry.byte_offset =
+                    byte_offset.checked_add(entry.byte_offset).ok_or(RecordError::Limit)?;
+                slice_elems =
+                    slice_elems.checked_add(entry.element_count).ok_or(RecordError::Limit)?;
+                slice_bytes = slice_bytes
+                    .checked_add(u64::from(entry.byte_length))
+                    .ok_or(RecordError::Limit)?;
+                directory.push(entry);
+            }
+            if slice_elems != slice.element_count {
+                return Err(RecordError::Format(
+                    "slice directory element total does not match slice element count",
+                ));
+            }
+            elem_offset = elem_offset.checked_add(slice_elems).ok_or(RecordError::Limit)?;
+            byte_offset = byte_offset.checked_add(slice_bytes).ok_or(RecordError::Limit)?;
+        }
+        Self::new(tables.0, directory, elem_offset)
     }
 
     pub fn hash(&self) -> Hash {
@@ -72,6 +125,47 @@ impl Segment {
         }
         verify_hash(entry.hash, bytes)?;
         Page::open(bytes, entry.first_element, entry.element_count, &self.tables)
+    }
+
+    /// Validate a page's byte length, BLAKE3 digest, and full column/row structure in a single
+    /// zero-copy pass (no point-vector heap allocation) and return its per-layer summary.
+    pub fn validate_page(&self, page: usize, bytes: &[u8]) -> Result<PageSummary> {
+        let entry = self.directory.get(page).ok_or(RecordError::Format("unknown page index"))?;
+        if size(bytes.len())? != u64::from(entry.byte_length) {
+            return Err(RecordError::Format("wrong page length"));
+        }
+        verify_hash(entry.hash, bytes)?;
+        let verified =
+            VerifiedPage::parse(bytes, entry.first_element, entry.element_count, &self.tables)?;
+        verified.validate_and_summarize(self.hash, entry.hash)
+    }
+
+    /// Compute the per-layer [`PageSummary`] of immutable page bytes whose digest was already
+    /// verified (e.g., freshly emitted by [`SegmentBuilder`]) without re-hashing BLAKE3.
+    pub fn summarize_verified_page(&self, page: usize, bytes: &[u8]) -> Result<PageSummary> {
+        let entry = self.directory.get(page).ok_or(RecordError::Format("unknown page index"))?;
+        if size(bytes.len())? != u64::from(entry.byte_length) {
+            return Err(RecordError::Format("wrong page length"));
+        }
+        let verified =
+            VerifiedPage::parse(bytes, entry.first_element, entry.element_count, &self.tables)?;
+        verified.validate_and_summarize(self.hash, entry.hash)
+    }
+
+    /// Borrow a page without re-hashing or re-allocating its coordinate buffer.
+    ///
+    /// Callers must only supply immutable bytes that have already passed [`Segment::validate_page`]
+    /// against this segment.
+    pub fn open_page_verified<'a>(
+        &'a self,
+        page: usize,
+        bytes: &'a [u8],
+    ) -> Result<VerifiedPage<'a>> {
+        let entry = self.directory.get(page).ok_or(RecordError::Format("unknown page index"))?;
+        if size(bytes.len())? != u64::from(entry.byte_length) {
+            return Err(RecordError::Format("wrong page length"));
+        }
+        VerifiedPage::parse(bytes, entry.first_element, entry.element_count, &self.tables)
     }
 
     /// Encode the segment header followed by the ordered page hashes. The BLAKE3 hash
@@ -119,12 +213,20 @@ impl Segment {
         }
         let element_count = input.u64()?;
         let layer_count = count(&mut input, 4)?;
-        let layers = (0..layer_count).map(|_| read_layer(&mut input)).collect::<Result<_>>()?;
-        let names = read_strings(&mut input)?;
-        let strings = read_strings(&mut input)?;
+        let mut layers =
+            (0..layer_count).map(|_| read_layer(&mut input)).collect::<Result<Vec<_>>>()?;
+        let mut names = read_strings(&mut input)?;
+        let mut strings = read_strings(&mut input)?;
         let page_count = count(&mut input, MIN_DIRECTORY_ENTRY + 32)?;
-        let directory = read_directory(&mut input, page_count, element_count)?;
+        let mut directory = read_directory(&mut input, page_count, element_count)?;
         input.finish()?;
+        layers.shrink_to_fit();
+        names.shrink_to_fit();
+        strings.shrink_to_fit();
+        for entry in &mut directory {
+            entry.layer_bounds.shrink_to_fit();
+        }
+        directory.shrink_to_fit();
         Ok(Self {
             tables: Tables { layers, names, strings },
             directory,

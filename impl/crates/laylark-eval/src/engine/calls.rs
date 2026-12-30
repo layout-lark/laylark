@@ -64,47 +64,56 @@ impl<'a> Engine<'a, '_> {
         self.run.budget.reserve(128 + params.len() as u64 * 128)?;
         let mut formals = Vec::new();
         let mut defaults = Vec::new();
-        for p in params {
-            let ty = p.annotation().map(|x| self.annotation(x)).transpose()?;
-            let default = if let Some(x) = p.default {
-                self.run.job.defaults += 1;
-                let result = self.expr(x);
-                self.run.job.defaults -= 1;
-                let mut id = result?;
-                if let Some(t) = &ty {
-                    id = self.check_type(t, id, Some(x)).map_err(|e| {
-                        e.at(|| self.location(p.default_span(self.ast).unwrap_or(p.name.span)))
-                    })?;
-                }
-                defaults.push(id);
-                Some(id)
-            } else {
-                None
-            };
-            let p_name = p.name.text(self.cst);
-            let slot = self.slot_by_name(scope, p_name)?;
-            formals.push(Formal {
-                source: p.default,
-                span: p.default_span(self.ast).unwrap_or(p.name.span),
-                name: p_name.into(),
-                slot,
-                kind: p.kind,
-                default,
-                ty,
+        self.with_roots(|vm| {
+            for p in params {
+                let ty = p.annotation().map(|x| vm.annotation(x)).transpose()?;
+                let default = if let Some(x) = p.default {
+                    vm.run.job.defaults += 1;
+                    let result = vm.expr(x);
+                    vm.run.job.defaults -= 1;
+                    let mut id = result?;
+                    if let Some(t) = &ty {
+                        let param_name = p.name.text(vm.cst);
+                        id = vm.check_type(t, id, Some(x)).map_err(|e| {
+                            with_e2_2_context(e, || format!("default for parameter `{param_name}`"))
+                                .at(|| vm.location(p.default_span(vm.ast).unwrap_or(p.name.span)))
+                        })?;
+                    }
+                    vm.root_temp(id);
+                    defaults.push(id);
+                    Some(id)
+                } else {
+                    None
+                };
+                let p_name = p.name.text(vm.cst);
+                let slot = vm.slot_by_name(scope, p_name)?;
+                formals.push(Formal {
+                    source: p.default,
+                    span: p.default_span(vm.ast).unwrap_or(p.name.span),
+                    name: p_name.into(),
+                    slot,
+                    kind: p.kind,
+                    default,
+                    ty,
+                });
+            }
+            let returns = returns.map(|x| vm.annotation(x)).transpose()?;
+            let closure = Arc::new(Closure {
+                program: vm.program.clone(),
+                parent: vm.env,
+                scope,
+                tree: vm.tree,
+                role: Role::Plain,
+                body,
+                params: formals,
+                returns,
             });
-        }
-        let returns = returns.map(|x| self.annotation(x)).transpose()?;
-        let closure = Arc::new(Closure {
-            program: self.program.clone(),
-            parent: self.env,
-            scope,
-            tree: self.tree,
-            role: Role::Plain,
-            body,
-            params: formals,
-            returns,
-        });
-        self.alloc(Data::Function { name: name.into(), defaults, closure })
+            vm.alloc(Data::Function(Box::new(crate::value::FunctionData {
+                name: name.into(),
+                defaults,
+                closure,
+            })))
+        })
     }
 
     pub(super) fn call_expr_mode(
@@ -131,7 +140,7 @@ impl<'a> Engine<'a, '_> {
         }
         let outer = self.run.job.read_only_before;
         if restricted {
-            self.run.job.read_only_before = Some(self.run.objects.len());
+            self.run.job.read_only_before = Some(self.run.next_born);
         }
         // Stack fast path for simple builtin calls (no *args/**kwargs, <= 8 args):
         // avoids Vec<Actual>, Vec<Id>, Vec<(String, Id)>, and kwarg String heap allocations.
@@ -139,49 +148,55 @@ impl<'a> Engine<'a, '_> {
             && args.len() <= 8
             && args.iter().all(|a| matches!(a, Argument::Positional(_) | Argument::Named(..)))
         {
-            let eval_res = (|| -> Result<([Id; 8], usize, [Kw<'_>; 8], usize)> {
-                let mut pos = [0usize; 8];
-                let mut pos_len = 0usize;
-                let mut kw: [Kw<'_>; 8] = [const { (Cow::Borrowed(""), 0) }; 8];
-                let mut kw_len = 0usize;
-                let cst = self.cst;
-                for arg in args {
-                    let id = self.expr(arg.value())?;
-                    match arg {
-                        Argument::Positional(_) => {
-                            pos[pos_len] = id;
-                            pos_len += 1;
+            return self.with_roots(|vm| {
+                let eval_res = (|| -> Result<([Id; 8], usize, [Kw<'_>; 8], usize)> {
+                    let mut pos = [0usize; 8];
+                    let mut pos_len = 0usize;
+                    let mut kw: [Kw<'_>; 8] = [const { (Cow::Borrowed(""), 0) }; 8];
+                    let mut kw_len = 0usize;
+                    let cst = vm.cst;
+                    for arg in args {
+                        let id = vm.expr(arg.value())?;
+                        vm.root_temp(id);
+                        match arg {
+                            Argument::Positional(_) => {
+                                pos[pos_len] = id;
+                                pos_len += 1;
+                            }
+                            Argument::Named(n, _) => {
+                                kw[kw_len] = (Cow::Borrowed(n.text(cst)), id);
+                                kw_len += 1;
+                            }
+                            Argument::Star(_) | Argument::DoubleStar(_) => unreachable!(),
                         }
-                        Argument::Named(n, _) => {
-                            kw[kw_len] = (Cow::Borrowed(n.text(cst)), id);
-                            kw_len += 1;
+                    }
+                    Ok((pos, pos_len, kw, kw_len))
+                })();
+                vm.run.job.read_only_before = outer;
+                let (pos, pos_len, kw, kw_len) = eval_res?;
+                vm.run.budget.step()?;
+                for i in 1..kw_len {
+                    for j in 0..i {
+                        if kw[j].0 == kw[i].0 {
+                            return Err(signature());
                         }
-                        Argument::Star(_) | Argument::DoubleStar(_) => unreachable!(),
                     }
                 }
-                Ok((pos, pos_len, kw, kw_len))
-            })();
-            self.run.job.read_only_before = outer;
-            let (pos, pos_len, kw, kw_len) = eval_res?;
-            self.run.budget.step()?;
-            for i in 1..kw_len {
-                for j in 0..i {
-                    if kw[j].0 == kw[i].0 {
-                        return Err(signature());
-                    }
-                }
-            }
-            return self.builtin_mode(&name, &pos[..pos_len], &kw[..kw_len], span, discard);
+                vm.builtin_mode(&name, &pos[..pos_len], &kw[..kw_len], span, discard)
+            });
         }
-        let args = self.actuals(args);
-        self.run.job.read_only_before = outer;
-        self.invoke_mode(callee, args?, span, discard)
+        self.with_roots(|vm| {
+            let args = vm.actuals(args);
+            vm.run.job.read_only_before = outer;
+            vm.invoke_mode(callee, args?, span, discard)
+        })
     }
     fn actuals(&mut self, args: &'a [Argument]) -> Result<Arguments<'a>> {
         let mut actual = Arguments::default();
         let cst = self.cst;
         for arg in args {
             let id = self.expr(arg.value())?;
+            self.root_temp(id);
             let value = Actual { id, source: Some(arg.value()) };
             match arg {
                 Argument::Positional(_) => actual.positional.push(value),
@@ -189,17 +204,31 @@ impl<'a> Engine<'a, '_> {
                 Argument::Star(_) => {
                     let items = self.items(id)?;
                     self.run.budget.reserve(items.len() as u64 * 24)?;
+                    for &item in &items {
+                        self.root_temp(item);
+                    }
                     actual.positional.extend(items.into_iter().map(Actual::plain));
                 }
                 Argument::DoubleStar(_) => {
-                    let Data::Dict(entries) = self.data(id) else { return Err(invalid()) };
+                    let Data::Dict(entries) = self.data(id) else {
+                        return Err(invalid_msg(format!(
+                            "**kwargs mapping must be dict, got {}",
+                            type_name(self.data(id).kind())
+                        )));
+                    };
                     let count = entries.len();
                     self.run.budget.reserve(count as u64 * 64)?;
                     for i in 0..count {
                         let Data::Dict(entries) = self.data(id) else { return Err(invalid()) };
                         let (key, v) = entries[i];
                         self.resolve_entry(v)?;
-                        let Data::Str(s) = self.data(key) else { return Err(invalid()) };
+                        self.root_temp(v);
+                        let Data::Str(s) = self.data(key) else {
+                            return Err(invalid_msg(format!(
+                                "**kwargs keys must be str, got {}",
+                                type_name(self.data(key).kind())
+                            )));
+                        };
                         let len = s.len();
                         self.run.budget.reserve(len as u64)?;
                         actual
@@ -282,12 +311,12 @@ impl<'a> Engine<'a, '_> {
             } else {
                 callee
             };
-        if let Data::Function { name, closure, .. } = self.data(callee) {
+        if let Data::Function(f) = self.data(callee) {
             if let Some(gates) = self.run.job.gates.get(&original) {
-                check_gate(gates, closure, &args)?
+                check_gate(gates, &f.closure, &args)?
             }
-            let name = name.clone();
-            let closure = closure.clone();
+            let name = f.name.clone();
+            let closure = f.closure.clone();
             let site = self.location(span);
             let trace = self.run.job.grid.is_some() && matches!(closure.role, Role::Plain);
             if trace {
@@ -316,13 +345,13 @@ impl<'a> Engine<'a, '_> {
                 self.builtin_mode(&name, &positional, &named, span, discard)
             }
             Data::Method(receiver, name) => {
-                self.method(*receiver, &name.clone(), &positional, &named, span)
+                self.method(*receiver, &Arc::clone(name), &positional, &named, span)
             }
             Data::Constructor(t) => {
                 if !named.is_empty() || positional.len() > 1 {
                     return Err(signature());
                 }
-                self.construct(&t.clone(), positional.first().copied())
+                self.construct(&(**t).clone(), positional.first().copied())
             }
             _ => Err(error(codes::E2_2, "value is not callable")),
         }
@@ -382,7 +411,9 @@ impl<'a> Engine<'a, '_> {
             return Err(error(codes::E5_5, "entry returned a value").at(|| child.location(at)));
         }
         if let Some(t) = &f.returns {
-            child.check_type(t, value, None).map_err(|e| e.at(|| child.location(at)))
+            child.check_type(t, value, None).map_err(|e| {
+                with_e2_2_context(e, || "return value".into()).at(|| child.location(at))
+            })
         } else {
             Ok(value)
         }
@@ -394,8 +425,19 @@ impl<'a> Engine<'a, '_> {
         f: &Closure,
         args: Arguments<'_>,
     ) -> Result<Vec<(usize, Id, Option<Ty>)>> {
+        let transient = 96 * f.params.len() as u64;
+        self.run.budget.reserve(transient)?;
+        let res = self.bind_slots_inner(f, args);
+        self.run.budget.release(transient);
+        res
+    }
+
+    fn bind_slots_inner(
+        &mut self,
+        f: &Closure,
+        args: Arguments<'_>,
+    ) -> Result<Vec<(usize, Id, Option<Ty>)>> {
         let params = &f.params;
-        self.run.budget.reserve(96 * params.len() as u64)?;
         let mut slots = vec![None; params.len()];
         let mut positional = args.positional.into_iter();
         let mut rest = None;
@@ -437,7 +479,9 @@ impl<'a> Engine<'a, '_> {
         for (p, slot) in params.iter().zip(slots) {
             let mut ty = p.ty.clone();
             let checked = |vm: &mut Self, a: Actual| match &p.ty {
-                Some(t) => vm.check_type(t, a.id, a.source),
+                Some(t) => vm
+                    .check_type(t, a.id, a.source)
+                    .map_err(|e| with_e2_2_context(e, || format!("parameter `{}`", p.name))),
                 None => Ok(a.id),
             };
             let value = match p.kind {
@@ -447,7 +491,7 @@ impl<'a> Engine<'a, '_> {
                         .map(|a| checked(self, a))
                         .collect::<Result<Vec<_>>>()?;
                     ty = ty.map(Ty::variadic);
-                    self.alloc(Data::Tuple(items))?
+                    self.alloc(Data::tuple_from_vec(items))?
                 }
                 Kind::VarKeywords => {
                     let dict = self.alloc(Data::Dict(Vec::new()))?;
@@ -457,7 +501,7 @@ impl<'a> Engine<'a, '_> {
                         self.insert(dict, key, value, false)?;
                     }
                     ty = ty.map(Ty::keywords);
-                    self.run.objects[dict].tag = ty.clone();
+                    self.run.objects[dict].tag = ty.clone().map(Arc::new);
                     dict
                 }
                 _ => checked(self, slot.ok_or_else(signature)?)?,

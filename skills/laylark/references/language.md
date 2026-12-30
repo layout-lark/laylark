@@ -17,8 +17,11 @@ network access or implicit process library.
   local containers for each call. Do not rebind a module name.
 - A module exports the public names it defines or assigns directly. Imported
   bindings stay local. To re-export one, load to a private alias and assign a
-  public name. Leading underscores hide symbols even within a root. Private
-  path components are accessible within their root only.
+  public name. Names starting with a leading underscore (`_helper`, `_CONST`)
+  are module-private: they are never exported and cannot be imported via
+  cross-file `load()` even within the same root (`E4-2`); any helper or
+  constant intended to be shared across files must omit the leading `_`.
+  Private path components are accessible within their root only.
 - Load time can define constants, classes, functions and layers. Call cells
   and `gds_file` during generation. Never rebind `DBU`, `GRID` or `ABSTRACT`.
   Read `DBU` and `GRID` only during entry or cell evaluation.

@@ -11,6 +11,7 @@ mod grid;
 mod instance;
 mod layer;
 mod output;
+mod pending;
 mod pin;
 mod read;
 mod store;
@@ -20,11 +21,13 @@ mod wire;
 pub use assembly::{Assembly, Root};
 pub use budget::Charge;
 use budget::{Budget, reserve};
-pub use instance::{Anchor, Array, Instance, PlacementId, Pose, Reference};
+pub use instance::{Anchor, Array, Instance, InstanceRef, PlacementId, Pose, Reference};
 pub use read::{Label, Readback, Window};
 pub use store::ReadContext;
 
-pub use cell::external::{ExternalIdentity, ExternalSource, MountOptions, Mounted};
+pub use cell::external::{
+    ExternalIdentity, ExternalSnapshot, ExternalSource, MountOptions, Mounted,
+};
 pub use cell::{
     CellBuilder, CellInfo, CellSource, ContentEnvelope, CopyOrigin, Coverage, Cut, CutDetail,
     DefinitionRoot, Event, EventKind, EventRun, FrozenCell, Limits, Usage,

@@ -30,20 +30,18 @@ pub(super) enum InstanceSlot {
     Virtual(usize, usize),
 }
 impl InstanceSlot {
-    pub(super) fn get(self, cell: &l::FrozenCell) -> &l::Instance {
+    pub(super) fn get(self, cell: &l::FrozenCell) -> l::InstanceRef<'_> {
         match self {
-            Self::Direct(ri) => cell.event_runs()[ri]
-                .as_full()
-                .and_then(|e| e.instance.as_deref())
-                .expect("direct instance"),
-            Self::Copy(ri, ci) => cell.event_runs()[ri]
-                .as_full()
-                .expect("flatten event")
-                .copies[ci]
-                .instance
-                .as_deref()
-                .expect("copy instance"),
-            Self::Virtual(vi, ii) => &cell.virtual_flattens()[vi].instances[ii].instance,
+            Self::Direct(ri) => cell.instance_ref_at_run(ri).expect("direct instance"),
+            Self::Copy(ri, ci) => l::InstanceRef::Borrowed(
+                cell.event_runs()[ri].as_full().expect("flatten event").copies[ci]
+                    .instance
+                    .as_deref()
+                    .expect("copy instance"),
+            ),
+            Self::Virtual(vi, ii) => {
+                l::InstanceRef::Borrowed(&cell.virtual_flattens()[vi].instances[ii].instance)
+            }
         }
     }
 }
@@ -142,19 +140,37 @@ fn shape(
 }
 fn pins(ctx: &mut g::GeomContext, cell: &l::FrozenCell, m: &Marks) -> Result<V> {
     let mut rendered = BTreeMap::<u64, BTreeSet<l::Layer>>::new();
-    for item in cell.full_items() {
-        if let (Some(seq), Some(l)) = (item.pin_seq, &item.layer)
-            && l.datatype() >= 0
-        {
-            rendered.entry(seq).or_default().insert(l.clone());
+    for run in cell.event_runs() {
+        match run {
+            l::EventRun::PinRender { place_seq, pin_delta, layer_idx, .. } => {
+                let seq = *place_seq - u64::from(*pin_delta);
+                let l = cell.plain_layer(*layer_idx);
+                if l.datatype() >= 0 {
+                    rendered.entry(seq).or_default().insert(l.clone());
+                }
+            }
+            l::EventRun::Full(evt) => {
+                let items = if evt.kind == l::EventKind::Flatten {
+                    evt.copies.as_slice()
+                } else {
+                    std::slice::from_ref(evt.as_ref())
+                };
+                for item in items {
+                    if let (Some(seq), Some(l)) = (item.pin_seq, &item.layer)
+                        && l.datatype() >= 0
+                    {
+                        rendered.entry(seq).or_default().insert(l.clone());
+                    }
+                }
+            }
+            _ => {}
         }
     }
     let mut pins = Vec::new();
-    for e in cell.full_items() {
-        let Some((name, index)) = &e.access else { continue };
+    let mut push_pin = |name: &str, index: u64, place_seq: u64| -> Result<()> {
         let p = cell
             .pins(name)
-            .and_then(|pins| pins.get(usize::try_from(*index).ok()?))
+            .and_then(|pins| pins.get(usize::try_from(index).ok()?))
             .ok_or_else(invalid)?;
         let shape = if let Some(s) = p.shape() {
             let r = geometry::region(ctx, s)?;
@@ -170,14 +186,36 @@ fn pins(ctx: &mut g::GeomContext, cell: &l::FrozenCell, m: &Marks) -> Result<V> 
             ("label_pos", p.label_pos().map_or(V::Null, point)),
             ("direction", p.direction().map_or(V::Null, |d| text(format!("{d:?}").to_lowercase()))),
             ("use", p.pin_use().map_or(V::Null, |u| text(format!("{u:?}").to_lowercase()))),
-            ("rendered_layers", arr(rendered.get(&e.place_seq).into_iter().flatten().map(layer))),
-            ("loc", site(m, e.place_seq)),
-            ("exec_seq", int(e.place_seq)),
+            ("rendered_layers", arr(rendered.get(&place_seq).into_iter().flatten().map(layer))),
+            ("loc", site(m, place_seq)),
+            ("exec_seq", int(place_seq)),
         ]);
-        if m.unrendered_pins.contains(&e.place_seq) {
+        if m.unrendered_pins.contains(&place_seq) {
             row.insert("rendered".into(), V::Bool(false));
         }
         pins.push(V::Object(row));
+        Ok(())
+    };
+    for run in cell.event_runs() {
+        match run {
+            l::EventRun::PinReg { place_seq, group_idx, pin_idx, .. } => {
+                let name = cell.pin_group_name(*group_idx).ok_or_else(invalid)?;
+                push_pin(name, u64::from(*pin_idx), *place_seq)?;
+            }
+            l::EventRun::Full(evt) => {
+                let items = if evt.kind == l::EventKind::Flatten {
+                    evt.copies.as_slice()
+                } else {
+                    std::slice::from_ref(evt.as_ref())
+                };
+                for e in items {
+                    if let Some((name, index)) = &e.access {
+                        push_pin(name, *index, e.place_seq)?;
+                    }
+                }
+            }
+            _ => {}
+        }
     }
     Ok(arr(pins))
 }
@@ -206,6 +244,14 @@ pub(super) fn geometry_rows(
         if let Some((_, _, n)) = run.plain_span() {
             count = count.saturating_add(n);
             continue;
+        }
+        match run {
+            l::EventRun::PinRender { .. } => {
+                count = count.saturating_add(1);
+                continue;
+            }
+            l::EventRun::PinReg { .. } | l::EventRun::PlainRef { .. } => continue,
+            _ => {}
         }
         let evt = run.as_full().expect("full event");
         if let Some(span_idx) = evt.virtual_span {
@@ -409,19 +455,18 @@ impl Rows {
             let name = c.name_bytes();
             distinct_names.insert(name.to_vec());
             let label = &labels[gen_idx];
-            let location = if need_any_doc {
-                call.map_or(V::Null, |g| loc(&g.site))
-            } else {
-                V::Null
-            };
-            let src = source(c.info().cell_source.as_ref());
+            let location =
+                if need_any_doc { call.map_or(V::Null, |g| loc(&g.site)) } else { V::Null };
+            let src = source(c.info().cell_source.as_deref());
             let ext = if need_any_doc { external(trace, id, c)? } else { V::Null };
             if need_evidence && ext != V::Null {
                 rows.provenance.push(with(&ext, "gen_id", text(label)))
             }
             let placement_start = rows.placements.len();
             if need_placements {
-                let mut record_instance = |slot: InstanceSlot, p: &l::Instance| -> Result<()> {
+                let mut record_instance = |slot: InstanceSlot,
+                                           p: l::InstanceRef<'_>|
+                 -> Result<()> {
                     let target_id = trace.target(id, p);
                     let child_name = p.target().name_bytes();
                     let target_gen = ids[&(target_id, child_name.to_vec())];
@@ -435,11 +480,7 @@ impl Rows {
                     }
                     rows.placements.try_reserve(1).map_err(|_| limit("memory"))?;
                     let placement_idx = rows.placements.len();
-                    rows.placements.push(PlacementRef {
-                        parent_gen: gen_idx,
-                        target_gen,
-                        slot,
-                    });
+                    rows.placements.push(PlacementRef { parent_gen: gen_idx, target_gen, slot });
                     if need_manifest {
                         let list = refs.entry(child_name.to_vec()).or_default();
                         list.try_reserve(1).map_err(|_| limit("memory"))?;
@@ -448,19 +489,38 @@ impl Rows {
                     Ok(())
                 };
                 for (ri, run) in c.event_runs().iter().enumerate() {
-                    let Some(evt) = run.as_full() else { continue };
-                    if let Some(vi) = evt.virtual_span {
-                        for (ii, vinst) in c.virtual_flattens()[vi].instances.iter().enumerate() {
-                            record_instance(InstanceSlot::Virtual(vi, ii), &vinst.instance)?;
+                    match run {
+                        l::EventRun::PlainRef { .. } => {
+                            let p = c.instance_ref_at_run(ri).expect("plain ref");
+                            record_instance(InstanceSlot::Direct(ri), p)?;
                         }
-                    } else if evt.kind == l::EventKind::Flatten {
-                        for (ci, copy) in evt.copies.iter().enumerate() {
-                            if let Some(p) = copy.instance.as_deref() {
-                                record_instance(InstanceSlot::Copy(ri, ci), p)?;
+                        l::EventRun::Full(evt) => {
+                            if let Some(vi) = evt.virtual_span {
+                                for (ii, vinst) in
+                                    c.virtual_flattens()[vi].instances.iter().enumerate()
+                                {
+                                    record_instance(
+                                        InstanceSlot::Virtual(vi, ii),
+                                        l::InstanceRef::Borrowed(&vinst.instance),
+                                    )?;
+                                }
+                            } else if evt.kind == l::EventKind::Flatten {
+                                for (ci, copy) in evt.copies.iter().enumerate() {
+                                    if let Some(p) = copy.instance.as_deref() {
+                                        record_instance(
+                                            InstanceSlot::Copy(ri, ci),
+                                            l::InstanceRef::Borrowed(p),
+                                        )?;
+                                    }
+                                }
+                            } else if let Some(p) = evt.instance.as_deref() {
+                                record_instance(
+                                    InstanceSlot::Direct(ri),
+                                    l::InstanceRef::Borrowed(p),
+                                )?;
                             }
                         }
-                    } else if let Some(p) = evt.instance.as_deref() {
-                        record_instance(InstanceSlot::Direct(ri), p)?;
+                        _ => {}
                     }
                 }
             }
@@ -469,7 +529,7 @@ impl Rows {
                 let rename = c
                     .info()
                     .cell_source
-                    .as_ref()
+                    .as_deref()
                     .filter(|s| !s.definition.contains('.'))
                     .map_or_else(|| arr([]), |s| gds_names(&run.config.roots[&s.root.0]));
                 if let Some(value) = args.get(&id) {
@@ -563,14 +623,14 @@ impl Rows {
             let label = format!("trial:{}", ordinal as u64 + 1);
             rows.ids.insert(id, label.clone());
             let counts = obj([
-                ("pins", int(c.full_items().filter(|e| e.access.is_some()).count())),
+                ("pins", int(c.pin_count())),
                 ("anchors", int(c.anchors().len())),
                 ("obstructions", int(c.obstructions().len())),
                 ("nets", int(c.full_items().filter(|e| e.net.is_some()).count())),
                 ("devices", int(m.devices.len())),
                 (
                     "correspondences",
-                    int(c.instances().filter(|p| p.reference().correspondence.is_some()).count()),
+                    int(c.instances().filter(|p| p.correspondence().is_some()).count()),
                 ),
                 ("assertions", int(m.assertions.len())),
                 ("waivers", int(m.waivers.len())),
@@ -579,7 +639,7 @@ impl Rows {
                 ("gen_id", text(label)),
                 ("loc", loc(&call.site)),
                 ("candidate_strname", text(display_name(&c.info().name))),
-                ("cell_source", source(c.info().cell_source.as_ref())),
+                ("cell_source", source(c.info().cell_source.as_deref())),
                 ("skipped_decl_counts", counts),
             ]));
         }

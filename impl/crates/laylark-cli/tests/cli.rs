@@ -397,6 +397,424 @@ def main():
     assert!(err2.contains("--no-cache conflicts with --verify-cache"), "{err2}");
 }
 
+fn large_external_macro(
+    strname: &[u8],
+    rect_count: i32,
+    include_drop_and_special: bool,
+) -> Vec<u8> {
+    let mut data = Vec::with_capacity((rect_count as usize) * 64 + 256);
+    record(&mut data, 0x0002, &600u16.to_be_bytes());
+    record(&mut data, 0x0102, &[0; 24]);
+    record(&mut data, 0x0206, b"MACLIB");
+    // 1 nm DBU, 1 um user unit (same as library() above).
+    record(
+        &mut data,
+        0x0305,
+        &[
+            0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b,
+            0x5a, 0x53,
+        ],
+    );
+    record(&mut data, 0x0502, &[0; 24]);
+    let mut padded = strname.to_vec();
+    if padded.len() % 2 != 0 {
+        padded.push(0);
+    }
+    record(&mut data, 0x0606, &padded);
+    for i in 0..rect_count {
+        let x0 = i * 20;
+        let pts = [x0, 0, x0 + 10, 0, x0 + 10, 10, x0, 10, x0, 0];
+        let mut xy = [0u8; 40];
+        for (slot, val) in xy.chunks_exact_mut(4).zip(pts) {
+            slot.copy_from_slice(&val.to_be_bytes());
+        }
+        record(&mut data, 0x0800, &[]);
+        record(&mut data, 0x0d02, &1u16.to_be_bytes());
+        record(&mut data, 0x0e02, &0u16.to_be_bytes());
+        record(&mut data, 0x1003, &xy);
+        record(&mut data, 0x1100, &[]);
+    }
+    if include_drop_and_special {
+        let pts = [0i32, 20, 10, 20, 10, 30, 0, 30, 0, 20];
+        let mut xy = [0u8; 40];
+        for (slot, val) in xy.chunks_exact_mut(4).zip(pts) {
+            slot.copy_from_slice(&val.to_be_bytes());
+        }
+        // Dropped layer (9, 0) with trailing PROPATTR/PROPVALUE.
+        record(&mut data, 0x0800, &[]);
+        record(&mut data, 0x0d02, &9u16.to_be_bytes());
+        record(&mut data, 0x0e02, &0u16.to_be_bytes());
+        record(&mut data, 0x1003, &xy);
+        record(&mut data, 0x2b02, &1u16.to_be_bytes());
+        record(&mut data, 0x2c06, b"drop_val");
+        record(&mut data, 0x1100, &[]);
+        // Special layer source (2, 0).
+        record(&mut data, 0x0800, &[]);
+        record(&mut data, 0x0d02, &2u16.to_be_bytes());
+        record(&mut data, 0x0e02, &0u16.to_be_bytes());
+        record(&mut data, 0x1003, &xy);
+        record(&mut data, 0x1100, &[]);
+    }
+    record(&mut data, 0x0700, &[]);
+    record(&mut data, 0x0400, &[]);
+    data
+}
+
+#[test]
+fn external_gds_spilled_passthrough_reencode_record_verify_and_deliver() {
+    let c = Case::new();
+    let ws = c.0.join("ws");
+    let macros = c.0.join("macros");
+    fs::create_dir_all(&ws).unwrap();
+    fs::create_dir_all(&macros).unwrap();
+
+    // Each macro is ~1.6 MiB (> 1 MiB inline_cap at 64 MiB memory_bytes), forcing
+    // real spilled input snapshots and exercising verbatim passthrough + streaming re-encode.
+    let macro_a = large_external_macro(b"MACRO_A", 25_000, false);
+    let macro_b = large_external_macro(b"MACRO_B", 25_000, true);
+    assert!(macro_a.len() > (1 << 20));
+    assert!(macro_b.len() > (1 << 20));
+    fs::write(macros.join("a.gds"), &macro_a).unwrap();
+    fs::write(macros.join("b.gds"), &macro_b).unwrap();
+
+    let src = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+    M2 = layer(12, 3)
+    SP = layer(-4, 0)
+    def render_pin(self, p): pass
+
+@cell(name="TOP", tech=T)
+def Top():
+    a1 = gds_file("a.gds", layers={(1, 0): T.M1})
+    a2 = gds_file("a.gds", layers={(1, 0): T.M1})
+    b = gds_file("b.gds", prefix="P_", layers={(1, 0): T.M2, (2, 0): T.SP, (9, 0): None})
+    place(a1, x=0, y=0)
+    place(a2, x=1000, y=0)
+    place(b, x=0, y=100)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(Top())
+"#;
+    fs::write(ws.join("top.lyk"), src).unwrap();
+
+    let cfg = r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "workspace": { "path": "ws" } },
+  "gds_search_paths": ["macros"],
+  "entry_root": "workspace",
+  "entry_file": "top.lyk",
+  "resource_limits": { "memory_bytes": 67108864 }
+}"#;
+    fs::write(c.0.join("eval-config.json"), cfg).unwrap();
+
+    // 1. Spilled build with --verify-cache and --record (checks passthrough/re-encode ==
+    //    cached == materialized sidecar segment byte-for-byte!).
+    let spill1 = c.0.join("spill1");
+    c.run(
+        &[
+            "build",
+            "--config",
+            "eval-config.json",
+            "--spill-dir",
+            "spill1",
+            "--verify-cache",
+            "--record",
+            "out.llrc",
+            "--out-dir",
+            "out_build",
+        ],
+        0,
+    );
+    assert_eq!(fs::read_dir(&spill1).unwrap().count(), 0, "spill1 must have zero leftover files");
+
+    // 2. --no-spill build must produce byte-for-byte identical GDS.
+    c.run(&["build", "--config", "eval-config.json", "--no-spill", "-o", "nospill.gds"], 0);
+    let gds_spilled = fs::read(c.0.join("out_build/layout.gds")).unwrap();
+    let gds_nospill = fs::read(c.0.join("nospill.gds")).unwrap();
+    assert_eq!(gds_spilled, gds_nospill);
+
+    // 3. Deliver with spilled macros: manifests must record exact precomputed SHA-256 & sizes
+    //    and report must include layer_details + skipped special layer.
+    let spill2 = c.0.join("spill2");
+    c.run(
+        &[
+            "deliver",
+            "--config",
+            "eval-config.json",
+            "--spill-dir",
+            "spill2",
+            "--out-dir",
+            "out_deliver",
+        ],
+        0,
+    );
+    assert_eq!(fs::read_dir(&spill2).unwrap().count(), 0, "spill2 must have zero leftover files");
+    assert_eq!(fs::read(c.0.join("out_deliver/layout.gds")).unwrap(), gds_spilled);
+    let priv_manifest =
+        fs::read_to_string(c.0.join("out_deliver/delivery-manifest.private.json")).unwrap();
+    assert!(priv_manifest.contains("a.gds") && priv_manifest.contains("b.gds"));
+    assert!(priv_manifest.contains(&macro_a.len().to_string()));
+    assert!(priv_manifest.contains(&macro_b.len().to_string()));
+    let eval_report = fs::read_to_string(c.0.join("out_deliver/eval-report.json")).unwrap();
+    assert!(eval_report.contains("explicit_none"));
+    assert!(eval_report.contains("MACRO_A") && eval_report.contains("MACRO_B"));
+    let check_ev = fs::read_to_string(c.0.join("out_deliver/check-evidence.json")).unwrap();
+    assert!(check_ev.contains("special_layer_shapes"));
+}
+
+fn sref_bomb_macro(sref_count: i32) -> Vec<u8> {
+    let mut data = Vec::with_capacity((sref_count as usize) * 32 + 256);
+    record(&mut data, 0x0002, &600u16.to_be_bytes());
+    record(&mut data, 0x0102, &[0; 24]);
+    record(&mut data, 0x0206, b"BOMBLB");
+    record(
+        &mut data,
+        0x0305,
+        &[
+            0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b,
+            0x5a, 0x53,
+        ],
+    );
+    record(&mut data, 0x0502, &[0; 24]);
+    record(&mut data, 0x0606, b"LEAF");
+    let pts = [0i32, 0, 10, 0, 10, 10, 0, 10, 0, 0];
+    let mut xy = [0u8; 40];
+    for (slot, val) in xy.chunks_exact_mut(4).zip(pts) {
+        slot.copy_from_slice(&val.to_be_bytes());
+    }
+    record(&mut data, 0x0800, &[]);
+    record(&mut data, 0x0d02, &1u16.to_be_bytes());
+    record(&mut data, 0x0e02, &0u16.to_be_bytes());
+    record(&mut data, 0x1003, &xy);
+    record(&mut data, 0x1100, &[]);
+    record(&mut data, 0x0700, &[]);
+
+    record(&mut data, 0x0502, &[0; 24]);
+    record(&mut data, 0x0606, b"TOP\0");
+    for i in 0..sref_count {
+        record(&mut data, 0x0a00, &[]);
+        record(&mut data, 0x1206, b"LEAF");
+        let mut pt = [0u8; 8];
+        pt[0..4].copy_from_slice(&(i * 20).to_be_bytes());
+        record(&mut data, 0x1003, &pt);
+        record(&mut data, 0x1100, &[]);
+    }
+    record(&mut data, 0x0700, &[]);
+    record(&mut data, 0x0400, &[]);
+    data
+}
+
+#[test]
+fn external_gds_no_spill_preread_limit_sref_bomb_and_root_cache_key() {
+    let c = Case::new();
+    let ws = c.0.join("ws");
+    let macros = c.0.join("macros");
+    fs::create_dir_all(&ws).unwrap();
+    fs::create_dir_all(&macros).unwrap();
+
+    // 1. --no-spill with small memory_bytes must fail pre-read with limit:memory (exit 2).
+    let big = large_external_macro(b"BIGMAC", 36_000, false);
+    assert!(big.len() > (2 << 20));
+    fs::write(macros.join("big.gds"), &big).unwrap();
+    let src_big = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+    def render_pin(self, p): pass
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(gds_file("big.gds", layers={(1, 0): T.M1}))
+"#;
+    fs::write(ws.join("big.lyk"), src_big).unwrap();
+    let cfg_nospill = r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "workspace": { "path": "ws" } },
+  "gds_search_paths": ["macros"],
+  "entry_root": "workspace",
+  "entry_file": "big.lyk",
+  "resource_limits": { "memory_bytes": 1048576 }
+}"#;
+    fs::write(c.0.join("cfg_nospill.json"), cfg_nospill).unwrap();
+    let (out, err) = c.run(&["build", "--config", "cfg_nospill.json", "--no-spill", "--json"], 2);
+    assert!(
+        out.contains("limit:memory") || err.contains("limit:memory"),
+        "expected limit:memory, stdout={out}, stderr={err}"
+    );
+
+    // 2. Spilled SREF bomb (>1 MiB, 45_000 SREFs -> ~5.5 MiB index > 2 MiB budget) must
+    //    abort incrementally during indexing with limit:memory and leave 0 spill files.
+    let bomb = sref_bomb_macro(45_000);
+    assert!(bomb.len() > (1 << 20));
+    fs::write(macros.join("bomb.gds"), &bomb).unwrap();
+    let src_bomb = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+    def render_pin(self, p): pass
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(gds_file("bomb.gds", layers={(1, 0): T.M1}))
+"#;
+    fs::write(ws.join("bomb.lyk"), src_bomb).unwrap();
+    let cfg_bomb = r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "workspace": { "path": "ws" } },
+  "gds_search_paths": ["macros"],
+  "entry_root": "workspace",
+  "entry_file": "bomb.lyk",
+  "resource_limits": { "memory_bytes": 2097152 }
+}"#;
+    fs::write(c.0.join("cfg_bomb.json"), cfg_bomb).unwrap();
+    let spill_bomb = c.0.join("spill_bomb");
+    let (out, err) =
+        c.run(&["build", "--config", "cfg_bomb.json", "--spill-dir", "spill_bomb", "--json"], 2);
+    assert!(
+        out.contains("limit:memory") || err.contains("limit:memory"),
+        "expected limit:memory on SREF bomb, stdout={out}, stderr={err}"
+    );
+    assert_eq!(
+        fs::read_dir(&spill_bomb).unwrap().count(),
+        0,
+        "spill_bomb must have zero leftover files after resource abort"
+    );
+
+    // 3. root=None followed by root="" under default --cache must NOT falsely cache-hit;
+    //    the second mount must diagnose E12-3 (absent root structure "").
+    let tiny = large_external_macro(b"TINY", 1, false);
+    fs::write(macros.join("tiny.gds"), &tiny).unwrap();
+    let src_root = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+    def render_pin(self, p): pass
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    a = gds_file("tiny.gds", layers={(1, 0): T.M1})
+    b = gds_file("tiny.gds", root="", layers={(1, 0): T.M1})
+    place(a)
+    place(b)
+"#;
+    fs::write(ws.join("root_key.lyk"), src_root).unwrap();
+    let cfg_root = r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "workspace": { "path": "ws" } },
+  "gds_search_paths": ["macros"],
+  "entry_root": "workspace",
+  "entry_file": "root_key.lyk"
+}"#;
+    fs::write(c.0.join("cfg_root.json"), cfg_root).unwrap();
+    let (out, err) = c.run(&["build", "--config", "cfg_root.json", "--json"], 1);
+    assert!(
+        out.contains("E12-3") || err.contains("E12-3"),
+        "expected E12-3 for root=\"\", stdout={out}, stderr={err}"
+    );
+}
+
+#[test]
+fn wave_c_record_and_verify_cache_with_spill_dir_clean() {
+    let c = Case::new();
+    let ws = c.0.join("ws");
+    fs::create_dir_all(&ws).unwrap();
+    let src = r#"from __future__ import laylark_0_2
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    M1 = layer(1, 0)
+
+@cell(name="Leaf_{k}", tech=T)
+def Leaf(k):
+    for j in range(16):
+        place(box((j * 2, 0), (j * 2 + 1, 2)), layer=T.M1)
+    place(pin("A", layer=T.M1, shape=box((0, 0), (1, 1)), label_pos=(0, 0)))
+
+@cell(name="Top", tech=T)
+def Top():
+    for i in range(60):
+        place(Leaf(i), x=i * 40, y=0)
+
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(Top())
+"#;
+    fs::write(ws.join("top.lyk"), src).unwrap();
+    let cfg = r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "roots": { "workspace": { "path": "ws" } },
+  "entry_root": "workspace",
+  "entry_file": "top.lyk",
+  "resource_limits": { "memory_bytes": 4194304 }
+}"#;
+    fs::write(c.0.join("eval-config.json"), cfg).unwrap();
+
+    // 1. Bare --record with --spill-dir (no --out-dir, skips unused E.2/E.3/E.4 JSON).
+    let spill_rec = c.0.join("spill_rec");
+    fs::create_dir_all(&spill_rec).unwrap();
+    let rec_path = c.0.join("design.llrc");
+    let gds_path = c.0.join("design.gds");
+    c.run(
+        &[
+            "build",
+            "--config",
+            "eval-config.json",
+            "-o",
+            gds_path.to_str().unwrap(),
+            "--record",
+            rec_path.to_str().unwrap(),
+            "--spill-dir",
+            spill_rec.to_str().unwrap(),
+        ],
+        0,
+    );
+    let rec_bytes = fs::read(&rec_path).unwrap();
+    assert!(rec_bytes.starts_with(b"LLRC"), "expected LLRC sidecar magic");
+    let gds_bytes = fs::read(&gds_path).unwrap();
+    assert!(gds_bytes.ends_with(&[0x00, 0x04, 0x04, 0x00]), "expected GDS ENDLIB");
+    assert_eq!(
+        fs::read_dir(&spill_rec).unwrap().count(),
+        0,
+        "spill_rec must have zero leftover files after --record"
+    );
+
+    // 2. --verify-cache with --out-dir and --spill-dir.
+    let spill_vc = c.0.join("spill_vc");
+    fs::create_dir_all(&spill_vc).unwrap();
+    let out_vc = c.0.join("out_vc");
+    c.run(
+        &[
+            "build",
+            "--config",
+            "eval-config.json",
+            "--verify-cache",
+            "--out-dir",
+            out_vc.to_str().unwrap(),
+            "--spill-dir",
+            spill_vc.to_str().unwrap(),
+        ],
+        0,
+    );
+    assert_eq!(fs::read(out_vc.join("layout.gds")).unwrap(), gds_bytes);
+    assert!(out_vc.join("structure-manifest.json").exists());
+    assert!(out_vc.join("check-evidence.json").exists());
+    assert!(out_vc.join("eval-report.json").exists());
+    assert_eq!(
+        fs::read_dir(&spill_vc).unwrap().count(),
+        0,
+        "spill_vc must have zero leftover files after --verify-cache"
+    );
+}
+
 #[path = "cli/files.rs"]
 mod files;
 

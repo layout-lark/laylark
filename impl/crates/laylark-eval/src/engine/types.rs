@@ -91,7 +91,7 @@ impl Engine<'_, '_> {
                 let args = slots.iter().map(|&x| child(x)).collect::<Result<Vec<_>>>()?;
                 Ok(Ty::Generic(name, args.into()))
             }
-            _ => Err(invalid()),
+            _ => Err(invalid_msg("invalid type annotation")),
         }
     }
 
@@ -125,7 +125,7 @@ impl Engine<'_, '_> {
                     if current.is_none()
                         || self.run.envs[self.env].slots
                             [self.resolution.class_accesses[a.index()].slot.slot.index()]
-                            .is_some() =>
+                        .is_some() =>
                 {
                     self.class_local(a, name)?
                 }
@@ -191,7 +191,10 @@ impl Engine<'_, '_> {
         match self.data(v) {
             Data::Type(t) => Ok(Ty::Simple(t.to_string())),
             Data::Class(_) => Ok(Ty::Class(v)),
-            _ => Err(invalid()),
+            _ => Err(invalid_msg(format!(
+                "expected type annotation, got {}",
+                type_name(self.data(v).kind())
+            ))),
         }
     }
 
@@ -218,7 +221,9 @@ impl Engine<'_, '_> {
     }
 
     pub(super) fn element(&mut self, container: Id, index: usize, v: Id) -> Result<Id> {
-        if let Some(Ty::Generic(_, args)) = self.run.objects[container].tag.clone() {
+        if let Some(tag) = self.run.objects[container].tag.clone()
+            && let Ty::Generic(_, args) = tag.as_ref()
+        {
             self.check_type(&args[index], v, None)
         } else {
             Ok(v)
@@ -246,7 +251,8 @@ impl Engine<'_, '_> {
             if kind == "int" && options.iter().any(|t| t.kind() == "num") {
                 return self.alloc(Data::Num(self.number(id)?));
             }
-            return Err(invalid());
+            let expected = self.type_text(t);
+            return Err(invalid_msg(format!("expected {expected}, got {}", type_name(kind))));
         }
         if kind == "int" && t.kind() == "num" {
             return self.alloc(Data::Num(self.number(id)?));
@@ -255,17 +261,24 @@ impl Engine<'_, '_> {
             return Ok(id);
         }
         if let Ty::Class(base) = t {
-            return if self.satisfies(id, *base) { Ok(id) } else { Err(invalid()) };
+            return if self.satisfies(id, *base) {
+                Ok(id)
+            } else {
+                let expected = self.type_text(t);
+                Err(invalid_msg(format!("expected {expected}, got {}", type_name(kind))))
+            };
         }
         if kind != t.kind() {
-            return Err(error(codes::E2_2, format!("expected {}, got {kind}", t.kind())));
+            let expected = self.type_text(t);
+            return Err(invalid_msg(format!("expected {expected}, got {}", type_name(kind))));
         }
-        if matches!(t, Ty::Simple(_)) || self.run.objects[id].tag.as_ref() == Some(t) {
+        if matches!(t, Ty::Simple(_)) || self.run.objects[id].tag.as_deref() == Some(t) {
             return Ok(id);
         }
         let direct = source.and_then(|x| self.ast.direct_container(x));
         match self.data(id) {
-            Data::Tuple(xs) | Data::List(xs) => {
+            v if v.seq_slice().is_some() => {
+                let xs = v.seq_slice().expect("seq");
                 let tuple = kind == "tuple";
                 if !tuple
                     && !matches!(
@@ -273,22 +286,29 @@ impl Engine<'_, '_> {
                         Some(DirectContainer::List(_) | DirectContainer::ListComprehension { .. })
                     )
                 {
-                    return Err(invalid());
+                    let expected = self.type_text(t);
+                    return Err(invalid_msg(format!(
+                        "expected {expected}, got untagged {}",
+                        type_name(kind)
+                    )));
                 }
                 let len = xs.len();
                 if tuple
                     && let Ty::Generic(_, args) = t
                     && args.len() != len
                 {
-                    return Err(invalid());
+                    let expected = self.type_text(t);
+                    return Err(invalid_msg(format!(
+                        "expected {expected}, got tuple of length {len}"
+                    )));
                 }
                 self.run.budget.reserve(len as u64 * 16)?;
                 let mut out = Vec::with_capacity(len);
                 for i in 0..len {
-                    let item = match self.data(id) {
-                        Data::List(v) | Data::Tuple(v) => v[i],
-                        _ => return Err(invalid()),
+                    let Some(v) = self.data(id).seq_slice() else {
+                        return Err(invalid());
                     };
+                    let item = v[i];
                     let child = match direct {
                         Some(DirectContainer::List(xs) | DirectContainer::Tuple(xs)) => {
                             xs.get(i).copied()
@@ -303,9 +323,10 @@ impl Engine<'_, '_> {
                     };
                     out.push(self.check_type(slot, item, child)?);
                 }
-                let result = self.alloc(if tuple { Data::Tuple(out) } else { Data::List(out) })?;
+                let result =
+                    self.alloc(if tuple { Data::tuple_from_vec(out) } else { Data::List(out) })?;
                 if !tuple {
-                    self.run.objects[result].tag = Some(t.clone());
+                    self.run.objects[result].tag = Some(Arc::new(t.clone()));
                 }
                 Ok(result)
             }
@@ -327,16 +348,19 @@ impl Engine<'_, '_> {
                     let v = self.check_type(&types[1], v, vs)?;
                     self.insert(out, k, v, false)?;
                 }
-                self.run.objects[out].tag = Some(t.clone());
+                self.run.objects[out].tag = Some(Arc::new(t.clone()));
                 Ok(out)
             }
-            _ => Err(invalid()),
+            _ => {
+                let expected = self.type_text(t);
+                Err(invalid_msg(format!("expected {expected}, got {}", type_name(kind))))
+            }
         }
     }
     pub(super) fn construct(&mut self, t: &Ty, input: Option<Id>) -> Result<Id> {
         if t.kind() == "tuple" {
             let items = if let Some(id) = input { self.items(id)? } else { vec![] };
-            let tuple = self.alloc(Data::Tuple(items))?;
+            let tuple = self.alloc(Data::tuple_from_vec(items))?;
             return self.check_type(t, tuple, None);
         }
         let id = self.alloc(match t.kind() {
@@ -346,7 +370,7 @@ impl Engine<'_, '_> {
             _ => return Err(invalid()),
         })?;
         if matches!(t, Ty::Generic(..)) {
-            self.run.objects[id].tag = Some(t.clone());
+            self.run.objects[id].tag = Some(Arc::new(t.clone()));
         }
         if let Some(input) = input {
             if t.kind() == "dict" {

@@ -15,9 +15,9 @@ leading `laylark`. Uppercase words denote inputs to supply.
 | Command | Purpose and useful options |
 | --- | --- |
 | `check FILE` | Load only. Add `--deep` to evaluate without publishing outputs, and `--production` to reject `"maturity": "placeholder"` roots across the load closure. Does not run the assertion checker (`--max-check-work` is rejected here; use `build --check`, `deliver --check` or `assert`). |
-| `build FILE --out-dir DIR --check` | Generate GDS, manifest, evidence and reports. `-o FILE` or `--out FILE` selects a GDS path. Use fresh destinations (`--force` replaces). Accepts `--production`. With `--check`, accepts `--check-level`, `--top`, `--fail-on`, `--max-occurrences N` and `--max-check-work N`. |
-| `deliver [FILE] --out-dir DIR` | Build all standard outputs plus `delivery-manifest.public.json` and `delivery-manifest.private.json` with SHA-256 digests and OpenPDK public/private boundary checks. Accepts `--config FILE`, `--production`, repeatable `--public-root ID` and `--private-root ID`, and the `build` output/check flags (`--check`, `--check-level`, `--top`, `--fail-on`, `--max-occurrences N`, `--max-check-work N`, `--cache`, `--force`). |
-| `assert GDS EVIDENCE --check-level full` | Offline replay. `--top root:0` selects one logical root; `--out FILE` saves the report; `--max-occurrences N` and `--max-check-work N` cap checker traversal and geometry work. |
+| `build FILE --out-dir DIR --check` | Generate GDS, manifest, evidence and reports. `-o FILE` or `--out FILE` selects a GDS path. Use fresh destinations (`--force` replaces). Accepts `--production` and `--spill-dir DIR` / `--no-spill` (automatic disk spill under `--max-memory`, default `256 MiB`). With `--check`, accepts `--check-level`, `--top`, `--fail-on`, `--max-occurrences N` and `--max-check-work N`. |
+| `deliver [FILE] --out-dir DIR` | Build all standard outputs plus `delivery-manifest.public.json` and `delivery-manifest.private.json` with SHA-256 digests and OpenPDK public/private boundary checks. Accepts `--config FILE`, `--production`, repeatable `--public-root ID` and `--private-root ID`, `--spill-dir DIR` / `--no-spill`, and the `build` output/check flags (`--check`, `--check-level`, `--top`, `--fail-on`, `--max-occurrences N`, `--max-check-work N`, `--cache`, `--force`). |
+| `assert GDS EVIDENCE --check-level full` | Offline replay. `--top root:0` selects one logical root; `--out FILE` saves the report (`--force` or `--overwrite` replaces an existing file); `--max-occurrences N` and `--max-check-work N` cap checker traversal and geometry work. |
 | `render INPUT -o FILE` | Headless PNG or SVG export (overwrites directly). Accepts `.lyk`, `eval-config.json`, Workspace JSON, Route 1 (`--cell`/`--tech`) or `.gds` (`--cell NAME`). Supports `--width`/`--height`/`--scale`, `--bbox`, `--styles`, `--preset stipple\|translucent`, `--theme dark\|light\|print`, `--layers`/`--hide-layers`, `--depth`, `--compression`, `--precision exact\|fine\|hd\|light\|minimal` (PNG only, default `exact`), and `--legend`/`--labels`/`--scale-bar`/`--grid`/`--axes`/`--annotate`. |
 | `view FILE` | Launch local inspector and open a browser (`--no-open` prints URL only). Standalone `.gds`/`.gdsii`/`.gds2` also accepts `--workers N` and `--cache-dir DIR [--cache-max-mb N]`. |
 | `serve FILE` | Same inspector without browser launch. Both accept `--port N` and `--ui-dir DIR`. |
@@ -119,9 +119,9 @@ laylark assert out/layout.gds out/check-evidence.json --check-level full
   `laylark check --deep top/main.lyk --mount cells=cells`. Other evaluation
   options include `--workspace-root DIR`, `--entry NAME`, `--gds-path DIR`,
   `--map-netlist NAME=FILE`, `--production`, `--max-steps N`, `--max-depth N`,
-  `--max-vertices N`, `--max-number-bits N` and `--max-memory BYTES`.
+  `--max-vertices N`, `--max-number-bits N`, `--max-memory BYTES` (default `256 MiB` with automatic spill during `build`/`deliver`), `--spill-dir DIR` and `--no-spill`.
   Checker budgets `--max-occurrences N` (default `1000000`) and
-  `--max-check-work N` (default `100000000`) override `resource_limits` on
+  `--max-check-work N` (default `500000000`) override `resource_limits` on
   `laylark build --check`, `laylark deliver --check` and `laylark assert` only
   (passing `--max-check-work` to `laylark check` or to `build`/`deliver` without
   `--check` exits `4`).

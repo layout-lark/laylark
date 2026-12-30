@@ -106,10 +106,13 @@ impl PathFields {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Path {
+struct PathInner {
     points: Points,
     fields: PathFields,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Path(Box<PathInner>);
 
 impl Path {
     pub fn new(
@@ -136,18 +139,21 @@ impl Path {
             endext: Some(endext),
         };
         fields.check_numbers(ctx)?;
-        Ok(Self { points: copy_points(ctx, points)?, fields })
+        Ok(Self(Box::new(PathInner { points: copy_points(ctx, points)?, fields })))
     }
 
     pub fn points(&self) -> &[Point] {
-        &self.points
+        &self.0.points
     }
     pub fn fields(&self) -> &PathFields {
-        &self.fields
+        &self.0.fields
     }
 
     pub fn transformed(&self, ctx: &mut GeomContext, transform: &Transform) -> GeomResult<Self> {
-        Ok(Self { points: transform.points(ctx, &self.points)?, fields: self.fields.clone() })
+        Ok(Self(Box::new(PathInner {
+            points: transform.points(ctx, &self.0.points)?,
+            fields: self.0.fields.clone(),
+        })))
     }
 }
 
@@ -248,7 +254,7 @@ impl TextAlign {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Text {
+struct TextInner {
     position: Point,
     text: Arc<str>,
     height: Option<Num>,
@@ -256,6 +262,9 @@ pub struct Text {
     align: Option<TextAlign>,
     reflect: bool,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Text(Box<TextInner>);
 
 impl Text {
     pub fn new(ctx: &mut GeomContext, position: Point, text: &str) -> GeomResult<Self> {
@@ -299,62 +308,72 @@ impl Text {
             }
             None => None,
         };
-        Ok(Self { position, text: Arc::from(text), height, angle, align, reflect })
+        Ok(Self(Box::new(TextInner {
+            position,
+            text: Arc::from(text),
+            height,
+            angle,
+            align,
+            reflect,
+        })))
     }
 
     pub fn position(&self) -> &Point {
-        &self.position
+        &self.0.position
     }
     pub fn text(&self) -> &str {
-        &self.text
+        &self.0.text
     }
     pub fn height(&self) -> Option<&Num> {
-        self.height.as_ref()
+        self.0.height.as_ref()
     }
     pub fn angle(&self) -> Option<&Num> {
-        self.angle.as_ref()
+        self.0.angle.as_ref()
     }
     pub fn align(&self) -> Option<TextAlign> {
-        self.align
+        self.0.align
     }
     pub fn reflect(&self) -> bool {
-        self.reflect
+        self.0.reflect
     }
     pub fn is_plain(&self) -> bool {
-        self.height.is_none() && self.angle.is_none() && self.align.is_none() && !self.reflect
+        self.0.height.is_none()
+            && self.0.angle.is_none()
+            && self.0.align.is_none()
+            && !self.0.reflect
     }
     pub fn to_text_fields(&self) -> crate::TextFields {
         crate::TextFields {
-            presentation: self.align.map(TextAlign::presentation_bits),
+            presentation: self.0.align.map(TextAlign::presentation_bits),
             pathtype: None,
             width: None,
-            reflect: self.reflect,
+            reflect: self.0.reflect,
             abs_mag: false,
             abs_angle: false,
-            mag: self.height.clone(),
-            angle: self.angle.clone(),
+            mag: self.0.height.clone(),
+            angle: self.0.angle.clone(),
         }
     }
 
     pub fn bbox(&self, ctx: &mut GeomContext) -> GeomResult<Box2> {
-        Box2::new(ctx, self.position.clone(), self.position.clone())
+        Box2::new(ctx, self.0.position.clone(), self.0.position.clone())
     }
 
     pub fn transformed(&self, ctx: &mut GeomContext, transform: &Transform) -> GeomResult<Self> {
-        let position = transform.apply(ctx, &self.position)?;
+        let position = transform.apply(ctx, &self.0.position)?;
         if self.is_plain() || transform.orient == crate::Orient::R0 {
-            return Ok(Self {
+            return Ok(Self(Box::new(TextInner {
                 position,
-                text: self.text.clone(),
-                height: self.height.clone(),
-                angle: self.angle.clone(),
-                align: self.align,
-                reflect: self.reflect,
-            });
+                text: self.0.text.clone(),
+                height: self.0.height.clone(),
+                angle: self.0.angle.clone(),
+                align: self.0.align,
+                reflect: self.0.reflect,
+            })));
         }
         let orient = transform.orient;
-        let reflect = self.reflect ^ orient.mirrored();
-        let base_angle = self.angle.as_ref().unwrap_or(&Num::ZERO);
+        let reflect = self.0.reflect ^ orient.mirrored();
+        let base_angle = self.0.angle.as_ref().unwrap_or(&Num::ZERO);
         ctx.bits(base_angle.bit_size())?;
         let rot = Num::from(orient.degrees());
         let sum =
@@ -366,13 +385,13 @@ impl Text {
                 "transformed angle is not exactly representable in REAL8",
             ));
         }
-        Ok(Self {
+        Ok(Self(Box::new(TextInner {
             position,
-            text: self.text.clone(),
-            height: self.height.clone(),
+            text: self.0.text.clone(),
+            height: self.0.height.clone(),
             angle: (!norm.is_zero()).then_some(norm),
-            align: self.align,
+            align: self.0.align,
             reflect,
-        })
+        })))
     }
 }

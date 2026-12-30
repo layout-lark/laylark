@@ -46,7 +46,7 @@ impl Engine<'_, '_> {
                 if matches!(v, ArgumentValue::List(_)) {
                     Data::List(items)
                 } else {
-                    Data::Tuple(items)
+                    Data::tuple_from_vec(items)
                 }
             }
             ArgumentValue::Set(items) => {
@@ -99,7 +99,7 @@ impl Engine<'_, '_> {
                     .get(name)
                     .ok_or_else(|| error(codes::E14_4, "unknown configured netlist"))?
                     .clone();
-                let mut id = self.domain(Domain::Net(net))?;
+                let mut id = self.domain(Domain::Net(Box::new(net)))?;
                 for step in path {
                     self.run.budget.step()?;
                     id = match step {
@@ -172,13 +172,20 @@ impl Engine<'_, '_> {
                 key_part(&mut self.run.budget, key, b"")?
             }
             let copy = match &self.run.objects[id].data {
-                Data::Function { .. }
+                Data::Function(_)
                 | Data::Builtin(_)
                 | Data::Method(..)
                 | Data::Type(_)
                 | Data::Constructor(_)
-                | Data::Bound { .. }
-                | Data::Abstract => return Err(forbidden()),
+                | Data::Bound(_)
+                | Data::Abstract
+                | Data::Free { .. } => return Err(forbidden()),
+                Data::Pair(xs) => {
+                    key_part(&mut self.run.budget, key, &2u64.to_le_bytes())?;
+                    reserve_edges(&mut self.run.budget, &mut queue, 2)?;
+                    queue.extend(xs);
+                    self.alloc_slot(Data::None)?
+                }
                 Data::List(xs) | Data::Tuple(xs) | Data::Set(xs) => {
                     key_part(&mut self.run.budget, key, &(xs.len() as u64).to_le_bytes())?;
                     reserve_edges(&mut self.run.budget, &mut queue, xs.len())?;
@@ -217,7 +224,7 @@ impl Engine<'_, '_> {
                             net_views.try_reserve(1).map_err(|_| limit("memory"))?;
                             nets.push(view.keys()?);
                         }
-                        let copy = self.domain(Domain::Net(view.relative()))?;
+                        let copy = self.domain(Domain::Net(Box::new(view.relative())))?;
                         if cache {
                             net_views.push(copy);
                         }
@@ -232,12 +239,12 @@ impl Engine<'_, '_> {
                         id
                     }
                     _ => {
-                        key_part(&mut self.run.budget, key, &(id as u64).to_le_bytes())?;
+                        key_part(&mut self.run.budget, key, &self.run.born[id].to_le_bytes())?;
                         id
                     }
                 },
                 Data::Class(_) => {
-                    key_part(&mut self.run.budget, key, &(id as u64).to_le_bytes())?;
+                    key_part(&mut self.run.budget, key, &self.run.born[id].to_le_bytes())?;
                     id
                 }
                 Data::Bytes(b) => {
@@ -271,7 +278,8 @@ impl Engine<'_, '_> {
                 Ok(out)
             };
             let data = match self.data(id) {
-                Data::Tuple(v) => Data::Tuple(edges(v)?),
+                Data::Pair([a, b]) => Data::Pair([memo[a], memo[b]]),
+                Data::Tuple(v) => Data::tuple_from_vec(edges(v)?),
                 Data::List(v) => Data::List(edges(v)?),
                 Data::Set(v) => Data::Set(edges(v)?),
                 Data::Dict(xs) => {
@@ -282,7 +290,7 @@ impl Engine<'_, '_> {
                 }
                 _ => continue,
             };
-            self.run.objects[copy].data = data;
+            self.set_object_data(copy, data)?;
         }
         for (_, id) in params {
             *id = memo[id];
@@ -323,6 +331,15 @@ impl Engine<'_, '_> {
                 return Err(not_hashable());
             }
             Data::Class(_) => self.class_identity(id),
+            Data::Pair(a) => {
+                let items = *a;
+                let body = items
+                    .iter()
+                    .map(|&v| self.hash_value(v, stack))
+                    .collect::<Result<Vec<_>>>()?
+                    .join(", ");
+                format!("({body})")
+            }
             Data::List(a) | Data::Tuple(a) | Data::Set(a) => {
                 let items = a.clone();
                 let kind = self.data(id).kind();
@@ -367,7 +384,7 @@ impl Engine<'_, '_> {
         else {
             return Err(error(codes::E11_8, "arg_hash outside name template"));
         };
-        let names = [source.module, source.definition];
+        let names = [source.module.clone(), source.definition.clone()];
         let mut parts = vec![];
         for name in names {
             let n = self.alloc(Data::Str(name))?;

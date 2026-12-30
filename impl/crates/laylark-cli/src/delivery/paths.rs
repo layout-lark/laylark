@@ -28,6 +28,7 @@ pub(super) struct Outputs {
     inputs: Vec<PathBuf>,
     targets: Vec<PathBuf>,
     dirs: Vec<PathBuf>,
+    exclusive_dirs: Vec<PathBuf>,
 }
 
 impl Outputs {
@@ -35,7 +36,7 @@ impl Outputs {
         self.protect_path(folded(publish::destination(Path::new(name))?))
     }
     pub(super) fn protect_declared(&mut self, doc: &config::Document) -> Result<(), Failure> {
-        if self.targets.is_empty() && self.dirs.is_empty() {
+        if self.targets.is_empty() && self.dirs.is_empty() && self.exclusive_dirs.is_empty() {
             return Ok(());
         }
         for dir in &doc.input_dirs {
@@ -43,8 +44,34 @@ impl Outputs {
         }
         Ok(())
     }
+    /// Pre-evaluation overlap protection for exclusive scratch/spill directories against
+    /// resolvable declared input directories (keeps malformed config path diagnostics and
+    /// deferred output precedence owned by W15 / `protect_declared`).
+    pub(super) fn protect_exclusive_declared_resolvable(
+        &self,
+        doc: &config::Document,
+    ) -> Result<(), Failure> {
+        if self.exclusive_dirs.is_empty() {
+            return Ok(());
+        }
+        for dir in &doc.input_dirs {
+            if let Ok(physical) = publish::declared_input(dir) {
+                let path = folded(physical);
+                if self.exclusive_dirs.iter().any(|p| overlap(p, &path)) {
+                    return Err(Failure::usage("output overlaps an input"));
+                }
+            }
+        }
+        Ok(())
+    }
     pub(super) fn protect_path(&mut self, path: PathBuf) -> Result<(), Failure> {
-        if self.targets.iter().chain(&self.dirs).any(|p| overlap(p, &path)) {
+        if self
+            .targets
+            .iter()
+            .chain(&self.dirs)
+            .chain(&self.exclusive_dirs)
+            .any(|p| overlap(p, &path))
+        {
             return Err(Failure::usage("output overlaps an input"));
         }
         self.inputs.push(path);
@@ -53,7 +80,13 @@ impl Outputs {
 
     fn resolve(&self, name: &str) -> Result<PathBuf, Failure> {
         let path = folded(publish::destination(Path::new(name))?);
-        if self.inputs.iter().chain(&self.targets).any(|p| overlap(p, &path)) {
+        if self
+            .inputs
+            .iter()
+            .chain(&self.targets)
+            .chain(&self.exclusive_dirs)
+            .any(|p| overlap(p, &path))
+        {
             return Err(Failure::usage("output overlaps input or another output"));
         }
         Ok(path)
@@ -67,6 +100,19 @@ impl Outputs {
         }
         publish::directory(Path::new(name))?;
         self.dirs.push(path);
+        Ok(())
+    }
+
+    /// Register a scratch/spill directory that must remain strictly disjoint from all
+    /// inputs, output files, `--out-dir`, and other exclusive directories.
+    pub(super) fn exclusive_directory(&mut self, name: &str) -> Result<(), Failure> {
+        crate::import::output_directory(Path::new(name))?;
+        let path = self.resolve(name)?;
+        if self.dirs.iter().any(|p| overlap(p, &path)) {
+            return Err(Failure::usage("overlapping output directories"));
+        }
+        publish::directory(Path::new(name))?;
+        self.exclusive_dirs.push(path);
         Ok(())
     }
 

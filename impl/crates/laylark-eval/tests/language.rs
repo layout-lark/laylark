@@ -455,7 +455,10 @@ print(acc, neg, empty, across_i64, huge_step)
     )
     .unwrap();
     let ev = evaluate(&host, &cfg).unwrap();
-    assert_eq!(ev.events, [Event::Print("[0, 1, 2, 3, 4] [10, 7, 4, 1] [] [0, 2, 4] [0, 1, 2]".into())]);
+    assert_eq!(
+        ev.events,
+        [Event::Print("[0, 1, 2, 3, 4] [10, 7, 4, 1] [] [0, 2, 4] [0, 1, 2]".into())]
+    );
 
     // 3. Literal cache respects custom number_bits and does not fail on dead branches.
     let mut small_cfg = Config::new(VPath::new(root, "bits.lyk").unwrap());
@@ -477,11 +480,7 @@ print(total, 'ok' == 'ok')
     let ev = evaluate(&host, &small_cfg).unwrap();
     assert_eq!(ev.events, [Event::Print("4001 True".into())]);
 
-    host.insert_file(
-        &small_cfg.entry_path().unwrap(),
-        format!("{HEADER}x = 1000000\n"),
-    )
-    .unwrap();
+    host.insert_file(&small_cfg.entry_path().unwrap(), format!("{HEADER}x = 1000000\n")).unwrap();
     assert!(
         matches!(evaluate(&host, &small_cfg), Err(EvalError::Diagnostic(d)) if d.code.as_str() == "limit:number-size")
     );
@@ -525,5 +524,106 @@ print(total, 'ok' == 'ok')
     assert!(
         matches!(err, EvalError::Diagnostic(ref d) if d.code.as_str() == "limit:memory"),
         "dead-branch lexical slots must enforce memory budget, got {err:?}"
+    );
+}
+
+#[test]
+fn e2_2_diagnostics_report_context_expected_and_actual_types() {
+    let e2_2_msg = |src: &str| {
+        let mut host = MemHost::new();
+        let root = host.add_root(RootKind::Workspace, "w");
+        let cfg = Config::new(VPath::new(root, "main.lyk").unwrap());
+        host.insert_file(&cfg.entry_path().unwrap(), format!("{HEADER}{src}")).unwrap();
+        match evaluate(&host, &cfg) {
+            Err(EvalError::Diagnostic(d)) => {
+                assert_eq!(d.code.as_str(), "E2-2", "expected E2-2 for:\n{src}\ngot: {d:?}");
+                d.message
+            }
+            other => panic!("expected E2-2 diagnostic for:\n{src}\ngot: {other:?}"),
+        }
+    };
+
+    // Parameter type mismatch (int vs num, union, class).
+    let msg = e2_2_msg("def f(cols: int):\n    return cols\nf(2.0)\n");
+    assert!(
+        msg.contains("parameter `cols`") && msg.contains("expected int") && msg.contains("got num"),
+        "unexpected parameter E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("def g(val: int | str):\n    return val\ng(1.5)\n");
+    assert!(
+        msg.contains("parameter `val`")
+            && msg.contains("expected int | str")
+            && msg.contains("got num"),
+        "unexpected union parameter E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("class Base: pass\ndef h(t: Base):\n    return t\nh(1)\n");
+    assert!(
+        msg.contains("parameter `t`") && msg.contains("expected Base") && msg.contains("got int"),
+        "unexpected class parameter E2-2 message: {msg}"
+    );
+
+    // Default value, return value, and annotated assignment contexts.
+    let msg = e2_2_msg("def f(n: int = 1.5):\n    return n\n");
+    assert!(
+        msg.contains("default for parameter `n`")
+            && msg.contains("expected int")
+            && msg.contains("got num"),
+        "unexpected default E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("def f() -> int:\n    return 2.5\nf()\n");
+    assert!(
+        msg.contains("return value") && msg.contains("expected int") && msg.contains("got num"),
+        "unexpected return E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("count: int = 3.0\n");
+    assert!(
+        msg.contains("assignment to `count`")
+            && msg.contains("expected int")
+            && msg.contains("got num"),
+        "unexpected assignment E2-2 message: {msg}"
+    );
+
+    // Binary, unary, comparison, membership, and indexing operator mismatches.
+    let msg = e2_2_msg("x = 'abc' + 1\n");
+    assert!(
+        msg.contains("`+`") && msg.contains("str") && msg.contains("int"),
+        "unexpected `+` E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("x = 1.5 & 1\n");
+    assert!(
+        msg.contains("`&`") && msg.contains("num") && msg.contains("int"),
+        "unexpected `&` E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("x = 'a' < 1\n");
+    assert!(
+        msg.contains("`<`") && msg.contains("str") && msg.contains("int"),
+        "unexpected `<` E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("x = 1 in 'abc'\n");
+    assert!(
+        msg.contains("`in`") && msg.contains("int") && msg.contains("str"),
+        "unexpected `in` E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("x = ~1.5\n");
+    assert!(
+        msg.contains("unary `~`") && msg.contains("num"),
+        "unexpected unary `~` E2-2 message: {msg}"
+    );
+
+    let msg = e2_2_msg("x = [1, 2][1.0]\n");
+    assert!(msg.contains("int") && msg.contains("num"), "unexpected index E2-2 message: {msg}");
+
+    let msg = e2_2_msg("x = range(2.0)\n");
+    assert!(
+        msg.contains("expected int") && msg.contains("got num"),
+        "unexpected range() E2-2 message: {msg}"
     );
 }

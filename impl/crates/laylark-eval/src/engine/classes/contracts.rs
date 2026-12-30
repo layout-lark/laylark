@@ -13,10 +13,10 @@ impl Engine<'_, '_> {
                     for i in 0..count {
                         let base = self.class(self.class(id).mro[i]);
                         if let Some(init) = base.own.get(&base.name)
-                            && let Data::Function { closure, .. } = self.data(init.raw)
-                            && closure.role.bind_receiver()
+                            && let Data::Function(f) = self.data(init.raw)
+                            && f.closure.role.bind_receiver()
                         {
-                            self.initialize_class(closure.clone(), id)?;
+                            self.initialize_class(f.closure.clone(), id)?;
                         }
                     }
                     self.run.objects[id].frozen = true;
@@ -50,9 +50,9 @@ impl Engine<'_, '_> {
             let raw = member.raw;
             if matches!(phase, Phase::Attributes)
                 && owner == id
-                && let Data::Function { closure, .. } = self.data(raw)
-                && closure.role.bind_receiver()
-                && let Some(p) = closure.params.first()
+                && let Data::Function(f) = self.data(raw)
+                && f.closure.role.bind_receiver()
+                && let Some(p) = f.closure.params.first()
                 && p.kind == Kind::Normal
                 && let Some(ty) = p.ty.clone()
             {
@@ -74,28 +74,28 @@ impl Engine<'_, '_> {
             } else if let Some(closure) = self.override_callable(raw) {
                 let size = closure.params.len() as u64;
                 self.run.budget.reserve(256 + size * 128)?;
-                let Data::Function { closure, name: function, .. } = self.data(raw) else {
+                let Data::Function(f) = self.data(raw) else {
                     return Err(invalid());
                 };
-                let mut effective = (**closure).clone();
-                let function = function.clone();
+                let mut effective = (*f.closure).clone();
+                let function = f.name.clone();
                 for base in chain {
                     let parent = self.class(base);
                     let target =
                         parent.effective.get(&name).copied().unwrap_or(parent.own[&name].raw);
-                    let Data::Function { closure, .. } = self.data(target) else {
+                    let Data::Function(tf) = self.data(target) else {
                         return Err(invalid());
                     };
-                    if let Err(reason) = self.signature(&mut effective, closure) {
+                    if let Err(reason) = self.signature(&mut effective, &tf.closure) {
                         return Err(self.conflict(codes::E3_13, id, &name, owner, base, &reason));
                     }
                 }
                 let defaults = effective.params.iter().filter_map(|p| p.default).collect();
-                let copy = self.alloc(Data::Function {
+                let copy = self.alloc(Data::Function(Box::new(crate::value::FunctionData {
                     name: function,
                     defaults,
                     closure: Arc::new(effective),
-                })?;
+                })))?;
                 self.class_mut(id).effective.insert(name, copy);
             }
         }
@@ -133,9 +133,7 @@ impl Engine<'_, '_> {
     // compared with inherited methods in the signature phase.
     fn override_callable(&self, value: Id) -> Option<&Closure> {
         match self.data(value) {
-            Data::Function { closure, .. } if !matches!(closure.role, Role::Entry(_)) => {
-                Some(closure)
-            }
+            Data::Function(f) if !matches!(f.closure.role, Role::Entry(_)) => Some(&f.closure),
             _ => None,
         }
     }
@@ -422,21 +420,21 @@ impl Engine<'_, '_> {
         let targets: Vec<_> =
             self.class(id).effective.iter().map(|(name, &v)| (name.clone(), v)).collect();
         for (name, target) in targets {
-            let Data::Function { closure, .. } = self.data(target) else { continue };
-            let (program, parent) = (closure.program.clone(), closure.parent);
+            let Data::Function(f) = self.data(target) else { continue };
+            let (program, parent) = (f.closure.program.clone(), f.closure.parent);
             let (_, member) = self.find_member(id, &name).ok_or_else(invalid)?;
-            let Data::Function { closure: original, .. } = self.data(member.raw) else {
+            let Data::Function(orig) = self.data(member.raw) else {
                 return Err(invalid());
             };
-            let original = original.clone();
+            let original = orig.closure.clone();
             let mut values = Vec::new();
             for (i, p) in original.params.iter().enumerate() {
-                let Data::Function { closure, .. } = self.data(target) else {
+                let Data::Function(tf) = self.data(target) else {
                     return Err(invalid());
                 };
                 if p.ty.is_none()
                     && let Some(default) = p.default
-                    && let Some(t) = closure.params[i].ty.clone()
+                    && let Some(t) = tf.closure.params[i].ty.clone()
                 {
                     let mut vm = Engine::new(self.run, &program, parent);
                     let value = vm
@@ -445,15 +443,14 @@ impl Engine<'_, '_> {
                     values.push((i, value));
                 }
             }
-            let Data::Function { closure, defaults, .. } = &mut self.run.objects[target].data
-            else {
+            let Data::Function(tf) = &mut self.run.objects[target].data else {
                 return Err(invalid());
             };
-            let f = Arc::make_mut(closure);
+            let f = Arc::make_mut(&mut tf.closure);
             for (i, value) in values {
                 f.params[i].default = Some(value);
             }
-            *defaults = f.params.iter().filter_map(|p| p.default).collect();
+            tf.defaults = f.params.iter().filter_map(|p| p.default).collect();
         }
         Ok(())
     }

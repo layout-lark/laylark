@@ -353,7 +353,7 @@ impl Build<'_> {
             .collect::<BTreeMap<_, _>>();
         let mut prov = DefaultBuilder::default();
         let mut negatives = vec![];
-        for run in cell.event_runs() {
+        for (run_idx, run) in cell.event_runs().iter().enumerate() {
             if let Some((first_seq, first_phys, count)) = run.plain_span() {
                 let kind = if let Some(external) = cell.external() {
                     OriginKind::External {
@@ -385,6 +385,102 @@ impl Build<'_> {
                 }
                 continue;
             }
+            match run {
+                l::EventRun::PinReg { place_seq, phys, .. } => {
+                    let seq = *place_seq;
+                    prov.push(PlaceEvent {
+                        origin: origin(seq)?,
+                        kind: OriginKind::RenderPin { placement: origin(seq)?.position },
+                        elements: 0,
+                    })?;
+                    if let Some(owner_cold) = cold {
+                        self.routes.insert(
+                            EventKey { owner_cold, place_seq: seq, flatten_copy: None },
+                            EventRoute {
+                                slot: None,
+                                producer: None,
+                                donor_element: None,
+                                ranges: std::iter::once(*phys..*phys).collect(),
+                            },
+                        );
+                    }
+                    continue;
+                }
+                l::EventRun::PinRender { place_seq, phys, pin_delta, .. } => {
+                    let seq = *place_seq;
+                    let pin_seq = seq - u64::from(*pin_delta);
+                    prov.push(PlaceEvent {
+                        origin: origin(seq)?,
+                        kind: OriginKind::RenderPin { placement: origin(pin_seq)?.position },
+                        elements: 1,
+                    })?;
+                    if let Some(owner_cold) = cold {
+                        self.routes.insert(
+                            EventKey { owner_cold, place_seq: seq, flatten_copy: None },
+                            EventRoute {
+                                slot: None,
+                                producer: None,
+                                donor_element: None,
+                                ranges: std::iter::once(*phys..*phys + 1).collect(),
+                            },
+                        );
+                    }
+                    continue;
+                }
+                l::EventRun::PlainRef { place_seq, phys, .. } => {
+                    let seq = u64::from(*place_seq);
+                    let range = u64::from(*phys)..u64::from(*phys) + 1;
+                    let slot = |id| slots.get(&id).copied();
+                    prov.push(PlaceEvent {
+                        origin: origin(seq)?,
+                        kind: OriginKind::Place,
+                        elements: 1,
+                    })?;
+                    let p = cell.instance_ref_at_run(run_idx).expect("plain ref");
+                    let child_id = self.trace.target(parent, p);
+                    let target = self.producer(child_id, p.target())?;
+                    let source = if let Some(&n) = self.calls.ordinals.get(&(parent, child_id)) {
+                        PlacementOrigin::Call(n)
+                    } else if target.1.is_none() && slot(child_id).is_none() {
+                        PlacementOrigin::External
+                    } else {
+                        PlacementOrigin::Argument
+                    };
+                    let index = slot(child_id);
+                    let own_ordinal = cell.gds_to_own_ordinal(range.start).ok_or_else(corrupt)?;
+                    let (page, transform) = physical.refs.get(&own_ordinal).ok_or_else(corrupt)?;
+                    if first_node {
+                        self.builder.place(
+                            node,
+                            Placement {
+                                child: target.0,
+                                elements: PlacementElements::Reference {
+                                    element: range.start,
+                                    page: *page,
+                                },
+                                transform: transform.clone(),
+                                origin: source,
+                                position: origin(seq)?.position,
+                                place_seq: Some(seq),
+                                extent: Extent::Unknown,
+                            },
+                        )?;
+                    }
+                    if let Some(owner_cold) = cold {
+                        self.routes.insert(
+                            EventKey { owner_cold, place_seq: seq, flatten_copy: None },
+                            EventRoute {
+                                slot: index,
+                                producer: Some(target),
+                                donor_element: None,
+                                ranges: std::iter::once(range).collect(),
+                            },
+                        );
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             let evt = run.as_full().expect("full event");
             let seq = evt.place_seq;
             let span = evt.physical.clone();
@@ -415,7 +511,8 @@ impl Build<'_> {
                     None
                 } else {
                     let donor_hash = vspan.donor.segment().hash();
-                    let mut skip_bytes = Vec::with_capacity(vspan.donor.pin_label_ordinals().len() * 8);
+                    let mut skip_bytes =
+                        Vec::with_capacity(vspan.donor.pin_label_ordinals().len() * 8);
                     for &ord in vspan.donor.pin_label_ordinals() {
                         if let Some(own_ord) = vspan.donor.gds_to_own_ordinal(ord) {
                             skip_bytes.extend_from_slice(&own_ord.to_le_bytes());
@@ -487,7 +584,8 @@ impl Build<'_> {
                 })?;
                 if first_node {
                     for vinst in &vspan.instances {
-                        let child_id = self.trace.target(parent, &vinst.instance);
+                        let child_id =
+                            self.trace.target(parent, l::InstanceRef::Borrowed(&vinst.instance));
                         let target = self.producer(child_id, vinst.instance.target())?;
                         let transform = wire::instance_transform(cell.grid(), &vinst.instance)?;
                         self.builder.place(
@@ -583,7 +681,7 @@ impl Build<'_> {
                 let mut producer = None;
                 let mut index = None;
                 if let Some(p) = e.instance.as_deref() {
-                    let child_id = self.trace.target(parent, p);
+                    let child_id = self.trace.target(parent, l::InstanceRef::Borrowed(p));
                     let target = self.producer(child_id, p.target())?;
                     let source = if copy.is_some() {
                         PlacementOrigin::FlattenCopy(e.flatten_copy.ok_or_else(corrupt)?)
@@ -597,8 +695,7 @@ impl Build<'_> {
                     index = slot(child_id);
                     producer = Some(target);
                     let own_ordinal = cell.gds_to_own_ordinal(range.start).ok_or_else(corrupt)?;
-                    let (page, transform) =
-                        physical.refs.get(&own_ordinal).ok_or_else(corrupt)?;
+                    let (page, transform) = physical.refs.get(&own_ordinal).ok_or_else(corrupt)?;
                     if first_node {
                         self.builder.place(
                             node,
@@ -840,6 +937,17 @@ pub(super) fn export(
                 )?;
                 continue;
             }
+            match ev_run {
+                l::EventRun::PinReg { .. } | l::EventRun::PinRender { .. } => {
+                    run.budget.reserve(48)?;
+                    continue;
+                }
+                l::EventRun::PlainRef { .. } => {
+                    run.budget.reserve(384)?;
+                    continue;
+                }
+                _ => {}
+            }
             let evt = ev_run.as_full().expect("full event");
             let items = if evt.kind == l::EventKind::Flatten {
                 evt.copies.as_slice()
@@ -872,7 +980,7 @@ pub(super) fn export(
         } else {
             None
         };
-        let cell = if let Some(src) = c.info().cell_source.as_ref() {
+        let cell = if let Some(src) = c.info().cell_source.as_deref() {
             let scope = src.root.0.clone();
             Some(b.builder.intern_cell(CellIdentity {
                 scope,

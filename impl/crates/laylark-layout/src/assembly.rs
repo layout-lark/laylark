@@ -8,8 +8,8 @@ use std::{
 };
 
 use crate::{
-    Anchor, Array, CellSource, Event, FrozenCell, Instance, Layer, LayerKind, LayoutError,
-    ReadContext, Result, Shape, reserve,
+    Anchor, Array, CellSource, Event, FrozenCell, Instance, InstanceRef, Layer, LayerKind,
+    LayoutError, ReadContext, Result, Shape, reserve,
 };
 
 /// Logical root ID and normalized top-level netlist binding are supplied by W15.
@@ -146,11 +146,11 @@ fn conflict(code: ErrorCode, a: &FrozenCell, b: &FrozenCell, reason: &str) -> La
             d = d.with_extra(key, import.original_name.escape_ascii().to_string());
         }
     }
-    if let Some(loc) = &b.interface.site {
-        d = d.at(loc.clone());
+    if let Some(loc) = b.site() {
+        d = d.at(loc);
     }
-    if let Some(loc) = &a.interface.site {
-        d = d.with_related(loc.clone(), "first definition");
+    if let Some(loc) = a.site() {
+        d = d.with_related(loc, "first definition");
     }
     d.into()
 }
@@ -170,6 +170,19 @@ fn reference(r: &Instance) -> RefKey {
         name: r.target().name_bytes().to_vec(),
         origin: p.origin.clone(),
         array: r.spec.array.clone(),
+        flags: p.flags(),
+        mag: p.scale(),
+        angle: p.degrees(),
+    }
+}
+
+fn reference_ref(r: InstanceRef<'_>) -> RefKey {
+    let spec = r.reference();
+    let p = &spec.pose;
+    RefKey {
+        name: r.target().name_bytes().to_vec(),
+        origin: p.origin.clone(),
+        array: spec.array.clone(),
         flags: p.flags(),
         mag: p.scale(),
         angle: p.degrees(),
@@ -372,8 +385,11 @@ fn difference(
     b: &FrozenCell,
 ) -> Result<Option<&'static str>> {
     let external = a.info().cell_source.is_none();
-    if a.interface.strclass != b.interface.strclass {
+    if a.strclass() != b.strclass() {
         return Ok(Some("STRCLASS"));
+    }
+    if external && a.external_fast_equal(b) {
+        return Ok(None);
     }
     let x = gather(read, a, external)?;
     let y = gather(read, b, external)?;
@@ -479,8 +495,8 @@ impl<'a> Semantics<'a> {
                 continue;
             }
             let mut marks = Vec::new();
-            reserve(&mut marks, c.interface.marks.len())?;
-            marks.extend(c.interface.marks.iter().map(Arc::as_ref));
+            reserve(&mut marks, c.annotations().len())?;
+            marks.extend(c.annotations().iter().map(Arc::as_ref));
             marks.sort_unstable();
             let mut marks_by_copy = BTreeMap::<_, Scoped<'_>>::new();
             for (id, value) in c.placement_annotations() {
@@ -496,8 +512,8 @@ impl<'a> Semantics<'a> {
                     marks_by_copy.remove(&(id.place_seq, id.flatten_copy)).unwrap_or_default();
                 scoped.sort_unstable();
                 children.push(Child {
-                    reference: reference(r),
-                    binding: r.spec.correspondence.as_deref(),
+                    reference: reference_ref(r),
+                    binding: r.correspondence(),
                     scoped,
                     semantic: self.memo[&memo(r.target())],
                 });
@@ -529,7 +545,7 @@ impl<'a> Semantics<'a> {
                 nets.sort_unstable();
             }
             let key = Semantic {
-                source: c.info().cell_source.as_ref(),
+                source: c.info().cell_source.as_deref(),
                 flatten: c.info().check_flatten,
                 marks,
                 nets,

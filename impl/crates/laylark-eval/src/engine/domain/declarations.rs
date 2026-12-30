@@ -83,7 +83,8 @@ impl<'a> Field<'a> {
             (Self::Live(objects, _), Some(Data::List(a))) if kind != Sequence::Tuple => {
                 Some(a.iter().map(|&id| Self::Live(objects, id)).collect())
             }
-            (Self::Live(objects, _), Some(Data::Tuple(a))) if kind != Sequence::List => {
+            (Self::Live(objects, _), Some(d)) if kind != Sequence::List && d.is_tuple() => {
+                let a = d.tuple_slice().expect("tuple");
                 Some(a.iter().map(|&id| Self::Live(objects, id)).collect())
             }
             _ => None,

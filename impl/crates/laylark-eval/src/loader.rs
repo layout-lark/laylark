@@ -115,10 +115,24 @@ pub(crate) struct Run<'a> {
     observe: &'a mut dyn FnMut(&crate::Event, &[Diagnostic]),
     pub(crate) budget: Budget<'a>,
     pub(crate) objects: Vec<Object>,
+    pub(crate) born: Vec<u64>,
+    pub(crate) charged: Vec<u64>,
+    pub(crate) next_born: u64,
+    pub(crate) free_head: Option<Id>,
+    pub(crate) env_free: Vec<usize>,
+    pub(crate) gc_alloc_bytes: u64,
+    pub(crate) gc_threshold_bytes: u64,
+    pub(crate) pin_fence_born: Vec<u64>,
+    pub(crate) active_envs: Vec<usize>,
+    pub(crate) gc_roots_temp: Vec<Id>,
+    #[cfg(test)]
+    pub(crate) gc_runs: u64,
+    #[cfg(test)]
+    pub(crate) gc_swept_objects: u64,
     pub(crate) intern: InternPool,
     pub(crate) lit_cache: Vec<Vec<Option<(bool, laylark_num::Num)>>>,
     pub(crate) predeclared_cache: Vec<Vec<Option<Id>>>,
-    pub(crate) intern_epoch: u64,
+    pub(crate) programs: Vec<Arc<engine::Program>>,
     pub(crate) warnings: Vec<Diagnostic>,
     pub(crate) modules: Vec<Loaded>,
     pub(crate) stack: Vec<Frame>,
@@ -170,10 +184,24 @@ pub(crate) fn run(
         observe,
         budget,
         objects: Vec::new(),
+        born: Vec::new(),
+        charged: Vec::new(),
+        next_born: 1,
+        free_head: None,
+        env_free: Vec::new(),
+        gc_alloc_bytes: 0,
+        gc_threshold_bytes: initial_gc_threshold(),
+        pin_fence_born: Vec::new(),
+        active_envs: Vec::new(),
+        gc_roots_temp: Vec::new(),
+        #[cfg(test)]
+        gc_runs: 0,
+        #[cfg(test)]
+        gc_swept_objects: 0,
         intern: InternPool::default(),
         lit_cache: Vec::new(),
         predeclared_cache: Vec::new(),
-        intern_epoch: 0,
+        programs: Vec::new(),
         warnings: Vec::new(),
         modules: Vec::new(),
         stack: Vec::new(),
@@ -194,6 +222,7 @@ pub(crate) fn run(
         run.job.enabled = true;
     }
     run.job.recording = docs.as_ref().is_some_and(|d| d.recording);
+    run.job.light_trace = docs.as_ref().is_some_and(|d| !d.recording && d.artifacts.is_empty());
     run.job.skip_placements = docs.as_ref().is_some_and(|d| d.skip_placements);
     let mut docs = docs;
     if let (Some(d), Some(opts)) = (docs.as_mut(), options)
@@ -260,23 +289,17 @@ pub(crate) fn run(
             && let Some(netlist_map) = run.decoded_netlist_map.take()
             && !netlist_map.is_empty()
         {
-            let net_paths: usize = netlist_map
-                .values()
-                .map(|n| n.roots.as_ref().map_or(0, Vec::len))
-                .sum();
-            run.budget.reserve(
-                (net_paths as u64).checked_mul(48).ok_or_else(|| limit("memory"))?,
-            )?;
+            let net_paths: usize =
+                netlist_map.values().map(|n| n.roots.as_ref().map_or(0, Vec::len)).sum();
+            run.budget
+                .reserve((net_paths as u64).checked_mul(48).ok_or_else(|| limit("memory"))?)?;
             let mut full_cfg = config.clone();
             full_cfg.netlist_map = netlist_map;
             docs.logical_roots.clear();
-            docs.policy = Some(crate::integrity::policy(
-                host,
-                &full_cfg,
-                options,
-                &mut docs.logical_roots,
-            )?);
+            docs.policy =
+                Some(crate::integrity::policy(host, &full_cfg, options, &mut docs.logical_roots)?);
         }
+        run.budget.sync_peak();
         engine::delivery::publish(&mut run, config, options, &evaluated, docs)?;
     }
     let (index, output) = evaluated?;
@@ -291,6 +314,9 @@ pub(crate) fn run(
             });
         }
     }
+    run.budget.sync_peak();
+    #[cfg(test)]
+    record_test_gc_stats(run.gc_runs, run.gc_swept_objects);
     let globals = std::mem::take(&mut run.modules[index].globals);
     let active_overrides = run.dependencies.active_overrides();
     Ok((
@@ -445,18 +471,66 @@ impl Run<'_> {
     ) -> Result<Loaded> {
         let ast = file.ast.ok_or(EvalError::Internal("missing AST"))?;
         let cst = file.cst.ok_or(EvalError::Internal("missing CST"))?;
-        let first = self.objects.len();
+        let first_born = self.next_born;
         let source = identity(key);
         let module = engine::execute(self, root, source, ast, cst, resolution)?;
         // All edges lead to this module's allocations or earlier frozen imports.
         // A child cannot reference its unfinished parent (cycle check above).
-        // Freezing the allocation interval covers defaults, bound receivers and
-        // cyclic containers, including values hidden by later rebindings.
-        for obj in &mut self.objects[first..] {
-            obj.frozen = !matches!(obj.data, crate::value::Data::Class(_));
+        // Freezing by monotonic birth serial covers defaults, bound receivers and
+        // cyclic containers even if earlier slots were recycled by GC.
+        for (i, obj) in self.objects.iter_mut().enumerate() {
+            if self.born[i] >= first_born
+                && !matches!(
+                    obj.data,
+                    crate::value::Data::Free { .. } | crate::value::Data::Class(_)
+                )
+            {
+                obj.frozen = true;
+            }
         }
         Ok(module)
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static TEST_GC_THRESHOLD: Cell<Option<u64>> = const { Cell::new(None) };
+    static TEST_GC_STATS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_gc_threshold(threshold: Option<u64>) {
+    TEST_GC_THRESHOLD.with(|c| c.set(threshold));
+}
+
+#[cfg(test)]
+pub(crate) fn reset_test_gc_stats() {
+    TEST_GC_STATS.with(|c| c.set((0, 0)));
+}
+
+#[cfg(test)]
+pub(crate) fn test_gc_stats() -> (u64, u64) {
+    TEST_GC_STATS.with(Cell::get)
+}
+
+#[cfg(test)]
+fn record_test_gc_stats(runs: u64, swept: u64) {
+    TEST_GC_STATS.with(|c| {
+        let (r, s) = c.get();
+        c.set((r + runs, s + swept));
+    });
+}
+
+fn initial_gc_threshold() -> u64 {
+    next_gc_threshold(0)
+}
+
+pub(crate) fn next_gc_threshold(live_gc_bytes: u64) -> u64 {
+    #[cfg(test)]
+    if let Some(t) = TEST_GC_THRESHOLD.with(Cell::get) {
+        return t;
+    }
+    engine::gc::DEFAULT_GC_THRESHOLD_BYTES.max(live_gc_bytes)
 }
 
 fn identity((id, module): ModuleId) -> laylark_layout::CellSource {

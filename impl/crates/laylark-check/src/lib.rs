@@ -245,7 +245,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             geometry: GeomLimits {
-                work: 100_000_000,
+                work: 500_000_000,
                 vertices: 10_000_000,
                 scratch_bytes: 256 << 20,
                 ..GeomLimits::default()
@@ -505,4 +505,14 @@ pub fn unmodeled_connectivity_layer_warnings(
         warnings.push(diag);
     }
     warnings
+}
+
+#[cfg(test)]
+mod default_limits_tests {
+    use super::Limits;
+
+    #[test]
+    fn default_max_check_work_is_500_million() {
+        assert_eq!(Limits::default().geometry.work, 500_000_000);
+    }
 }

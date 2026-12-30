@@ -24,11 +24,13 @@ impl Dir {
         GdsCacheConfig { dir: self.0.clone(), max_bytes: 16 << 20 }
     }
     fn paths(&self) -> Vec<PathBuf> {
+        laylark_serve::wait_pending_gds_cache_writes();
         fs::read_dir(&self.0).unwrap().map(|e| e.unwrap().path()).collect()
     }
 }
 impl Drop for Dir {
     fn drop(&mut self) {
+        laylark_serve::wait_pending_gds_cache_writes();
         fs::remove_dir_all(&self.0).unwrap();
     }
 }
@@ -95,6 +97,7 @@ fn deterministic_waves_and_verified_cache() {
         fs::write(&path, bytes).unwrap();
         let d = open(&b, &f, 2, Some(dir.cfg()), false);
         assert_eq!(one.query_sidecar(), d.query_sidecar());
+        d.wait_cache_write();
     }
     fs::write(&path, b"LLIX").unwrap();
     open(&b, &f, 2, Some(dir.cfg()), false);
@@ -586,6 +589,7 @@ fn review_r1_tampered_checksum_valid_cache_metadata_is_rejected_and_rebuilt() {
     assert!(rebuilt_inv.contains(r#""nonD4":0"#), "tampered nonD4 must be rejected: {rebuilt_inv}");
 
     // Also tamper cells[1].reachable (flip 1 -> 0) and re-sign -> must also be rejected and rebuilt!
+    rebuilt.wait_cache_write();
     let orig2 = fs::read(&cache_path).unwrap();
     let payload2 = &orig2[97..];
     // Advance past stats (4*8) + blob ranges count (u64) + cells count (u64) + cells[0] + cells[1] extents & safe -> reachable

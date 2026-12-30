@@ -18,10 +18,46 @@ use laylark_evidence::{CheckReport, EvalReport, Object, Value};
 pub(crate) use reports::report;
 use std::path::Path;
 
-pub(crate) const BUILD: &str = "build [FILE] [-o|--out FILE] [--out-dir DIR] [--record FILE] [--check] [--production] [--cache|--no-cache] [--verify-cache] [--force] [--top root:N] [--cache-dir DIR] [--fail-on violation,unchecked] [--max-check-work N]";
+pub(crate) const BUILD: &str = "\
+build [FILE] [-o|--out FILE] [--out-dir DIR] [--check] [--force] [--spill-dir DIR | --no-spill]
+Common options:
+  -o, --out FILE         Write the output GDS to FILE
+  --out-dir DIR          Write layout.gds and Appendix E reports into DIR
+  --check                Run post-build connectivity and assertion checks
+  --force                Overwrite existing output files
+  --spill-dir DIR        Directory for temporary spill files when memory budget is exceeded
+  --no-spill             Keep all evaluation pages and builders in RAM (disable disk spill)
+Advanced / conformance options:
+  --record FILE          Write a laylark-record/1 sidecar archive
+  --production           Enforce production mode checks
+  --cache | --no-cache   Enable or disable in-run cell caching (default: enabled)
+  --verify-cache         Replay uncached vs cached evaluation and verify byte equality
+  --top root:N           Select checker root index (requires --check)
+  --cache-dir DIR        Checker cache directory (requires --check)
+  --fail-on STATES       Comma-separated checker failure states (requires --check)
+  --max-check-work N     Checker work ceiling (requires --check)";
 pub(crate) const CHECK: &str = "check [FILE] [--deep] [--production] [--config FILE] [--allow-remote] [--allow-origin https://HOST] (load only unless --deep, no writes)";
-pub(crate) const DELIVER: &str = "deliver [FILE] --out-dir DIR [--config FILE] [--production] [--check] [--public-root ID]... [--private-root ID]... [-o|--out FILE] [--cache|--no-cache] [--verify-cache] [--force] [--top root:N] [--cache-dir DIR] [--fail-on violation,unchecked] [--max-check-work N]";
-pub(crate) const ASSERT: &str = "assert GDS EVIDENCE [--top root:0] [--fail-on violation,unchecked] [--max-check-work N] [--out FILE] [--cache-dir DIR] [--force]";
+pub(crate) const DELIVER: &str = "\
+deliver [FILE] --out-dir DIR [--config FILE] [--check] [--force] [--spill-dir DIR | --no-spill]
+Common options:
+  --out-dir DIR          Destination directory for layout, reports and delivery manifests
+  --config FILE          E.5 evaluation configuration JSON
+  --check                Run post-build connectivity and assertion checks
+  --force                Overwrite existing output files
+  --spill-dir DIR        Directory for temporary spill files when memory budget is exceeded
+  --no-spill             Keep all evaluation pages and builders in RAM (disable disk spill)
+Advanced / conformance options:
+  --production           Enforce production mode checks
+  --public-root ID       Mark a mounted root public in the delivery manifest (repeatable)
+  --private-root ID      Mark a mounted root private in the delivery manifest (repeatable)
+  -o, --out FILE         Override output GDS file path
+  --cache | --no-cache   Enable or disable in-run cell caching (default: enabled)
+  --verify-cache         Replay uncached vs cached evaluation and verify byte equality
+  --top root:N           Select checker root index (requires --check)
+  --cache-dir DIR        Checker cache directory (requires --check)
+  --fail-on STATES       Comma-separated checker failure states (requires --check)
+  --max-check-work N     Checker work ceiling (requires --check)";
+pub(crate) const ASSERT: &str = "assert GDS EVIDENCE [--top root:0] [--fail-on violation,unchecked] [--max-check-work N] [--out FILE] [--cache-dir DIR] [--force|--overwrite]";
 pub(crate) const REPORT: &str = "report show FILE | report diff A B";
 
 pub(crate) fn text<'a>(f: &'a Object, k: &str) -> Option<&'a str> {
@@ -163,7 +199,22 @@ pub(crate) fn evaluate(
     for name in &a.input_files {
         outputs.protect(name)?;
     }
-    let inputs = host::Inputs::new(&doc);
+    let effective_limits = eval_limits(f).effective();
+    let spill_cfg = if a.no_spill || command == "check" {
+        laylark_eval::SpillConfig::disabled()
+    } else {
+        let mut cfg = laylark_eval::SpillConfig::for_memory_budget(
+            effective_limits.memory_bytes,
+            a.spill_dir.as_deref().map(std::path::PathBuf::from),
+        );
+        if let Ok(v) = std::env::var("LAYLARK_SPILL_MAX_BYTES")
+            && let Ok(n) = v.trim().parse::<u64>()
+        {
+            cfg.max_disk_bytes = n;
+        }
+        cfg
+    };
+    let inputs = host::Inputs::new(&doc, effective_limits.memory_bytes, spill_cfg.clone());
     // Load-only never evaluates the selected entry. A single-cell request
     // requires both locators and the seven-step generation pipeline.
     if command == "check" && !a.deep && f.contains_key("entry_root") {
@@ -178,7 +229,11 @@ pub(crate) fn evaluate(
             return effects(loaded.map_err(failure)?.evaluation(), sink);
         }
         // An ungranted directory needs the exact W15 preflight pointer.
-        let rejected = host::Inputs::new(&doc);
+        let rejected = host::Inputs::new(
+            &doc,
+            effective_limits.memory_bytes,
+            laylark_eval::SpillConfig::disabled(),
+        );
         return laylark_eval::deliver_config(&rejected, &doc.bytes, &|s| rejected.grant(s))
             .map_err(failure)?
             .outcome
@@ -190,6 +245,9 @@ pub(crate) fn evaluate(
     }
     if let Some(dir) = &a.dir {
         outputs.directory(dir)?;
+    }
+    if let Some(dir) = &a.spill_dir {
+        outputs.exclusive_directory(dir)?;
     }
     let target = |leaf| a.dir.as_deref().map(|d| paths::child(d, leaf)).transpose();
     let layout = a.out.clone().or(target("layout.gds")?);
@@ -205,8 +263,9 @@ pub(crate) fn evaluate(
         outputs.target(name)?;
     }
     options.preflight(&mut outputs)?;
+    outputs.protect_exclusive_declared_resolvable(&doc)?;
     let use_cache = !a.no_cache;
-    let final_artifacts = if a.dir.is_some() || is_deliver || a.record.is_some() || a.verify_cache {
+    let final_artifacts = if a.dir.is_some() || is_deliver || a.verify_cache {
         laylark_eval::ArtifactMask::ALL
     } else if a.check {
         laylark_eval::ArtifactMask::EVIDENCE_ONLY
@@ -227,8 +286,7 @@ pub(crate) fn evaluate(
         artifacts: first_artifacts,
         skip_placements: true,
     };
-    let need_stream =
-        layout.is_some() || a.record.is_some() || a.verify_cache || a.check;
+    let need_stream = layout.is_some() || a.record.is_some() || a.verify_cache || a.check;
     let mut gds_stream = if need_stream {
         Some(match &layout {
             Some(path) => crate::publish::StagedStream::for_target(Path::new(path)),
@@ -243,20 +301,31 @@ pub(crate) fn evaluate(
             Some(stream) => stream,
             None => &mut discard,
         };
-        laylark_eval::deliver_config_to_with_options(
-            &inputs,
-            &doc.bytes,
-            &|path| inputs.grant(path),
-            first_delivery,
-            Some(writer),
-        )
+        if spill_cfg.is_enabled() {
+            laylark_eval::deliver_config_spilled_to_with_options(
+                &inputs,
+                &doc.bytes,
+                &|path| inputs.grant(path),
+                spill_cfg.clone(),
+                first_delivery,
+                Some(writer),
+            )
+        } else {
+            laylark_eval::deliver_config_to_with_options(
+                &inputs,
+                &doc.bytes,
+                &|path| inputs.grant(path),
+                first_delivery,
+                Some(writer),
+            )
+        }
     };
     inputs.finish(&mut outputs)?;
     let mut d = result.map_err(failure)?;
     // A failure report is a write too. Check declared directories even if
     // evaluation ended before W15 asked for a single netlist grant.
     outputs.protect_declared(&doc)?;
-    let mut sidecar = None;
+    let mut staged_sidecar: Option<crate::publish::Staged> = None;
     if (a.record.is_some() || a.verify_cache)
         && let Ok(g) = &d.outcome
     {
@@ -265,29 +334,63 @@ pub(crate) fn evaluate(
         opts.cache = if a.verify_cache { true } else { use_cache };
         let reader = gds_stream.as_mut().expect("gds stream for replay").open_reader()?;
         let mut comparer = crate::publish::StreamComparer::new(reader);
-        let replay = if a.record.is_some() {
-            laylark_eval::record_to(&inputs, &cfg, &opts, &mut comparer).map(|r| {
-                sidecar = Some(r.sidecar);
-                laylark_eval::ConfiguredDelivery {
-                    outcome: Ok(r.generated),
-                    manifest: Some(r.manifest),
-                    evidence: Some(r.evidence),
-                    report: Some(r.report),
+        let replay = if let Some(record_path) = &a.record {
+            let record_delivery = laylark_eval::DeliveryOptions {
+                cache: opts.cache,
+                artifacts: final_artifacts,
+                skip_placements: true,
+            };
+            let rec = laylark_eval::record_spilled_light(
+                &inputs,
+                &cfg,
+                &opts,
+                spill_cfg.clone(),
+                record_delivery,
+                Some(&mut comparer),
+            );
+            match rec {
+                Ok(r) => {
+                    staged_sidecar = Some(crate::publish::Staged::from_stream(
+                        record_path.into(),
+                        outputs.force,
+                        |w| {
+                            r.write_sidecar_to(w)
+                                .map_err(|e| Failure::usage(format!("sidecar stream failed: {e}")))
+                        },
+                    )?);
+                    Ok(laylark_eval::ConfiguredDelivery {
+                        outcome: Ok(r.generated),
+                        manifest: r.manifest,
+                        evidence: r.evidence,
+                        report: r.report,
+                    })
                 }
-            })
+                Err(e) => Err(e),
+            }
         } else {
             let verify_delivery = laylark_eval::DeliveryOptions {
                 cache: true,
                 artifacts: final_artifacts,
                 skip_placements: true,
             };
-            laylark_eval::deliver_to_with_options(
-                &inputs,
-                &cfg,
-                &opts,
-                verify_delivery,
-                &mut comparer,
-            )
+            if spill_cfg.is_enabled() {
+                laylark_eval::deliver_spilled_to_with_options(
+                    &inputs,
+                    &cfg,
+                    &opts,
+                    spill_cfg.clone(),
+                    verify_delivery,
+                    &mut comparer,
+                )
+            } else {
+                laylark_eval::deliver_to_with_options(
+                    &inputs,
+                    &cfg,
+                    &opts,
+                    verify_delivery,
+                    &mut comparer,
+                )
+            }
         };
         inputs.finish(&mut outputs)?;
         let replay = replay.map_err(failure)?;
@@ -299,15 +402,16 @@ pub(crate) fn evaluate(
         let Ok(generated) = &replay.outcome else {
             return Err(Failure::usage(mismatch_msg));
         };
-        let doc_mismatch = |a: Option<laylark_evidence::SchemaResult<laylark_evidence::Md5Digest>>,
-                            b: Option<laylark_evidence::SchemaResult<laylark_evidence::Md5Digest>>|
-         -> bool {
-            match (a, b) {
-                (Some(Ok(x)), Some(Ok(y))) => x != y,
-                (None, None) => false,
-                _ => true,
-            }
-        };
+        let doc_mismatch =
+            |a: Option<laylark_evidence::SchemaResult<laylark_evidence::Md5Digest>>,
+             b: Option<laylark_evidence::SchemaResult<laylark_evidence::Md5Digest>>|
+             -> bool {
+                match (a, b) {
+                    (Some(Ok(x)), Some(Ok(y))) => x != y,
+                    (None, None) => false,
+                    _ => true,
+                }
+            };
         let manifest_mismatch = a.verify_cache
             && doc_mismatch(
                 d.manifest.as_ref().map(|doc| doc.md5()),
@@ -359,7 +463,7 @@ pub(crate) fn evaluate(
             if !doc.can_replace_report
                 && let Some(path) = &report
             {
-                crate::publish::check(Path::new(path), false, None)?;
+                crate::publish::check_no_replace(Path::new(path))?;
                 outputs.force = false;
             }
             outputs.publish_artifacts(items, sink)?;
@@ -417,8 +521,8 @@ pub(crate) fn evaluate(
     } else {
         None
     };
-    if let (Some(path), Some(data)) = (&a.record, &sidecar) {
-        items.push(paths::Artifact::Bytes(path, data.as_slice()));
+    if let Some(staged) = staged_sidecar.take() {
+        items.push(paths::Artifact::Staged(staged));
     }
     if let Some(path) = &layout {
         let staged = gds_stream.take().expect("gds stream for layout").into_staged(
@@ -445,7 +549,7 @@ pub(crate) fn evaluate(
         // Release evaluation state before loading the GDS for offline checking.
         drop(generated);
         drop(structure);
-        drop(sidecar);
+        drop(staged_sidecar);
         drop(eval);
         if let Some(path) = &layout {
             std::fs::read(path)?

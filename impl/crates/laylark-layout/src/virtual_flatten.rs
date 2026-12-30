@@ -82,12 +82,10 @@ pub(crate) struct DonorFlatSpecial {
     pub(crate) shape: Shape,
 }
 
-/// Metadata collected at `FrozenCell` freeze time to support O(1) virtual flatten
+/// Metadata computed lazily on first virtual flatten to support O(1) virtual flatten
 /// eligibility checks, E8-1/E8-2 guards, bbox/envelope updates, and streaming expansion.
 #[derive(Default, Debug)]
 pub(crate) struct DonorMeta {
-    /// Sorted GDS ordinals in this cell that are pin-rendered labels (skipped on flatten).
-    pub(crate) pin_label_ordinals: Vec<u64>,
     /// Sorted disjoint RLE ranges of GDS ordinals that are uncut `Shape::Box` elements.
     pub(crate) box_ordinals: Vec<Range<u64>>,
     /// Exact DBU min/max across all surviving non-pin-label physical elements.
@@ -147,10 +145,6 @@ impl DonorMeta {
         self.box_ordinals.get(idx).is_some_and(|r| r.contains(&gds_ordinal))
     }
 
-    pub(crate) fn is_pin_label(&self, gds_ordinal: u64) -> bool {
-        self.pin_label_ordinals.binary_search(&gds_ordinal).is_ok()
-    }
-
     pub(crate) fn extend_dbu_point(&mut self, p: [i32; 2]) {
         match &mut self.dbu_bounds {
             None => self.dbu_bounds = Some([p, p]),
@@ -205,8 +199,10 @@ pub(crate) fn apply_orient_i64(orient: Orient, offset: [i64; 2], p: [i64; 2]) ->
 }
 
 pub(crate) fn apply_orient_i32(orient: Orient, offset: [i64; 2], p: [i32; 2]) -> Result<[i32; 2]> {
-    let q = apply_orient_i64(orient, offset, [i64::from(p[0]), i64::from(p[1])])
-        .ok_or_else(|| LayoutError::invalid(laylark_diag::codes::E8_2, "DBU coordinate overflow"))?;
+    let q =
+        apply_orient_i64(orient, offset, [i64::from(p[0]), i64::from(p[1])]).ok_or_else(|| {
+            LayoutError::invalid(laylark_diag::codes::E8_2, "DBU coordinate overflow")
+        })?;
     let x = i32::try_from(q[0])
         .map_err(|_| LayoutError::invalid(laylark_diag::codes::E8_2, "DBU coordinate overflow"))?;
     let y = i32::try_from(q[1])

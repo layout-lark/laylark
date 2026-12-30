@@ -12,6 +12,8 @@ pub mod planner;
 mod polygon;
 pub mod rgba;
 pub mod rgba_direct;
+pub mod spatial;
+pub mod stamp;
 mod stroke;
 mod transfer;
 pub mod viewport_texts;
@@ -28,6 +30,8 @@ pub use laylark_view::{
     budget::Budget,
     session::{ALL_PLANES, BASE_PLANES},
 };
+pub use spatial::{SPATIAL_MIN_RECTS, SpatialPage};
+pub use stamp::{CellStamp, SharedStamps, StampKey, StampLayer, StampLookup};
 pub use transfer::Zoom;
 
 /// Global y-up coordinates. Polygons require exact inputs, other shapes use snapped pixels.
@@ -197,6 +201,18 @@ impl<'a> Raster<'a> {
 
     pub fn paint_micro(&mut self, a: Point, b: Point) -> Result<()> {
         self.apply(|tile| tile.cover_micro(a, b))
+    }
+
+    /// Bitwise-OR a pre-rasterized [`StampLayer`] at `stamp_origin` (device pixels) into this
+    /// raster, clipping accurately against the raster bounds on both dense and sparse tiles.
+    pub fn blit_stamp_layer(
+        &mut self,
+        stamp_origin: Point,
+        width: u16,
+        row_words: u16,
+        layer: &StampLayer,
+    ) -> Result<()> {
+        self.apply(|tile| tile.blit_stamp_layer(stamp_origin, width, row_words, layer))
     }
 
     pub fn paint(&mut self, shape: Shape<'_>) -> Result<()> {

@@ -554,7 +554,7 @@ impl Engine<'_, '_> {
                 _ => return Err(invalid()),
             }
         }
-        self.domain(Domain::Net(next))
+        self.domain(Domain::Net(Box::new(next)))
     }
     pub(super) fn net_items(&mut self, n: &Net) -> Result<Vec<Id>> {
         if n.group.is_some() {
@@ -586,7 +586,7 @@ impl Engine<'_, '_> {
         if n != "keys" {
             for k in &mut out {
                 let v = self.net_read(net, *k)?;
-                *k = if n == "items" { self.alloc(Data::Tuple(vec![*k, v]))? } else { v }
+                *k = if n == "items" { self.alloc(Data::pair(*k, v))? } else { v }
             }
         }
         self.alloc(Data::List(out))
@@ -594,7 +594,7 @@ impl Engine<'_, '_> {
     fn string_tuple(&mut self, names: Vec<String>) -> Result<Id> {
         let ids =
             names.into_iter().map(|s| self.alloc(Data::Str(s))).collect::<Result<Vec<_>>>()?;
-        self.alloc(Data::Tuple(ids))
+        self.alloc(Data::tuple_from_vec(ids))
     }
     pub(super) fn net_attr(&mut self, id: Id, view: &Net, n: &str) -> Result<Id> {
         let kind = view.kind();
@@ -649,7 +649,7 @@ impl Engine<'_, '_> {
                 }
                 return self.frozen_dict(pairs);
             }
-            ("iterated", "indices") => Data::Tuple(
+            ("iterated", "indices") => Data::tuple_from_vec(
                 view.indices()?
                     .into_iter()
                     .map(|x| self.alloc(Data::Int(x)))
@@ -665,7 +665,7 @@ impl Engine<'_, '_> {
                     "instances" => "instances",
                     _ => "params",
                 });
-                return self.domain(Domain::Net(next));
+                return self.domain(Domain::Net(Box::new(next)));
             }
             _ => return Err(bad_attr()),
         };
@@ -773,7 +773,7 @@ impl Engine<'_, '_> {
         let mut indexed = vec![];
         if let Some(i) = get("netmap") {
             for &(k, v) in self.dict(i)? {
-                if let Data::Tuple(pair) = self.data(k) {
+                if let Some(pair) = self.data(k).tuple_slice() {
                     let mapping = self
                         .named(v)?
                         .into_iter()

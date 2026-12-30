@@ -77,6 +77,18 @@ impl Host for Inputs<'_> {
     fn read(&self, path: &VPath) -> Result<Option<Blob>, HostError> {
         self.host.read(&self.lookup(path)?)
     }
+    fn read_range(&self, path: &VPath, offset: u64, len: u64) -> Result<Option<Blob>, HostError> {
+        self.host.read_range(&self.lookup(path)?, offset, len)
+    }
+    fn snapshot(
+        &self,
+        path: &VPath,
+    ) -> Result<Option<std::sync::Arc<dyn laylark_host::FileSnapshot>>, HostError> {
+        self.host.snapshot(&self.lookup(path)?)
+    }
+    fn spills_snapshot(&self, len: u64) -> bool {
+        self.host.spills_snapshot(len)
+    }
     fn canonical(&self, path: &VPath) -> Result<Option<VPath>, HostError> {
         Ok(self.resolve_entry(path)?.map(|(p, _)| p))
     }

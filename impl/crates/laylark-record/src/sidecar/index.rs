@@ -234,6 +234,17 @@ impl ContentIndex {
         gds: &dyn ReadAt,
         store: &dyn BlobStore,
     ) -> Result<Vec<u8>> {
+        self.rebuild_gds_page_with_summary(node, page, segment, gds, store).map(|(bytes, _)| bytes)
+    }
+
+    pub fn rebuild_gds_page_with_summary(
+        &self,
+        node: NodeId,
+        page: usize,
+        segment: &Segment,
+        gds: &dyn ReadAt,
+        store: &dyn BlobStore,
+    ) -> Result<(Vec<u8>, crate::PageSummary)> {
         let structure =
             self.structures.get(&node).ok_or(RecordError::Format("node has no GDS backing"))?;
         if segment.hash() != structure.segment || segment.directory().len() != structure.pages.len()
@@ -241,7 +252,7 @@ impl ContentIndex {
             return Err(RecordError::Format("GDS page directory does not match the segment"));
         }
         let range = structure.pages.get(page).ok_or(RecordError::Format("unknown GDS page"))?;
-        segment.rebuild_page(page, RangeReader::new(gds, range.clone())?, store)
+        segment.rebuild_page_with_summary(page, RangeReader::new(gds, range.clone())?, store)
     }
 }
 

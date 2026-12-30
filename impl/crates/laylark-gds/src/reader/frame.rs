@@ -105,6 +105,35 @@ impl<'a> Frames<'a> {
         Ok(Some((offset, bytes)))
     }
 
+    /// Ensure at least `want` bytes are resident in the active buffer window when available,
+    /// without advancing the reader offset. Used by Pass-1 `skim` to process canonical
+    /// element bursts directly out of the sequential window.
+    pub(super) fn ensure_buffered(&mut self, want: usize) -> Result<()> {
+        self.fill(want)
+    }
+
+    pub(super) fn window_size(&self) -> usize {
+        self.window_size
+    }
+
+    pub(super) fn remaining_slice(&self) -> &[u8] {
+        self.available()
+    }
+
+    pub(super) fn remaining_limits(&self) -> (u64, u64, usize) {
+        (
+            self.credit(),
+            self.limits.max_records - self.count,
+            usize::from(self.limits.max_record_bytes),
+        )
+    }
+
+    pub(super) fn advance_skimmed(&mut self, bytes: usize, records: u64) -> Result<()> {
+        let _ = self.take(bytes)?;
+        self.count += records;
+        Ok(())
+    }
+
     fn credit(&self) -> u64 {
         self.limits.max_bytes - (self.offset - self.start)
     }

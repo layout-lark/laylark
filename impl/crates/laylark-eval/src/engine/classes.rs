@@ -8,9 +8,9 @@ mod contracts;
 
 #[derive(Debug)]
 pub(super) struct Member {
-    raw: Id,
+    pub(super) raw: Id,
     placeholder: bool,
-    ty: Option<Ty>,
+    pub(super) ty: Option<Ty>,
     pub(super) loc: Loc,
 }
 
@@ -19,13 +19,13 @@ pub(crate) struct Class {
     pub(super) name: String,
     pub(super) mro: Vec<Id>,
     pub(super) abstract_: bool,
-    module: usize,
+    pub(super) module: usize,
     pub(super) program: Arc<Program>,
     pub(super) loc: Loc,
     stack: Vec<Frame>,
     pub(super) own: BTreeMap<String, Member>,
     // Promotions and inherited method contracts belong to the receiver.
-    effective: Bindings,
+    pub(super) effective: Bindings,
 }
 
 impl Class {
@@ -99,62 +99,78 @@ impl Engine<'_, '_> {
         body: &[StmtId],
     ) -> Result<()> {
         let loc = self.location(self.ast.binding_span(self.cst, stmt));
-        let bases = args.iter().map(|a| self.expr(a.value())).collect::<Result<Vec<_>>>()?;
-        for (&base, arg) in bases.iter().zip(args) {
-            if !matches!(self.data(base), Data::Class(_)) {
-                return Err(error(codes::E2_2, "base must be a class")
-                    .at(|| self.location(self.ast.expression(arg.value()).head.span)));
+        self.with_roots(|vm| {
+            let mut bases = Vec::with_capacity(args.len());
+            for a in args {
+                let b = vm.expr(a.value())?;
+                vm.root_temp(b);
+                bases.push(b);
             }
-        }
-        let id = self.run.objects.len();
-        let mro = self.linearize(id, bases).map_err(|e| e.at(|| loc.clone()))?;
-        self.run.budget.reserve(256 + self.run.stack.len() as u64 * 128)?;
-        let class = Class {
-            name: name.into(),
-            mro,
-            abstract_: self.ast.is_abstract_class(stmt),
-            module: self.env,
-            program: self.program.clone(),
-            loc,
-            stack: self.run.stack.clone(),
-            own: BTreeMap::new(),
-            effective: Bindings::new(),
-        };
-        let id = self.alloc(Data::Class(Box::new(class)))?;
-        let scope = self
-            .resolution
-            .statement_scope(stmt)
-            .ok_or(EvalError::Internal("missing class scope"))?;
-        let module = self.env;
-        self.env = self.child(scope, module)?;
-        self.run.envs[self.env].class = Some(id);
-        for &s in body {
-            self.block(&[s])?;
-            let Some(info) = self.ast.member(s) else { continue };
-            let name = match &self.ast.statement(s).kind {
-                Stmt::Def(def) => def.name.text(self.cst),
-                Stmt::Assign(targets, _) => {
-                    let Expr::Name(n) = ungroup(self.ast, targets[0]) else {
-                        return Err(invalid());
-                    };
-                    n.text(self.cst)
+            for (&base, arg) in bases.iter().zip(args) {
+                if !matches!(vm.data(base), Data::Class(_)) {
+                    return Err(error(codes::E2_2, "base must be a class")
+                        .at(|| vm.location(vm.ast.expression(arg.value()).head.span)));
                 }
-                _ => return Err(EvalError::Internal("unexpected class member")),
+            }
+            let id = vm.alloc_slot(Data::None)?;
+            vm.root_temp(id);
+            let mro = vm.linearize(id, bases).map_err(|e| e.at(|| loc.clone()))?;
+            vm.charge_object(id, 256 + vm.run.stack.len() as u64 * 128)?;
+            let class = Class {
+                name: name.into(),
+                mro,
+                abstract_: vm.ast.is_abstract_class(stmt),
+                module: vm.env,
+                program: vm.program.clone(),
+                loc,
+                stack: vm.run.stack.clone(),
+                own: BTreeMap::new(),
+                effective: Bindings::new(),
             };
-            self.run.budget.reserve(192 + name.len() as u64)?;
-            let slot = self.slot_by_name(scope, name)?;
-            let env = &self.run.envs[self.env];
-            let member = Member {
-                raw: env.slots[slot].ok_or(EvalError::Internal("missing class member slot"))?,
-                placeholder: info.placeholder.is_some(),
-                ty: env.type_at(slot).cloned(),
-                loc: self.location(self.ast.binding_span(self.cst, s)),
-            };
-            self.class_mut(id).own.insert(name.into(), member);
-        }
-        self.env = module;
-        self.run.classes.push(id);
-        self.bind(name, id)
+            vm.run.objects[id].data = Data::Class(Box::new(class));
+            let scope = vm
+                .resolution
+                .statement_scope(stmt)
+                .ok_or(EvalError::Internal("missing class scope"))?;
+            let module = vm.env;
+            let class_env = vm.child(scope, module)?;
+            vm.run.envs[class_env].class = Some(id);
+            vm.env = class_env;
+            vm.run.active_envs.push(class_env);
+            let body_res = (|| -> Result<()> {
+                for &s in body {
+                    vm.block(&[s])?;
+                    let Some(info) = vm.ast.member(s) else { continue };
+                    let name = match &vm.ast.statement(s).kind {
+                        Stmt::Def(def) => def.name.text(vm.cst),
+                        Stmt::Assign(targets, _) => {
+                            let Expr::Name(n) = ungroup(vm.ast, targets[0]) else {
+                                return Err(invalid());
+                            };
+                            n.text(vm.cst)
+                        }
+                        _ => return Err(EvalError::Internal("unexpected class member")),
+                    };
+                    vm.run.budget.reserve(192 + name.len() as u64)?;
+                    let slot = vm.slot_by_name(scope, name)?;
+                    let env = &vm.run.envs[vm.env];
+                    let member = Member {
+                        raw: env.slots[slot]
+                            .ok_or(EvalError::Internal("missing class member slot"))?,
+                        placeholder: info.placeholder.is_some(),
+                        ty: env.type_at(slot).cloned(),
+                        loc: vm.location(vm.ast.binding_span(vm.cst, s)),
+                    };
+                    vm.class_mut(id).own.insert(name.into(), member);
+                }
+                Ok(())
+            })();
+            vm.run.active_envs.pop();
+            vm.env = module;
+            body_res?;
+            vm.run.classes.push(id);
+            vm.bind(name, id)
+        })
     }
 
     // Each remaining tail excludes its members from head selection. A
@@ -235,9 +251,12 @@ impl Engine<'_, '_> {
             .find_member(receiver, name)
             .ok_or_else(|| error(codes::E2_11, format!("{} has no member {name}", c.name)))?;
         self.require(receiver, name, owner, m)?;
-        if matches!(self.data(m.raw), Data::Function { closure,.. } if closure.role.bind_receiver())
-        {
-            self.alloc(Data::Bound { receiver, raw: m.raw, member: name.into() })
+        if matches!(self.data(m.raw), Data::Function(f) if f.closure.role.bind_receiver()) {
+            self.alloc(Data::Bound(Box::new(crate::value::BoundData {
+                receiver,
+                raw: m.raw,
+                member: name.into(),
+            })))
         } else {
             Ok(c.effective.get(name).copied().unwrap_or(m.raw))
         }
@@ -273,7 +292,7 @@ impl Engine<'_, '_> {
 // The barriers are global, including classes in imports that are never used.
 // Finish all signatures before checking inherited defaults or running user code.
 pub(crate) fn finish_classes(run: &mut Run<'_>) -> Result<()> {
-    let classes = std::mem::take(&mut run.classes);
+    let classes = run.classes.clone();
     for phase in
         [Phase::Complete, Phase::Attributes, Phase::Methods, Phase::Defaults, Phase::Initialize]
     {
@@ -302,6 +321,7 @@ pub(crate) fn finish_classes(run: &mut Run<'_>) -> Result<()> {
     for id in classes {
         run.objects[id].frozen = true;
     }
+    run.classes.clear();
     Ok(())
 }
 

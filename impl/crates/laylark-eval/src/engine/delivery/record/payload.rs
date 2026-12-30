@@ -70,7 +70,28 @@ pub(super) fn annotation(
     // Empty placements have no default physical run. The stack and position
     // refer to the same source tables as a nonempty placement.
     let mut empty = Vec::new();
-    for parent_evt in c.event_runs().iter().filter_map(l::EventRun::as_full) {
+    for ev_run in c.event_runs() {
+        if let l::EventRun::PinReg { place_seq, phys, .. } = ev_run {
+            run.budget.step()?;
+            run.budget.reserve(1536)?;
+            empty.try_reserve(1).map_err(|_| limit("memory"))?;
+            let seq = *place_seq;
+            let origin = sources.origin(m, import, seq)?;
+            empty.push(obj([
+                ("seq", int(seq)),
+                ("copy", V::Null),
+                ("offset", int(*phys)),
+                ("kind", text("Pin")),
+                ("position", origin.position.map_or(V::Null, int)),
+                ("stack", int(origin.stack)),
+                ("layer", V::Null),
+                ("transform", V::Null),
+                ("negatives", arr([])),
+                ("pin_seq", int(seq)),
+            ]));
+            continue;
+        }
+        let Some(parent_evt) = ev_run.as_full() else { continue };
         if let Some(span_idx) = parent_evt.virtual_span {
             let span = &c.virtual_flattens()[span_idx];
             if parent_evt.physical.is_empty() {
@@ -117,9 +138,8 @@ pub(super) fn annotation(
             }
             continue;
         }
-        for event in std::iter::once(parent_evt)
-            .chain(&parent_evt.copies)
-            .filter(|e| e.physical.is_empty())
+        for event in
+            std::iter::once(parent_evt).chain(&parent_evt.copies).filter(|e| e.physical.is_empty())
         {
             run.budget.step()?;
             run.budget.reserve(1536)?;
@@ -366,6 +386,12 @@ pub(super) fn frozen(
         seen.insert(i, seen.len() as u64);
         let o = objects.get(i).ok_or_else(corrupt)?;
         let value = match &o.data {
+            Data::Pair(v) => {
+                charge_n(budget, 2, 8)?;
+                queue.try_reserve(2).map_err(|_| limit("memory"))?;
+                queue.extend(v);
+                int(2)
+            }
             Data::List(v) | Data::Set(v) | Data::Tuple(v) => {
                 charge_n(budget, v.len(), 8)?;
                 queue.try_reserve(v.len()).map_err(|_| limit("memory"))?;
@@ -402,11 +428,11 @@ pub(super) fn frozen(
                 }
                 obj([("class", text(&c.name)), ("site", loc(&c.loc))])
             }
-            Data::Range { start, stop, step, .. } => {
-                for n in [start, stop, step] {
+            Data::Range(r) => {
+                for n in [&r.start, &r.stop, &r.step] {
                     budget.reserve(n.bit_size().checked_mul(4).ok_or_else(|| limit("memory"))?)?;
                 }
-                arr([start, stop, step].map(V::from))
+                arr([&r.start, &r.stop, &r.step].map(V::from))
             }
             Data::Domain(d) => match d.as_ref() {
                 Domain::Structure(cell, producer) => {

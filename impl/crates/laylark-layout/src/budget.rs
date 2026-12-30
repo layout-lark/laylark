@@ -11,21 +11,43 @@ pub enum Charge {
     Copy,
     RawBytes(u64),
     Declaration,
-    Element { points: u64 },
-    Seal { events: u64 },
+    Element {
+        points: u64,
+    },
+    Seal {
+        events: u64,
+    },
+    /// Bytes transferred permanently into the sealed `FrozenCell` metadata (released
+    /// only if the builder aborts before freezing).
+    Retained(u64),
+    /// Reclassify `n` already-charged transient bytes (e.g. a non-compressed full event
+    /// moving from pending into `FrozenCell.events`) as retained without changing live total.
+    RetainTransient(u64),
+    /// Release previously charged transient RAM bytes (spilled pending blocks,
+    /// flushed element page buffers, dropped temporary staging buffers).
+    Release(u64),
+    /// Release all remaining transient RAM bytes upon successful `freeze`, keeping
+    /// retained `FrozenCell` bytes charged.
+    ReleaseTransient,
+    /// Release all RAM bytes (both transient and retained) if the builder is aborted/dropped
+    /// without producing a `FrozenCell`.
+    ReleaseAll,
 }
 
 #[derive(Default)]
-pub(crate) struct Budget(Option<Box<dyn FnMut(Charge) -> bool + Send>>);
+pub(crate) struct Budget {
+    hook: Option<Box<dyn FnMut(Charge) -> bool + Send>>,
+    frozen: bool,
+}
 
 impl Budget {
     pub(crate) fn new(hook: impl FnMut(Charge) -> bool + Send + 'static) -> Result<Self> {
-        let mut b = Self(Some(Box::new(hook)));
+        let mut b = Self { hook: Some(Box::new(hook)), frozen: false };
         b.accept(Charge::Cell)?;
         Ok(b)
     }
     pub(crate) fn accept(&mut self, charge: Charge) -> Result<()> {
-        if self.0.as_mut().is_some_and(|accept| !accept(charge)) {
+        if self.hook.as_mut().is_some_and(|accept| !accept(charge)) {
             return Err(Diagnostic::resource_abort(
                 OtherCode::new("limit:layout-budget").expect("static code"),
                 format!("shared layout budget rejected {charge:?}"),
@@ -33,6 +55,41 @@ impl Budget {
             .into());
         }
         Ok(())
+    }
+    pub(crate) fn release(&mut self, bytes: u64) {
+        if bytes > 0
+            && let Some(hook) = self.hook.as_mut()
+        {
+            let _ = hook(Charge::Release(bytes));
+        }
+    }
+    pub(crate) fn retain_transient(&mut self, bytes: u64) {
+        if bytes > 0
+            && let Some(hook) = self.hook.as_mut()
+        {
+            let _ = hook(Charge::RetainTransient(bytes));
+        }
+    }
+    pub(crate) fn finish_freeze(&mut self) {
+        if !self.frozen {
+            self.frozen = true;
+            if let Some(hook) = self.hook.as_mut() {
+                let _ = hook(Charge::ReleaseTransient);
+            }
+        }
+    }
+    pub(crate) fn release_all(&mut self) {
+        if let Some(hook) = self.hook.as_mut() {
+            let _ = hook(Charge::ReleaseAll);
+        }
+    }
+}
+
+impl Drop for Budget {
+    fn drop(&mut self) {
+        if !self.frozen {
+            self.release_all();
+        }
     }
 }
 

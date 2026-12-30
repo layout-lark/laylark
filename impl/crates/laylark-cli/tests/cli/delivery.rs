@@ -1979,3 +1979,195 @@ def main():
         .unwrap();
     assert_eq!(pos_only.get("status").and_then(laylark_evidence::Value::as_str), Some("unchecked"));
 }
+
+#[test]
+fn assert_out_overwrite_requires_force_or_overwrite_alias() {
+    let src = r#"from __future__ import laylark_0_2
+A = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="TOP", tech=T)
+def top():
+    place(box((0, 0), (4, 4)), layer=A)
+    assert_width(A, 2, name="w")
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#;
+    let c = design(src);
+    let (help, _) = c.run(&["assert", "--help"], 0);
+    assert!(help.contains("[--force|--overwrite]"), "{help}");
+
+    c.run(&["build", "top.lyk", "--out-dir=out"], 0);
+
+    // 1. Fresh --out succeeds.
+    c.run(&["assert", "out/layout.gds", "out/check-evidence.json", "--out=rep.json"], 0);
+    let initial = fs::read(c.0.join("rep.json")).unwrap();
+    assert!(!initial.is_empty());
+
+    // 2. Existing --out without --force/--overwrite fails with actionable hint and preserves file.
+    fs::write(c.0.join("rep.json"), b"sentinel").unwrap();
+    let (_, err) =
+        c.run(&["assert", "out/layout.gds", "out/check-evidence.json", "--out=rep.json"], 4);
+    assert!(
+        err.contains("cannot overwrite existing file (pass --force to overwrite)"),
+        "expected overwrite hint, got: {err}"
+    );
+    assert_eq!(fs::read(c.0.join("rep.json")).unwrap(), b"sentinel");
+
+    // 3. --force replaces existing report.
+    c.run(&["assert", "out/layout.gds", "out/check-evidence.json", "--out=rep.json", "--force"], 0);
+    assert_eq!(fs::read(c.0.join("rep.json")).unwrap(), initial);
+
+    // 4. --overwrite alias replaces existing report too.
+    fs::write(c.0.join("rep.json"), b"sentinel2").unwrap();
+    c.run(
+        &["assert", "out/layout.gds", "out/check-evidence.json", "--out=rep.json", "--overwrite"],
+        0,
+    );
+    assert_eq!(fs::read(c.0.join("rep.json")).unwrap(), initial);
+
+    // 5. Passing both --force and --overwrite is rejected as duplicate, and --overwrite=1 fails.
+    let (_, dup_err) = c.run(
+        &[
+            "assert",
+            "out/layout.gds",
+            "out/check-evidence.json",
+            "--out=rep.json",
+            "--force",
+            "--overwrite",
+        ],
+        4,
+    );
+    assert!(dup_err.contains("duplicate --force"), "{dup_err}");
+    c.run(
+        &["assert", "out/layout.gds", "out/check-evidence.json", "--out=rep.json", "--overwrite=1"],
+        4,
+    );
+
+    // 6. Unconditional report protection (e.g. truncated config with --force) must not suggest --force.
+    fs::write(c.0.join("broken-cfg.json"), br#"{"roots":"#).unwrap();
+    fs::write(c.0.join("out/eval-report.json"), b"keep-report").unwrap();
+    let (_, protected_err) =
+        c.run(&["build", "--config=broken-cfg.json", "--out-dir=out", "--force"], 4);
+    assert!(protected_err.contains("cannot overwrite"), "{protected_err}");
+    assert!(
+        !protected_err.contains("pass --force to overwrite"),
+        "must not suggest --force when report replacement is forbidden: {protected_err}"
+    );
+    assert_eq!(fs::read(c.0.join("out/eval-report.json")).unwrap(), b"keep-report");
+}
+
+#[test]
+fn build_and_deliver_spill_options_and_help_grouping() {
+    let src = r#"from __future__ import laylark_0_2
+A = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="TOP", tech=T)
+def top():
+    for i in range(64):
+        place(box((i * 2, 0), (i * 2 + 1, 1)), layer=A)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#;
+    let c = design(src);
+
+    for cmd in ["build", "deliver"] {
+        let (help, _) = c.run(&[cmd, "--help"], 0);
+        assert!(help.contains("Common options:"), "{cmd}: {help}");
+        assert!(help.contains("Advanced / conformance options:"), "{cmd}: {help}");
+        assert!(help.contains("--spill-dir DIR"), "{cmd}: {help}");
+        assert!(help.contains("--no-spill"), "{cmd}: {help}");
+    }
+
+    // `check` does not accept spill flags.
+    c.run(&["check", "top.lyk", "--no-spill"], 4);
+    c.run(&["check", "top.lyk", "--spill-dir=spill"], 4);
+
+    // `--no-spill` conflicts with `--spill-dir`, and `--no-spill=1` is rejected.
+    let (_, conflict_err) =
+        c.run(&["build", "top.lyk", "--no-spill", "--spill-dir=spill", "-o", "bad.gds"], 4);
+    assert!(conflict_err.contains("--no-spill conflicts with --spill-dir"), "{conflict_err}");
+    c.run(&["build", "top.lyk", "--no-spill=1", "-o", "bad2.gds"], 4);
+
+    // `--spill-dir` overlapping `--out-dir`, `-o` target, or input directory is rejected
+    // before any spill directory or file is created.
+    c.run(&["build", "top.lyk", "--out-dir=out", "--spill-dir=out"], 4);
+    c.run(&["build", "top.lyk", "--out-dir=out", "--spill-dir=."], 4);
+    c.run(&["build", "top.lyk", "--spill-dir=tmp_overlap", "-o", "tmp_overlap/layout.gds"], 4);
+    assert!(!c.0.join("tmp_overlap").exists(), "rejected --spill-dir must not be created");
+
+    fs::create_dir_all(c.0.join("in_dir")).unwrap();
+    c.run(
+        &[
+            "build",
+            "top.lyk",
+            "--mount=lib=in_dir",
+            "--spill-dir=in_dir/sub_spill",
+            "-o",
+            "out_mount.gds",
+        ],
+        4,
+    );
+    assert!(
+        !c.0.join("in_dir/sub_spill").exists(),
+        "rejected mounted-input --spill-dir must not be created"
+    );
+    fs::write(
+        c.0.join("cfg_overlap.json"),
+        r#"{"schema":"laylark.eval_config","schema_version":"0.2","roots":{"app":{"path":"."},"lib":{"path":"in_dir"}},"entry_root":"app","entry_file":"top.lyk","entry_name":"main"}"#,
+    )
+    .unwrap();
+    c.run(
+        &[
+            "build",
+            "--config=cfg_overlap.json",
+            "--spill-dir=in_dir/cfg_spill",
+            "-o",
+            "out_cfg.gds",
+        ],
+        4,
+    );
+    assert!(
+        !c.0.join("in_dir/cfg_spill").exists(),
+        "rejected config-input --spill-dir must not be created"
+    );
+
+    // Build with `--spill-dir` vs `--no-spill` produces byte-identical GDS & sidecar and leaves spill dir clean.
+    c.run(
+        &[
+            "build",
+            "top.lyk",
+            "-o",
+            "spilled.gds",
+            "--record",
+            "spilled.llrec",
+            "--spill-dir=spill_tmp",
+        ],
+        0,
+    );
+    c.run(&["build", "top.lyk", "-o", "nospill.gds", "--record", "nospill.llrec", "--no-spill"], 0);
+    assert_eq!(
+        fs::read(c.0.join("spilled.gds")).unwrap(),
+        fs::read(c.0.join("nospill.gds")).unwrap()
+    );
+    assert_eq!(
+        fs::read(c.0.join("spilled.llrec")).unwrap(),
+        fs::read(c.0.join("nospill.llrec")).unwrap()
+    );
+    if c.0.join("spill_tmp").exists() {
+        assert_eq!(fs::read_dir(c.0.join("spill_tmp")).unwrap().count(), 0);
+    }
+
+    // Deliver accepts `--spill-dir` and `--no-spill` cleanly.
+    c.run(&["deliver", "top.lyk", "--out-dir=deliv_spill", "--spill-dir=spill_deliv"], 0);
+    c.run(&["deliver", "top.lyk", "--out-dir=deliv_nospill", "--no-spill"], 0);
+    assert_eq!(
+        fs::read(c.0.join("deliv_spill/layout.gds")).unwrap(),
+        fs::read(c.0.join("deliv_nospill/layout.gds")).unwrap()
+    );
+}

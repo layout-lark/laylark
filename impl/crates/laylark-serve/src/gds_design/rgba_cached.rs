@@ -4,108 +4,25 @@
 
 use super::{rgba_direct::DirectLayerEngine, rgba_reference::*, *};
 use laylark_raster::{
-    Plane, Raster, Shape, Spec, Tile,
+    CellStamp, Plane, Raster, Shape, SharedStamps, Spec, StampKey, StampLayer, StampLookup, Tile,
     engine::{Orientation, Page, SizeFilter, paint_sizes},
     project,
     rgba::{background, padded_width},
+    rgba_direct::{LeafLookup, SharedLeaves},
+    stamp::{
+        STAMP_MAX_SUBTREE_ELEMENTS, compute_stamp_eligible, d4_index, quantize_phase_4x4,
+        stamp_bounds_px, stamp_filter_sig, stamp_max_halo, stamp_viewport,
+    },
 };
 use laylark_record::{
-    CompactElement,
+    VerifiedElementData,
     graph::{PlacementElements, PlacementTransform},
     prov::OriginKind,
 };
 use laylark_view::query::{CellAction, CellDisplay, ObjectFilter, resolve_cell_action};
-use std::{
-    collections::VecDeque,
-    sync::atomic::AtomicU64,
-    time::Instant,
-};
-
-const LEAF_SHARDS: usize = 16;
-
-struct LeafShard {
-    entries: BTreeMap<(Hash, u32), Option<Arc<laylark_raster::engine::LocalPage>>>,
-    order: VecDeque<((Hash, u32), usize)>,
-    bytes: usize,
-}
-
-enum LeafLookup {
-    Hit(Arc<laylark_raster::engine::LocalPage>),
-    Uncacheable,
-    Miss,
-}
-
-/// Sharded, budget-bounded decoded `LocalPage` cache shared across stripes, worker threads,
-/// and coarse/detail passes within a single render.
-struct SharedLeaves {
-    per_shard_cap: usize,
-    shards: [Mutex<LeafShard>; LEAF_SHARDS],
-    #[cfg(test)]
-    hits: AtomicU64,
-}
-
-impl SharedLeaves {
-    fn new(total_cap: usize) -> Self {
-        let per_shard_cap = (total_cap / LEAF_SHARDS).max(65_536);
-        Self {
-            per_shard_cap,
-            shards: std::array::from_fn(|_| {
-                Mutex::new(LeafShard {
-                    entries: BTreeMap::new(),
-                    order: VecDeque::new(),
-                    bytes: 0,
-                })
-            }),
-            #[cfg(test)]
-            hits: AtomicU64::new(0),
-        }
-    }
-
-    fn shard_idx(p: Page) -> usize {
-        let h = u32::from_le_bytes([p.segment.0[0], p.segment.0[1], p.segment.0[2], p.segment.0[3]]);
-        (h.wrapping_mul(31).wrapping_add(p.page) as usize) & (LEAF_SHARDS - 1)
-    }
-
-    fn get(&self, p: Page) -> LeafLookup {
-        let shard = self.shards[Self::shard_idx(p)].lock().unwrap();
-        match shard.entries.get(&(p.segment, p.page)) {
-            Some(Some(local)) => {
-                #[cfg(test)]
-                self.hits.fetch_add(1, Ordering::Relaxed);
-                LeafLookup::Hit(Arc::clone(local))
-            }
-            Some(None) => LeafLookup::Uncacheable,
-            None => LeafLookup::Miss,
-        }
-    }
-
-    fn insert(&self, p: Page, mut leaf: Option<Arc<laylark_raster::engine::LocalPage>>) {
-        const NEGATIVE_ENTRY_COST: usize = 128;
-        let key = (p.segment, p.page);
-        if leaf.as_ref().is_some_and(|v| v.allocated_bytes() > self.per_shard_cap) {
-            leaf = None;
-        }
-        let cost = leaf
-            .as_ref()
-            .map_or(NEGATIVE_ENTRY_COST, |v| v.allocated_bytes().max(NEGATIVE_ENTRY_COST));
-        let mut shard = self.shards[Self::shard_idx(p)].lock().unwrap();
-        if shard.entries.contains_key(&key) {
-            return;
-        }
-        while shard.bytes.saturating_add(cost) > self.per_shard_cap {
-            let Some((old_key, old_cost)) = shard.order.pop_front() else {
-                shard.entries.clear();
-                shard.bytes = 0;
-                break;
-            };
-            shard.entries.remove(&old_key);
-            shard.bytes = shard.bytes.saturating_sub(old_cost);
-        }
-        shard.order.push_back((key, cost));
-        shard.bytes = shard.bytes.saturating_add(cost);
-        shard.entries.insert(key, leaf);
-    }
-}
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::{sync::atomic::AtomicU64, time::Instant};
 
 fn leaf_bytes(worker_bytes: u64) -> usize {
     if worker_bytes < 40 << 20 { 1 << 20 } else { 4 << 20 }
@@ -147,6 +64,12 @@ pub(super) struct CachedProgressiveEngine {
     resident: Arc<AtomicU64>,
     #[cfg(test)]
     last_leaf_hits: AtomicU64,
+    #[cfg(test)]
+    last_stamp_hits: AtomicU64,
+    #[cfg(test)]
+    last_stripe_rows: AtomicUsize,
+    #[cfg(test)]
+    last_col_tiles: AtomicUsize,
 }
 
 #[derive(PartialEq, Eq)]
@@ -172,6 +95,12 @@ struct Center {
     bytes: u64,
     #[cfg(test)]
     last_leaf_hits: u64,
+    #[cfg(test)]
+    last_stamp_hits: u64,
+    #[cfg(test)]
+    last_stripe_rows: usize,
+    #[cfg(test)]
+    last_col_tiles: usize,
 }
 
 #[derive(Default)]
@@ -274,7 +203,8 @@ impl CachedProgressiveEngine {
     }
     pub(super) fn reusable(&self, content: Hash, graph: &Graph, q: &RgbaRenderRequest) -> bool {
         self.center.lock().unwrap().as_ref().is_some_and(|c| {
-            c.geometry == Self::geometry(content, graph, q) && contains(c.mask_valid_rect, q.rect_rel_px)
+            c.geometry == Self::geometry(content, graph, q)
+                && contains(c.mask_valid_rect, q.rect_rel_px)
         })
     }
     pub(super) fn last_bytes(&self) -> u64 {
@@ -341,13 +271,24 @@ impl CachedProgressiveEngine {
             bytes: 0,
             #[cfg(test)]
             last_leaf_hits: 0,
+            #[cfg(test)]
+            last_stamp_hits: 0,
+            #[cfg(test)]
+            last_stripe_rows: 0,
+            #[cfg(test)]
+            last_col_tiles: 0,
         });
         self.resident.store(center.bytes, Ordering::Relaxed);
         match center.render(ctx, request, publish, self.resident.clone()) {
             Ok(summary) => {
                 self.resident.store(center.bytes, Ordering::Relaxed);
                 #[cfg(test)]
-                self.last_leaf_hits.store(center.last_leaf_hits, Ordering::Relaxed);
+                {
+                    self.last_leaf_hits.store(center.last_leaf_hits, Ordering::Relaxed);
+                    self.last_stamp_hits.store(center.last_stamp_hits, Ordering::Relaxed);
+                    self.last_stripe_rows.store(center.last_stripe_rows, Ordering::Relaxed);
+                    self.last_col_tiles.store(center.last_col_tiles, Ordering::Relaxed);
+                }
                 *slot = Some(center);
                 Ok(summary)
             }
@@ -521,14 +462,14 @@ impl Center {
         let crop = q.rect_rel_px != self.mask_valid_rect;
         let report = |p: RgbaPatch<'_>| {
             progress.advance(
-                if p.complete && !crop && walk_needed {
-                    0
-                } else {
-                    u64::from(p.progress_done)
-                },
+                if p.complete && !crop && walk_needed { 0 } else { u64::from(p.progress_done) },
                 Some(p),
             )
         };
+        #[cfg(test)]
+        {
+            self.last_col_tiles = 0;
+        }
         if walk_needed {
             let visible = Visible::new(
                 ctx,
@@ -537,101 +478,196 @@ impl Center {
                 q,
             )?;
             let band_count = self.bands.len();
-            let workers = ctx.workers.min(band_count).max(1);
-            // A job owns all masks in its strip. Rebuild the dynamic queue
-            // after the skeleton so even a long detail job cannot delay a
-            // different strip's first preview.
-            // Each worker claims a single band under pressure. With enough
-            // scratch, combine adjacent wide jobs to share the hierarchy walk.
-            let rows = if r - x >= 2048 && worker_bytes >= 64 << 20 && band_count > 2 * workers {
-                3
+            let allow_2d = viewport_covers_root_quarter(ctx, q, x, r);
+            let col_ranges = build_col_ranges(x, r, ctx.workers, allow_2d);
+            let col_tiles = col_ranges.len();
+            // A job owns disjoint 2D columns of its vertical strip. Rebuild the dynamic queue
+            // after the skeleton pass (sorted longest-queue-first) so localized hotspots start
+            // immediately across workers without delaying previews.
+            let rows = if r - x >= 1024 && worker_bytes >= 64 << 20 {
+                if col_tiles > 1 && band_count >= 8 && ctx.workers >= 4 {
+                    if band_count.div_ceil(2) * col_tiles >= ctx.workers * 2 { 2 } else { 1 }
+                } else if band_count.div_ceil(3) >= ctx.workers.min(band_count).max(1) {
+                    3
+                } else if band_count.div_ceil(2) >= ctx.workers.min(band_count).max(1) {
+                    2
+                } else {
+                    1
+                }
             } else {
                 1
             };
-            let mut pending: Vec<_> =
-                (0..band_count.div_ceil(rows)).map(|_| Continuation::default()).collect();
-            let stripe_count = pending.len();
-            let active_workers = workers.min(stripe_count).max(1);
+            let stripe_count = band_count.div_ceil(rows);
+            let tile_count = stripe_count * col_tiles;
+            let active_workers = ctx.workers.min(tile_count).max(1);
             let shared_leaves = SharedLeaves::new(
                 leaf_bytes(worker_bytes).saturating_mul(active_workers).min(16 << 20),
             );
-            #[cfg(test)]
-            let leaf_hits_ref = &shared_leaves.hits;
-            for detail in [false, true] {
-                if detail && q.precision_px == 64 {
-                    break;
+            let candidate_stamps = if !q.exact_strict && q.precision_px >= 2 && visible.allow_shapes
+            {
+                SharedStamps::for_budget(
+                    worker_bytes.saturating_mul(active_workers as u64),
+                    worker_bytes,
+                )
+            } else {
+                SharedStamps::new(0)
+            };
+            let stamp_reserve =
+                (candidate_stamps.total_cap() as u64).div_ceil(active_workers as u64);
+            let shared_stamps = if candidate_stamps.enabled()
+                && worker_bytes > leaf_bytes(worker_bytes) as u64 + stamp_reserve + (4 << 20)
+            {
+                candidate_stamps
+            } else {
+                SharedStamps::new(0)
+            };
+            let stamp_reserve = (shared_stamps.total_cap() as u64).div_ceil(active_workers as u64);
+            let pending: Vec<Mutex<Continuation>> =
+                (0..tile_count).map(|_| Mutex::new(Continuation::default())).collect();
+            let mut coarse_order = Vec::with_capacity(tile_count);
+            let stripe_order = center_order(stripe_count);
+            let col_order = center_order(col_tiles);
+            for &s_idx in &stripe_order {
+                for &c_idx in &col_order {
+                    coarse_order.push(s_idx * col_tiles + c_idx);
                 }
-                let jobs =
-                    Mutex::new(self.bands.chunks_mut(rows).zip(pending.iter_mut()).enumerate());
-                let run = || -> Result<()> {
-                    let budget =
-                        Budget::new(Usage { limit: worker_bytes, ..Default::default() }, None)?;
-                    let _leaves =
-                        budget.reserve(Class::Scratch, leaf_bytes(worker_bytes) as u64)?;
-                    let mut diag = LayerDiagnostics::default();
-                    let mut worker = ctx.scene.worker(
-                        0,
-                        Layer(0, 0),
-                        &ctx.batch,
-                        &mut diag,
-                        &budget,
-                        None,
-                        q.attempt,
-                    );
-                    loop {
-                        worker.check()?;
-                        if quota.stop.load(Ordering::Relaxed) {
-                            return Err(Error::Capacity);
-                        }
-                        let Some((job, (bands, state))) = jobs.lock().unwrap().next() else {
-                            return Ok(());
-                        };
-                        let first = job * rows;
-                        let bottom = y + first as i32 * 64;
-                        let rect = [x, bottom, r, t.min(bottom + bands.len() as i32 * 64)];
-                        let _rgba = budget.reserve(Class::Scratch, count(rect) as u64 * 4)?;
-                        let parts = bands
-                            .iter_mut()
-                            .enumerate()
-                            .map(|(i, band)| {
-                                let b = bottom + i as i32 * 64;
-                                Output::new(
-                                    q,
-                                    [x, b, r, t.min(b + 64)],
-                                    band,
-                                    &passes,
-                                    frame_passes.as_ref(),
-                                    &quota,
-                                    (!crop).then_some(&report as &PublishRgba),
-                                    ctx.batch.cancel,
-                                )
-                            })
-                            .collect();
-                        let mut output = Stripe { rect, q, parts };
-                        Walk::new(ctx, &mut worker, &visible, &mut output, &shared_leaves)
-                            .run(detail, state)?;
-                        if !detail && q.precision_px != 64 {
-                            continue;
-                        }
-                        for part in &mut output.parts {
-                            for key in &missing {
-                                if let Some(mask) = part.band.masks.get_mut(key) {
-                                    mask.seal(&quota);
-                                }
-                            }
-                            if need_frame_walk {
-                                for mask in part.band.frame_masks.iter_mut().flatten() {
-                                    mask.seal(&quota);
-                                }
-                            }
-                        }
+            }
+
+            {
+                let taken_bands = std::mem::take(&mut self.bands);
+                let shared_bands: Vec<BandSlot<'_>> = taken_bands
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, band)| {
+                        let b = y + i as i32 * 64;
+                        BandSlot::new(SharedBand::new(
+                            q,
+                            [x, b, r, t.min(b + 64)],
+                            band,
+                            col_tiles,
+                            &passes,
+                            frame_passes.as_ref(),
+                            &quota,
+                            (!crop).then_some(&report as &PublishRgba),
+                            ctx.batch.cancel,
+                        ))
+                    })
+                    .collect();
+                let _restore = RestoreBandsGuard { dst: &mut self.bands, shared: &shared_bands };
+
+                for detail in [false, true] {
+                    if detail && q.precision_px == 64 {
+                        break;
                     }
-                };
-                parallel(ctx, stripe_count, run)?;
+                    let job_order: Vec<usize> = if detail {
+                        let mut order: Vec<usize> = (0..tile_count).collect();
+                        // Schedule heaviest detail hotspots first (LPT) to eliminate tail stragglers.
+                        order.sort_unstable_by_key(|&job_id| {
+                            let st = pending[job_id].lock().unwrap();
+                            std::cmp::Reverse((st.tasks.len(), st.expected))
+                        });
+                        order
+                    } else {
+                        coarse_order.clone()
+                    };
+                    let next_job = AtomicUsize::new(0);
+                    let run = || -> Result<()> {
+                        let budget =
+                            Budget::new(Usage { limit: worker_bytes, ..Default::default() }, None)?;
+                        let _leaves =
+                            budget.reserve(Class::Scratch, leaf_bytes(worker_bytes) as u64)?;
+                        let _stamps = if stamp_reserve > 0 {
+                            Some(budget.reserve(Class::Scratch, stamp_reserve)?)
+                        } else {
+                            None
+                        };
+                        let mut diag = LayerDiagnostics::default();
+                        let mut worker = ctx.scene.worker(
+                            0,
+                            Layer(0, 0),
+                            &ctx.batch,
+                            &mut diag,
+                            &budget,
+                            None,
+                            q.attempt,
+                        );
+                        loop {
+                            worker.check()?;
+                            if quota.stop.load(Ordering::Relaxed) {
+                                return Err(Error::Capacity);
+                            }
+                            let Some(&job_id) =
+                                job_order.get(next_job.fetch_add(1, Ordering::Relaxed))
+                            else {
+                                return Ok(());
+                            };
+                            let stripe_idx = job_id / col_tiles;
+                            let col_tile = job_id % col_tiles;
+                            let first = stripe_idx * rows;
+                            let end_band = (first + rows).min(band_count);
+                            let bottom = y + first as i32 * 64;
+                            let top = t.min(y + end_band as i32 * 64);
+                            let (col_start, col_end) = col_ranges[col_tile];
+                            let local_cols = col_end - col_start;
+                            let mask_x0 = x - 3 + (col_start as i32) * 64;
+                            let mask_x1 = x - 3 + (col_end as i32) * 64;
+                            let rect = if col_tiles == 1 {
+                                [x, bottom, r, top]
+                            } else {
+                                [mask_x0.max(x), bottom, mask_x1.min(r), top]
+                            };
+                            debug_assert!(rect[0] >= x && rect[0] < rect[2] && rect[2] <= r);
+                            // Reserve one full-width single-band preview buffer per active worker
+                            // so transient preview synthesis stays strictly bounded by `Budget`.
+                            let preview_band_bytes =
+                                count([x, bottom, r, top.min(bottom + 64)]) as u64 * 4;
+                            let _rgba = budget.reserve(Class::Scratch, preview_band_bytes)?;
+                            let parts = &shared_bands[first..end_band];
+                            let mut output = Stripe {
+                                rect,
+                                mask_x0,
+                                col_tile,
+                                col_start,
+                                local_cols,
+                                tile_count,
+                                q,
+                                quota: &quota,
+                                cancel: ctx.batch.cancel,
+                                parts,
+                            };
+                            let mut state = pending[job_id].lock().unwrap();
+                            Walk::new(
+                                ctx,
+                                &mut worker,
+                                &visible,
+                                &mut output,
+                                &shared_leaves,
+                                &shared_stamps,
+                            )
+                            .run(detail, &mut state)?;
+                        }
+                    };
+                    parallel(ctx, tile_count, run)?;
+                }
+            }
+            for band in &mut self.bands {
+                for key in &missing {
+                    if let Some(mask) = band.masks.get_mut(key) {
+                        mask.seal(&quota);
+                    }
+                }
+                if need_frame_walk {
+                    for mask in band.frame_masks.iter_mut().flatten() {
+                        mask.seal(&quota);
+                    }
+                }
             }
             #[cfg(test)]
             {
-                self.last_leaf_hits = leaf_hits_ref.load(Ordering::Relaxed);
+                self.last_leaf_hits = shared_leaves.hits();
+                self.last_stamp_hits = shared_stamps.hits();
+                self.last_stripe_rows = rows;
+                self.last_col_tiles = col_tiles;
             }
         }
         self.recompose(ctx, q, &passes, frame_passes.as_ref(), &report)?;
@@ -803,11 +839,15 @@ impl Mask {
         Ok(true)
     }
 
-    fn ingest(
+    #[expect(clippy::too_many_arguments, reason = "column-sliced sparse mask ingestion")]
+    fn ingest_cols(
         &mut self,
         tile: &Tile<'_>,
         changes: &laylark_raster::ChangedBlocks,
         rect: Rect,
+        mask_x0: i32,
+        col_start: usize,
+        local_cols: usize,
         dirty: &mut Dirty,
         quota: &Quota,
     ) -> Result<()> {
@@ -815,29 +855,30 @@ impl Mask {
         let h = (rect[1] - spec.origin[1]) as usize;
         let rows = (rect[3] - rect[1]) as usize;
         let stride = spec.width as usize / 64;
-        let cols = dirty.cols;
-        let skip = (rect[0] - spec.origin[0]) as usize - 3;
+        let total_cols = dirty.cols;
+        let skip = (mask_x0 - spec.origin[0]) as usize;
         for (plane, index) in PLANES {
             let data =
                 if changes.sparse() { None } else { Some(tile.plane(plane)?.as_chunks::<8>().0) };
-            for col in 0..cols {
+            for local_col in 0..local_cols {
+                let col = col_start + local_col;
                 if self.dirs[index].get(col) == Some(&1) && index != TEXT {
                     continue;
                 }
-                let x = skip + col * 64;
+                let x = skip + local_col * 64;
                 let pad = if index == TEXT { 3 } else { 0 };
                 if !changes.intersects(plane, [x, h - pad], [x + 63, h + rows - 1 + pad]) {
                     continue;
                 }
                 let word = |row: usize| {
-                    let offset = (spec.height as usize - 1 - row) * stride + col + skip / 64;
+                    let offset = (spec.height as usize - 1 - row) * stride + local_col + skip / 64;
                     let shift = skip % 64;
                     let word = |j: usize| match data {
                         Some(words) => u64::from_le_bytes(words[offset + j]),
-                        None => changes.word(plane, col + skip / 64 + j, row),
+                        None => changes.word(plane, local_col + skip / 64 + j, row),
                     };
                     let mut bits = word(0) >> shift;
-                    if shift != 0 && col + skip / 64 + 1 < stride {
+                    if shift != 0 && local_col + skip / 64 + 1 < stride {
                         bits |= word(1) << (64 - shift);
                     }
                     bits
@@ -848,7 +889,7 @@ impl Mask {
                     *dst = word(i + h);
                     any |= *dst;
                 }
-                if any != 0 && self.merge(index, col, cols, block, quota)? {
+                if any != 0 && self.merge(index, col, total_cols, block, quota)? {
                     dirty.set(col);
                 }
                 if index == TEXT {
@@ -856,8 +897,8 @@ impl Mask {
                         let bits = word(if i < 3 { h - 3 + i } else { h + rows + i - 3 });
                         if bits != 0 {
                             if self.halo.is_empty() {
-                                quota.charge(cols * 6 * size_of::<u64>())?;
-                                self.halo = vec![0; cols * 6].into_boxed_slice();
+                                quota.charge(total_cols * 6 * size_of::<u64>())?;
+                                self.halo = vec![0; total_cols * 6].into_boxed_slice();
                             }
                             let dst = &mut self.halo[col * 6 + i];
                             if bits & !*dst != 0 {
@@ -869,29 +910,27 @@ impl Mask {
                 }
             }
         }
-        let micro_data = if changes.sparse() {
-            None
-        } else {
-            tile.micro().map(|b| b.as_chunks::<8>().0)
-        };
+        let micro_data =
+            if changes.sparse() { None } else { tile.micro().map(|b| b.as_chunks::<8>().0) };
         if changes.sparse() || micro_data.is_some() {
-            for col in 0..cols {
+            for local_col in 0..local_cols {
+                let col = col_start + local_col;
                 if self.dirs[MICRO].get(col) == Some(&1) {
                     continue;
                 }
-                let x = skip + col * 64;
+                let x = skip + local_col * 64;
                 if !changes.micro_intersects([x, h], [x + 63, h + rows - 1]) {
                     continue;
                 }
                 let word = |row: usize| {
-                    let offset = (spec.height as usize - 1 - row) * stride + col + skip / 64;
+                    let offset = (spec.height as usize - 1 - row) * stride + local_col + skip / 64;
                     let shift = skip % 64;
                     let word = |j: usize| match micro_data {
                         Some(words) => u64::from_le_bytes(words[offset + j]),
-                        None => changes.micro_word(col + skip / 64 + j, row),
+                        None => changes.micro_word(local_col + skip / 64 + j, row),
                     };
                     let mut bits = word(0) >> shift;
-                    if shift != 0 && col + skip / 64 + 1 < stride {
+                    if shift != 0 && local_col + skip / 64 + 1 < stride {
                         bits |= word(1) << (64 - shift);
                     }
                     bits
@@ -902,7 +941,7 @@ impl Mask {
                     *dst = word(i + h);
                     any |= *dst;
                 }
-                if any != 0 && self.merge(MICRO, col, cols, block, quota)? {
+                if any != 0 && self.merge(MICRO, col, total_cols, block, quota)? {
                     dirty.set(col);
                 }
             }
@@ -1132,11 +1171,8 @@ impl<'a> Pass<'a> {
                 } else {
                     0
                 };
-                let micro_frame = if use_grid {
-                    planes[MICRO][i] & (grid_y[i] | self.grid_x[col])
-                } else {
-                    0
-                };
+                let micro_frame =
+                    if use_grid { planes[MICRO][i] & (grid_y[i] | self.grid_x[col]) } else { 0 };
                 let frame = if p.frame.is_some() {
                     planes[H][i] & self.dash[col]
                         | planes[V][i] & vertical[i]
@@ -1180,26 +1216,157 @@ impl<'a> Pass<'a> {
     }
 }
 
-struct Output<'a> {
+/// Return `true` when the viewport width covers at least 25% of the merged root structure
+/// width (in DBU, pure integer arithmetic, zero floats). Empty, unknown, or zero-width roots
+/// are treated as wide so 2D horizontal splitting remains eligible.
+fn viewport_covers_root_quarter(
+    ctx: &RgbaContext<'_>,
+    q: &RgbaRenderRequest,
+    x: i32,
+    r: i32,
+) -> bool {
+    let mut extent = Extent::Empty;
+    for &root in q.roots(ctx.scene.graph) {
+        if let Some(node) = ctx.scene.graph.node(root) {
+            extent = crate::planner::union(extent, node.extent);
+        }
+    }
+    let Extent::Known(bounds) = extent else {
+        return true;
+    };
+    let root_w = u128::from(bounds.min[0].abs_diff(bounds.max[0]));
+    if root_w == 0 {
+        return true;
+    }
+    let view_px = u128::from(r.saturating_sub(x).max(0) as u64);
+    let dbu_num = u128::from(q.dbu_per_px.num.max(0) as u64);
+    let dbu_den = u128::from(q.dbu_per_px.den.max(1));
+    4u128.saturating_mul(view_px).saturating_mul(dbu_num) >= root_w.saturating_mul(dbu_den)
+}
+
+/// Partition `0..total_cols` into at most 2 horizontal 2D column tiles (left/right halves)
+/// when `allow_2d` holds (viewport covers >= 25% of root width), the viewport is at least
+/// 1280 px wide, and at least 4 workers are available, merging any trailing pure-right-margin
+/// column (`x - 3 + col_start * 64 >= r`) into the preceding tile so every tile strictly
+/// satisfies `x <= rect[0] < rect[2] <= r`.
+fn build_col_ranges(x: i32, r: i32, workers: usize, allow_2d: bool) -> Vec<(usize, usize)> {
+    let total_cols = ((r - x + 6) as usize).div_ceil(64);
+    if !allow_2d || r - x < 1280 || workers < 4 || total_cols < 2 {
+        return vec![(0, total_cols)];
+    }
+    let mid = total_cols / 2;
+    let mut ranges = vec![(0, mid), (mid, total_cols)];
+    if ranges.len() >= 2 {
+        let last_start = ranges.last().unwrap().0;
+        if i64::from(x) - 3 + (last_start as i64) * 64 >= i64::from(r) {
+            let (_, last_end) = ranges.pop().unwrap();
+            ranges.last_mut().unwrap().1 = last_end;
+        }
+    }
+    ranges
+}
+
+struct BandSlot<'a> {
+    state: Mutex<SharedBand<'a>>,
+    publish: Mutex<u64>,
+}
+
+impl<'a> BandSlot<'a> {
+    fn new(band: SharedBand<'a>) -> Self {
+        Self { state: Mutex::new(band), publish: Mutex::new(0) }
+    }
+
+    fn emit(&self, payload: PreviewPayload<'a>) {
+        if payload.pixels.is_empty() {
+            if payload.delta > 0 {
+                payload.emit_progress_only();
+            }
+            return;
+        }
+        // Serialize non-empty RGBA writes per band so desktop mailbox seqlocks observe a
+        // strict single writer per band and stale out-of-order snapshots never regress pixels.
+        let mut last_seq = self.publish.lock().unwrap_or_else(|e| e.into_inner());
+        if payload.seq > *last_seq {
+            *last_seq = payload.seq;
+            payload.emit_full();
+        } else if payload.delta > 0 {
+            payload.emit_progress_only();
+        }
+    }
+}
+
+struct RestoreBandsGuard<'b, 's, 'p> {
+    dst: &'b mut Vec<Band>,
+    shared: &'s [BandSlot<'p>],
+}
+
+impl Drop for RestoreBandsGuard<'_, '_, '_> {
+    fn drop(&mut self) {
+        self.dst.clear();
+        self.dst.extend(self.shared.iter().map(|slot| {
+            std::mem::take(&mut slot.state.lock().unwrap_or_else(|e| e.into_inner()).band)
+        }));
+    }
+}
+
+struct PreviewPayload<'a> {
+    publish: &'a PublishRgba<'a>,
+    rect: Rect,
+    delta: u32,
+    attempt: u32,
+    seq: u64,
+    pixels: Vec<Pixel>,
+}
+
+impl PreviewPayload<'_> {
+    fn emit_full(self) {
+        (self.publish)(RgbaPatch {
+            progress_done: self.delta,
+            progress_total: BAND_WORK,
+            rect_rel_px: self.rect,
+            attempt: self.attempt,
+            codec: 0,
+            rgba: &self.pixels,
+            complete: false,
+        });
+    }
+
+    fn emit_progress_only(self) {
+        (self.publish)(RgbaPatch {
+            progress_done: self.delta,
+            progress_total: BAND_WORK,
+            rect_rel_px: [0; 4],
+            attempt: self.attempt,
+            codec: 0,
+            rgba: &[],
+            complete: false,
+        });
+    }
+}
+
+struct SharedBand<'a> {
     credit: u32,
+    tile_credits: Vec<u32>,
     q: &'a RgbaRenderRequest,
     rect: Rect,
-    band: &'a mut Band,
+    band: Band,
     passes: &'a [Pass<'a>],
     frame_passes: Option<&'a [Pass<'a>; 2]>,
     quota: &'a Quota,
     publish: Option<&'a PublishRgba<'a>>,
     cancel: &'a AtomicBool,
     dirty: Dirty,
-    pixels: Vec<Pixel>,
+    last_preview_hash: Option<Hash>,
+    next_seq: u64,
 }
 
-impl<'a> Output<'a> {
-    #[expect(clippy::too_many_arguments, reason = "band preview output context")]
+impl<'a> SharedBand<'a> {
+    #[expect(clippy::too_many_arguments, reason = "shared 2D band preview output context")]
     fn new(
         q: &'a RgbaRenderRequest,
         rect: Rect,
-        band: &'a mut Band,
+        band: Band,
+        col_tiles: usize,
         passes: &'a [Pass<'a>],
         frame_passes: Option<&'a [Pass<'a>; 2]>,
         quota: &'a Quota,
@@ -1209,12 +1376,11 @@ impl<'a> Output<'a> {
         let cols = ((rect[2] - rect[0] + 6) as usize).div_ceil(64);
         // Repaint retained layers once when adding another stroke. A cold
         // band starts empty, and only an actual mask delta invalidates it.
-        let initial =
-            if band.masks.is_empty() && band.frame_masks.iter().all(Option::is_none) {
-                0
-            } else {
-                u64::MAX
-            };
+        let initial = if band.masks.is_empty() && band.frame_masks.iter().all(Option::is_none) {
+            0
+        } else {
+            u64::MAX
+        };
         Self {
             q,
             rect,
@@ -1225,8 +1391,10 @@ impl<'a> Output<'a> {
             publish,
             cancel,
             credit: 0,
+            tile_credits: vec![0; col_tiles.max(1)],
             dirty: Dirty { cols, words: vec![initial; cols.div_ceil(64)] },
-            pixels: Vec::new(),
+            last_preview_hash: None,
+            next_seq: 0,
         }
     }
 
@@ -1240,76 +1408,86 @@ impl<'a> Output<'a> {
         Ok(())
     }
 
-    fn preview(&mut self, target: u32) -> Result<()> {
-        let Some(publish) = self.publish else {
-            return Ok(());
-        };
-        let [x, _, r, _] = self.rect;
-        let width = (r - x) as usize;
-        let delta = target.saturating_sub(self.credit);
+    fn advance_credit(&mut self, col_tile: usize, target: u32) -> u32 {
+        self.tile_credits[col_tile] = self.tile_credits[col_tile].max(target);
+        let avg = (self.tile_credits.iter().map(|&c| u64::from(c)).sum::<u64>()
+            / self.tile_credits.len() as u64) as u32;
+        let delta = avg.saturating_sub(self.credit);
         self.credit += delta;
-        let cols = self.dirty.take();
-        let unchanged = || {
-            if delta > 0 {
-                publish(RgbaPatch {
-                    progress_done: delta,
-                    progress_total: BAND_WORK,
-                    rect_rel_px: [0; 4],
-                    attempt: self.q.attempt,
-                    codec: 0,
-                    rgba: &[],
-                    complete: false,
-                });
-            }
-            Ok(())
+        delta
+    }
+
+    fn finish_progress(&mut self, col_tile: usize) -> Option<PreviewPayload<'a>> {
+        let publish = self.publish?;
+        let delta = self.advance_credit(col_tile, BAND_WORK * 99 / 100);
+        (delta > 0).then_some(PreviewPayload {
+            publish,
+            rect: [0; 4],
+            delta,
+            attempt: self.q.attempt,
+            seq: 0,
+            pixels: Vec::new(),
+        })
+    }
+
+    fn preview(&mut self, col_tile: usize, target: u32) -> Result<Option<PreviewPayload<'a>>> {
+        let Some(publish) = self.publish else {
+            return Ok(None);
         };
-        if cols.is_empty() {
+        let delta = self.advance_credit(col_tile, target);
+        let dirty_cols = self.dirty.take();
+        let unchanged = || {
+            Ok((delta > 0).then_some(PreviewPayload {
+                publish,
+                rect: [0; 4],
+                delta,
+                attempt: self.q.attempt,
+                seq: 0,
+                pixels: Vec::new(),
+            }))
+        };
+        if dirty_cols.is_empty() {
             return unchanged();
         }
-        let prior = self.pixels.clone();
         let mut bg = background(self.q.style.background);
         bg[3] = 0;
-        {
-            for line in self.pixels.chunks_exact_mut(width) {
-                for &col in &cols {
-                    let start = (64 * col).saturating_sub(3).min(width);
-                    line[start..(64 * col + 61).min(width)].fill(bg);
-                }
-            }
-            self.pixels.resize(count(self.rect), bg);
-            for pass in self.passes {
+        let mut pixels = vec![bg; count(self.rect)];
+        let all_cols: Vec<usize> = (0..self.dirty.cols).collect();
+        for pass in self.passes {
+            self.check()?;
+            pass.draw(&self.band, &all_cols, self.rect, self.rect, self.q, &mut pixels);
+        }
+        if let Some(frames) = self.frame_passes {
+            for (slot, pass) in frames.iter().enumerate() {
                 self.check()?;
-                pass.draw(self.band, &cols, self.rect, self.rect, self.q, &mut self.pixels);
-            }
-            if let Some(frames) = self.frame_passes {
-                for (slot, pass) in frames.iter().enumerate() {
-                    self.check()?;
-                    pass.draw_frame(
-                        self.band,
-                        slot,
-                        &cols,
-                        self.rect,
-                        self.rect,
-                        self.q,
-                        &mut self.pixels,
-                    );
-                }
+                pass.draw_frame(
+                    &self.band,
+                    slot,
+                    &all_cols,
+                    self.rect,
+                    self.rect,
+                    self.q,
+                    &mut pixels,
+                );
             }
         }
         self.check()?;
-        if prior == self.pixels || (prior.is_empty() && self.pixels.iter().all(|p| p[3] == 0)) {
+        let hash = Hash::of(pixels.as_flattened());
+        if self.last_preview_hash == Some(hash)
+            || (self.last_preview_hash.is_none() && pixels.iter().all(|p| p[3] == 0))
+        {
             return unchanged();
         }
-        publish(RgbaPatch {
-            progress_done: delta,
-            progress_total: BAND_WORK,
-            rect_rel_px: self.rect,
+        self.last_preview_hash = Some(hash);
+        self.next_seq += 1;
+        Ok(Some(PreviewPayload {
+            publish,
+            rect: self.rect,
+            delta,
             attempt: self.q.attempt,
-            codec: 0,
-            rgba: &self.pixels,
-            complete: false,
-        });
-        Ok(())
+            seq: self.next_seq,
+            pixels,
+        }))
     }
 }
 
@@ -1332,6 +1510,25 @@ impl WalkProgress {
     }
 }
 
+struct CachedSceneInv<'a>(&'a Shared<'a>);
+
+impl Inventory for CachedSceneInv<'_> {
+    fn segment(&self, _: u32, h: Hash) -> Option<&Segment> {
+        self.0.segments.get(&h).copied()
+    }
+    fn has_page(&self, _: Hash) -> bool {
+        false
+    }
+    fn companion(&self, node: u32, page: u32) -> Option<&[Placement]> {
+        match self.0.source {
+            Source::File(_, payloads, ..) => {
+                payloads.placements.get(&(node, page)).map(Vec::as_slice)
+            }
+            _ => None,
+        }
+    }
+}
+
 type StrokeId = usize;
 struct Visible {
     keys: Vec<Stroke>,
@@ -1351,6 +1548,8 @@ struct Visible {
     allow_shapes: bool,
     allow_text: bool,
     only_ext_frames: bool,
+    stamp_eligible: Vec<bool>,
+    stamp_filter_sig: u8,
 }
 
 impl Visible {
@@ -1403,6 +1602,15 @@ impl Visible {
             allow_shapes,
             allow_text,
             only_ext_frames,
+            stamp_eligible: Vec::new(),
+            stamp_filter_sig: stamp_filter_sig(
+                laylark_raster::ElementFilter {
+                    shapes: eff.shapes,
+                    text: eff.text,
+                    pins: eff.pins,
+                },
+                q.style.draw_text_origins,
+            ),
         };
         for &(layer, width) in missing {
             let Ok(index) = graph.layers().binary_search(&layer) else { continue };
@@ -1447,6 +1655,30 @@ impl Visible {
                 ));
             }
             result.chunks.insert(id as u32, hits);
+        }
+        if result.has_gds_work
+            && !q.exact_strict
+            && q.precision_px >= 2
+            && eff.shapes
+            && let Some(max_halo) =
+                stamp_max_halo(&q.style.passes, eff, q.style.draw_text_origins, q.ks)
+        {
+            let inv = CachedSceneInv(ctx.scene);
+            result.stamp_eligible = compute_stamp_eligible(
+                graph,
+                ctx.scene.cells,
+                ctx.scene.stats,
+                &inv,
+                q.roots(graph),
+                ctx.batch.view,
+                q.precision_px,
+                q.ks,
+                q.exact_strict,
+                q.max_depth,
+                eff,
+                !ctx.scene.index.provenance.is_empty(),
+                max_halo,
+            );
         }
         Ok(result)
     }
@@ -1596,20 +1828,36 @@ impl Array {
     }
 }
 
-// A stripe has one deferred queue and one dense scratch raster per
-// active stroke. Sparse masks and delivery remain 64-row units.
+// A 2D tile owns one deferred queue and one dense/sparse scratch raster per
+// active stroke, writing disjoint 64-px column blocks into shared 64-row bands.
 struct Stripe<'a> {
     rect: Rect,
+    mask_x0: i32,
+    col_tile: usize,
+    col_start: usize,
+    local_cols: usize,
+    tile_count: usize,
     q: &'a RgbaRenderRequest,
-    parts: Vec<Output<'a>>,
+    quota: &'a Quota,
+    cancel: &'a AtomicBool,
+    parts: &'a [BandSlot<'a>],
 }
 impl Stripe<'_> {
     fn check(&self) -> Result<()> {
-        self.parts[0].check()
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(Error::Stale);
+        }
+        if self.quota.stop.load(Ordering::Relaxed) {
+            return Err(Error::Capacity);
+        }
+        Ok(())
     }
     fn preview(&mut self, target: u32) -> Result<()> {
-        for part in &mut self.parts {
-            part.preview(target)?;
+        for part in self.parts {
+            let payload = part.state.lock().unwrap().preview(self.col_tile, target)?;
+            if let Some(p) = payload {
+                part.emit(p);
+            }
         }
         Ok(())
     }
@@ -1646,6 +1894,7 @@ struct Walk<'a, 's, 'b, 'o> {
     ticks: u32,
     deadline: Option<Instant>,
     leaves: &'a SharedLeaves,
+    stamps: &'a SharedStamps,
 }
 
 impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
@@ -1655,14 +1904,12 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         visible: &'a Visible,
         out: &'a mut Stripe<'o>,
         leaves: &'a SharedLeaves,
+        stamps: &'a SharedStamps,
     ) -> Self {
         let stroke = i64::from(visible.max_stroke);
         let exact = out.q.precision_px == 0;
         let stripe_bands = out.parts.len();
-        let stripes = ctx
-            .workers
-            .min(((out.q.rect_rel_px[3] - out.q.rect_rel_px[1]) as usize).div_ceil(64))
-            .clamp(1, 16) as u64;
+        let stripes = ctx.workers.min(out.tile_count).clamp(1, 32) as u64;
         let pad = stroke.max(3) + stroke + 1;
         // Reject whole groups in DBU before doing four exact divisions.
         // One pixel of slack encloses both half-pixel tie directions.
@@ -1708,6 +1955,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             clock: 0,
             ticks: 0,
             leaves,
+            stamps,
             deadline: None,
         }
     }
@@ -1721,16 +1969,13 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             self.disk_left = state.disk_left;
             self.expected = state.expected;
             self.progress = std::mem::take(&mut state.progress);
-            for part in &mut self.out.parts {
-                part.credit = BAND_WORK / 10;
-            }
             self.deadline = Some(Instant::now() + Duration::from_millis(260));
             let tasks = std::mem::take(&mut state.tasks);
             for &item in &tasks {
                 self.visit(item, 0)?;
                 self.progress.pending -= u128::from(self.estimate(item));
             }
-            self.out.parts[0]
+            self.out
                 .quota
                 .mask_bytes
                 .fetch_sub((tasks.capacity() * size_of::<WorkItem>()) as u64, Ordering::Relaxed);
@@ -1784,22 +2029,18 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             self.preview()?;
         }
         self.extract_changes()?;
-        for part in &mut self.out.parts {
-            if let Some(publish) = part.publish {
-                publish(RgbaPatch {
-                    progress_done: (BAND_WORK * 99 / 100).saturating_sub(part.credit),
-                    progress_total: BAND_WORK,
-                    rect_rel_px: [0; 4],
-                    attempt: part.q.attempt,
-                    codec: 0,
-                    rgba: &[],
-                    complete: false,
-                });
+        for part in self.out.parts {
+            let payload = part.state.lock().unwrap().finish_progress(self.out.col_tile);
+            if let Some(p) = payload {
+                part.emit(p);
             }
         }
-        for (pen, &key) in self.states.iter().zip(&self.visible.keys) {
-            if pen.folded != 0 {
-                self.out.parts[0].band.folded.insert(key, pen.folded);
+        {
+            let mut sb = self.out.parts[0].state.lock().unwrap();
+            for (pen, &key) in self.states.iter().zip(&self.visible.keys) {
+                if pen.folded != 0 {
+                    *sb.band.folded.entry(key).or_default() += pen.folded;
+                }
             }
         }
         Ok(())
@@ -1889,14 +2130,15 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         // Growth is charged across all strips, not per worker. Never switch
         // to eager painting when a local queue happens to fill.
         if self.deferred_small.len() == self.deferred_small.capacity() {
-            self.out.parts[0].quota.charge(QUEUE_STEP * size_of::<WorkItem>())?;
+            self.out.quota.charge(QUEUE_STEP * size_of::<WorkItem>())?;
             self.deferred_small.try_reserve_exact(QUEUE_STEP).map_err(|_| Error::Capacity)?;
         }
         self.progress.pending += u128::from(self.estimate(item));
         self.deferred_small.push(item);
         #[cfg(test)]
         {
-            self.out.parts[0].band.peak_queue = self.deferred_small.len();
+            let mut sb = self.out.parts[0].state.lock().unwrap();
+            sb.band.peak_queue = sb.band.peak_queue.max(self.deferred_small.len());
         }
         Ok(())
     }
@@ -1920,11 +2162,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
 
     fn element_filter(&self) -> laylark_raster::ElementFilter {
         let f = self.effective_filter();
-        laylark_raster::ElementFilter {
-            shapes: f.shapes,
-            text: f.text,
-            pins: f.pins,
-        }
+        laylark_raster::ElementFilter { shapes: f.shapes, text: f.text, pins: f.pins }
     }
 
     fn is_ext_node(&self, node: u32) -> bool {
@@ -2018,7 +2256,11 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             span = longest(px);
             let mode = self.out.q.precision_px;
             let allow_fold = self.visible.has_gds_work
-                && crate::planner::can_fold_cell(cell, self.effective_filter(), self.out.q.max_depth);
+                && crate::planner::can_fold_cell(
+                    cell,
+                    self.effective_filter(),
+                    self.out.q.max_depth,
+                );
             let precision = if allow_fold {
                 u64::from(crate::planner::fold_px(mode, self.out.q.ks))
             } else {
@@ -2056,10 +2298,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                         depth,
                     );
                 }
-                self.paint_block(
-                    scene.graph.node(inst.node).ok_or(Error::Stale)?.layer_words,
-                    px,
-                )?;
+                self.paint_block(scene.graph.node(inst.node).ok_or(Error::Stale)?.layer_words, px)?;
                 self.progress.finish(1);
                 return Ok(());
             }
@@ -2090,8 +2329,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let full_b = Array { dims, steps, first: [0; 2], end: dims }.envelope(member_b)?;
         let member_a = project(self.view, member_b.min)?;
         let member_c = project(self.view, member_b.max)?;
-        let member_span =
-            member_a[0].abs_diff(member_c[0]).max(member_a[1].abs_diff(member_c[1]));
+        let member_span = member_a[0].abs_diff(member_c[0]).max(member_a[1].abs_diff(member_c[1]));
         let full_a = project(self.view, full_b.min)?;
         let full_c = project(self.view, full_b.max)?;
         let full_span = full_a[0].abs_diff(full_c[0]).max(full_a[1].abs_diff(full_c[1]));
@@ -2212,10 +2450,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let cell = &scene.cells[node as usize];
         match item.task {
             Task::Fold(px) => {
-                self.paint_block(
-                    scene.graph.node(node).ok_or(Error::Stale)?.layer_words,
-                    px,
-                )?;
+                self.paint_block(scene.graph.node(node).ok_or(Error::Stale)?.layer_words, px)?;
                 self.progress.finish(1);
                 Ok(())
             }
@@ -2335,8 +2570,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 {
                     filter.split = Some((64 * self.out.q.ks, self.detail));
                 }
-                let segment =
-                    scene.graph.node(node).and_then(|n| n.segment).ok_or(Error::Stale)?;
+                let segment = scene.graph.node(node).and_then(|n| n.segment).ok_or(Error::Stale)?;
                 self.page_for_segment(inst, segment, i, &mut filter)?;
                 if filter.deferred {
                     self.defer(WorkItem { instance: inst, span: 0, task: Task::PageDetail(i) })?;
@@ -2363,6 +2597,13 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 Ok(())
             }
             Task::Cell => {
+                if self.stamps.enabled()
+                    && (self.detail || self.out.q.precision_px == 64)
+                    && self.visible.stamp_eligible.get(node as usize).copied().unwrap_or(false)
+                    && self.try_paint_cell_stamp(inst)?
+                {
+                    return Ok(());
+                }
                 if self.visible.has_own_gds(cell) {
                     let hash =
                         scene.graph.node(node).and_then(|n| n.segment).ok_or(Error::Stale)?;
@@ -2381,7 +2622,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                                 if self.out.q.skip() > 0
                                     && !row.has_absolute_width
                                     && (0..2).all(|j| {
-                                        px.min[j].abs_diff(px.max[j]) <= u64::from(self.out.q.skip())
+                                        px.min[j].abs_diff(px.max[j])
+                                            <= u64::from(self.out.q.skip())
                                     })
                                 {
                                     continue;
@@ -2462,7 +2704,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 later |= self.edges(inst, edges, depth, filter)?;
             }
         }
-        later |= self.edges(inst, scene.graph.placements(node).ok_or(Error::Stale)?, depth, filter)?;
+        later |=
+            self.edges(inst, scene.graph.placements(node).ok_or(Error::Stale)?, depth, filter)?;
         if later && filter == Some(false) {
             self.defer(WorkItem { instance: inst, task: Task::Children, span: 0 })?;
         }
@@ -2551,15 +2794,16 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let Some(raster) = self.rasters[id].as_mut() else { return Ok(()) };
         self.out.check()?;
         let key = self.visible.keys[id];
-        let parts = &mut self.out.parts;
+        let parts = self.out.parts;
+        let mask_x0 = self.out.mask_x0;
+        let col_start = self.out.col_start;
+        let local_cols = self.out.local_cols;
         let work = raster.extract(|tile, changes| {
             for part in parts {
-                part.band.masks.entry(key).or_default().ingest(
-                    tile,
-                    changes,
-                    part.rect,
-                    &mut part.dirty,
-                    part.quota,
+                let mut sb = part.state.lock().unwrap();
+                let SharedBand { ref mut band, rect, ref mut dirty, quota, .. } = *sb;
+                band.masks.entry(key).or_default().ingest_cols(
+                    tile, changes, rect, mask_x0, col_start, local_cols, dirty, quota,
                 )?;
             }
             Ok(())
@@ -2571,15 +2815,16 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
     fn extract_frame(&mut self, slot: usize) -> Result<()> {
         let Some(raster) = self.frame_rasters[slot].as_mut() else { return Ok(()) };
         self.out.check()?;
-        let parts = &mut self.out.parts;
+        let parts = self.out.parts;
+        let mask_x0 = self.out.mask_x0;
+        let col_start = self.out.col_start;
+        let local_cols = self.out.local_cols;
         let work = raster.extract(|tile, changes| {
             for part in parts {
-                part.band.frame_masks[slot].get_or_insert_with(Mask::default).ingest(
-                    tile,
-                    changes,
-                    part.rect,
-                    &mut part.dirty,
-                    part.quota,
+                let mut sb = part.state.lock().unwrap();
+                let SharedBand { ref mut band, rect, ref mut dirty, quota, .. } = *sb;
+                band.frame_masks[slot].get_or_insert_with(Mask::default).ingest_cols(
+                    tile, changes, rect, mask_x0, col_start, local_cols, dirty, quota,
                 )?;
             }
             Ok(())
@@ -2772,8 +3017,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                         let mut span_px = p.uncullable.then_some(u64::MAX);
                         for row in &p.layer_bounds {
                             if self.visible.layers.contains_key(&row.layer) {
-                                let Some(px) =
-                                    self.projected(donor_inst.envelope(row.bounds)?)?
+                                let Some(px) = self.projected(donor_inst.envelope(row.bounds)?)?
                                 else {
                                     continue;
                                 };
@@ -2819,6 +3063,554 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         Ok(())
     }
 
+    fn try_paint_cell_stamp(&mut self, inst: Instance) -> Result<bool> {
+        let Extent::Known(local) = self.worker.scene.cells[inst.node as usize].extent else {
+            return Ok(false);
+        };
+        let Some((base_px, [qx, qy], canon_rem)) =
+            quantize_phase_4x4(inst.offset, self.out.q.anchor_dbu, self.out.q.dbu_per_px)
+        else {
+            return Ok(false);
+        };
+        let key = StampKey {
+            cell_id: inst.node,
+            layer_key: 0,
+            orient: d4_index(inst.linear),
+            phase_x_q4: qx,
+            phase_y_q4: qy,
+            filter_sig: self.visible.stamp_filter_sig,
+            precision_px: self.out.q.precision_px,
+            ks: self.out.q.ks as u8,
+        };
+        let stamp = match self.stamps.get(key) {
+            StampLookup::Hit(s) => s,
+            StampLookup::Miss => {
+                let Some(stamp_view) = stamp_viewport(self.view, canon_rem) else {
+                    return Ok(false);
+                };
+                let Some((origin, width, height)) = stamp_bounds_px(
+                    stamp_view,
+                    inst.linear,
+                    local,
+                    self.visible.max_stroke.max(3),
+                )?
+                else {
+                    return Ok(false);
+                };
+                let Some(built) = self.build_cell_stamp(
+                    inst.node,
+                    inst.linear,
+                    stamp_view,
+                    origin,
+                    width,
+                    height,
+                )?
+                else {
+                    return Ok(false);
+                };
+                let arc = Arc::new(built);
+                self.stamps.insert(key, Arc::clone(&arc));
+                arc
+            }
+        };
+        let [rx, ry, rr, rt] = self.out.rect.map(i64::from);
+        let dst_origin =
+            [base_px[0] + i64::from(stamp.origin[0]), base_px[1] + i64::from(stamp.origin[1])];
+        for sl in &stamp.layers {
+            let Some(widths) = self.visible.layers.get(&sl.layer) else { continue };
+            for &id in widths {
+                if self.visible.keys[id].1 != sl.stroke {
+                    continue;
+                }
+                let h = i64::from(sl.stroke.max(3));
+                if dst_origin[0] + i64::from(stamp.width) <= rx - h
+                    || dst_origin[0] >= rr + h
+                    || dst_origin[1] + i64::from(sl.y_hi) <= ry - h
+                    || dst_origin[1] + i64::from(sl.y_lo) >= rt + h
+                {
+                    continue;
+                }
+                if let Some(raster) = self.raster(id)? {
+                    raster.blit_stamp_layer(dst_origin, stamp.width, stamp.row_words, sl)?;
+                }
+            }
+        }
+        self.progress.finish(1);
+        Ok(true)
+    }
+
+    fn expand_stamp_edges(
+        &mut self,
+        edges: &[Placement],
+        linear: Orientation,
+        offset: Point,
+        stack: &mut Vec<(u32, Orientation, Point)>,
+        expanded_nodes: &mut u64,
+    ) -> Result<bool> {
+        for edge in edges {
+            self.tick()?;
+            if !matches!(edge.elements, PlacementElements::Reference { .. }) {
+                continue;
+            }
+            if self.visible.extents.get(edge.child as usize).copied().unwrap_or(Extent::Empty)
+                == Extent::Empty
+            {
+                continue;
+            }
+            let PlacementTransform::Gds { origin: eo, transform, array } = edge.transform else {
+                return Err(Error::Reduce);
+            };
+            let clin = linear.child(transform)?;
+            let base_off = linear.apply(offset, eo.map(i64::from))?;
+            if let Some(raw) = array {
+                let dims = [raw.columns, raw.rows];
+                let count = u64::from(dims[0]).saturating_mul(u64::from(dims[1]));
+                if (*expanded_nodes).saturating_add(count) > STAMP_MAX_SUBTREE_ELEMENTS
+                    || (stack.len() as u64).saturating_add(count) > STAMP_MAX_SUBTREE_ELEMENTS
+                {
+                    return Ok(false);
+                }
+                let mut steps = [[0i64; 2]; 2];
+                for (ax, step) in steps.iter_mut().enumerate() {
+                    let n = i64::from(dims[ax]);
+                    for (j, v) in step.iter_mut().enumerate() {
+                        let sp = i64::from(raw.points[ax + 1][j]) - i64::from(eo[j]);
+                        if n == 0 || sp % n != 0 {
+                            return Err(Error::Reduce);
+                        }
+                        *v = sp / n;
+                    }
+                    *step = linear.apply([0; 2], *step)?;
+                }
+                for row in 0..i64::from(dims[1]) {
+                    for col in 0..i64::from(dims[0]) {
+                        self.tick()?;
+                        let off = [
+                            base_off[0] + steps[0][0] * col + steps[1][0] * row,
+                            base_off[1] + steps[0][1] * col + steps[1][1] * row,
+                        ];
+                        *expanded_nodes += 1;
+                        stack.push((edge.child, clin, off));
+                    }
+                }
+            } else {
+                if *expanded_nodes >= STAMP_MAX_SUBTREE_ELEMENTS
+                    || stack.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS
+                {
+                    return Ok(false);
+                }
+                *expanded_nodes += 1;
+                stack.push((edge.child, clin, base_off));
+            }
+        }
+        Ok(true)
+    }
+
+    fn build_cell_stamp(
+        &mut self,
+        root_node: u32,
+        root_linear: Orientation,
+        stamp_view: Viewport,
+        origin: [i32; 2],
+        width: u16,
+        height: u16,
+    ) -> Result<Option<CellStamp>> {
+        let scene = self.worker.scene;
+        let ef = self.element_filter();
+        let subpixel_limit = 2 * u64::from(self.out.q.ks);
+        let skip = self.out.q.skip();
+        let stamp_area = Bounds {
+            min: origin.map(i64::from),
+            max: [
+                i64::from(origin[0]) + i64::from(width),
+                i64::from(origin[1]) + i64::from(height),
+            ],
+        };
+        let mut rasters: Vec<Option<Raster<'b>>> = self.visible.keys.iter().map(|_| None).collect();
+
+        // Collect visible pages in this safe, resident subtree (own pages + virtual spans + child refs).
+        let mut pages: Vec<(u32, Hash, usize, Orientation, Point)> = Vec::new();
+        let mut stack: Vec<(u32, Orientation, Point)> = vec![(root_node, root_linear, [0, 0])];
+        let mut expanded_nodes: u64 = 1;
+        while let Some((node, linear, offset)) = stack.pop() {
+            self.tick()?;
+            let cell = &scene.cells[node as usize];
+            if self.visible.has_own_gds(cell)
+                && let Some(seg_hash) = scene.graph.node(node).and_then(|n| n.segment)
+                && let Some(seg) = scene.segments.get(&seg_hash)
+            {
+                for (i, entry) in seg.directory().iter().enumerate() {
+                    self.tick()?;
+                    if !(entry.uncullable
+                        || entry
+                            .layer_bounds
+                            .iter()
+                            .any(|r| self.visible.layers.contains_key(&r.layer)))
+                    {
+                        continue;
+                    }
+                    if !cell.skip_page(i, stamp_view, self.out.q.precision_px) {
+                        if pages.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS {
+                            return Ok(None);
+                        }
+                        pages.push((node, seg_hash, i, linear, offset));
+                    }
+                }
+            }
+            if !scene.graph.virtual_flattens(node).is_empty() {
+                let mut vstack = vec![(node, linear, offset)];
+                while let Some((owner, vlin, voff)) = vstack.pop() {
+                    self.tick()?;
+                    for span in scene.graph.virtual_flattens(owner) {
+                        self.tick()?;
+                        let [a, b, c, d] = vlin.matrix();
+                        let [e, f, g, h] = laylark_record::graph::d4_matrix(span.orient);
+                        let clin = Orientation::new([
+                            a * e + b * g,
+                            a * f + b * h,
+                            c * e + d * g,
+                            c * f + d * h,
+                        ])?;
+                        let coff = vlin.apply(voff, span.offset_dbu)?;
+                        let donor_cell = &scene.cells[span.donor as usize];
+                        if self.visible.has_own_gds(donor_cell) {
+                            let seg_hash = span
+                                .flat_segment
+                                .or_else(|| scene.graph.node(span.donor).and_then(|n| n.segment))
+                                .ok_or(Error::Stale)?;
+                            let seg = scene.segments.get(&seg_hash).ok_or(Error::Stale)?;
+                            for (i, entry) in seg.directory().iter().enumerate() {
+                                self.tick()?;
+                                if !(entry.uncullable
+                                    || entry
+                                        .layer_bounds
+                                        .iter()
+                                        .any(|r| self.visible.layers.contains_key(&r.layer)))
+                                {
+                                    continue;
+                                }
+                                if span.flat_segment.is_some()
+                                    || !donor_cell.skip_page(i, stamp_view, self.out.q.precision_px)
+                                {
+                                    if pages.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS {
+                                        return Ok(None);
+                                    }
+                                    pages.push((span.donor, seg_hash, i, clin, coff));
+                                }
+                            }
+                        }
+                        if !scene.graph.virtual_flattens(span.donor).is_empty() {
+                            if expanded_nodes >= STAMP_MAX_SUBTREE_ELEMENTS
+                                || vstack.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS
+                            {
+                                return Ok(None);
+                            }
+                            expanded_nodes += 1;
+                            vstack.push((span.donor, clin, coff));
+                        }
+                    }
+                }
+            }
+            if !cell.has_children {
+                continue;
+            }
+            if let Source::File(_, payloads, ..) = scene.source {
+                for rp in scene.graph.reference_pages(node).ok_or(Error::Stale)? {
+                    if let Some(edges) = payloads.placements.get(&(node, rp.page))
+                        && !self.expand_stamp_edges(
+                            edges,
+                            linear,
+                            offset,
+                            &mut stack,
+                            &mut expanded_nodes,
+                        )?
+                    {
+                        return Ok(None);
+                    }
+                }
+            }
+            if let Some(edges) = scene.graph.placements(node)
+                && !self.expand_stamp_edges(
+                    edges,
+                    linear,
+                    offset,
+                    &mut stack,
+                    &mut expanded_nodes,
+                )?
+            {
+                return Ok(None);
+            }
+        }
+
+        let budget = self.worker.budget;
+        let ensure_stamp_raster =
+            |rasters: &mut [Option<Raster<'b>>], id: StrokeId, key: Stroke| -> Result<()> {
+                if rasters[id].is_none() {
+                    let mut r = Raster::new(
+                        budget,
+                        Spec {
+                            revision: 1,
+                            view: 1,
+                            layer: key.0,
+                            group: 0,
+                            origin,
+                            width,
+                            height,
+                            step: 1,
+                            planes: ALL_PLANES,
+                            k: key.1,
+                            cross_width: key.1,
+                        },
+                        WORK,
+                    )?;
+                    r.set_subpixel_limit(subpixel_limit);
+                    r.set_element_filter(ef);
+                    rasters[id] = Some(r);
+                }
+                Ok(())
+            };
+
+        let mut filter = SizeFilter::new(skip);
+        for (node, segment, i, linear, offset) in pages {
+            self.tick()?;
+            let seg = scene.segments[&segment];
+            let entry = &seg.directory()[i];
+            let p = Page {
+                node,
+                segment,
+                page: i as u32,
+                page_hash: entry.hash,
+                transform: linear,
+                offset,
+            };
+            if let LeafLookup::Hit(local) = self.leaves.get(p) {
+                for layer in local.layers() {
+                    if let Some(widths) = self.visible.layers.get(&layer) {
+                        let mut view = stamp_view;
+                        for &id in widths {
+                            let key = self.visible.keys[id];
+                            view.grid.cross_width = key.1;
+                            ensure_stamp_raster(&mut rasters, id, key)?;
+                            local.paint_filtered(
+                                rasters[id].as_mut().unwrap(),
+                                view,
+                                p,
+                                layer,
+                                &mut filter,
+                            )?;
+                        }
+                    }
+                }
+                continue;
+            }
+            let len = u64::from(entry.byte_length);
+            self.worker.active_pages.clear();
+            self.worker.active_blobs.clear();
+            self.worker.active_pages.insert((entry.hash, segment));
+            if !self.worker.loaded.contains_key(&(entry.hash, segment)) {
+                let reserve = if self.worker.budget.usage().limit < 48 << 20 {
+                    self.worker.soft_cap().saturating_sub(2 << 20)
+                } else {
+                    0
+                };
+                self.worker.evict_unprotected(len + reserve, &BTreeSet::new());
+                self.worker.load(entry.hash, len, Some((node, segment, p.page)))?;
+            }
+            let spatial =
+                self.worker.spatial_for_loaded(p)?.filter(|sp| sp.matches(seg.hash(), entry.hash));
+            if spatial.is_none() {
+                let hit_or_built = match self.leaves.get(p) {
+                    LeafLookup::Hit(local) => Some(local),
+                    LeafLookup::Miss => {
+                        if len <= u64::from(self.leaves.max_bytes())
+                            && entry.element_count <= self.leaves.max_elements()
+                        {
+                            let built = laylark_raster::engine::LocalPage::mixed(
+                                self.worker.budget,
+                                p,
+                                self.worker,
+                            )
+                            .ok()
+                            .map(Arc::new);
+                            self.leaves.insert(p, built.clone());
+                            built
+                        } else {
+                            self.leaves.insert(p, None);
+                            None
+                        }
+                    }
+                    LeafLookup::Uncacheable => None,
+                };
+                if let Some(local) = hit_or_built {
+                    for layer in local.layers() {
+                        if let Some(widths) = self.visible.layers.get(&layer) {
+                            let mut view = stamp_view;
+                            for &id in widths {
+                                let key = self.visible.keys[id];
+                                view.grid.cross_width = key.1;
+                                ensure_stamp_raster(&mut rasters, id, key)?;
+                                local.paint_filtered(
+                                    rasters[id].as_mut().unwrap(),
+                                    view,
+                                    p,
+                                    layer,
+                                    &mut filter,
+                                )?;
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            let cached_page =
+                Arc::clone(&self.worker.loaded.get(&(entry.hash, segment)).ok_or(Error::Stale)?.1);
+            let summary =
+                cached_page.summary.as_ref().filter(|s| s.matches(seg.hash(), entry.hash));
+            let mut complex = BTreeSet::new();
+            let mut need_simple_scan = summary.is_none();
+            if let Some(sp) = &spatial {
+                for (&layer, widths) in &self.visible.layers {
+                    if !sp.has_layer(layer) {
+                        continue;
+                    }
+                    let mut view = stamp_view;
+                    for &id in widths {
+                        let key = self.visible.keys[id];
+                        view.grid.cross_width = key.1;
+                        let pad = i64::from(view.grid.style_pixel()?.max(key.1)) + 2;
+                        if !sp.layer_may_draw(view, p, layer, stamp_area, pad, ef, &mut filter)? {
+                            continue;
+                        }
+                        ensure_stamp_raster(&mut rasters, id, key)?;
+                        sp.paint_layer(rasters[id].as_mut().unwrap(), view, p, layer, &mut filter)?;
+                    }
+                }
+            }
+            if let Some(sum) = summary {
+                for &(layer, stats) in sum.layers() {
+                    if !self.visible.layers.contains_key(&layer) {
+                        continue;
+                    }
+                    if spatial.as_ref().is_some_and(|sp| sp.has_layer(layer)) {
+                        continue;
+                    }
+                    if !stats.is_simple() {
+                        complex.insert(layer);
+                    } else {
+                        need_simple_scan = true;
+                    }
+                }
+            }
+            if need_simple_scan {
+                let _decoded = self.worker.budget.reserve(Class::Decoded, len)?;
+                let page = if summary.is_some() {
+                    seg.open_page_verified(i, &cached_page.bytes)?
+                } else {
+                    seg.validate_page(i, &cached_page.bytes)?;
+                    seg.open_page_verified(i, &cached_page.bytes)?
+                };
+                let point =
+                    |xy: [i32; 2]| project(stamp_view, linear.apply(offset, xy.map(i64::from))?);
+                for (idx, row) in page.elements().enumerate() {
+                    if idx % 128 == 0 {
+                        self.tick()?;
+                    }
+                    let row = row?;
+                    let Some(layer) = row.layer else { continue };
+                    let Some(widths) = self.visible.layers.get(&layer) else { continue };
+                    if complex.contains(&layer)
+                        || spatial.as_ref().is_some_and(|sp| sp.has_layer(layer))
+                    {
+                        continue;
+                    }
+                    let shape = match row.data {
+                        VerifiedElementData::Rectangle { min, max, .. } => {
+                            if !ef.allows(false, false) {
+                                continue;
+                            }
+                            let b = bounds(point(min)?, point(max)?);
+                            if !filter.accepts(longest(b)) {
+                                continue;
+                            }
+                            Shape::Rect(b.min, b.max)
+                        }
+                        VerifiedElementData::Text { origin: orig, .. } => {
+                            if !ef.allows(true, false) || !filter.accepts(0) {
+                                continue;
+                            }
+                            Shape::Text(point(orig)?)
+                        }
+                        _ => {
+                            complex.insert(layer);
+                            continue;
+                        }
+                    };
+                    for &id in widths {
+                        let key = self.visible.keys[id];
+                        ensure_stamp_raster(&mut rasters, id, key)?;
+                        rasters[id].as_mut().unwrap().paint(shape)?;
+                    }
+                }
+            }
+            for layer in complex {
+                for &id in &self.visible.layers[&layer] {
+                    self.tick()?;
+                    let key = self.visible.keys[id];
+                    let mut view = stamp_view;
+                    view.grid.cross_width = key.1;
+                    ensure_stamp_raster(&mut rasters, id, key)?;
+                    let limits = laylark_view::vector::Limits {
+                        unit_scale: true,
+                        frame_bytes: 65536,
+                        path_scratch: 1 << 20,
+                        work: PAGE_WORK,
+                    };
+                    self.worker.layer = layer;
+                    self.worker.active_blobs.clear();
+                    loop {
+                        self.out.check()?;
+                        let r = rasters[id].as_mut().unwrap();
+                        match paint_sizes(
+                            r,
+                            layer,
+                            view,
+                            Part::Page(p),
+                            self.worker,
+                            limits,
+                            &mut filter,
+                        ) {
+                            Err(Error::MissingBlob(h))
+                                if !self.worker.active_blobs.contains(&h) =>
+                            {
+                                self.worker.supply(Need::Blob(h))?;
+                            }
+                            Err(Error::Unsupported { .. } | Error::Reduce) => {
+                                return Ok(None);
+                            }
+                            other => {
+                                other?;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut layers = Vec::new();
+        for (id, slot) in rasters.into_iter().enumerate() {
+            if let Some(r) = slot {
+                let tile = r.finish()?;
+                let key = self.visible.keys[id];
+                if let Some(sl) = StampLayer::from_tile(key.0, key.1, &tile) {
+                    layers.push(sl);
+                }
+            }
+        }
+        Ok(Some(CellStamp::new(origin, width, height, layers)))
+    }
+
     fn page_for_segment(
         &mut self,
         inst: Instance,
@@ -2842,46 +3634,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let ef = self.element_filter();
         let need_prov = ef.needs_provenance() && !scene.index.provenance.is_empty();
         let use_leaves = !need_prov;
-        let cached_leaf = if use_leaves {
-            match self.leaves.get(p) {
-                LeafLookup::Hit(local) => Some(local),
-                LeafLookup::Uncacheable => None,
-                LeafLookup::Miss => {
-                    self.worker.active_pages.clear();
-                    self.worker.active_blobs.clear();
-                    self.worker.active_pages.insert(entry.hash);
-                    if !self.worker.loaded.contains_key(&entry.hash) {
-                        // The shared page cache already retains immutable bytes.
-                        // Limit duplicate worker pins so later page loads cannot
-                        // consume the headroom reserved for vector decoding.
-                        let reserve = if self.worker.budget.usage().limit < 48 << 20 {
-                            self.worker.soft_cap().saturating_sub(2 << 20)
-                        } else {
-                            0
-                        };
-                        self.worker.evict_unprotected(len + reserve, &BTreeSet::new());
-                        self.worker.load(entry.hash, len, Some((node, p.page)))?;
-                    }
-                    if len <= 65536 {
-                        let built = laylark_raster::engine::LocalPage::mixed(
-                            self.worker.budget,
-                            p,
-                            self.worker,
-                        )
-                        .ok()
-                        .map(Arc::new);
-                        self.leaves.insert(p, built.clone());
-                        built
-                    } else {
-                        self.leaves.insert(p, None);
-                        None
-                    }
-                }
-            }
-        } else {
-            None
-        };
-        if let Some(local) = cached_leaf {
+        if use_leaves && let LeafLookup::Hit(local) = self.leaves.get(p) {
             let [x, y, r, t] = self.out.rect.map(i64::from);
             for layer in local.layers() {
                 if let Some(widths) = self.visible.layers.get(&layer) {
@@ -2908,25 +3661,134 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         }
         self.worker.active_pages.clear();
         self.worker.active_blobs.clear();
-        self.worker.active_pages.insert(entry.hash);
-        if !self.worker.loaded.contains_key(&entry.hash) {
+        self.worker.active_pages.insert((entry.hash, segment));
+        if !self.worker.loaded.contains_key(&(entry.hash, segment)) {
+            // The shared page cache already retains immutable bytes.
+            // Limit duplicate worker pins so later page loads cannot
+            // consume the headroom reserved for vector decoding.
             let reserve = if self.worker.budget.usage().limit < 48 << 20 {
                 self.worker.soft_cap().saturating_sub(2 << 20)
             } else {
                 0
             };
             self.worker.evict_unprotected(len + reserve, &BTreeSet::new());
-            self.worker.load(entry.hash, len, Some((node, p.page)))?;
+            self.worker.load(entry.hash, len, Some((node, segment, p.page)))?;
         }
         if need_prov {
             self.worker.ensure_origins_for_segment(node, segment)?;
         }
+
+        // Prefer 2D spatial indexing on large simple layers (zero dual-cache thrash; O(1)
+        // coarse-pass skipping and tight 2D bucket culling).
+        let spatial = if !need_prov {
+            self.worker.spatial_for_loaded(p)?.filter(|sp| sp.matches(seg.hash(), entry.hash))
+        } else {
+            None
+        };
+        if use_leaves && spatial.is_none() {
+            let hit_or_built = match self.leaves.get(p) {
+                LeafLookup::Hit(local) => Some(local),
+                LeafLookup::Miss => {
+                    if len <= u64::from(self.leaves.max_bytes())
+                        && entry.element_count <= self.leaves.max_elements()
+                    {
+                        let built = laylark_raster::engine::LocalPage::mixed(
+                            self.worker.budget,
+                            p,
+                            self.worker,
+                        )
+                        .ok()
+                        .map(Arc::new);
+                        self.leaves.insert(p, built.clone());
+                        built
+                    } else {
+                        self.leaves.insert(p, None);
+                        None
+                    }
+                }
+                LeafLookup::Uncacheable => None,
+            };
+            if let Some(local) = hit_or_built {
+                let [x, y, r, t] = self.out.rect.map(i64::from);
+                for layer in local.layers() {
+                    if let Some(widths) = self.visible.layers.get(&layer) {
+                        let mut view = self.view;
+                        for &id in widths {
+                            let stroke = self.visible.keys[id].1;
+                            view.grid.cross_width = stroke;
+                            let h = i64::from(stroke.max(3));
+                            if !p.intersects(
+                                entry,
+                                view,
+                                layer,
+                                Bounds { min: [x - h, y - h], max: [r + h, t + h] },
+                            )? {
+                                continue;
+                            }
+                            if let Some(raster) = self.raster(id)? {
+                                local.paint_filtered(raster, view, p, layer, filter)?;
+                            }
+                        }
+                    }
+                }
+                return Ok(());
+            }
+        }
+
+        let cached_page =
+            Arc::clone(&self.worker.loaded.get(&(entry.hash, segment)).ok_or(Error::Stale)?.1);
+        let summary = cached_page.summary.as_ref().filter(|s| s.matches(seg.hash(), entry.hash));
+
         let mut complex = BTreeSet::new();
-        {
+        let mut need_simple_scan = summary.is_none();
+        let [x, y, r, t] = self.out.rect.map(i64::from);
+        if let Some(sp) = &spatial {
+            for (&layer, widths) in &self.visible.layers {
+                if !sp.has_layer(layer) {
+                    continue;
+                }
+                let mut view = self.view;
+                for &id in widths {
+                    let stroke = self.visible.keys[id].1;
+                    view.grid.cross_width = stroke;
+                    let h = i64::from(stroke.max(3));
+                    let area = Bounds { min: [x - h, y - h], max: [r + h, t + h] };
+                    let pad = i64::from(view.grid.style_pixel()?.max(stroke)) + 2;
+                    if !sp.layer_may_draw(view, p, layer, area, pad, ef, filter)? {
+                        continue;
+                    }
+                    if let Some(raster) = self.raster(id)? {
+                        sp.paint_layer(raster, view, p, layer, filter)?;
+                    }
+                }
+            }
+        }
+        if let Some(sum) = summary {
+            for &(layer, stats) in sum.layers() {
+                if !self.visible.layers.contains_key(&layer) {
+                    continue;
+                }
+                if !need_prov && spatial.as_ref().is_some_and(|sp| sp.has_layer(layer)) {
+                    continue;
+                }
+                if !stats.is_simple() {
+                    complex.insert(layer);
+                } else {
+                    need_simple_scan = true;
+                }
+            }
+        }
+        if !need_simple_scan && complex.is_empty() {
+            return Ok(());
+        }
+        if need_simple_scan {
             let _decoded = self.worker.budget.reserve(Class::Decoded, len)?;
-            // Hold a zero-copy Arc<[u8]> reference while mutating raster writers.
-            let bytes = Arc::clone(&self.worker.loaded.get(&entry.hash).ok_or(Error::Stale)?.1);
-            let page = seg.open_page(i, &bytes)?;
+            let page = if summary.is_some() {
+                seg.open_page_verified(i, &cached_page.bytes)?
+            } else {
+                seg.validate_page(i, &cached_page.bytes)?;
+                seg.open_page_verified(i, &cached_page.bytes)?
+            };
             let view = self.view;
             let point =
                 |xy: [i32; 2]| project(view, inst.linear.apply(inst.offset, xy.map(i64::from))?);
@@ -2937,7 +3799,9 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 let row = row?;
                 let Some(layer) = row.layer else { continue };
                 let Some(widths) = self.visible.layers.get(&layer) else { continue };
-                if complex.contains(&layer) {
+                if complex.contains(&layer)
+                    || (!need_prov && spatial.as_ref().is_some_and(|sp| sp.has_layer(layer)))
+                {
                     continue;
                 }
                 let is_pin = if need_prov {
@@ -2950,7 +3814,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     false
                 };
                 let shape = match row.data {
-                    ElementData::Rectangle { min, max, .. } => {
+                    VerifiedElementData::Rectangle { min, max, .. } => {
                         if !ef.allows(false, is_pin) {
                             continue;
                         }
@@ -2960,7 +3824,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                         }
                         Shape::Rect(b.min, b.max)
                     }
-                    ElementData::Compact(CompactElement::Text { origin, .. }) => {
+                    VerifiedElementData::Text { origin, .. } => {
                         if !ef.allows(true, is_pin) {
                             continue;
                         }
@@ -3031,9 +3895,10 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                         Err(Error::Unsupported { .. } | Error::Reduce) => {
                             self.rasters[id] = None;
                             self.states[id].degraded = true;
-                            for part in &mut self.out.parts {
-                                part.band.degraded.insert(key);
-                                part.dirty.words.fill(u64::MAX);
+                            for part in self.out.parts {
+                                let mut sb = part.state.lock().unwrap();
+                                sb.band.degraded.insert(key);
+                                sb.dirty.words.fill(u64::MAX);
                             }
                             break;
                         }
@@ -4179,8 +5044,7 @@ mod tests {
         let bg_px = background(bg);
         let fill_blend = Fill::new([220, 120, 40], 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d));
         let expected_fill = fill_blend.over(bg_px);
-        let pattern: Vec<Vec<bool>> =
-            (0..4).map(|r| (0..4).map(|c| r == c).collect()).collect();
+        let pattern: Vec<Vec<bool>> = (0..4).map(|r| (0..4).map(|c| r == c).collect()).collect();
         let frame_l1 = [250, 10, 10];
         let frame_l2 = [190, 180, 170];
         let frame_l2_px = [190, 180, 170, 255];
@@ -4223,8 +5087,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: ObjectFilter::default(),
                     style: StyleSnapshot {
                         background: bg,
@@ -4299,7 +5163,11 @@ mod tests {
                 assert_eq!(cached_px[64 * 128 + 79], frame_l2_px);
                 // Layer 2 1x48 thin bar: stays solid (never culled into 8px grid).
                 for y in 36..84 {
-                    assert_eq!(cached_px[y * 128 + 96], frame_l2_px, "1x48 bar broken at y={y} ks={ks}");
+                    assert_eq!(
+                        cached_px[y * 128 + 96],
+                        frame_l2_px,
+                        "1x48 bar broken at y={y} ks={ks}"
+                    );
                 }
                 // At ks=2, 4x4 rects in y=96..120 are also micro (4 <= 2*2) and render 16-physical-px grid.
                 if ks == 2 {
@@ -4307,7 +5175,8 @@ mod tests {
                         for x in 0..32 {
                             let gx = q.anchor_world_px[0] + x as i64;
                             let gy = q.anchor_world_px[1] + y as i64;
-                            let on_grid = (gx.div_euclid(2) & 7 == 0) || (gy.div_euclid(2) & 7 == 0);
+                            let on_grid =
+                                (gx.div_euclid(2) & 7 == 0) || (gy.div_euclid(2) & 7 == 0);
                             assert_eq!(
                                 cached_px[y * 128 + x],
                                 if on_grid { frame_l2_px } else { bg_px },
@@ -4335,8 +5204,8 @@ mod tests {
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                exact_strict: false,
+                viewport_override: None,
                 object_filter: ObjectFilter::default(),
                 style: StyleSnapshot {
                     background: bg,
@@ -4414,8 +5283,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -4447,25 +5316,46 @@ mod tests {
             let px_all_1 = render_all(1, ObjectFilter::default());
             let has_c1 = |px: &[[u8; 4]]| px.iter().any(|&p| p[0] == c1[0] && p[1] == c1[1]);
             let has_c2 = |px: &[[u8; 4]]| px.iter().any(|&p| p[0] == c2[0] && p[2] == c2[2]);
-            assert!(has_c1(&px_all_1) && has_c2(&px_all_1), "default filter must draw root and subcell");
+            assert!(
+                has_c1(&px_all_1) && has_c2(&px_all_1),
+                "default filter must draw root and subcell"
+            );
 
             // cells = Hide must invalidate Mode B cache and omit subcell Layer 2 while keeping root Layer 1.
-            let px_hide = render_all(2, ObjectFilter { cells: CellDisplay::Hide, ..Default::default() });
-            assert!(has_c1(&px_hide) && !has_c2(&px_hide), "cells=Hide must keep root and hide subcell");
+            let px_hide =
+                render_all(2, ObjectFilter { cells: CellDisplay::Hide, ..Default::default() });
+            assert!(
+                has_c1(&px_hide) && !has_c2(&px_hide),
+                "cells=Hide must keep root and hide subcell"
+            );
 
             // cells = Frame omits subcell interior pixels and draws the dedicated cell-frame outline.
-            let px_frame = render_all(3, ObjectFilter { cells: CellDisplay::Frame, ..Default::default() });
-            assert!(has_c1(&px_frame) && !has_c2(&px_frame), "cells=Frame must keep root and omit subcell fill");
+            let px_frame =
+                render_all(3, ObjectFilter { cells: CellDisplay::Frame, ..Default::default() });
+            assert!(
+                has_c1(&px_frame) && !has_c2(&px_frame),
+                "cells=Frame must keep root and omit subcell fill"
+            );
             assert_eq!(px_frame[32 * 64 + 32], bg_px, "cells=Frame interior stays hollow");
-            assert_eq!(px_frame[16 * 64 + 32], [8, 121, 98, 255], "cells=Frame draws dedicated frame border");
+            assert_eq!(
+                px_frame[16 * 64 + 32],
+                [8, 121, 98, 255],
+                "cells=Frame draws dedicated frame border"
+            );
 
             // shapes = false clears all shape pixels to background.
             let px_no_shapes = render_all(4, ObjectFilter { shapes: false, ..Default::default() });
-            assert!(px_no_shapes.iter().all(|&p| p == bg_px), "shapes=false must render only background");
+            assert!(
+                px_no_shapes.iter().all(|&p| p == bg_px),
+                "shapes=false must render only background"
+            );
 
             // Restoring default filter must produce exact baseline pixels (no stale Mode B cache).
             let px_all_2 = render_all(5, ObjectFilter::default());
-            assert_eq!(px_all_2, px_all_1, "restoring default filter must match baseline pixel-for-pixel");
+            assert_eq!(
+                px_all_2, px_all_1,
+                "restoring default filter must match baseline pixel-for-pixel"
+            );
         });
     }
 
@@ -4521,8 +5411,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -4546,8 +5436,14 @@ mod tests {
                     })
                     .unwrap();
                 let direct_px = direct_buf.into_inner().unwrap();
-                assert_eq!(cached_px, ref_px, "Mode B != Reference for max_depth={max_depth:?} {filter:?}");
-                assert_eq!(direct_px, ref_px, "Mode A != Reference for max_depth={max_depth:?} {filter:?}");
+                assert_eq!(
+                    cached_px, ref_px,
+                    "Mode B != Reference for max_depth={max_depth:?} {filter:?}"
+                );
+                assert_eq!(
+                    direct_px, ref_px,
+                    "Mode A != Reference for max_depth={max_depth:?} {filter:?}"
+                );
                 cached_px
             };
 
@@ -4594,7 +5490,8 @@ mod tests {
     fn disk_indexed_cells_frame_mode_draws_outline_fallback_across_all_engines() {
         use laylark_view::query::CellDisplay;
 
-        let place = |x, y| [rec(10, 0, &[]), rec(18, 6, b"LE"), xy(&[x, y]), rec(17, 0, &[])].concat();
+        let place =
+            |x, y| [rec(10, 0, &[]), rec(18, 6, b"LE"), xy(&[x, y]), rec(17, 0, &[])].concat();
         let mut root = place(8, 8);
         root.extend(place(5000, 5000).repeat(50_001));
         let leaf = rect(1, 0, 0, 32, 32);
@@ -4611,7 +5508,10 @@ mod tests {
         }];
 
         fixture(vec![cell(b"RT", root), cell(b"LE", leaf)], |ctx| {
-            assert!(ctx.scene.cells.iter().any(|c| !c.chunks.is_empty()), "expected disk-indexed chunks");
+            assert!(
+                ctx.scene.cells.iter().any(|c| !c.chunks.is_empty()),
+                "expected disk-indexed chunks"
+            );
             let direct = DirectLayerEngine;
             let cached = CachedProgressiveEngine::default();
             ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }; 2];
@@ -4632,8 +5532,8 @@ mod tests {
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -4665,13 +5565,18 @@ mod tests {
             let full_px = render(1, ObjectFilter::default());
             assert_ne!(full_px[24 * 64 + 24], bg_px, "full mode fills leaf interior");
 
-            let frame_px = render(2, ObjectFilter { cells: CellDisplay::Frame, ..Default::default() });
+            let frame_px =
+                render(2, ObjectFilter { cells: CellDisplay::Frame, ..Default::default() });
             assert_eq!(frame_px[24 * 64 + 24], bg_px, "disk Frame mode must leave interior hollow");
             assert_ne!(frame_px[8 * 64 + 24], bg_px, "disk Frame mode must draw top outline");
             assert_ne!(frame_px[24 * 64 + 8], bg_px, "disk Frame mode must draw left outline");
 
-            let hide_px = render(3, ObjectFilter { cells: CellDisplay::Hide, ..Default::default() });
-            assert!(hide_px.iter().all(|&p| p == bg_px), "disk Hide mode must render background only");
+            let hide_px =
+                render(3, ObjectFilter { cells: CellDisplay::Hide, ..Default::default() });
+            assert!(
+                hide_px.iter().all(|&p| p == bg_px),
+                "disk Hide mode must render background only"
+            );
         });
     }
 
@@ -4684,9 +5589,7 @@ mod tests {
                 PlacementOrigin, PlacementTransform, VirtualSpan,
             },
             prov::{DefaultBuilder, Origin, OriginKind, PlaceEvent},
-            sidecar::{
-                self, Block, BlockKind, ContentIndex, GdsStructure, Header, PackedBlob,
-            },
+            sidecar::{self, Block, BlockKind, ContentIndex, GdsStructure, Header, PackedBlob},
         };
 
         let box_pts = |x0, y0, x1, y1| [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
@@ -4767,14 +5670,9 @@ mod tests {
         gb.call(ENTRY, host, None, false, 1).unwrap();
         gb.call(host, donor, None, false, 1).unwrap();
         gb.commit_root_call(0).unwrap();
-        let exact_payload = VirtualSpan::encode_exact_payload(
-            0,
-            [0, 0],
-            &[1],
-            &[],
-            Some(donor_flat_seg.hash()),
-        )
-        .unwrap();
+        let exact_payload =
+            VirtualSpan::encode_exact_payload(0, [0, 0], &[1], &[], Some(donor_flat_seg.hash()))
+                .unwrap();
         gb.place(
             host,
             Placement {
@@ -4826,7 +5724,8 @@ mod tests {
             packed: packed_map,
         };
 
-        let mut cells: Vec<CellInfo> = (0..graph.node_count()).map(|_| CellInfo::default()).collect();
+        let mut cells: Vec<CellInfo> =
+            (0..graph.node_count()).map(|_| CellInfo::default()).collect();
         cells[donor as usize] = CellInfo::local(&donor_seg);
         let mut host_info = CellInfo::local(&host_seg);
         let donor_flat_info = CellInfo::local(&donor_flat_seg);
@@ -4911,8 +5810,8 @@ mod tests {
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                exact_strict: false,
+                viewport_override: None,
                 object_filter: filter,
                 style: StyleSnapshot {
                     background: bg,
@@ -4949,14 +5848,22 @@ mod tests {
         let c1_px = [c1[0], c1[1], c1[2], 255];
         let c2_px = [c2[0], c2[1], c2[2], 255];
         // Both donor (y=4..16) and host (y=24..36) have identical 12x12 footprints, so 2 shapes of c1 and 2 pins of c2.
-        let count_color = |px: &[[u8; 4]], target: [u8; 4]| px.iter().filter(|&&p| p == target).count();
+        let count_color =
+            |px: &[[u8; 4]], target: [u8; 4]| px.iter().filter(|&&p| p == target).count();
         let all_c1 = count_color(&px_all, c1_px);
         let all_c2 = count_color(&px_all, c2_px);
-        assert!(all_c1 > 200 && all_c2 > 200, "expected both donor+host normal shapes ({all_c1}) and pins ({all_c2})");
+        assert!(
+            all_c1 > 200 && all_c2 > 200,
+            "expected both donor+host normal shapes ({all_c1}) and pins ({all_c2})"
+        );
 
         // shapes = false -> ONLY the two RenderPin shapes (donor via flat_segment + host via own_to_gds_ordinal)!
         let px_pins = render(2, ObjectFilter { shapes: false, ..Default::default() });
-        assert_eq!(count_color(&px_pins, c1_px), 0, "shapes=false must drop both donor and host normal shapes");
+        assert_eq!(
+            count_color(&px_pins, c1_px),
+            0,
+            "shapes=false must drop both donor and host normal shapes"
+        );
         assert_eq!(
             count_color(&px_pins, c2_px),
             all_c2,
@@ -4965,7 +5872,11 @@ mod tests {
 
         // pins = false -> ONLY the two normal shapes!
         let px_shapes = render(3, ObjectFilter { pins: false, ..Default::default() });
-        assert_eq!(count_color(&px_shapes, c2_px), 0, "pins=false must drop both donor and host pins");
+        assert_eq!(
+            count_color(&px_shapes, c2_px),
+            0,
+            "pins=false must drop both donor and host pins"
+        );
         assert_eq!(
             count_color(&px_shapes, c1_px),
             all_c1,
@@ -4984,10 +5895,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "laylark-r1-lyk-rgba-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let mut ext_gds = [
@@ -5111,7 +6019,12 @@ def main():
             };
             let ctx = RgbaContext {
                 scene: &shared,
-                batch: Batch { view, limit: 64 << 20, cancel: &cancel, cache: Arc::new(PageCache::new(8 << 20)) },
+                batch: Batch {
+                    view,
+                    limit: 64 << 20,
+                    cancel: &cancel,
+                    cache: Arc::new(PageCache::new(8 << 20)),
+                },
                 workers: 2,
             };
             let q = RgbaRenderRequest {
@@ -5128,8 +6041,8 @@ def main():
                 precision_px: 0,
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                exact_strict: false,
+                viewport_override: None,
                 object_filter: filter,
                 style: StyleSnapshot {
                     background: bg,
@@ -5179,7 +6092,10 @@ def main():
             Some(cf),
         );
         assert!(ext_frame.contains(&[c1[0], c1[1], c1[2], 255]), "normal M1 shape kept");
-        assert!(!ext_frame.contains(&[c2[0], c2[1], c2[2], 255]), "external macro fill omitted under Frame");
+        assert!(
+            !ext_frame.contains(&[c2[0], c2[1], c2[2], 255]),
+            "external macro fill omitted under Frame"
+        );
         assert!(
             ext_frame.contains(&[ext_stroke[0], ext_stroke[1], ext_stroke[2], 255]),
             "external GDS macro must draw amber ext_stroke (preserving NodeDraft.external)"
@@ -5195,7 +6111,10 @@ def main():
             None,
             None,
         );
-        assert!(ext_hide.contains(&[c1[0], c1[1], c1[2], 255]), "normal M1 shape kept under external_gds=Hide");
+        assert!(
+            ext_hide.contains(&[c1[0], c1[1], c1[2], 255]),
+            "normal M1 shape kept under external_gds=Hide"
+        );
         assert!(!ext_hide.contains(&[c2[0], c2[1], c2[2], 255]), "external macro hidden");
         assert!(ext_hide.iter().any(|&p| p == bg_px));
 
@@ -5216,7 +6135,8 @@ def main():
             page.extend_from_slice(bytes);
             Ok(())
         });
-        sb.push_compact(E::Boundary { layer: Layer(1, 0), points: &box_pts(8, 8, 40, 40) }).unwrap();
+        sb.push_compact(E::Boundary { layer: Layer(1, 0), points: &box_pts(8, 8, 40, 40) })
+            .unwrap();
         let seg = sb.finish().unwrap();
 
         let mut gb = GraphBuilder::new(0);
@@ -5258,7 +6178,8 @@ def main():
                 PackedBlob { block: 1, offset: 0, length: page.len() as u64 },
             )]),
         };
-        let mut cells: Vec<CellInfo> = (0..graph.node_count()).map(|_| CellInfo::default()).collect();
+        let mut cells: Vec<CellInfo> =
+            (0..graph.node_count()).map(|_| CellInfo::default()).collect();
         cells[root as usize] = CellInfo::local(&seg);
         let stats = Stats::default();
         let segments = BTreeMap::from([(seg.hash(), &seg)]);
@@ -5287,7 +6208,12 @@ def main():
         };
         let ctx = RgbaContext {
             scene: &shared,
-            batch: Batch { view, limit: 32 << 20, cancel: &cancel, cache: Arc::new(PageCache::new(4 << 20)) },
+            batch: Batch {
+                view,
+                limit: 32 << 20,
+                cancel: &cancel,
+                cache: Arc::new(PageCache::new(4 << 20)),
+            },
             workers: 2,
         };
         let bg = [12, 16, 22];
@@ -5340,8 +6266,14 @@ def main():
             .unwrap();
         let direct_px = direct_buf.into_inner().unwrap();
         assert!(ref_px.iter().all(|&p| p == bg_px), "Reference must emit background only");
-        assert_eq!(cached_px, ref_px, "Mode B Leaves must not leak shapes when shapes=false, pins=true");
-        assert_eq!(direct_px, ref_px, "Mode A Leaves must not leak shapes when shapes=false, pins=true");
+        assert_eq!(
+            cached_px, ref_px,
+            "Mode B Leaves must not leak shapes when shapes=false, pins=true"
+        );
+        assert_eq!(
+            direct_px, ref_px,
+            "Mode A Leaves must not leak shapes when shapes=false, pins=true"
+        );
     }
 
     #[test]
@@ -5378,53 +6310,60 @@ def main():
             },
         ];
 
-        fixture(vec![cell(b"LF", leaf), cell(b"SB", sub), cell(b"MD", mid), cell(b"TP", top)], |ctx| {
-            let cached = CachedProgressiveEngine::default();
-            let direct = DirectLayerEngine;
-            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }; 2];
-            ctx.batch.view.grid.dpr = Ratio { num: 1, den: 1 };
-            let q = RgbaRenderRequest {
-                root: None,
-                max_depth: Some(2),
-                generation: "r8".into(),
-                token: 1,
-                attempt: 1,
-                dbu_per_px: Ratio { num: 1, den: 1 },
-                anchor_dbu: [0, 0],
-                anchor_world_px: [0, 0],
-                rect_rel_px: [0, 0, 64, 64],
-                ks: 1,
-                precision_px: crate::planner::FILL_8,
-                stage: RgbaStage::Center,
-                engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
-                object_filter: ObjectFilter::default(),
-                style: StyleSnapshot {
-                    background: bg,
-                    passes,
-                    draw_text_origins: false,
-                    style_revision: 1,
-                    cell_frames: Some(cf),
-                    ..Default::default()
-                },
-            };
-            let (ref_px, _) = image(ctx, &q, None);
-            let (cached_px, _) = image(ctx, &q, Some(&cached));
-            let direct_buf = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
-            direct
-                .render(ctx, &q, &|p| {
-                    if p.complete && !p.rgba.is_empty() {
-                        let base = (p.rect_rel_px[1] * 64) as usize;
-                        direct_buf.lock().unwrap()[base..base + p.rgba.len()].copy_from_slice(p.rgba);
-                    }
-                })
-                .unwrap();
-            let direct_px = direct_buf.into_inner().unwrap();
-            assert_eq!(cached_px, ref_px, "Mode B != Reference for R8");
-            assert_eq!(direct_px, ref_px, "Mode A != Reference for R8");
-            assert!(cached_px.contains(&[fs[0], fs[1], fs[2], 255]), "level-2 SB frames must be drawn");
-        });
+        fixture(
+            vec![cell(b"LF", leaf), cell(b"SB", sub), cell(b"MD", mid), cell(b"TP", top)],
+            |ctx| {
+                let cached = CachedProgressiveEngine::default();
+                let direct = DirectLayerEngine;
+                ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }; 2];
+                ctx.batch.view.grid.dpr = Ratio { num: 1, den: 1 };
+                let q = RgbaRenderRequest {
+                    root: None,
+                    max_depth: Some(2),
+                    generation: "r8".into(),
+                    token: 1,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 1, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px: [0, 0, 64, 64],
+                    ks: 1,
+                    precision_px: crate::planner::FILL_8,
+                    stage: RgbaStage::Center,
+                    engine_mode: EngineMode::Cached,
+                    exact_strict: false,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: StyleSnapshot {
+                        background: bg,
+                        passes,
+                        draw_text_origins: false,
+                        style_revision: 1,
+                        cell_frames: Some(cf),
+                        ..Default::default()
+                    },
+                };
+                let (ref_px, _) = image(ctx, &q, None);
+                let (cached_px, _) = image(ctx, &q, Some(&cached));
+                let direct_buf = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                direct
+                    .render(ctx, &q, &|p| {
+                        if p.complete && !p.rgba.is_empty() {
+                            let base = (p.rect_rel_px[1] * 64) as usize;
+                            direct_buf.lock().unwrap()[base..base + p.rgba.len()]
+                                .copy_from_slice(p.rgba);
+                        }
+                    })
+                    .unwrap();
+                let direct_px = direct_buf.into_inner().unwrap();
+                assert_eq!(cached_px, ref_px, "Mode B != Reference for R8");
+                assert_eq!(direct_px, ref_px, "Mode A != Reference for R8");
+                assert!(
+                    cached_px.contains(&[fs[0], fs[1], fs[2], 255]),
+                    "level-2 SB frames must be drawn"
+                );
+            },
+        );
     }
 
     fn sref(name: &[u8], x: i32, y: i32) -> Vec<u8> {
@@ -5528,8 +6467,8 @@ def main():
                     precision_px: 0,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: filter,
                     style: StyleSnapshot {
                         background: bg,
@@ -5567,29 +6506,72 @@ def main():
             let ff_px = frame_fill.over(bg_px);
 
             // depth = 0: ONLY root frame outline + 8% fill, zero L1/L2/L4 shapes, zero MD/LF frames.
-            let d0 = render(1, Some(0), ObjectFilter::default(), passes.clone(), Some(make_cf(all_layers.clone())));
+            let d0 = render(
+                1,
+                Some(0),
+                ObjectFilter::default(),
+                passes.clone(),
+                Some(make_cf(all_layers.clone())),
+            );
             assert!(!d0.contains(&c1_px), "depth=0 must not draw root L1 shape");
-            assert!(!d0.contains(&c2_px) && !d0.contains(&c4_px), "depth=0 must not draw subcell shapes");
-            assert!(d0.contains(&fs_px) && d0.contains(&ff_px), "depth=0 must draw root solid frame + 8% fill");
+            assert!(
+                !d0.contains(&c2_px) && !d0.contains(&c4_px),
+                "depth=0 must not draw subcell shapes"
+            );
+            assert!(
+                d0.contains(&fs_px) && d0.contains(&ff_px),
+                "depth=0 must draw root solid frame + 8% fill"
+            );
 
             // depth = 1: root L1 shape + MD frame; NEVER draws MD L2 fill or LF frame at (28..44, 28..44).
-            let d1 = render(2, Some(1), ObjectFilter::default(), passes.clone(), Some(make_cf(all_layers.clone())));
+            let d1 = render(
+                2,
+                Some(1),
+                ObjectFilter::default(),
+                passes.clone(),
+                Some(make_cf(all_layers.clone())),
+            );
             assert!(d1.contains(&c1_px), "depth=1 must draw root L1 shape");
-            assert!(!d1.contains(&c2_px) && !d1.contains(&c4_px), "depth=1 must not expand MD or LF");
-            assert_eq!(d1[28 * 64 + 36], ff_px, "depth=1 must NEVER draw depth-2 LF frame inside MD");
-            assert!(d1[16 * 64 + 16] == fs_px || d1[16 * 64 + 17] == fs_px, "depth=1 must draw MD frame border");
+            assert!(
+                !d1.contains(&c2_px) && !d1.contains(&c4_px),
+                "depth=1 must not expand MD or LF"
+            );
+            assert_eq!(
+                d1[28 * 64 + 36],
+                ff_px,
+                "depth=1 must NEVER draw depth-2 LF frame inside MD"
+            );
+            assert!(
+                d1[16 * 64 + 16] == fs_px || d1[16 * 64 + 17] == fs_px,
+                "depth=1 must draw MD frame border"
+            );
 
             // depth = 2: root L1 + MD L2 + LF frame!
-            let d2 = render(3, Some(2), ObjectFilter::default(), passes.clone(), Some(make_cf(all_layers.clone())));
+            let d2 = render(
+                3,
+                Some(2),
+                ObjectFilter::default(),
+                passes.clone(),
+                Some(make_cf(all_layers.clone())),
+            );
             assert!(d2.contains(&c1_px) && d2.contains(&c2_px), "depth=2 must expand root and MD");
             assert!(!d2.contains(&c4_px), "depth=2 must not expand LF");
-            assert!(d2[28 * 64 + 28] == fs_px || d2[28 * 64 + 29] == fs_px, "depth=2 must draw LF frame border");
+            assert!(
+                d2[28 * 64 + 28] == fs_px || d2[28 * 64 + 29] == fs_px,
+                "depth=2 must draw LF frame border"
+            );
 
             // Empty GDS passes (shapes=false, text=false) + cells=Frame still draws MD frame via dedicated channel.
             let frame_only = render(
                 4,
                 None,
-                ObjectFilter { shapes: false, text: false, pins: false, cells: CellDisplay::Frame, ..Default::default() },
+                ObjectFilter {
+                    shapes: false,
+                    text: false,
+                    pins: false,
+                    cells: CellDisplay::Frame,
+                    ..Default::default()
+                },
                 vec![],
                 Some(make_cf(vec![Layer(2, 0)])),
             );
@@ -5600,11 +6582,20 @@ def main():
             let frame_hidden_layer = render(
                 5,
                 None,
-                ObjectFilter { shapes: false, text: false, pins: false, cells: CellDisplay::Frame, ..Default::default() },
+                ObjectFilter {
+                    shapes: false,
+                    text: false,
+                    pins: false,
+                    cells: CellDisplay::Frame,
+                    ..Default::default()
+                },
                 vec![],
                 Some(make_cf(vec![Layer(1, 0)])), // MD has only L2 & L4, not L1 -> no frame!
             );
-            assert!(frame_hidden_layer.iter().all(|&p| p == bg_px), "hiding MD's layers must drop cached frame mask");
+            assert!(
+                frame_hidden_layer.iter().all(|&p| p == bg_px),
+                "hiding MD's layers must drop cached frame mask"
+            );
 
             // Standalone GDS shapes=false, text=true: pins follows shapes=false -> renders ONLY L3 text origin!
             let text_only = render(
@@ -5614,8 +6605,15 @@ def main():
                 passes,
                 None,
             );
-            assert!(!text_only.contains(&c1_px) && !text_only.contains(&c2_px) && !text_only.contains(&c4_px));
-            assert!(text_only.contains(&c3_px), "text-only standalone GDS must keep L3 text origin");
+            assert!(
+                !text_only.contains(&c1_px)
+                    && !text_only.contains(&c2_px)
+                    && !text_only.contains(&c4_px)
+            );
+            assert!(
+                text_only.contains(&c3_px),
+                "text-only standalone GDS must keep L3 text origin"
+            );
         });
     }
 
@@ -5664,8 +6662,8 @@ def main():
                 precision_px: crate::planner::FILL_8, // fold_px = 8 >= 4px cell
                 stage: RgbaStage::Center,
                 engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                exact_strict: false,
+                viewport_override: None,
                 object_filter: ObjectFilter { text: false, ..Default::default() },
                 style: StyleSnapshot {
                     background: bg,
@@ -5683,17 +6681,27 @@ def main():
                 .render(ctx, &q, &|p| {
                     if p.complete && !p.rgba.is_empty() {
                         let base = (p.rect_rel_px[1] * 64) as usize;
-                        direct_buf.lock().unwrap()[base..base + p.rgba.len()].copy_from_slice(p.rgba);
+                        direct_buf.lock().unwrap()[base..base + p.rgba.len()]
+                            .copy_from_slice(p.rgba);
                     }
                 })
                 .unwrap();
             let direct_px = direct_buf.into_inner().unwrap();
             assert_eq!(cached_px, ref_px, "Mode B != Reference when hiding text with fold_px");
             assert_eq!(direct_px, ref_px, "Mode A != Reference when hiding text with fold_px");
-            assert!(ref_sum.folded_count > 0 && cached_sum.folded_count > 0 && direct_sum.folded_count > 0,
+            assert!(
+                ref_sum.folded_count > 0
+                    && cached_sum.folded_count > 0
+                    && direct_sum.folded_count > 0,
                 "non-text subpixel cell NT must keep folding when text=false (ref={}, cached={}, direct={})",
-                ref_sum.folded_count, cached_sum.folded_count, direct_sum.folded_count);
-            assert!(!cached_px.contains(&[c2[0], c2[1], c2[2], 255]), "text origin must be omitted when text=false");
+                ref_sum.folded_count,
+                cached_sum.folded_count,
+                direct_sum.folded_count
+            );
+            assert!(
+                !cached_px.contains(&[c2[0], c2[1], c2[2], 255]),
+                "text origin must be omitted when text=false"
+            );
         });
     }
 
@@ -5705,11 +6713,7 @@ def main():
         let big = rect(2, 0, 0, 8, 8);
         // Dense 256x256 unit array (straddles y=64 seam, collapses in O(1))
         // + sparse 16x16 big array (pitch=12px > member+2px, clips & draws individual frames across y=64 seam).
-        let top = [
-            aref(b"UN", 256, 256, 4, 4, 1, 1),
-            aref(b"BG", 16, 16, 68, 4, 12, 12),
-        ]
-        .concat();
+        let top = [aref(b"UN", 256, 256, 4, 4, 1, 1), aref(b"BG", 16, 16, 68, 4, 12, 12)].concat();
 
         let bg = [14, 18, 24];
         let frame_stroke = [8, 121, 98];
@@ -5745,10 +6749,9 @@ def main():
             ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }; 2];
             ctx.batch.view.grid.dpr = Ratio { num: 1, den: 1 };
 
-            for (token, max_depth, cells) in [
-                (1u64, Some(1), CellDisplay::Full),
-                (2u64, None, CellDisplay::Frame),
-            ] {
+            for (token, max_depth, cells) in
+                [(1u64, Some(1), CellDisplay::Full), (2u64, None, CellDisplay::Frame)]
+            {
                 let q = RgbaRenderRequest {
                     root: None,
                     max_depth,
@@ -5763,8 +6766,8 @@ def main():
                     precision_px: crate::planner::FILL_8,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: ObjectFilter { cells, ..Default::default() },
                     style: StyleSnapshot {
                         background: bg,
@@ -5790,7 +6793,12 @@ def main():
                 let direct_px = direct_buf.into_inner().unwrap();
                 assert_eq!(cached_px, ref_px, "Mode B != Reference across y=64 seam token={token}");
                 assert_eq!(direct_px, ref_px, "Mode A != Reference across y=64 seam token={token}");
-                assert!(cached_px.contains(&[frame_stroke[0], frame_stroke[1], frame_stroke[2], 255]));
+                assert!(cached_px.contains(&[
+                    frame_stroke[0],
+                    frame_stroke[1],
+                    frame_stroke[2],
+                    255
+                ]));
             }
         });
     }
@@ -5816,9 +6824,11 @@ def main():
         let passes: Vec<ResolvedPass> = (1u16..=4)
             .map(|l| ResolvedPass {
                 layers: vec![Layer(l, 0)],
-                fill: Some(Fill::new([(l * 45) as u8, (l * 70) as u8, 200], 0.5f64.to_bits(), |s, d| {
-                    ((u16::from(s) + u16::from(d)) / 2) as u8
-                })),
+                fill: Some(Fill::new(
+                    [(l * 45) as u8, (l * 70) as u8, 200],
+                    0.5f64.to_bits(),
+                    |s, d| ((u16::from(s) + u16::from(d)) / 2) as u8,
+                )),
                 frame: Some([(l * 50) as u8, 220, (l * 35) as u8]),
                 text: Some([250, 240, 120]),
                 width: 1,
@@ -5856,8 +6866,8 @@ def main():
                     precision_px,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
+                    exact_strict: false,
+                    viewport_override: None,
                     object_filter: ObjectFilter::default(),
                     style: StyleSnapshot {
                         background: [15, 20, 28],
@@ -5881,8 +6891,14 @@ def main():
                     })
                     .unwrap();
                 let direct_px = direct_buf.into_inner().unwrap();
-                assert_eq!(cached_px, ref_px, "Cached != Reference for p={precision_px} rect={rect_rel_px:?}");
-                assert_eq!(direct_px, ref_px, "Direct != Reference for p={precision_px} rect={rect_rel_px:?}");
+                assert_eq!(
+                    cached_px, ref_px,
+                    "Cached != Reference for p={precision_px} rect={rect_rel_px:?}"
+                );
+                assert_eq!(
+                    direct_px, ref_px,
+                    "Direct != Reference for p={precision_px} rect={rect_rel_px:?}"
+                );
                 assert!(
                     cached.last_leaf_hits.load(Ordering::Relaxed) > 0,
                     "SharedLeaves must record hits for repeated leaf page at p={precision_px}"
@@ -5891,7 +6907,7 @@ def main():
         });
 
         // Verify negative `None` entries in `SharedLeaves` are budgeted and FIFO-evicted.
-        let leaves = SharedLeaves::new(LEAF_SHARDS * 65_536);
+        let leaves = SharedLeaves::new(laylark_raster::rgba_direct::LEAF_SHARDS * 65_536);
         for i in 0..20_000u32 {
             let p = Page {
                 node: 0,
@@ -5903,10 +6919,9 @@ def main():
             };
             leaves.insert(p, None);
         }
-        for shard in &leaves.shards {
-            let s = shard.lock().unwrap();
-            assert!(s.bytes <= leaves.per_shard_cap, "negative cache exceeded per_shard_cap");
-            assert_eq!(s.entries.len(), s.order.len());
+        for (bytes, entries_len, order_len) in leaves.shard_accounting() {
+            assert!(bytes <= leaves.per_shard_cap(), "negative cache exceeded per_shard_cap");
+            assert_eq!(entries_len, order_len);
         }
     }
 
@@ -5915,7 +6930,13 @@ def main():
     fn bench_synthetic_multilevel_large_array_filters_and_depths() {
         let mut leaf = Vec::new();
         for l in 1u8..=8 {
-            leaf.extend(rect(l, i32::from(l) * 2, i32::from(l) * 2, i32::from(l) * 2 + 12, i32::from(l) * 2 + 12));
+            leaf.extend(rect(
+                l,
+                i32::from(l) * 2,
+                i32::from(l) * 2,
+                i32::from(l) * 2 + 12,
+                i32::from(l) * 2 + 12,
+            ));
         }
         let mac = [rect(9, 0, 0, 120, 120), aref(b"LF", 4, 4, 0, 0, 30, 30)].concat();
         let blk = [
@@ -5935,9 +6956,11 @@ def main():
         let passes: Vec<ResolvedPass> = (1u16..=24)
             .map(|l| ResolvedPass {
                 layers: vec![Layer(l, 0)],
-                fill: Some(Fill::new([(l * 9) as u8, (l * 17) as u8, 180], 0.5f64.to_bits(), |s, d| {
-                    ((u16::from(s) + u16::from(d)) / 2) as u8
-                })),
+                fill: Some(Fill::new(
+                    [(l * 9) as u8, (l * 17) as u8, 180],
+                    0.5f64.to_bits(),
+                    |s, d| ((u16::from(s) + u16::from(d)) / 2) as u8,
+                )),
                 frame: Some([(l * 9) as u8, (l * 17) as u8, 220]),
                 text: Some([250, 250, 250]),
                 width: 1,
@@ -5955,58 +6978,1841 @@ def main():
             visible_layers: (1u16..=24).map(|l| Layer(l, 0)).collect(),
         };
 
-        fixture(vec![cell(b"LF", leaf), cell(b"MC", mac), cell(b"BK", blk), cell(b"TP", top)], |ctx| {
-            ctx.batch.view.grid.center = [Ratio { num: 16400, den: 1 }; 2];
-            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 32, den: 1 };
-            ctx.batch.view.grid.dpr = Ratio { num: 1, den: 1 };
+        fixture(
+            vec![cell(b"LF", leaf), cell(b"MC", mac), cell(b"BK", blk), cell(b"TP", top)],
+            |ctx| {
+                ctx.batch.view.grid.center = [Ratio { num: 16400, den: 1 }; 2];
+                ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 32, den: 1 };
+                ctx.batch.view.grid.dpr = Ratio { num: 1, den: 1 };
+                let cases = [
+                    ("Full", None, ObjectFilter::default(), None),
+                    ("Hide Text", None, ObjectFilter { text: false, ..Default::default() }, None),
+                    (
+                        "Hide Shapes",
+                        None,
+                        ObjectFilter { shapes: false, ..Default::default() },
+                        None,
+                    ),
+                    ("Depth 1", Some(1), ObjectFilter::default(), Some(cf.clone())),
+                    ("Depth 2", Some(2), ObjectFilter::default(), Some(cf.clone())),
+                ];
+                for (name, max_depth, filter, cell_frames) in cases {
+                    let q = RgbaRenderRequest {
+                        root: None,
+                        max_depth,
+                        generation: "bench".into(),
+                        token: 1,
+                        attempt: 1,
+                        dbu_per_px: Ratio { num: 32, den: 1 },
+                        anchor_dbu: [16400, 16400],
+                        anchor_world_px: [512, 512],
+                        rect_rel_px: [-512, -384, 512, 384],
+                        ks: 1,
+                        precision_px: crate::planner::FILL_8,
+                        stage: RgbaStage::Center,
+                        engine_mode: EngineMode::Cached,
+                        exact_strict: false,
+                        viewport_override: None,
+                        object_filter: filter,
+                        style: StyleSnapshot {
+                            background: [12, 16, 22],
+                            passes: passes.clone(),
+                            draw_text_origins: filter.text,
+                            style_revision: 1,
+                            cell_frames,
+                            ..Default::default()
+                        },
+                    };
+                    let direct = DirectLayerEngine;
+                    let t0 = Instant::now();
+                    let ds = direct.render(ctx, &q, &|_| {}).unwrap();
+                    let direct_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+                    let cached = CachedProgressiveEngine::default();
+                    let t1 = Instant::now();
+                    let cs = cached.render(ctx, &q, &|_| {}).unwrap();
+                    let cached_ms = t1.elapsed().as_secs_f64() * 1000.0;
+
+                    eprintln!(
+                        "BENCH {:<12} | ModeA: {:7.2} ms (folded={:<6}) | ModeB: {:7.2} ms (folded={:<6})",
+                        name, direct_ms, ds.folded_count, cached_ms, cs.folded_count
+                    );
+                }
+            },
+        );
+    }
+
+    #[test]
+    fn spatial_page_direct_shared_leaves_and_1a_bands_match_reference() {
+        // 1. Medium 10-layer subcell (~2,000 elements, <= 64 KiB, 200 rects/layer < SPATIAL_MIN_RECTS)
+        //    instanced 64 times across D4 orientations -> tests upgraded Direct SharedLeaves & Cached SharedLeaves.
+        let mut sub_body = Vec::new();
+        for l in 1u8..=10 {
+            for k in 0..200i32 {
+                let x0 = (k % 20) * 12 + i32::from(l);
+                let y0 = (k / 20) * 12 + i32::from(l);
+                sub_body.extend(rect(l, x0, y0, x0 + 8, y0 + 8));
+            }
+        }
+        // 2. Top cell: 6,000+ flat dummy rects on layer 11 spanning full Y + giant overflow rails
+        //    + TEXT on layer 11 (tests SpatialPage) + complex polygon on layer 12 (mixed page)
+        //    + 8x8 instances of SUB with varied D4 orientations.
+        let mut top_body = Vec::new();
+        for gy in 0..80i32 {
+            for gx in 0..80i32 {
+                let x0 = gx * 400 + (gy % 3) * 20;
+                let y0 = gy * 400 + (gx % 5) * 20;
+                top_body.extend(rect(11, x0, y0, x0 + 180, y0 + 160));
+            }
+        }
+        for i in 0..4i32 {
+            let y = i * 8000 + 100;
+            top_body.extend(rect(11, 0, y, 32_000, y + 120));
+            top_body.extend(shape(12, 11, &[16_000, y + 60]));
+        }
+        top_body.extend(shape(
+            8,
+            12,
+            &[100, 100, 1200, 100, 1200, 500, 500, 500, 500, 1200, 100, 1200, 100, 100],
+        ));
+        let angles: [Option<[u8; 8]>; 4] = [
+            None,
+            Some([0x42, 0x5a, 0, 0, 0, 0, 0, 0]),    // 90 deg
+            Some([0x42, 0xb4, 0, 0, 0, 0, 0, 0]),    // 180 deg
+            Some([0x43, 0x10, 0xe0, 0, 0, 0, 0, 0]), // 270 deg
+        ];
+        for iy in 0..8i32 {
+            for ix in 0..8i32 {
+                let mut s = [rec(10, 0, &[]), rec(18, 6, b"SUB\0")].concat();
+                let mirror = ((ix + iy) & 1) != 0;
+                let ang = angles[(ix as usize + iy as usize * 3) % 4];
+                if mirror || ang.is_some() {
+                    let flags: u16 = if mirror { 0x8000 } else { 0 };
+                    s.extend(rec(26, 1, &flags.to_be_bytes()));
+                    if let Some(a) = ang {
+                        s.extend(rec(28, 5, &a));
+                    }
+                }
+                s.extend(xy(&[ix * 4000 + 200, iy * 4000 + 200]));
+                s.extend(rec(17, 0, &[]));
+                top_body.extend(s);
+            }
+        }
+
+        let passes: Vec<ResolvedPass> = (1u16..=12).map(pass).collect();
+        fixture(vec![cell(b"SUB\0", sub_body), cell(b"TOP\0", top_body)], |ctx| {
+            // 1A: 1024-wide viewport with worker_bytes >= 64 MiB exercises rows=2 (3 bands)
+            // and rows=3 (6 bands) band merging at workers=2 (`2 * 128 MiB - 128 MiB mask = 64 MiB/worker`).
+            ctx.workers = 2;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+
             let cases = [
-                ("Full", None, ObjectFilter::default(), None),
-                ("Hide Text", None, ObjectFilter { text: false, ..Default::default() }, None),
-                ("Hide Shapes", None, ObjectFilter { shapes: false, ..Default::default() }, None),
-                ("Depth 1", Some(1), ObjectFilter::default(), Some(cf.clone())),
-                ("Depth 2", Some(2), ObjectFilter::default(), Some(cf.clone())),
+                (
+                    "overview_exact",
+                    true,
+                    0u8,
+                    Ratio { num: 120, den: 1 },
+                    [16_000, 16_000],
+                    [-160, -160, 160, 160],
+                    None,
+                ),
+                (
+                    "overview_fine",
+                    false,
+                    1u8,
+                    Ratio { num: 120, den: 1 },
+                    [16_000, 16_000],
+                    [-160, -160, 160, 160],
+                    Some(1usize),
+                ),
+                (
+                    "overview_hd",
+                    false,
+                    crate::planner::FILL_8,
+                    Ratio { num: 120, den: 1 },
+                    [16_000, 16_000],
+                    [-160, -160, 160, 160],
+                    Some(1usize),
+                ),
+                (
+                    "overview_light",
+                    false,
+                    16u8,
+                    Ratio { num: 120, den: 1 },
+                    [16_000, 16_000],
+                    [-160, -160, 160, 160],
+                    Some(1usize),
+                ),
+                (
+                    "overview_minimal",
+                    false,
+                    64u8,
+                    Ratio { num: 120, den: 1 },
+                    [16_000, 16_000],
+                    [-160, -160, 160, 160],
+                    Some(1usize),
+                ),
+                (
+                    "deep_zoom_2pct_hd",
+                    false,
+                    crate::planner::FILL_8,
+                    Ratio { num: 4, den: 1 },
+                    [4400, 4400],
+                    [-128, -128, 128, 128],
+                    Some(1usize),
+                ),
+                (
+                    "wide_1a_rows2_hd",
+                    false,
+                    crate::planner::FILL_8,
+                    Ratio { num: 40, den: 1 },
+                    [16_000, 16_000],
+                    [-512, -96, 512, 96],
+                    Some(2usize),
+                ),
+                (
+                    "wide_1a_rows3_hd",
+                    false,
+                    crate::planner::FILL_8,
+                    Ratio { num: 40, den: 1 },
+                    [16_000, 16_000],
+                    [-512, -192, 512, 192],
+                    Some(3usize),
+                ),
             ];
-            for (name, max_depth, filter, cell_frames) in cases {
+            let mut saw_direct_leaf_hits = false;
+            let mut saw_cached_leaf_hits = false;
+            for (
+                name,
+                exact_strict,
+                precision_px,
+                dbu_per_px,
+                anchor_dbu,
+                rect_rel_px,
+                expected_rows,
+            ) in cases
+            {
+                ctx.batch.view.grid.center =
+                    [Ratio { num: anchor_dbu[0], den: 1 }, Ratio { num: anchor_dbu[1], den: 1 }];
+                ctx.batch.view.grid.dbu_per_pixel = dbu_per_px;
                 let q = RgbaRenderRequest {
                     root: None,
-                    max_depth,
-                    generation: "bench".into(),
+                    max_depth: None,
+                    generation: name.into(),
                     token: 1,
                     attempt: 1,
-                    dbu_per_px: Ratio { num: 32, den: 1 },
-                    anchor_dbu: [16400, 16400],
-                    anchor_world_px: [512, 512],
-                    rect_rel_px: [-512, -384, 512, 384],
+                    dbu_per_px,
+                    anchor_dbu,
+                    anchor_world_px: [0, 0],
+                    rect_rel_px,
                     ks: 1,
-                    precision_px: crate::planner::FILL_8,
+                    precision_px,
                     stage: RgbaStage::Center,
                     engine_mode: EngineMode::Cached,
-            exact_strict: false,
-            viewport_override: None,
-                    object_filter: filter,
+                    exact_strict,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
                     style: StyleSnapshot {
-                        background: [12, 16, 22],
+                        background: [7, 4, 3],
                         passes: passes.clone(),
-                        draw_text_origins: filter.text,
-                        style_revision: 1,
-                        cell_frames,
+                        draw_text_origins: true,
                         ..Default::default()
                     },
                 };
-                let direct = DirectLayerEngine;
-                let t0 = Instant::now();
-                let ds = direct.render(ctx, &q, &|_| {}).unwrap();
-                let direct_ms = t0.elapsed().as_secs_f64() * 1000.0;
-
-                let cached = CachedProgressiveEngine::default();
-                let t1 = Instant::now();
-                let cs = cached.render(ctx, &q, &|_| {}).unwrap();
-                let cached_ms = t1.elapsed().as_secs_f64() * 1000.0;
-
-                eprintln!(
-                    "BENCH {:<12} | ModeA: {:7.2} ms (folded={:<6}) | ModeB: {:7.2} ms (folded={:<6})",
-                    name, direct_ms, ds.folded_count, cached_ms, cs.folded_count
+                let (ref_px, _) = image(ctx, &q, None);
+                let direct_px = {
+                    let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                    let [x, y, r, _] = q.rect_rel_px;
+                    let w = (r - x) as usize;
+                    DirectLayerEngine
+                        .render(ctx, &q, &|p| {
+                            if p.rgba.is_empty() {
+                                return;
+                            }
+                            let [a, b, c, d] = p.rect_rel_px;
+                            let bw = (c - a) as usize;
+                            let bh = (d - b) as usize;
+                            let mut dst = pixels.lock().unwrap();
+                            for row in 0..bh {
+                                let src = &p.rgba[row * bw..(row + 1) * bw];
+                                let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                                dst[off..off + bw].copy_from_slice(src);
+                            }
+                        })
+                        .unwrap();
+                    pixels.into_inner().unwrap()
+                };
+                if super::rgba_direct::LAST_DIRECT_LEAF_HITS.load(Ordering::Relaxed) > 0 {
+                    saw_direct_leaf_hits = true;
+                }
+                assert_eq!(direct_px, ref_px, "Direct vs Reference mismatch on {name}");
+                if !exact_strict {
+                    let cached = CachedProgressiveEngine::default();
+                    let (cached_px, _) = image(ctx, &q, Some(&cached));
+                    if cached.last_leaf_hits.load(Ordering::Relaxed) > 0 {
+                        saw_cached_leaf_hits = true;
+                    }
+                    if let Some(rows) = expected_rows {
+                        assert_eq!(
+                            cached.last_stripe_rows.load(Ordering::Relaxed),
+                            rows,
+                            "expected 1A stripe rows={rows} on {name}"
+                        );
+                    }
+                    assert_eq!(cached_px, ref_px, "Cached vs Reference mismatch on {name}");
+                }
+                assert!(
+                    ctx.batch.cache.entries.used_bytes() <= ctx.batch.cache.entries.cap,
+                    "PageCache entries exceeded cap after {name}"
                 );
+            }
+            assert!(
+                saw_direct_leaf_hits,
+                "upgraded Direct SharedLeaves must hit on 2,000-element multi-instance subcell"
+            );
+            assert!(
+                saw_cached_leaf_hits,
+                "Cached SharedLeaves must hit on 2,000-element multi-instance subcell"
+            );
+        });
+    }
+
+    #[test]
+    fn cross_segment_identical_w16_page_bytes_preserve_layer_parity() {
+        // Verify SharedLeaves low-cap / zero-cap budget bounds directly.
+        assert_eq!(SharedLeaves::new(0).total_cap(), 0);
+        assert_eq!(SharedLeaves::for_budget(512 << 10).total_cap(), 0);
+        assert_eq!(SharedLeaves::new(256 << 10).total_cap(), 256 << 10);
+        assert_eq!(SharedLeaves::for_budget(4 << 20).total_cap(), 256 << 10);
+
+        // Two pairs of cells whose W16 page bytes are 100% identical (identical local
+        // geometry and identical local layer dictionary indices 0 / 1) but whose segments
+        // map those local indices to swapped or distinct physical layers:
+        // - SWAP_A: [L1, L2] vs SWAP_B: [L2, L1] (each >= 256 rects per layer -> SpatialPage)
+        // - SING_A: [L3]     vs SING_B: [L4]     (each >= 256 rects -> SpatialPage)
+        let mut swap_a = Vec::new();
+        let mut swap_b = Vec::new();
+        for k in 0..300i32 {
+            let x0 = (k % 20) * 60;
+            let y0 = (k / 20) * 60;
+            swap_a.extend(rect(1, x0, y0, x0 + 40, y0 + 40));
+            swap_b.extend(rect(2, x0, y0, x0 + 40, y0 + 40));
+        }
+        for k in 0..300i32 {
+            let x0 = 1500 + (k % 20) * 60;
+            let y0 = (k / 20) * 60;
+            swap_a.extend(rect(2, x0, y0, x0 + 40, y0 + 40));
+            swap_b.extend(rect(1, x0, y0, x0 + 40, y0 + 40));
+        }
+
+        let mut sing_a = Vec::new();
+        let mut sing_b = Vec::new();
+        for k in 0..300i32 {
+            let x0 = (k % 20) * 60;
+            let y0 = (k / 20) * 60;
+            sing_a.extend(rect(3, x0, y0, x0 + 40, y0 + 40));
+            sing_b.extend(rect(4, x0, y0, x0 + 40, y0 + 40));
+        }
+
+        let sref = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+        let mut top_body = Vec::new();
+        top_body.extend(sref(b"SWPA", 0, 0));
+        top_body.extend(sref(b"SWPB", 0, 1600));
+        top_body.extend(sref(b"SNGA", 3200, 0));
+        top_body.extend(sref(b"SNGB", 3200, 1600));
+
+        let color_pass = |layer: u16, rgb: [u8; 3]| ResolvedPass {
+            layers: vec![Layer(layer, 0)],
+            fill: Some(Fill::new(rgb, 1.0f64.to_bits(), |s, _| s)),
+            frame: Some(rgb),
+            text: None,
+            width: 1,
+            ..Default::default()
+        };
+        let passes = vec![
+            color_pass(1, [220, 40, 40]),
+            color_pass(2, [40, 220, 40]),
+            color_pass(3, [40, 40, 220]),
+            color_pass(4, [220, 200, 40]),
+        ];
+
+        fixture(
+            vec![
+                cell(b"SWPA", swap_a),
+                cell(b"SWPB", swap_b),
+                cell(b"SNGA", sing_a),
+                cell(b"SNGB", sing_b),
+                cell(b"TOP\0", top_body),
+            ],
+            |ctx| {
+                // Verify we genuinely constructed colliding W16 page hashes across distinct segments.
+                let mut by_page_hash: BTreeMap<Hash, Vec<(Hash, Vec<Layer>)>> = BTreeMap::new();
+                for (&seg_hash, seg) in &ctx.scene.segments {
+                    for entry in seg.directory() {
+                        by_page_hash
+                            .entry(entry.hash)
+                            .or_default()
+                            .push((seg_hash, seg.layers().to_vec()));
+                    }
+                }
+                let colliding_groups: Vec<_> = by_page_hash
+                    .values()
+                    .filter(|group| group.len() >= 2 && group.iter().any(|(h, _)| *h != group[0].0))
+                    .collect();
+                assert!(
+                    !colliding_groups.is_empty(),
+                    "expected >= 1 colliding W16 page hash across distinct segments"
+                );
+                let has_distinct_single_pair = colliding_groups.iter().any(|g| {
+                    g.iter().any(|(_, ls)| ls == &[Layer(3, 0)])
+                        && g.iter().any(|(_, ls)| ls == &[Layer(4, 0)])
+                });
+                assert!(
+                    has_distinct_single_pair,
+                    "expected [L3] and [L4] segments to share identical W16 page hash"
+                );
+
+                ctx.workers = 2;
+                ctx.batch.limit = 64 << 20;
+                ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+                ctx.batch.view.grid.center =
+                    [Ratio { num: 2400, den: 1 }, Ratio { num: 1400, den: 1 }];
+                ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 25, den: 1 };
+
+                let q = RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: "cross_seg".into(),
+                    token: 1,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 25, den: 1 },
+                    anchor_dbu: [2400, 1400],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px: [-128, -128, 128, 128],
+                    ks: 1,
+                    precision_px: 1,
+                    stage: RgbaStage::Center,
+                    engine_mode: EngineMode::Cached,
+                    exact_strict: false,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: StyleSnapshot {
+                        background: [7, 4, 3],
+                        passes: passes.clone(),
+                        draw_text_origins: false,
+                        ..Default::default()
+                    },
+                };
+
+                let (ref_px, _) = image(ctx, &q, None);
+                let direct_px = {
+                    let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                    let [x, y, r, _] = q.rect_rel_px;
+                    let w = (r - x) as usize;
+                    DirectLayerEngine
+                        .render(ctx, &q, &|p| {
+                            if p.rgba.is_empty() {
+                                return;
+                            }
+                            let [a, b, c, d] = p.rect_rel_px;
+                            let bw = (c - a) as usize;
+                            let bh = (d - b) as usize;
+                            let mut dst = pixels.lock().unwrap();
+                            for row in 0..bh {
+                                let src = &p.rgba[row * bw..(row + 1) * bw];
+                                let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                                dst[off..off + bw].copy_from_slice(src);
+                            }
+                        })
+                        .unwrap();
+                    pixels.into_inner().unwrap()
+                };
+                let cached = CachedProgressiveEngine::default();
+                let (cached_px, _) = image(ctx, &q, Some(&cached));
+
+                assert_eq!(
+                    direct_px, ref_px,
+                    "Direct vs Reference mismatch on colliding W16 pages"
+                );
+                assert_eq!(
+                    cached_px, ref_px,
+                    "Cached vs Reference mismatch on colliding W16 pages"
+                );
+                // Every distinct layer color must actually appear in the rendered image.
+                for rgb in [[220, 40, 40], [40, 220, 40], [40, 40, 220], [220, 200, 40]] {
+                    assert!(
+                        ref_px.iter().any(|p| p[0..3] == rgb),
+                        "expected layer color {rgb:?} to appear in rendered output"
+                    );
+                }
+                // Confirm SpatialPages were cached independently per (seg_hash, page_hash).
+                assert!(
+                    ctx.batch.cache.entries.used_bytes() <= ctx.batch.cache.entries.cap,
+                    "PageCache entries exceeded cap"
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn spatial_page_bypasses_when_provenance_pin_filter_active() {
+        let dir = std::env::temp_dir().join(format!(
+            "laylark-spatial-prov-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let entry = dir.join("main.lyk");
+        fs::write(
+            &entry,
+            r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    def render_pin(self, p):
+        place(p.shape, layer=p.layer)
+        place(text(p.label_pos, p.name), layer=p.layer)
+@cell(name="top", tech=T)
+def top():
+    for i in range(300):
+        x = (i % 20) * 10
+        y = (i // 20) * 10
+        place(box((x, y), (x + 6, y + 6)), layer=M1)
+    place(pin("OUT", layer=M1, shape=box((50, 50), (70, 70)), label_pos=(60, 60)))
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#,
+        )
+        .unwrap();
+        let b = Budget::new(Usage { limit: 128 << 20, ..Default::default() }, None).unwrap();
+        let mut design = crate::Design::new(&b, entry).unwrap();
+        let engines = RgbaEngines::default();
+        let cancel = AtomicBool::new(false);
+        let style = StyleSnapshot {
+            background: [7, 4, 3],
+            passes: vec![pass(1)],
+            draw_text_origins: true,
+            ..Default::default()
+        };
+        let mut results = Vec::new();
+        for filter in [
+            ObjectFilter { shapes: true, pins: false, text: true, ..Default::default() },
+            ObjectFilter { shapes: false, pins: true, text: false, ..Default::default() },
+        ] {
+            let mut q = RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: "prov".into(),
+                token: 1,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 2000, den: 1 },
+                anchor_dbu: [100_000, 75_000],
+                anchor_world_px: [0, 0],
+                rect_rel_px: [-64, -64, 64, 64],
+                ks: 1,
+                precision_px: 1,
+                stage: RgbaStage::Center,
+                engine_mode: EngineMode::Direct,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: filter,
+                style: style.clone(),
+            };
+            let mut run_mode = |design: &mut crate::Design<'_>, mode: EngineMode| -> Vec<Pixel> {
+                q.engine_mode = mode;
+                let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                let [x, y, r, _] = q.rect_rel_px;
+                let w = (r - x) as usize;
+                design
+                    .render_rgba(&engines, &q, 64 << 20, 2, &cancel, &|p| {
+                        if p.rgba.is_empty() {
+                            return;
+                        }
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = pixels.lock().unwrap();
+                        for row in 0..bh {
+                            let src = &p.rgba[row * bw..(row + 1) * bw];
+                            let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                            dst[off..off + bw].copy_from_slice(src);
+                        }
+                    })
+                    .unwrap();
+                pixels.into_inner().unwrap()
+            };
+            let direct = run_mode(&mut design, EngineMode::Direct);
+            let cached = run_mode(&mut design, EngineMode::Cached);
+            assert_eq!(direct, cached, "provenance filter {filter:?} must match Direct == Cached");
+            assert!(
+                direct.iter().any(|&px| px != [7, 4, 3, 128]),
+                "expected visible filtered geometry for {filter:?}"
+            );
+            results.push(direct);
+        }
+        assert_ne!(
+            results[0], results[1],
+            "shapes-only and pins-only renders must produce distinct filtered output"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cell_stamp_preview_determinism_d4_seams_and_exact_gate() {
+        use super::rgba_direct::LAST_DIRECT_STAMP_HITS;
+        use laylark_raster::stamp::SharedStamps;
+
+        // Verify SharedStamps budget guard invariants first.
+        assert_eq!(SharedStamps::new(0).total_cap(), 0);
+        assert!(!SharedStamps::new(0).enabled());
+        assert_eq!(SharedStamps::for_budget(4 << 20, 4 << 20).total_cap(), 0);
+        assert_eq!(SharedStamps::for_budget(64 << 20, 2 << 20).total_cap(), 0);
+        assert_eq!(SharedStamps::new(256 << 10).total_cap(), 256 << 10);
+
+        // Build a HOT_SUBCELL_10PX-style asymmetric subcell (~600x600 DBU -> 12x12 px at dbu_per_px=50)
+        // with 52 mixed shapes (rectangles, non-rect polygons, wide bent paths, text) across 4 layers.
+        let mut sub = Vec::new();
+        for k in 0..20i32 {
+            let x0 = (k % 5) * 110 + 10;
+            let y0 = (k / 5) * 135 + 15;
+            sub.extend(rect(1, x0, y0, x0 + 85, y0 + 70));
+            sub.extend(rect(2, x0 + 20, y0 + 25, x0 + 95, y0 + 105));
+        }
+        // 4 L-shaped polygons on layer 2 (forces vector polygon path inside stamp).
+        for k in 0..4i32 {
+            let x0 = k * 140 + 20;
+            let y0 = k * 120 + 40;
+            sub.extend(shape(
+                8,
+                2,
+                &[
+                    x0,
+                    y0,
+                    x0 + 120,
+                    y0,
+                    x0 + 120,
+                    y0 + 50,
+                    x0 + 55,
+                    y0 + 50,
+                    x0 + 55,
+                    y0 + 115,
+                    x0,
+                    y0 + 115,
+                    x0,
+                    y0,
+                ],
+            ));
+        }
+        // 4 wide Manhattan bent PATHs on layer 3.
+        for k in 0..4i32 {
+            let y0 = 60 + k * 140;
+            sub.extend(
+                [
+                    rec(9, 0, &[]),
+                    rec(13, 2, &[0, 3]),
+                    rec(14, 2, &[0, 0]),
+                    rec(15, 3, &120i32.to_be_bytes()),
+                    xy(&[30, y0, 340, y0, 340, y0 + 70, 560, y0 + 70]),
+                    rec(17, 0, &[]),
+                ]
+                .concat(),
+            );
+        }
+        // 4 TEXT markers on layer 4.
+        for k in 0..4i32 {
+            sub.extend(shape(12, 4, &[100 + k * 130, 80 + k * 140]));
+        }
+
+        // Exact IBM Real8 encodings for 90, 180, 270 degrees.
+        let angle_bytes: [Option<[u8; 8]>; 4] = [
+            None,
+            Some([0x42, 0x5A, 0, 0, 0, 0, 0, 0]),
+            Some([0x42, 0xB4, 0, 0, 0, 0, 0, 0]),
+            Some([0x43, 0x10, 0xE0, 0, 0, 0, 0, 0]),
+        ];
+        let sref_d4 = |name: &[u8], d4: usize, ox: i32, oy: i32| {
+            let reflect = d4 >= 4;
+            let rot = d4 % 4;
+            let mut out = Vec::new();
+            out.extend(rec(10, 0, &[]));
+            out.extend(rec(18, 6, name));
+            if reflect || rot != 0 {
+                let flags: u16 = if reflect { 0x8000 } else { 0 };
+                out.extend(rec(26, 1, &flags.to_be_bytes()));
+                if let Some(ab) = angle_bytes[rot] {
+                    out.extend(rec(28, 5, &ab));
+                }
+            }
+            out.extend(xy(&[ox, oy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+
+        // 160 instances across all 8 D4 orientations, straddling y=64 band seam (y=3200 DBU)
+        // and all 4 edges of rect_rel_px = [-96, -32, 96, 128] (x=-4800..4800, y=-1600..6400 DBU).
+        let mut top = Vec::new();
+        for row in 0..10i32 {
+            for col in 0..16i32 {
+                let idx = (row * 16 + col) as usize;
+                let d4 = idx % 8;
+                let ox = -4900 + col * 623 + (row % 4) * 13;
+                let oy = -1700 + row * 829 + (col % 4) * 17;
+                top.extend(sref_d4(b"HOTS", d4, ox, oy));
+            }
+        }
+
+        let color_pass = |layer: u16, rgb: [u8; 3], alpha: f64| ResolvedPass {
+            layers: vec![Layer(layer, 0)],
+            fill: Some(Fill::new(rgb, alpha.to_bits(), |s, d| s.midpoint(d))),
+            frame: Some(rgb),
+            text: if layer == 4 { Some(rgb) } else { None },
+            width: 1,
+            ..Default::default()
+        };
+        let passes = vec![
+            color_pass(1, [220, 60, 40], 0.5),
+            color_pass(2, [40, 200, 80], 0.5),
+            color_pass(3, [40, 120, 230], 0.5),
+            color_pass(4, [240, 210, 40], 1.0),
+        ];
+
+        fixture(vec![cell(b"HOTS", sub), cell(b"TOP\0", top)], |ctx| {
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 50, den: 1 };
+
+            let make_req =
+                |precision_px: u8, exact_strict: bool, mode: EngineMode| RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: format!("stamp-p{precision_px}-s{}", u8::from(exact_strict)),
+                    token: 1,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 50, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [-11, 7],
+                    rect_rel_px: [-96, -32, 96, 128],
+                    ks: 1,
+                    precision_px,
+                    stage: RgbaStage::Center,
+                    engine_mode: mode,
+                    exact_strict,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: StyleSnapshot {
+                        background: [10, 12, 14],
+                        passes: passes.clone(),
+                        draw_text_origins: true,
+                        style_revision: 1,
+                        ..Default::default()
+                    },
+                };
+
+            let run_direct =
+                |ctx: &mut RgbaContext<'_>, q: &RgbaRenderRequest| -> (Vec<Pixel>, u64) {
+                    let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                    let [x, y, r, _] = q.rect_rel_px;
+                    let w = (r - x) as usize;
+                    LAST_DIRECT_STAMP_HITS.store(0, Ordering::Relaxed);
+                    DirectLayerEngine
+                        .render(ctx, q, &|p| {
+                            if p.rgba.is_empty() {
+                                return;
+                            }
+                            let [a, b, c, d] = p.rect_rel_px;
+                            let bw = (c - a) as usize;
+                            let bh = (d - b) as usize;
+                            let mut dst = pixels.lock().unwrap();
+                            for row in 0..bh {
+                                let src = &p.rgba[row * bw..(row + 1) * bw];
+                                let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                                dst[off..off + bw].copy_from_slice(src);
+                            }
+                        })
+                        .unwrap();
+                    (pixels.into_inner().unwrap(), LAST_DIRECT_STAMP_HITS.load(Ordering::Relaxed))
+                };
+
+            // 1. Preview mode (p=2, !exact_strict): 1T == 4T == 8T AND Direct == Cached AND stamp hits > 0.
+            let q_preview_cached = make_req(2, false, EngineMode::Cached);
+            let q_preview_direct = make_req(2, false, EngineMode::Direct);
+            let mut cached_by_w = Vec::new();
+            let mut direct_by_w = Vec::new();
+            for workers in [1usize, 4, 8] {
+                ctx.workers = workers;
+                let cached = CachedProgressiveEngine::default();
+                let (c_px, _) = image(ctx, &q_preview_cached, Some(&cached));
+                assert!(
+                    cached.last_stamp_hits.load(Ordering::Relaxed) > 0,
+                    "expected Cached CellStamp hits at p=2 workers={workers}"
+                );
+                let (d_px, d_hits) = run_direct(ctx, &q_preview_direct);
+                assert!(d_hits > 0, "expected Direct CellStamp hits at p=2 workers={workers}");
+                assert_eq!(
+                    d_px, c_px,
+                    "Direct != Cached at p=2 preview CellStamp (workers={workers})"
+                );
+                cached_by_w.push(c_px);
+                direct_by_w.push(d_px);
+            }
+            assert_eq!(cached_by_w[0], cached_by_w[1], "Cached p=2 1T != 4T");
+            assert_eq!(cached_by_w[0], cached_by_w[2], "Cached p=2 1T != 8T");
+            assert_eq!(direct_by_w[0], direct_by_w[1], "Direct p=2 1T != 4T");
+            assert_eq!(direct_by_w[0], direct_by_w[2], "Direct p=2 1T != 8T");
+
+            // 2. Exact (p=0, exact_strict=false/true) and Fine (p=1): CellStamp strictly OFF,
+            //    and Cached (for !exact_strict) == Direct == Reference pixel-for-pixel.
+            ctx.workers = 4;
+            for (p, strict) in [(0u8, false), (0, true), (1, false)] {
+                let q_c = make_req(p, strict, EngineMode::Cached);
+                let q_d = make_req(p, strict, EngineMode::Direct);
+                let (ref_px, _) = image(ctx, &q_c, None);
+                let cached = CachedProgressiveEngine::default();
+                let (c_px, _) = image(ctx, &q_c, Some(&cached));
+                let (d_px, d_hits) = run_direct(ctx, &q_d);
+                assert_eq!(
+                    cached.last_stamp_hits.load(Ordering::Relaxed),
+                    0,
+                    "Cached CellStamp MUST be OFF at p={p} strict={strict}"
+                );
+                assert_eq!(d_hits, 0, "Direct CellStamp MUST be OFF at p={p} strict={strict}");
+                assert_eq!(d_px, ref_px, "Direct != Reference at p={p} strict={strict}");
+                if !strict {
+                    assert_eq!(c_px, ref_px, "Cached != Reference at p={p} strict={strict}");
+                }
+            }
+
+            // 3. Text-only and pin-only (`!eff_filter.shapes`) MUST keep CellStamp strictly OFF
+            //    even at preview precision p=2, matching Reference pixel-for-pixel.
+            for (tag, filter) in [
+                (
+                    "text_only",
+                    ObjectFilter { shapes: false, text: true, pins: false, ..Default::default() },
+                ),
+                (
+                    "pin_only",
+                    ObjectFilter { shapes: false, text: false, pins: true, ..Default::default() },
+                ),
+            ] {
+                let mut q_c = make_req(2, false, EngineMode::Cached);
+                q_c.object_filter = filter;
+                q_c.generation = format!("stamp-{tag}");
+                let mut q_d = make_req(2, false, EngineMode::Direct);
+                q_d.object_filter = filter;
+                q_d.generation = format!("stamp-{tag}");
+                let (ref_px, _) = image(ctx, &q_c, None);
+                let cached = CachedProgressiveEngine::default();
+                let (c_px, _) = image(ctx, &q_c, Some(&cached));
+                let (d_px, d_hits) = run_direct(ctx, &q_d);
+                assert_eq!(
+                    cached.last_stamp_hits.load(Ordering::Relaxed),
+                    0,
+                    "Cached CellStamp MUST be OFF for {tag}"
+                );
+                assert_eq!(d_hits, 0, "Direct CellStamp MUST be OFF for {tag}");
+                assert_eq!(c_px, ref_px, "Cached != Reference for {tag}");
+                assert_eq!(d_px, ref_px, "Direct != Reference for {tag}");
+            }
+        });
+    }
+
+    #[test]
+    fn cell_stamp_incremental_layer_toggle_and_unified_max_halo_parity() {
+        use super::rgba_direct::LAST_DIRECT_STAMP_HITS;
+
+        // Subcell has 20 M1 rects + 20 M2 rects = 40 total elements (>= 32), while M1 alone is 20 (< 32).
+        // Because eligibility uses total cell elements independent of visible layer selection,
+        // enabling M1 first and then incrementally adding M2 must produce pixel-identical output
+        // to a fresh Cached or Direct render with [M1, M2].
+        let mut sub = Vec::new();
+        for k in 0..20i32 {
+            let x0 = (k % 5) * 110 + 15;
+            let y0 = (k / 5) * 135 + 15;
+            sub.extend(rect(1, x0, y0, x0 + 75, y0 + 65));
+            sub.extend(rect(2, x0 + 25, y0 + 30, x0 + 95, y0 + 100));
+        }
+        let sref = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+        let mut top = Vec::new();
+        for row in 0..8i32 {
+            for col in 0..10i32 {
+                let ox = -3000 + col * 617 + (row % 4) * 11;
+                let oy = -1500 + row * 719 + (col % 4) * 19;
+                top.extend(sref(b"INCR", ox, oy));
+            }
+        }
+
+        let p1 = ResolvedPass {
+            layers: vec![Layer(1, 0)],
+            fill: Some(Fill::new([220, 60, 40], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            frame: Some([220, 60, 40]),
+            width: 1,
+            ..Default::default()
+        };
+        let p2 = ResolvedPass {
+            layers: vec![Layer(2, 0)],
+            fill: Some(Fill::new([40, 200, 80], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            frame: Some([40, 200, 80]),
+            width: 1,
+            ..Default::default()
+        };
+
+        fixture(vec![cell(b"INCR", sub), cell(b"TOP\0", top)], |ctx| {
+            ctx.workers = 4;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 50, den: 1 };
+
+            let make_req =
+                |passes: Vec<ResolvedPass>, rev: u64, mode: EngineMode| RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: "stamp-incr".into(),
+                    token: rev,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 50, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px: [-64, -64, 64, 64],
+                    ks: 1,
+                    precision_px: 2,
+                    stage: RgbaStage::Center,
+                    engine_mode: mode,
+                    exact_strict: false,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: StyleSnapshot {
+                        background: [10, 12, 14],
+                        passes,
+                        draw_text_origins: false,
+                        style_revision: rev,
+                        ..Default::default()
+                    },
+                };
+            let run_direct =
+                |ctx: &mut RgbaContext<'_>, q: &RgbaRenderRequest| -> (Vec<Pixel>, u64) {
+                    let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                    let [x, y, r, _] = q.rect_rel_px;
+                    let w = (r - x) as usize;
+                    LAST_DIRECT_STAMP_HITS.store(0, Ordering::Relaxed);
+                    DirectLayerEngine
+                        .render(ctx, q, &|p| {
+                            if p.rgba.is_empty() {
+                                return;
+                            }
+                            let [a, b, c, d] = p.rect_rel_px;
+                            let bw = (c - a) as usize;
+                            let bh = (d - b) as usize;
+                            let mut dst = pixels.lock().unwrap();
+                            for row in 0..bh {
+                                let src = &p.rgba[row * bw..(row + 1) * bw];
+                                let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                                dst[off..off + bw].copy_from_slice(src);
+                            }
+                        })
+                        .unwrap();
+                    (pixels.into_inner().unwrap(), LAST_DIRECT_STAMP_HITS.load(Ordering::Relaxed))
+                };
+
+            // Step A: Persistent Cached engine renders M1 only (20 visible elems, 40 total elems).
+            let persistent = CachedProgressiveEngine::default();
+            let q_m1 = make_req(vec![p1.clone()], 1, EngineMode::Cached);
+            let _ = image(ctx, &q_m1, Some(&persistent));
+            assert!(
+                persistent.last_stamp_hits.load(Ordering::Relaxed) > 0,
+                "M1-only render must use CellStamp based on total cell elements (40 >= 32)"
+            );
+
+            // Step B: Incrementally add M2 on the same engine (reusing M1's cached band mask).
+            let q_m12_c = make_req(vec![p1.clone(), p2.clone()], 2, EngineMode::Cached);
+            let (incr_px, _) = image(ctx, &q_m12_c, Some(&persistent));
+
+            // Compare against fresh Cached engine and Direct engine (1T & 4T).
+            let fresh = CachedProgressiveEngine::default();
+            let (fresh_px, _) = image(ctx, &q_m12_c, Some(&fresh));
+            let q_m12_d = make_req(vec![p1.clone(), p2.clone()], 2, EngineMode::Direct);
+            let (direct_4t, d_hits) = run_direct(ctx, &q_m12_d);
+            ctx.workers = 1;
+            let (direct_1t, _) = run_direct(ctx, &q_m12_d);
+            ctx.workers = 4;
+
+            assert!(d_hits > 0);
+            assert_eq!(incr_px, fresh_px, "incremental Cached != fresh Cached after layer toggle");
+            assert_eq!(incr_px, direct_4t, "incremental Cached != Direct 4T after layer toggle");
+            assert_eq!(direct_1t, direct_4t, "Direct 1T != Direct 4T");
+
+            // Step C: Unified `stamp_max_halo` parity between Direct and Cached:
+            //   1) Active empty-layer wide pass (width=40 > STAMP_MAX_HALO) disables stamps on BOTH.
+            let active_empty_wide = ResolvedPass {
+                layers: vec![Layer(99, 0)],
+                fill: Some(Fill::new([255, 255, 255], 1.0f64.to_bits(), |s, _| s)),
+                frame: Some([255, 255, 255]),
+                width: 40,
+                ..Default::default()
+            };
+            let q_wide_c = make_req(
+                vec![p1.clone(), p2.clone(), active_empty_wide.clone()],
+                3,
+                EngineMode::Cached,
+            );
+            let q_wide_d =
+                make_req(vec![p1.clone(), p2.clone(), active_empty_wide], 3, EngineMode::Direct);
+            let wide_cached = CachedProgressiveEngine::default();
+            let (wc_px, _) = image(ctx, &q_wide_c, Some(&wide_cached));
+            let (wd_px, wd_hits) = run_direct(ctx, &q_wide_d);
+            assert_eq!(
+                wide_cached.last_stamp_hits.load(Ordering::Relaxed),
+                0,
+                "active wide pass must disable Cached stamps"
+            );
+            assert_eq!(wd_hits, 0, "active wide pass must disable Direct stamps identically");
+            assert_eq!(wc_px, wd_px, "Cached != Direct with active wide empty pass");
+
+            //   2) Inactive wide pass (text-only with draw_text_origins=false) leaves stamps ON for BOTH.
+            let inactive_wide = ResolvedPass {
+                layers: vec![Layer(98, 0)],
+                fill: None,
+                frame: None,
+                text: Some([255, 255, 0]),
+                width: 40,
+                ..Default::default()
+            };
+            let q_inact_c = make_req(
+                vec![p1.clone(), p2.clone(), inactive_wide.clone()],
+                4,
+                EngineMode::Cached,
+            );
+            let q_inact_d = make_req(vec![p1, p2, inactive_wide], 4, EngineMode::Direct);
+            let inact_cached = CachedProgressiveEngine::default();
+            let (ic_px, _) = image(ctx, &q_inact_c, Some(&inact_cached));
+            let (id_px, id_hits) = run_direct(ctx, &q_inact_d);
+            assert!(
+                inact_cached.last_stamp_hits.load(Ordering::Relaxed) > 0,
+                "inactive wide pass must not disable Cached stamps"
+            );
+            assert!(id_hits > 0, "inactive wide pass must not disable Direct stamps");
+            assert_eq!(ic_px, id_px, "Cached != Direct with inactive wide pass");
+        });
+    }
+
+    #[test]
+    fn cached_2d_tiling_matches_direct_and_reference_across_seams_d4_modes_and_warm_style() {
+        let path_el = |layer: i16, width: i32, pts: &[i32]| {
+            [
+                rec(9, 0, &[]),
+                rec(13, 2, &layer.to_be_bytes()),
+                rec(14, 2, &0i16.to_be_bytes()),
+                rec(15, 3, &width.to_be_bytes()),
+                xy(pts),
+                rec(17, 0, &[]),
+            ]
+            .concat()
+        };
+        let text_el = |layer: i16, x: i32, y: i32, label: &[u8]| {
+            [
+                rec(12, 0, &[]),
+                rec(13, 2, &layer.to_be_bytes()),
+                rec(22, 2, &0i16.to_be_bytes()),
+                xy(&[x, y]),
+                rec(25, 6, label),
+                rec(17, 0, &[]),
+            ]
+            .concat()
+        };
+        let sref_d4 = |name: &[u8], ox: i32, oy: i32, flags: u16, angle_deg: f64| {
+            let mut out = Vec::new();
+            out.extend(rec(10, 0, &[]));
+            out.extend(rec(18, 6, name));
+            if flags != 0 || angle_deg != 0.0 {
+                out.extend(rec(26, 1, &flags.to_be_bytes()));
+            }
+            if angle_deg != 0.0 {
+                let raw = match angle_deg as i32 {
+                    90 => [0x42, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+                    180 => [0x42, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+                    270 => [0x43, 0x10, 0xe0, 0x00, 0x00, 0x00, 0x00, 0x00],
+                    _ => unreachable!(),
+                };
+                out.extend(rec(28, 5, &raw));
+            }
+            out.extend(xy(&[ox, oy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+
+        // Stamp-eligible subcell (40 elements >= 32) spanning ~48x48 px at 10 dbu/px.
+        let mut stamp_sub = Vec::new();
+        for k in 0..20i32 {
+            let x0 = (k % 5) * 90 + 10;
+            let y0 = (k / 5) * 110 + 10;
+            stamp_sub.extend(rect(1, x0, y0, x0 + 60, y0 + 55));
+            stamp_sub.extend(rect(2, x0 + 20, y0 + 25, x0 + 80, y0 + 85));
+        }
+
+        // Top cell placed on a 1920x576 pixel canvas at 10 dbu/px (world [0..19200, 0..5760]):
+        // anchor exact root width [0..19200] DBU for zoom-ratio boundary assertions, and
+        // deliberately place wide stroked rects, diagonal paths, subpixel micro rects, text
+        // origins, and all 8 D4 orientations of STAMP across tile seams x = 512, 957, 1024,
+        // 1536 (5120, 9570, 10240, 15360 DBU) and vertical stripe seams y = 128, 256, 384, 512.
+        let mut top = Vec::new();
+        top.extend(rect(1, 0, 0, 20, 20));
+        top.extend(rect(1, 19180, 0, 19200, 20));
+        for &seam_x in &[5120i32, 9570, 10240, 15360] {
+            for &seam_y in &[640i32, 1280, 2560, 3840, 5120] {
+                // Thick-stroked rectangles straddling both vertical and horizontal tile seams.
+                top.extend(rect(1, seam_x - 75, seam_y - 45, seam_x + 75, seam_y + 45));
+                top.extend(rect(2, seam_x - 25, seam_y - 90, seam_x + 35, seam_y + 90));
+                // Manhattan multi-segment path and slanted boundary polygon crossing the column seam.
+                top.extend(path_el(
+                    1,
+                    30,
+                    &[
+                        seam_x - 140,
+                        seam_y - 70,
+                        seam_x + 40,
+                        seam_y - 70,
+                        seam_x + 40,
+                        seam_y + 70,
+                        seam_x + 140,
+                        seam_y + 70,
+                    ],
+                ));
+                top.extend(
+                    [
+                        rec(8, 0, &[]),
+                        rec(13, 2, &1i16.to_be_bytes()),
+                        rec(14, 2, &0i16.to_be_bytes()),
+                        xy(&[
+                            seam_x - 90,
+                            seam_y - 50,
+                            seam_x + 30,
+                            seam_y - 80,
+                            seam_x + 90,
+                            seam_y + 50,
+                            seam_x - 30,
+                            seam_y + 80,
+                            seam_x - 90,
+                            seam_y - 50,
+                        ]),
+                        rec(17, 0, &[]),
+                    ]
+                    .concat(),
+                );
+                // Text origin directly on the column seam and 1 px left/right.
+                top.extend(text_el(2, seam_x - 10, seam_y, b"L0"));
+                top.extend(text_el(2, seam_x, seam_y + 10, b"S0"));
+                top.extend(text_el(2, seam_x + 10, seam_y + 20, b"R0"));
+                // Subpixel micro rect right at the seam.
+                top.extend(rect(1, seam_x - 2, seam_y + 120, seam_x + 2, seam_y + 124));
+            }
+        }
+        // Localized high-density hotspot inside column tile 1 (x in [600..900] px) to exercise LPT.
+        for i in 0..48i32 {
+            let hx = 6100 + (i % 12) * 220;
+            let hy = 1400 + (i / 12) * 260;
+            top.extend(rect(1, hx, hy, hx + 160, hy + 180));
+            top.extend(rect(2, hx + 40, hy + 50, hx + 190, hy + 210));
+        }
+        // Place STAMP subcell across all 8 D4 orientations straddling the seams.
+        let d4_cases = [
+            (0u16, 0.0f64),
+            (0, 90.0),
+            (0, 180.0),
+            (0, 270.0),
+            (0x8000, 0.0),
+            (0x8000, 90.0),
+            (0x8000, 180.0),
+            (0x8000, 270.0),
+        ];
+        for (idx, &(flags, angle)) in d4_cases.iter().enumerate() {
+            let ox = match idx % 3 {
+                0 => 5000,
+                1 => 9450,
+                _ => 10120,
+            } + (idx as i32) * 37;
+            let oy = 500 + (idx as i32) * 620;
+            top.extend(sref_d4(b"STMP", ox, oy, flags, angle));
+        }
+
+        let p1_a = ResolvedPass {
+            layers: vec![Layer(1, 0)],
+            fill: Some(Fill::new([220, 60, 40], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            frame: Some([250, 120, 80]),
+            cross: Some([255, 220, 180]),
+            width: 5,
+            ..Default::default()
+        };
+        let p2_a = ResolvedPass {
+            layers: vec![Layer(2, 0)],
+            fill: Some(Fill::new([40, 180, 220], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            frame: Some([90, 230, 255]),
+            text: Some([255, 255, 80]),
+            width: 3,
+            ..Default::default()
+        };
+        let p1_recolor = ResolvedPass {
+            layers: vec![Layer(1, 0)],
+            fill: Some(Fill::new([60, 210, 90], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            frame: Some([120, 255, 140]),
+            cross: Some([200, 255, 210]),
+            width: 5,
+            ..Default::default()
+        };
+
+        fixture(vec![cell(b"STMP", stamp_sub), cell(b"TOP\0", top)], |ctx| {
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 10, den: 1 };
+
+            let make_req = |rect_rel_px: Rect,
+                            precision_px: u8,
+                            mode: EngineMode,
+                            passes: Vec<ResolvedPass>,
+                            rev: u64| RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: format!("2d-{precision_px}-{rev}"),
+                token: rev,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 10, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px,
+                ks: 1,
+                precision_px,
+                stage: RgbaStage::Center,
+                engine_mode: mode,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: StyleSnapshot {
+                    background: [12, 14, 18],
+                    passes,
+                    draw_text_origins: true,
+                    style_revision: rev,
+                    ..Default::default()
+                },
+            };
+            let run_direct = |ctx: &mut RgbaContext<'_>, q: &RgbaRenderRequest| -> Vec<Pixel> {
+                let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                let [x, y, r, _] = q.rect_rel_px;
+                let w = (r - x) as usize;
+                DirectLayerEngine
+                    .render(ctx, q, &|p| {
+                        if p.rgba.is_empty() {
+                            return;
+                        }
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = pixels.lock().unwrap();
+                        for row in 0..bh {
+                            let src = &p.rgba[row * bw..(row + 1) * bw];
+                            let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                            dst[off..off + bw].copy_from_slice(src);
+                        }
+                    })
+                    .unwrap();
+                pixels.into_inner().unwrap()
+            };
+
+            // 1. Wide 1920x576 viewport (9 bands >= 8) at workers=4 & 8 activates 2-column 2D
+            //    tiling (col_tiles=2, rows=2 at 4T) and matches 1T, Direct, and Reference
+            //    with zero seam/halo artifacts across precisions.
+            let wide_rect = [0, 0, 1920, 576];
+            for precision in [0u8, 1, 2, 16, 64, 254] {
+                let q_c = make_req(
+                    wide_rect,
+                    precision,
+                    EngineMode::Cached,
+                    vec![p1_a.clone(), p2_a.clone()],
+                    1,
+                );
+                let q_d = make_req(
+                    wide_rect,
+                    precision,
+                    EngineMode::Direct,
+                    vec![p1_a.clone(), p2_a.clone()],
+                    1,
+                );
+                ctx.workers = 1;
+                let cached_1t = CachedProgressiveEngine::default();
+                let (px_1t, _) = image(ctx, &q_c, Some(&cached_1t));
+                assert_eq!(cached_1t.last_col_tiles.load(Ordering::Relaxed), 1);
+
+                ctx.workers = 4;
+                let cached_4t = CachedProgressiveEngine::default();
+                let (px_4t, _) = image(ctx, &q_c, Some(&cached_4t));
+                assert_eq!(
+                    cached_4t.last_col_tiles.load(Ordering::Relaxed),
+                    2,
+                    "1920px wide viewport at 4T must split into 2 column tiles (p={precision})"
+                );
+                assert_eq!(
+                    cached_4t.last_stripe_rows.load(Ordering::Relaxed),
+                    2,
+                    "1920x576 at 4T must use 2-band 128px rows with 2D tiling (p={precision})"
+                );
+                assert!(px_4t == px_1t, "Cached 2D 4T != Cached 1T at p={precision}");
+
+                ctx.workers = 8;
+                let cached_8t = CachedProgressiveEngine::default();
+                let (px_8t, _) = image(ctx, &q_c, Some(&cached_8t));
+                assert_eq!(cached_8t.last_col_tiles.load(Ordering::Relaxed), 2);
+                assert!(px_8t == px_1t, "Cached 2D 8T != Cached 1T at p={precision}");
+
+                ctx.workers = 4;
+                let direct_px = run_direct(ctx, &q_d);
+                assert!(px_4t == direct_px, "Cached 2D 4T != Direct 4T at p={precision}");
+                if precision < 2 || cached_4t.last_stamp_hits.load(Ordering::Relaxed) == 0 {
+                    let (ref_px, _) = image(ctx, &q_c, None);
+                    assert!(px_4t == ref_px, "Cached 2D 4T != Reference at p={precision}");
+                }
+            }
+
+            // 2. Incremental layer toggle + warm_style recolor on a persistent 2D-tiled engine
+            //    (1536x256, workers=4): verify zero walk on recolor and pixel-exact output.
+            ctx.workers = 4;
+            let rect_1536 = [0, 0, 1536, 256];
+            let persistent = CachedProgressiveEngine::default();
+            let q_m1 = make_req(rect_1536, 1, EngineMode::Cached, vec![p1_a.clone()], 10);
+            let _ = image(ctx, &q_m1, Some(&persistent));
+            assert_eq!(
+                persistent.last_col_tiles.load(Ordering::Relaxed),
+                2,
+                "1536px viewport at 4T must activate 2 column tiles"
+            );
+
+            // Add M2 incrementally on the same persistent engine.
+            let q_m12 =
+                make_req(rect_1536, 1, EngineMode::Cached, vec![p1_a.clone(), p2_a.clone()], 11);
+            let (incr_px, _) = image(ctx, &q_m12, Some(&persistent));
+            let fresh = CachedProgressiveEngine::default();
+            let (fresh_px, _) = image(ctx, &q_m12, Some(&fresh));
+            assert_eq!(incr_px, fresh_px, "2D incremental layer toggle != fresh Cached");
+
+            // warm_style recolor: same layers & stroke width, different colors -> recompose only.
+            persistent.last_col_tiles.store(0, Ordering::Relaxed);
+            let q_recolor = make_req(
+                rect_1536,
+                1,
+                EngineMode::Cached,
+                vec![p1_recolor.clone(), p2_a.clone()],
+                12,
+            );
+            let (recolor_px, _) = image(ctx, &q_recolor, Some(&persistent));
+            assert_eq!(
+                persistent.last_col_tiles.load(Ordering::Relaxed),
+                0,
+                "warm_style recolor must reuse cached 2D bands without re-walking"
+            );
+            let fresh_recolor = CachedProgressiveEngine::default();
+            let (fresh_recolor_px, _) = image(ctx, &q_recolor, Some(&fresh_recolor));
+            assert_eq!(recolor_px, fresh_recolor_px, "warm_style recolor != fresh Cached");
+
+            // 3. Cancellation during incremental 2D render restores self.bands via
+            //    RestoreBandsGuard and rolls back uncommitted layer masks so a follow-up
+            //    render on the same engine succeeds with identical pixels.
+            let cancel_engine = CachedProgressiveEngine::default();
+            let q_cancel_m1 = make_req(rect_1536, 1, EngineMode::Cached, vec![p1_a.clone()], 20);
+            let _ = image(ctx, &q_cancel_m1, Some(&cancel_engine));
+            let q_cancel_m12 =
+                make_req(rect_1536, 1, EngineMode::Cached, vec![p1_a.clone(), p2_a.clone()], 21);
+            ctx.batch.cancel.store(true, Ordering::Relaxed);
+            let res = cancel_engine.render(ctx, &q_cancel_m12, &|_| {});
+            ctx.batch.cancel.store(false, Ordering::Relaxed);
+            assert!(
+                matches!(res, Err(Error::Stale)),
+                "cancelled engine.render must return Err(Error::Stale), got {res:?}"
+            );
+            let (recovered_px, _) = image(ctx, &q_cancel_m12, Some(&cancel_engine));
+            assert!(recovered_px == fresh_px, "render after cancel != fresh Cached");
+
+            // 4. Adaptive 2-col 2D tile gate: workers < 4, width < 1280, and deep zoom (<25%
+            //    of root_w = 19200 DBU) stay pure 1D stripes (col_tiles == 1), while >= 25%
+            //    zoom at width >= 1280 and workers >= 4 activates 2-column 2D tiling.
+            let mut q_gate =
+                make_req(wide_rect, 1, EngineMode::Cached, vec![p1_a.clone(), p2_a.clone()], 30);
+            // workers = 2 -> stays 1D.
+            ctx.workers = 2;
+            let eng_2t = CachedProgressiveEngine::default();
+            let _ = image(ctx, &q_gate, Some(&eng_2t));
+            assert_eq!(eng_2t.last_col_tiles.load(Ordering::Relaxed), 1);
+
+            // width = 1279 at 4T -> stays 1D; width = 1280 at 4T -> 2-col 2D.
+            ctx.workers = 4;
+            q_gate.rect_rel_px = [0, 0, 1279, 256];
+            let eng_1279 = CachedProgressiveEngine::default();
+            let _ = image(ctx, &q_gate, Some(&eng_1279));
+            assert_eq!(eng_1279.last_col_tiles.load(Ordering::Relaxed), 1);
+            q_gate.rect_rel_px = [0, 0, 1280, 256];
+            let eng_1280 = CachedProgressiveEngine::default();
+            let _ = image(ctx, &q_gate, Some(&eng_1280));
+            assert_eq!(eng_1280.last_col_tiles.load(Ordering::Relaxed), 2);
+
+            // Zoom-ratio boundary on root_w = 19200 DBU with 1920px viewport:
+            // 10% (dbu_per_px = 1/1 -> 1920 DBU) and 24.95% (499/200 -> 4790.4 DBU) -> 1D;
+            // exact 25.0% (5/2 -> 4800 DBU) and 50% (5/1 -> 9600 DBU) -> 2-col 2D.
+            q_gate.rect_rel_px = wide_rect;
+            for (ratio, expected_cols, label) in [
+                (Ratio { num: 1, den: 1 }, 1usize, "10% deep zoom"),
+                (Ratio { num: 499, den: 200 }, 1usize, "24.95% below quarter gate"),
+                (Ratio { num: 5, den: 2 }, 2usize, "25.0% exact quarter gate"),
+                (Ratio { num: 5, den: 1 }, 2usize, "50% mid zoom"),
+            ] {
+                q_gate.dbu_per_px = ratio;
+                ctx.batch.view.grid.dbu_per_pixel = ratio;
+                ctx.workers = 4;
+                let eng_4 = CachedProgressiveEngine::default();
+                let (px_4, _) = image(ctx, &q_gate, Some(&eng_4));
+                assert_eq!(
+                    eng_4.last_col_tiles.load(Ordering::Relaxed),
+                    expected_cols,
+                    "{label} expected {expected_cols} col_tiles"
+                );
+                ctx.workers = 1;
+                let eng_1 = CachedProgressiveEngine::default();
+                let (px_1, _) = image(ctx, &q_gate, Some(&eng_1));
+                assert!(px_4 == px_1, "4T != 1T at {label}");
+            }
+        });
+    }
+
+    #[test]
+    fn cached_2d_clamps_right_viewport_edge_avoids_offscreen_degrade_and_merges_tail_column() {
+        // 1. Unit-verify `build_col_ranges` across widths spanning 1019..=1925 and gate flags.
+        for x in [-17i32, 0, 13] {
+            for w in 1019..=1925i32 {
+                let r = x + w;
+                let total_cols = ((r - x + 6) as usize).div_ceil(64);
+                let ranges = build_col_ranges(x, r, 4, true);
+                assert!(!ranges.is_empty());
+                assert_eq!(ranges.first().unwrap().0, 0);
+                assert_eq!(ranges.last().unwrap().1, total_cols);
+                if w < 1280 {
+                    assert_eq!(ranges.len(), 1, "w={w} < 1280 must stay 1D");
+                } else {
+                    assert_eq!(ranges.len(), 2, "w={w} >= 1280 must split into 2 columns");
+                }
+                for win in ranges.windows(2) {
+                    assert_eq!(win[0].1, win[1].0);
+                }
+                for &(c0, c1) in &ranges {
+                    assert!(c0 < c1);
+                    let mask_x0 = x - 3 + (c0 as i32) * 64;
+                    let mask_x1 = x - 3 + (c1 as i32) * 64;
+                    let rx0 = mask_x0.max(x);
+                    let rx1 = mask_x1.min(r);
+                    assert!(
+                        x <= rx0 && rx0 < rx1 && rx1 <= r,
+                        "invalid clamped tile rect [{rx0}, {rx1}) for x={x} w={w} cols=({c0},{c1})"
+                    );
+                }
+            }
+            assert_eq!(build_col_ranges(x, x + 1920, 4, false), vec![(0, 31)]);
+            assert_eq!(build_col_ranges(x, x + 1920, 2, true), vec![(0, 31)]);
+            assert_eq!(build_col_ranges(x, x + 1280, 4, true), vec![(0, 10), (10, 21)]);
+            assert_eq!(build_col_ranges(x, x + 1920, 4, true), vec![(0, 15), (15, 31)]);
+        }
+
+        // 2. Off-screen unsupported oblique PATH at x = r + 20 (inside old unclamped mask_x1 = 1341,
+        //    outside clamped r + pad = 1280 + 5) must NOT degrade Layer(1, 0) under 2D tiling!
+        let text_el = |layer: i16, x: i32, y: i32, label: &[u8]| {
+            [
+                rec(12, 0, &[]),
+                rec(13, 2, &layer.to_be_bytes()),
+                rec(22, 2, &0i16.to_be_bytes()),
+                xy(&[x, y]),
+                rec(25, 6, label),
+                rec(17, 0, &[]),
+            ]
+            .concat()
+        };
+        let oblique_path = |layer: i16, x0: i32, y0: i32, x1: i32, y1: i32| {
+            [
+                rec(9, 0, &[]),
+                rec(13, 2, &layer.to_be_bytes()),
+                rec(14, 2, &0i16.to_be_bytes()),
+                rec(15, 3, &6i32.to_be_bytes()),
+                xy(&[x0, y0, x1, y1]),
+                rec(17, 0, &[]),
+            ]
+            .concat()
+        };
+
+        let mut top = Vec::new();
+        // Visible rectangles across the viewport [0..1280, 0..128] (1 dbu/px).
+        for col in 0..13i32 {
+            let bx = col * 96 + 10;
+            top.extend(rect(1, bx, 12, bx + 48, 110));
+        }
+        // Separate subcell containing an unsupported oblique path placed at x = 1300..1330
+        // (20 px past r = 1280, strictly outside r + pad = 1285, yet inside the old unclamped
+        // mask_x1 = 1341 of column tile 1).
+        let bad_sub = oblique_path(1, 0, 0, 30, 75);
+        top.extend(
+            [rec(10, 0, &[]), rec(18, 6, b"BAD\0"), xy(&[1300, 20]), rec(17, 0, &[])].concat(),
+        );
+
+        let pass_m1 = ResolvedPass {
+            layers: vec![Layer(1, 0)],
+            fill: Some(Fill::new([220, 70, 50], 1.0f64.to_bits(), |s, _| s)),
+            frame: Some([255, 160, 110]),
+            text: Some([255, 255, 100]),
+            width: 1,
+            ..Default::default()
+        };
+
+        fixture(vec![cell(b"BAD\0", bad_sub), cell(b"TOP\0", top)], |ctx| {
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 1, den: 1 };
+
+            let q = RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: "offscreen-clamp".into(),
+                token: 1,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 1, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px: [0, 0, 1280, 128],
+                ks: 1,
+                precision_px: 0,
+                stage: RgbaStage::Center,
+                engine_mode: EngineMode::Cached,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: StyleSnapshot {
+                    background: [12, 14, 16],
+                    passes: vec![pass_m1.clone()],
+                    draw_text_origins: true,
+                    style_revision: 1,
+                    ..Default::default()
+                },
+            };
+
+            ctx.workers = 1;
+            let cached_1t = CachedProgressiveEngine::default();
+            let (px_1t, sum_1t) = image(ctx, &q, Some(&cached_1t));
+            assert!(sum_1t.degraded_layers.is_empty());
+
+            ctx.workers = 4;
+            let cached_4t = CachedProgressiveEngine::default();
+            let (px_4t, sum_4t) = image(ctx, &q, Some(&cached_4t));
+            assert_eq!(
+                cached_4t.last_col_tiles.load(Ordering::Relaxed),
+                2,
+                "1280px wide viewport at 4T must use 2-column 2D tiling"
+            );
+            assert!(
+                sum_4t.degraded_layers.is_empty(),
+                "off-screen oblique path past right viewport edge must not degrade 2D Cached"
+            );
+            assert!(px_4t == px_1t, "2D Cached 4T != 1T with off-screen oblique path");
+            let (ref_px, _) = image(ctx, &q, None);
+            assert!(px_4t == ref_px, "2D Cached 4T != Reference with off-screen oblique path");
+        });
+
+        // 3. Edge-width parity across 1279, 1280, 1281, 1531, 1532, 1533, 1534 with
+        //    left/right boundary TextOrigin markers (including r, r+1, r+2 whose 3px arms
+        //    project back inside the viewport) and varying stroke halos (1, 5, 8).
+        let edge_widths = [1279i32, 1280, 1281, 1531, 1532, 1533, 1534];
+        let mut edge_cell = Vec::new();
+        for &w in &edge_widths {
+            edge_cell.extend(rect(1, w - 12, 8, w + 4, 56));
+            for dx in [-2i32, -1, 0, 1, 2] {
+                edge_cell.extend(text_el(1, w + dx, 32 + dx * 4, b"E1"));
+            }
+        }
+        // Left-edge rects & text origins straddling x = 0 (-2..=2).
+        edge_cell.extend(rect(1, -6, 10, 14, 54));
+        for dx in [-2i32, -1, 0, 1, 2] {
+            edge_cell.extend(text_el(1, dx, 32 + dx * 4, b"L0"));
+        }
+
+        fixture(vec![cell(b"TOP\0", edge_cell)], |ctx| {
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 1, den: 1 };
+
+            for &stroke in &[1u16, 5, 8] {
+                let mut pass = pass_m1.clone();
+                pass.width = stroke;
+                for &w in &edge_widths {
+                    let q = RgbaRenderRequest {
+                        root: None,
+                        max_depth: None,
+                        generation: format!("edge-{w}-{stroke}"),
+                        token: 1,
+                        attempt: 1,
+                        dbu_per_px: Ratio { num: 1, den: 1 },
+                        anchor_dbu: [0, 0],
+                        anchor_world_px: [0, 0],
+                        rect_rel_px: [0, 0, w, 64],
+                        ks: 1,
+                        precision_px: 0,
+                        stage: RgbaStage::Center,
+                        engine_mode: EngineMode::Cached,
+                        exact_strict: false,
+                        viewport_override: None,
+                        object_filter: ObjectFilter::default(),
+                        style: StyleSnapshot {
+                            background: [12, 14, 16],
+                            passes: vec![pass.clone()],
+                            draw_text_origins: true,
+                            style_revision: 1,
+                            ..Default::default()
+                        },
+                    };
+                    ctx.workers = 1;
+                    let c1 = CachedProgressiveEngine::default();
+                    let (px_1t, _) = image(ctx, &q, Some(&c1));
+
+                    ctx.workers = 4;
+                    let c4 = CachedProgressiveEngine::default();
+                    let (px_4t, _) = image(ctx, &q, Some(&c4));
+                    let expected_cols = if w >= 1280 { 2 } else { 1 };
+                    assert_eq!(
+                        c4.last_col_tiles.load(Ordering::Relaxed),
+                        expected_cols,
+                        "w={w} expected {expected_cols} column tiles"
+                    );
+                    assert!(px_4t == px_1t, "2D Cached 4T != 1T at w={w} stroke={stroke}");
+                    let (ref_px, _) = image(ctx, &q, None);
+                    assert!(px_4t == ref_px, "2D Cached 4T != Reference at w={w} stroke={stroke}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn cached_2d_preview_respects_budget_serializes_band_publish_and_preserves_suppression() {
+        use std::sync::atomic::AtomicBool;
+
+        // 1. `SharedBand` holds no persistent `Vec<Pixel>` buffer (only 32B hash + 8B seq);
+        //    preview suppression and degrade-refresh semantics match prior behavior exactly.
+        let make_q = |rect_rel_px: Rect, generation: &str| RgbaRenderRequest {
+            root: None,
+            max_depth: None,
+            generation: generation.into(),
+            token: 1,
+            attempt: 1,
+            dbu_per_px: Ratio { num: 1, den: 1 },
+            anchor_dbu: [0, 0],
+            anchor_world_px: [0, 0],
+            rect_rel_px,
+            ks: 1,
+            precision_px: 1,
+            stage: RgbaStage::Center,
+            engine_mode: EngineMode::Cached,
+            exact_strict: false,
+            viewport_override: None,
+            object_filter: ObjectFilter::default(),
+            style: StyleSnapshot {
+                background: [10, 12, 14],
+                passes: vec![ResolvedPass {
+                    layers: vec![Layer(1, 0)],
+                    fill: Some(Fill::new([220, 60, 40], 1.0f64.to_bits(), |s, _| s)),
+                    frame: Some([255, 120, 80]),
+                    width: 1,
+                    ..Default::default()
+                }],
+                draw_text_origins: false,
+                style_revision: 1,
+                ..Default::default()
+            },
+        };
+        let q = make_q([0, 0, 128, 64], "preview-contract");
+        let passes = [Pass::new(&q, &q.style.passes[0], 0, 128)];
+        let quota = Quota {
+            mask_bytes: Arc::new(AtomicU64::new(0)),
+            limit: 4 << 20,
+            stop: AtomicBool::new(false),
+        };
+        let cancel = AtomicBool::new(false);
+        let noop: &PublishRgba<'_> = &|_: RgbaPatch<'_>| {};
+        let mut sb = SharedBand::new(
+            &q,
+            [0, 0, 128, 64],
+            Band::default(),
+            2,
+            &passes,
+            None,
+            &quota,
+            Some(noop),
+            &cancel,
+        );
+
+        // Cold band with dirty column but zero ink suppresses all-transparent preview pixels.
+        sb.dirty.set(0);
+        let p0 = sb.preview(0, 1000).unwrap().expect("progress delta emitted");
+        assert!(p0.pixels.is_empty(), "cold all-transparent band must suppress pixel payload");
+        assert!(p0.delta > 0);
+        assert!(sb.last_preview_hash.is_none());
+
+        // Adding ink to Layer(1, 0) publishes seq=1 with non-transparent pixels.
+        let key = (Layer(1, 0), 1u32);
+        let mut mask = Mask::default();
+        mask.merge(FILL, 0, sb.dirty.cols, [0xff; 64], &quota).unwrap();
+        sb.band.masks.insert(key, mask);
+        sb.dirty.set(0);
+        let p1 = sb.preview(0, 2000).unwrap().expect("first ink preview");
+        assert_eq!(p1.seq, 1);
+        assert_eq!(p1.pixels.len(), count([0, 0, 128, 64]));
+        assert!(p1.pixels.iter().any(|p| p[3] == 255));
+        assert!(sb.last_preview_hash.is_some());
+
+        // Identical redraw suppresses duplicate pixels (progress-only).
+        sb.dirty.set(0);
+        let p2 = sb.preview(0, 3000).unwrap().expect("progress delta");
+        assert!(p2.pixels.is_empty(), "unchanged preview must suppress duplicate pixel payload");
+        assert_eq!(p2.seq, 0);
+
+        // Degrading the only active layer after non-empty preview refreshes to all-transparent!
+        sb.band.degraded.insert(key);
+        sb.dirty.words.fill(u64::MAX);
+        let p3 = sb.preview(0, 4000).unwrap().expect("degrade refresh");
+        assert_eq!(p3.seq, 2);
+        assert_eq!(p3.pixels.len(), count([0, 0, 128, 64]));
+        assert!(
+            p3.pixels.iter().all(|p| p[3] == 0),
+            "degrade refresh must clear stale preview ink"
+        );
+
+        // 2. `BandSlot::emit` strictly serializes non-empty RGBA writes per band, never regresses
+        //    sequence order, and preserves 100% of progress deltas when stale snapshots arrive late.
+        let in_publish = AtomicBool::new(false);
+        let overlap_detected = AtomicBool::new(false);
+        let published_seqs = Mutex::new(Vec::<u8>::new());
+        let total_progress = AtomicU64::new(0);
+        let publish_cb = |patch: RgbaPatch<'_>| {
+            total_progress.fetch_add(u64::from(patch.progress_done), Ordering::Relaxed);
+            if !patch.rgba.is_empty() {
+                if in_publish.swap(true, Ordering::AcqRel) {
+                    overlap_detected.store(true, Ordering::Relaxed);
+                }
+                // Artificial delay inside callback amplifies concurrent seqlock races.
+                std::thread::sleep(Duration::from_micros(200));
+                published_seqs.lock().unwrap().push(patch.rgba[0][0]);
+                in_publish.store(false, Ordering::Release);
+            }
+        };
+        let slot = BandSlot::new(SharedBand::new(
+            &q,
+            [0, 0, 128, 64],
+            Band::default(),
+            4,
+            &passes,
+            None,
+            &quota,
+            Some(&publish_cb as &PublishRgba<'_>),
+            &cancel,
+        ));
+        let expected_progress: u64 = (1..=64u64).map(|s| s * 10).sum();
+        std::thread::scope(|s| {
+            for t in 0..8usize {
+                let slot_ref = &slot;
+                let cb_ref: &PublishRgba<'_> = &publish_cb;
+                s.spawn(move || {
+                    // Scramble sequence numbers across threads to force out-of-order arrivals.
+                    for step in 0..8usize {
+                        let seq = ((t * 8 + (7 - step)) % 64) as u64 + 1;
+                        let delta = (seq * 10) as u32;
+                        slot_ref.emit(PreviewPayload {
+                            publish: cb_ref,
+                            rect: [0, 0, 128, 64],
+                            delta,
+                            attempt: 1,
+                            seq,
+                            pixels: vec![[seq as u8, 0, 0, 255]; 4],
+                        });
+                    }
+                });
+            }
+        });
+        assert!(
+            !overlap_detected.load(Ordering::Relaxed),
+            "BandSlot::emit must never allow two concurrent non-empty RGBA writes on one band"
+        );
+        let seqs = published_seqs.into_inner().unwrap();
+        assert!(!seqs.is_empty());
+        assert!(
+            seqs.windows(2).all(|w| w[0] < w[1]),
+            "BandSlot::emit must publish strictly monotonic pixel snapshots: {seqs:?}"
+        );
+        assert_eq!(
+            total_progress.load(Ordering::Relaxed),
+            expected_progress,
+            "stale out-of-order snapshots must still forward their full progress delta"
+        );
+
+        // 3. End-to-end 2D Cached render verifies zero concurrent band publish overlap and
+        //    strict Budget enforcement on tight memory limits (falling back cleanly to Direct).
+        let mut wide = Vec::new();
+        for i in 0..40i32 {
+            let bx = i * 40 + 4;
+            let by = (i % 4) * 60 + 8;
+            wide.extend(rect(1, bx, by, bx + 28, by + 40));
+        }
+        fixture(vec![cell(b"TOP\0", wide)], |ctx| {
+            ctx.workers = 4;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 1, den: 1 };
+
+            let q_wide = make_q([0, 0, 1536, 256], "2d-bandslot");
+            let band_busy: [AtomicBool; 4] = std::array::from_fn(|_| AtomicBool::new(false));
+            let concurrent_hit = AtomicBool::new(false);
+            let engine = CachedProgressiveEngine::default();
+            let sum = engine
+                .render(ctx, &q_wide, &|p| {
+                    if !p.rgba.is_empty() {
+                        let idx = (p.rect_rel_px[1] / 64) as usize;
+                        if band_busy[idx].swap(true, Ordering::AcqRel) {
+                            concurrent_hit.store(true, Ordering::Relaxed);
+                        }
+                        std::thread::sleep(Duration::from_micros(100));
+                        band_busy[idx].store(false, Ordering::Release);
+                    }
+                })
+                .unwrap();
+            assert!(!sum.cancelled && sum.degraded_layers.is_empty());
+            assert_eq!(engine.last_col_tiles.load(Ordering::Relaxed), 2);
+            assert!(
+                !concurrent_hit.load(Ordering::Relaxed),
+                "2D Cached render emitted overlapping non-empty writes to the same band"
+            );
+
+            // Tight budget on a wide 4096x256 viewport cannot reserve a full-width preview band
+            // (1 MiB/band) + scratch -> Cached rejects via Budget and falls back cleanly to Direct
+            // rather than silently allocating unbudgeted preview pixels.
+            ctx.batch.limit = 512 << 10;
+            ctx.workers = 4;
+            let q_tight = make_q([0, 0, 4096, 256], "2d-tight-budget");
+            let tight_engine = CachedProgressiveEngine::default();
+            let res = tight_engine.render(ctx, &q_tight, &|_| {});
+            match res {
+                Ok(s) => assert_eq!(
+                    s.active_engine, "direct",
+                    "tight budget unable to fit preview band reservation must fall back to Direct"
+                ),
+                Err(Error::Capacity) => {}
+                Err(other) => panic!("unexpected error on tight preview budget: {other:?}"),
             }
         });
     }

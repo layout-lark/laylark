@@ -69,6 +69,16 @@ pub(crate) struct Row<'a> {
 }
 
 impl<'a> Row<'a> {
+    pub(crate) fn rect(layer: u32, min: Point, max: Point, orientation: u8) -> Self {
+        Self {
+            tag: RECT | (orientation << 3),
+            layer,
+            fields: InlineFields::new(),
+            points: Points::Inline([min, max, [0, 0]], 2),
+            raw: &[],
+        }
+    }
+
     pub(crate) fn compact(
         element: CompactElement<'a>,
         layer: u32,
@@ -77,7 +87,7 @@ impl<'a> Row<'a> {
         let mut fields = InlineFields::new();
         let (tag, points) = match element {
             CompactElement::Boundary { points, .. } => {
-                if let Some((min, max, orientation)) = rectangle(points) {
+                if let Some((min, max, orientation)) = detect_rectangle(points) {
                     (RECT | orientation << 3, Points::Inline([min, max, [0, 0]], 2))
                 } else {
                     let open = &points[..points.len() - 1];
@@ -149,21 +159,46 @@ impl<'a> Row<'a> {
     }
 }
 
-fn rectangle(points: &[Point]) -> Option<(Point, Point, u8)> {
-    if points.len() != 5 {
+pub(crate) fn detect_rectangle(points: &[Point]) -> Option<(Point, Point, u8)> {
+    let &[p0, p1, p2, p3, p4] = points else {
+        return None;
+    };
+    if p0 != p4 {
         return None;
     }
-    let mut min = points[0];
-    let mut max = min;
-    for &[x, y] in &points[1..4] {
-        min = [min[0].min(x), min[1].min(y)];
-        max = [max[0].max(x), max[1].max(y)];
-    }
-    if min[0] == max[0] || min[1] == max[1] {
+    let min_x = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
+    let max_x = p0[0].max(p1[0]).max(p2[0]).max(p3[0]);
+    let min_y = p0[1].min(p1[1]).min(p2[1]).min(p3[1]);
+    let max_y = p0[1].max(p1[1]).max(p2[1]).max(p3[1]);
+    if min_x == max_x || min_y == max_y {
         return None;
     }
-    let orientation = (0..8).find(|&value| rectangle_points(min, max, value) == points)?;
-    Some((min, max, orientation))
+    let corner = |p: Point| -> Option<u8> {
+        if p[0] == min_x && p[1] == min_y {
+            Some(0)
+        } else if p[0] == max_x && p[1] == min_y {
+            Some(1)
+        } else if p[0] == max_x && p[1] == max_y {
+            Some(2)
+        } else if p[0] == min_x && p[1] == max_y {
+            Some(3)
+        } else {
+            None
+        }
+    };
+    let c0 = corner(p0)?;
+    let c1 = corner(p1)?;
+    let c2 = corner(p2)?;
+    let c3 = corner(p3)?;
+    let min = [min_x, min_y];
+    let max = [max_x, max_y];
+    if c1 == ((c0 + 1) & 3) && c2 == ((c0 + 2) & 3) && c3 == ((c0 + 3) & 3) {
+        Some((min, max, c0))
+    } else if c1 == ((c0 + 3) & 3) && c2 == ((c0 + 2) & 3) && c3 == ((c0 + 1) & 3) {
+        Some((min, max, c0 | 4))
+    } else {
+        None
+    }
 }
 
 fn put_transform(transform: Transform, out: &mut InlineFields) {

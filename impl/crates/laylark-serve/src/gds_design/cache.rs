@@ -5,14 +5,162 @@ use crate::planner::{CellInfo, Chunk, Stats, real8_f64, union};
 use laylark_evidence::Md5Digest;
 use laylark_record::{Bounds, Layer, graph::PlacementTransform, sidecar::Sidecar};
 use std::{
+    collections::BTreeMap,
     io::{Read, Write},
     path::Path,
-    sync::Mutex,
-    time::UNIX_EPOCH,
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, UNIX_EPOCH},
 };
 
 const CACHE_FORMAT_VERSION: u32 = 5;
 static DIRECTORY: Mutex<()> = Mutex::new(());
+static PENDING_WRITES: Mutex<Vec<Arc<PendingCacheWrite>>> = Mutex::new(Vec::new());
+/// Leaf lock tracking per-canonical-directory clear epochs. Never holds or awaits any other lock.
+static DIR_CLEAR_EPOCHS: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
+
+fn dir_clear_epoch(dir: &Path) -> u64 {
+    let map = DIR_CLEAR_EPOCHS.lock().unwrap_or_else(|e| e.into_inner());
+    map.get(dir).copied().unwrap_or(0)
+}
+
+fn bump_dir_clear_epoch(dir: &Path) {
+    let canon = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let mut map = DIR_CLEAR_EPOCHS.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = map.entry(canon).or_insert(0);
+    *entry = entry.wrapping_add(1);
+}
+
+pub(super) struct PendingCacheWrite {
+    path: PathBuf,
+    dir: PathBuf,
+    cancel: AtomicBool,
+    done: Mutex<bool>,
+    cv: Condvar,
+}
+
+impl PendingCacheWrite {
+    fn new(path: PathBuf, dir: PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            path,
+            dir,
+            cancel: AtomicBool::new(false),
+            done: Mutex::new(false),
+            cv: Condvar::new(),
+        })
+    }
+
+    pub(super) fn wait(&self) {
+        let mut done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+        while !*done {
+            done = self.cv.wait(done).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    fn wait_cancellable(&self, m: &Monitor<'_>) -> io::Result<()> {
+        let mut done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+        while !*done {
+            m.check()?;
+            done = self
+                .cv
+                .wait_timeout(done, Duration::from_millis(5))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        Ok(())
+    }
+
+    fn cancel(&self) {
+        self.cancel.store(true, Ordering::Release);
+    }
+
+    fn finish(&self) {
+        let mut done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+        *done = true;
+        self.cv.notify_all();
+    }
+}
+
+/// Drops cleanly by waiting for any still-running background `.llcache` write owned by
+/// a `PreparedGds` or `GdsDesign`, preventing leaked file handles or half-written cache
+/// races on close/temp-dir cleanup while keeping cold open itself completely non-blocking.
+#[derive(Default)]
+pub(super) struct PendingWriteDrop(Option<Arc<PendingCacheWrite>>);
+
+impl PendingWriteDrop {
+    pub(super) fn wait(&self) {
+        if let Some(p) = &self.0 {
+            p.wait();
+        }
+    }
+}
+
+impl Drop for PendingWriteDrop {
+    fn drop(&mut self) {
+        if let Some(p) = self.0.take() {
+            p.wait();
+        }
+    }
+}
+
+struct PendingFinishGuard(Arc<PendingCacheWrite>);
+
+impl Drop for PendingFinishGuard {
+    fn drop(&mut self) {
+        {
+            let mut list = PENDING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(pos) = list.iter().position(|entry| Arc::ptr_eq(entry, &self.0)) {
+                list.swap_remove(pos);
+            }
+        }
+        self.0.finish();
+    }
+}
+
+fn wait_pending_for_path(path: &Path, m: &Monitor<'_>) -> io::Result<()> {
+    let matching: Vec<Arc<PendingCacheWrite>> = {
+        let list = PENDING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+        list.iter().filter(|p| p.path == path).cloned().collect()
+    };
+    for pending in matching {
+        pending.wait_cancellable(m)?;
+    }
+    Ok(())
+}
+
+fn wait_pending_for_dir(dir: &Path, cancel_first: bool) {
+    let canon = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let matching: Vec<Arc<PendingCacheWrite>> = {
+        let list = PENDING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+        list.iter().filter(|p| p.dir == canon || p.dir == dir).cloned().collect()
+    };
+    if cancel_first {
+        for pending in &matching {
+            pending.cancel();
+        }
+    }
+    for pending in matching {
+        pending.wait();
+    }
+}
+
+/// Wait for all currently in-flight background `.llcache` writes to finish cleanly.
+pub fn wait_pending_gds_cache_writes() {
+    loop {
+        let snapshot: Vec<Arc<PendingCacheWrite>> = {
+            let list = PENDING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+            list.clone()
+        };
+        if snapshot.is_empty() {
+            return;
+        }
+        for pending in snapshot {
+            pending.wait();
+        }
+    }
+}
 
 fn entries(dir: &Path) -> io::Result<Vec<(SystemTime, PathBuf, u64)>> {
     let mut rows = Vec::new();
@@ -38,15 +186,27 @@ fn entries(dir: &Path) -> io::Result<Vec<(SystemTime, PathBuf, u64)>> {
     Ok(rows)
 }
 pub fn gds_cache_stats(dir: &Path, max_bytes: u64) -> io::Result<CacheStats> {
+    wait_pending_for_dir(dir, false);
     let rows = entries(dir)?;
     Ok(CacheStats { entries: rows.len(), total_bytes: rows.iter().map(|r| r.2).sum(), max_bytes })
 }
 pub fn gds_cache_clear(dir: &Path) -> io::Result<CacheStats> {
+    // Cancel and drain already-registered writers before acquiring DIRECTORY so we
+    // never wait on a background writer while holding DIRECTORY (avoids AB-BA deadlock).
+    wait_pending_for_dir(dir, true);
     let _guard = DIRECTORY.lock().map_err(|_| io::Error::other("cache directory busy"))?;
+    // Advance this directory's clear epoch under DIRECTORY so any concurrent writer spawned
+    // before this clear will observe the epoch bump under DIRECTORY and abort before fs::rename.
+    bump_dir_clear_epoch(dir);
     for (_, p, _) in entries(dir)? {
         fs::remove_file(p)?;
     }
-    gds_cache_stats(dir, 0)
+    let rows = entries(dir)?;
+    Ok(CacheStats {
+        entries: rows.len(),
+        total_bytes: rows.iter().map(|r| r.2).sum(),
+        max_bytes: 0,
+    })
 }
 fn enforce_lru(dir: &Path, max: u64, keep: Option<&Path>) -> io::Result<()> {
     let mut rows = entries(dir)?;
@@ -63,10 +223,22 @@ fn enforce_lru(dir: &Path, max: u64, keep: Option<&Path>) -> io::Result<()> {
     }
     Ok(())
 }
-pub(super) struct Key<'a> {
-    cfg: &'a GdsCacheConfig,
+pub(super) struct Key {
+    max_bytes: u64,
+    dir: PathBuf,
     path: PathBuf,
     header: Vec<u8>,
+    clear_epoch: u64,
+}
+
+pub(super) struct SaveSnapshot {
+    pub(super) file: Arc<FileSource>,
+    pub(super) bytes: Arc<Vec<u8>>,
+    pub(super) cells: Arc<Vec<CellInfo>>,
+    pub(super) stats: Arc<Stats>,
+    pub(super) base: Hash,
+    pub(super) md5: Md5Digest,
+    pub(super) docs: [String; 3],
 }
 fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid GDS cache")
@@ -95,9 +267,9 @@ fn layer(out: &mut Vec<u8>, l: Layer) {
     out.extend(l.1.to_le_bytes());
 }
 
-impl<'a> Key<'a> {
+impl Key {
     pub(super) fn new(
-        cfg: &'a GdsCacheConfig,
+        cfg: &GdsCacheConfig,
         file: &FileSource,
         assets: Option<&Path>,
         policy: laylark_gds::ReadPolicy,
@@ -107,6 +279,7 @@ impl<'a> Key<'a> {
         }
         fs::create_dir_all(&cfg.dir)?;
         let dir = cfg.dir.canonicalize()?;
+        let clear_epoch = dir_clear_epoch(&dir);
         if assets.is_some_and(|a| dir.starts_with(a)) {
             return Err(bad());
         }
@@ -138,7 +311,8 @@ impl<'a> Key<'a> {
         }
         let fingerprint = hash.finalize();
         header.extend(fingerprint.as_bytes());
-        Ok(Self { path: dir.join(format!("{fingerprint}.llcache")), cfg, header })
+        let path = dir.join(format!("{fingerprint}.llcache"));
+        Ok(Self { max_bytes: cfg.max_bytes, dir, path, header, clear_epoch })
     }
 
     pub(super) fn load(
@@ -147,8 +321,9 @@ impl<'a> Key<'a> {
         source: &FileSource,
         m: &Monitor<'_>,
     ) -> io::Result<Cached> {
+        wait_pending_for_path(&self.path, m)?;
         let _guard = DIRECTORY.lock().map_err(|_| bad())?;
-        enforce_lru(self.path.parent().ok_or_else(bad)?, self.cfg.max_bytes, None)?;
+        enforce_lru(self.path.parent().ok_or_else(bad)?, self.max_bytes, None)?;
         let meta = fs::symlink_metadata(&self.path)?;
         if !meta.is_file() {
             return Err(bad());
@@ -188,34 +363,66 @@ impl<'a> Key<'a> {
         }
         data
     }
-    pub(super) fn save(
-        &self,
-        d: &PreparedData,
-        base: Hash,
-        md5: Md5Digest,
-        m: &Monitor<'_>,
-        docs: [&str; 3],
-    ) -> io::Result<()> {
-        let mut out = base.0.to_vec();
-        out.extend(md5.bytes());
-        bytes(&mut out, &d.bytes);
-        for doc in docs {
+    pub(super) fn save_async(self, snap: SaveSnapshot) -> PendingWriteDrop {
+        let pending = {
+            let mut list = PENDING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(existing) =
+                list.iter().find(|p| p.path == self.path && !p.cancel.load(Ordering::Acquire))
+            {
+                return PendingWriteDrop(Some(Arc::clone(existing)));
+            }
+            let p = PendingCacheWrite::new(self.path.clone(), self.dir.clone());
+            list.push(Arc::clone(&p));
+            p
+        };
+        let handle_ref = Arc::clone(&pending);
+        let spawned =
+            std::thread::Builder::new().name("laylark-llcache-write".into()).spawn(move || {
+                let _guard = PendingFinishGuard(Arc::clone(&pending));
+                let _ = self.write_snapshot(&snap, &pending.cancel);
+            });
+        if spawned.is_err() {
+            {
+                let mut list = PENDING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(pos) = list.iter().position(|entry| Arc::ptr_eq(entry, &handle_ref)) {
+                    list.swap_remove(pos);
+                }
+            }
+            handle_ref.finish();
+            return PendingWriteDrop(None);
+        }
+        PendingWriteDrop(Some(handle_ref))
+    }
+
+    fn write_snapshot(&self, snap: &SaveSnapshot, cancel: &AtomicBool) -> io::Result<()> {
+        let check = || -> io::Result<()> {
+            if cancel.load(Ordering::Acquire) || dir_clear_epoch(&self.dir) != self.clear_epoch {
+                Err(io::Error::new(io::ErrorKind::Interrupted, "cache write cancelled"))
+            } else {
+                Ok(())
+            }
+        };
+        check()?;
+        let mut out = snap.base.0.to_vec();
+        out.extend(snap.md5.bytes());
+        bytes(&mut out, &snap.bytes);
+        for doc in &snap.docs {
             bytes(&mut out, doc.as_bytes());
         }
-        let s = &d.stats;
+        let s = &snap.stats;
         for n in [s.non_d4, s.max_array, s.large_arrays, s.fractional] {
             number(&mut out, n);
         }
-        let ranges = d.file.blob_ranges()?;
+        let ranges = snap.file.blob_ranges()?;
         number(&mut out, ranges.len() as u64);
         for (h, (a, b)) in ranges {
             out.extend(h.0);
             number(&mut out, a);
             number(&mut out, b);
         }
-        number(&mut out, d.cells.len() as u64);
-        for c in &d.cells {
-            m.check()?;
+        number(&mut out, snap.cells.len() as u64);
+        for c in snap.cells.iter() {
+            check()?;
             extent(&mut out, c.own);
             extent(&mut out, c.extent);
             out.extend([u8::from(c.safe), u8::from(c.reachable)]);
@@ -243,7 +450,7 @@ impl<'a> Key<'a> {
             }
         }
         // Only offloaded placements lack in-memory multiplicities on a warm open.
-        for c in d.cells.iter().filter(|c| !c.chunks.is_empty()) {
+        for c in snap.cells.iter().filter(|c| !c.chunks.is_empty()) {
             number(&mut out, c.expanded_elements.len() as u64);
             for (&l, &n) in &c.expanded_elements {
                 layer(&mut out, l);
@@ -252,8 +459,8 @@ impl<'a> Key<'a> {
         }
         // Additional overview columns follow the exact index. This keeps
         // the original directory and chunk records contiguous.
-        for c in &d.cells {
-            m.check()?;
+        for c in snap.cells.iter() {
+            check()?;
             number(&mut out, c.page_spans.len() as u64);
             for &span in &c.page_spans {
                 number(&mut out, span);
@@ -264,13 +471,13 @@ impl<'a> Key<'a> {
             }
         }
         // Per-cell physical text-height summary (9 bytes/cell) for O(1) subtree pruning.
-        for c in &d.cells {
+        for c in snap.cells.iter() {
             out.extend(c.max_text_mag_um.to_bits().to_le_bytes());
             out.extend(c.max_default_text_scale.to_bits().to_le_bytes());
             let flags = u8::from(c.has_default_text) | (u8::from(c.has_abs_mag_text) << 1);
             out.push(flags);
         }
-        let limit = self.cfg.max_bytes;
+        let limit = self.max_bytes;
         let size = (out.len() + self.header.len() + 32) as u64;
         if size > limit {
             return Ok(());
@@ -282,14 +489,14 @@ impl<'a> Key<'a> {
             f.write_all(&self.header)?;
             f.write_all(&checksum.0)?;
             for chunk in out.chunks(1 << 20) {
-                m.check()?;
+                check()?;
                 f.write_all(chunk)?;
             }
             f.sync_all()?;
             drop(f);
             let _guard = DIRECTORY.lock().map_err(|_| bad())?;
-            m.check()?;
-            d.file.check()?;
+            check()?;
+            snap.file.check()?;
             fs::rename(&tmp, &self.path)?;
             enforce_lru(self.path.parent().ok_or_else(bad)?, limit, Some(&self.path))
         })();
@@ -326,17 +533,20 @@ impl Cached {
         }
         Ok((
             PreparedData {
-                file,
+                file: Arc::new(file),
                 graph: self.graph,
                 payloads: self.payloads,
                 skeleton: self.skeleton,
                 segments: self.segments,
-                bytes: self.bytes,
+                bytes: Arc::new(self.bytes),
                 index: self.index,
                 decoded_charge: Some(self.decoded_charge),
-                cells: self.cells,
+                cells: Arc::new(self.cells),
                 names,
-                stats: self.stats,
+                stats: Arc::new(self.stats),
+                warm_pages: Vec::new(),
+                #[cfg(test)]
+                flat_split_slices: 0,
             },
             self.dbu,
             self.md5,

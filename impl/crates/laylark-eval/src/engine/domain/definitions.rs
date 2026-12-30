@@ -25,100 +25,109 @@ impl Engine<'_, '_> {
         if args.iter().any(|a| matches!(a, Argument::Positional(_) | Argument::Star(_))) {
             return Err(bad().at(|| site));
         }
-        let mut values = BTreeMap::new();
-        for arg in args {
-            // In particular, ** never evaluates its operand. The decoded
-            // name template alone cannot tell us about duplicate keywords.
-            let Argument::Named(k, x) = arg else { return Err(bad().at(|| site)) };
-            let key = k.text(self.cst);
-            let valid = if cell {
-                matches!(key, "name" | "tech" | "check_flatten")
-            } else {
-                matches!(
-                    key,
-                    "tech" | "dbu" | "grid" | "libname" | "gds_header" | "netlists" | "units"
-                )
-            };
-            if !valid || values.contains_key(key) {
-                return Err(bad().at(|| site));
-            }
-            let value = if key == "name" { None } else { Some(self.expr(*x)?) };
-            values.insert(key, value);
-        }
-        let get = |k: &str| values.get(k).copied().flatten();
-        let checked = || -> Result<Role> {
-            let base = self.base_tech()?;
-            let owner = self.run.envs[self.env].class;
-            if owner.is_some() && get("tech").is_some() {
-                return Err(bad_tech());
-            }
-            let tech = owner.or_else(|| get("tech")).ok_or_else(bad_tech)?;
-            let name = def.name.text(self.cst);
-            if cell {
-                let decls = match self.data(tech) {
-                    Data::Tuple(xs) => xs.clone(),
-                    _ => vec![tech],
-                };
-                if decls.is_empty() || decls.iter().any(|&c| !self.satisfies(c, base)) {
-                    return Err(bad_tech());
-                }
-                let flat = self.flag(get("check_flatten"))?;
-                let definition = if let Some(id) = owner {
-                    format!("{}.{name}", self.class(id).name)
+        self.with_roots(|vm| {
+            let mut values = BTreeMap::new();
+            for arg in args {
+                // In particular, ** never evaluates its operand. The decoded
+                // name template alone cannot tell us about duplicate keywords.
+                let Argument::Named(k, x) = arg else { return Err(bad().at(|| site)) };
+                let key = k.text(vm.cst);
+                let valid = if cell {
+                    matches!(key, "name" | "tech" | "check_flatten")
                 } else {
-                    name.into()
+                    matches!(
+                        key,
+                        "tech" | "dbu" | "grid" | "libname" | "gds_header" | "netlists" | "units"
+                    )
                 };
-                let source = layout::CellSource { definition, ..self.program.source.clone() };
-                Ok(Role::Cell(Arc::new(Cell {
-                    identity: self.run.objects.len() as u64,
-                    stmt,
-                    tech: decls.into(),
-                    owner,
-                    source,
-                    flat,
-                    site: site.clone(),
-                })))
-            } else {
-                if !self.satisfies(tech, base) {
+                if !valid || values.contains_key(key) {
+                    return Err(bad().at(|| site));
+                }
+                let value = if key == "name" {
+                    None
+                } else {
+                    let id = vm.expr(*x)?;
+                    vm.root_temp(id);
+                    Some(id)
+                };
+                values.insert(key, value);
+            }
+            let get = |k: &str| values.get(k).copied().flatten();
+            let checked = || -> Result<Role> {
+                let base = vm.base_tech()?;
+                let owner = vm.run.envs[vm.env].class;
+                if owner.is_some() && get("tech").is_some() {
                     return Err(bad_tech());
                 }
-                if !def.parameters.is_empty() {
-                    return Err(bad_entry());
+                let tech = owner.or_else(|| get("tech")).ok_or_else(bad_tech)?;
+                let name = def.name.text(vm.cst);
+                if cell {
+                    let decls = match vm.data(tech).tuple_slice() {
+                        Some(xs) => xs.to_vec(),
+                        None => vec![tech],
+                    };
+                    if decls.is_empty() || decls.iter().any(|&c| !vm.satisfies(c, base)) {
+                        return Err(bad_tech());
+                    }
+                    let flat = vm.flag(get("check_flatten"))?;
+                    let definition = if let Some(id) = owner {
+                        format!("{}.{name}", vm.class(id).name)
+                    } else {
+                        name.into()
+                    };
+                    let source =
+                        Arc::new(layout::CellSource { definition, ..vm.program.source.clone() });
+                    Ok(Role::Cell(Arc::new(Cell {
+                        identity: vm.run.next_born,
+                        stmt,
+                        tech: decls.into(),
+                        owner,
+                        source,
+                        flat,
+                        site: site.clone(),
+                    })))
+                } else {
+                    if !vm.satisfies(tech, base) {
+                        return Err(bad_tech());
+                    }
+                    if !def.parameters.is_empty() {
+                        return Err(bad_entry());
+                    }
+                    let num =
+                        |key| vm.number(get(key).ok_or_else(bad_entry)?).map_err(|_| bad_entry());
+                    let field =
+                        |name| get(name).map(|id| declarations::Field::Live(&vm.run.objects, id));
+                    let Prepared { grid, header, nets, .. } = declarations::prepare(
+                        name,
+                        num("dbu")?,
+                        num("grid")?,
+                        field("units"),
+                        field("libname"),
+                        field("gds_header"),
+                        field("netlists"),
+                    )
+                    .map_err(declarations::Failure::source)?;
+                    Ok(Role::Entry(Arc::new(Entry {
+                        name: name.into(),
+                        tech,
+                        grid,
+                        header,
+                        nets,
+                        site: site.clone(),
+                    })))
                 }
-                let num =
-                    |key| self.number(get(key).ok_or_else(bad_entry)?).map_err(|_| bad_entry());
-                let field =
-                    |name| get(name).map(|id| declarations::Field::Live(&self.run.objects, id));
-                let Prepared { grid, header, nets, .. } = declarations::prepare(
-                    name,
-                    num("dbu")?,
-                    num("grid")?,
-                    field("units"),
-                    field("libname"),
-                    field("gds_header"),
-                    field("netlists"),
-                )
-                .map_err(declarations::Failure::source)?;
-                Ok(Role::Entry(Arc::new(Entry {
-                    name: name.into(),
-                    tech,
-                    grid,
-                    header,
-                    nets,
-                    site: site.clone(),
-                })))
-            }
-        };
-        checked().map_err(|e| e.at(|| site.clone()))
+            };
+            checked().map_err(|e| e.at(|| site.clone()))
+        })
     }
 
     pub(in crate::engine) fn decorate(&mut self, id: Id, role: Role, stmt: StmtId) -> Result<()> {
-        let Data::Function { closure, .. } = &mut self.run.objects[id].data else {
+        let Data::Function(f) = &mut self.run.objects[id].data else {
             return Err(invalid());
         };
         match &role {
             Role::Cell(c) => {
-                if let Some(t) = &closure.returns
+                if let Some(t) = &f.closure.returns
                     && !matches!(t,Ty::Union(ts) if ts.iter().any(|x|x.kind()=="structure"))
                     && t.kind() != "structure"
                 {
@@ -133,14 +142,14 @@ impl Engine<'_, '_> {
             Role::Entry(_) => self.run.job.entries.push((self.env, id)),
             _ => return Err(invalid()),
         }
-        Arc::make_mut(closure).role = role;
+        Arc::make_mut(&mut f.closure).role = role;
         Ok(())
     }
     fn entry(&self, id: Id) -> Result<(Arc<Closure>, Arc<Entry>)> {
-        if let Data::Function { closure, .. } = self.data(id)
-            && let Role::Entry(e) = &closure.role
+        if let Data::Function(f) = self.data(id)
+            && let Role::Entry(e) = &f.closure.role
         {
-            return Ok((closure.clone(), e.clone()));
+            return Ok((f.closure.clone(), e.clone()));
         }
         Err(no_root())
     }
@@ -207,9 +216,10 @@ impl Engine<'_, '_> {
             }
         }
         let renderer = self.class_type_member(tech, "render_pin")?;
-        let Data::Function { closure, .. } = self.data(renderer) else {
+        let Data::Function(f) = self.data(renderer) else {
             return Err(method_error());
         };
+        let closure = &f.closure;
         let Some((first, rest)) = closure.params.split_first() else { return Err(method_error()) };
         if !matches!(closure.role, Role::Plain)
             || first.kind != Kind::Normal
@@ -258,7 +268,7 @@ impl Engine<'_, '_> {
     fn single_target(&self, target: &SingleCell) -> Result<Id> {
         let module = self.run.modules.iter().find(|m| m.env == self.env).ok_or_else(no_root)?;
         let id = own(module, &target.cell)?;
-        if !matches!(self.data(id),Data::Function{closure,name,..} if matches!(&closure.role,Role::Cell(c) if c.owner.is_none()) && name==&target.cell && closure.parent==self.env)
+        if !matches!(self.data(id), Data::Function(f) if matches!(&f.closure.role, Role::Cell(c) if c.owner.is_none()) && f.name == target.cell && f.closure.parent == self.env)
         {
             return Err(no_root());
         }
@@ -326,7 +336,13 @@ impl Engine<'_, '_> {
         self.standard(entry.tech).map_err(|e| e.at(|| entry.site.clone()))?;
         self.run.job.trace.entry = Some((entry.name.clone(), entry.site.clone()));
         self.run.job.bound = Some(entry.tech);
-        self.run.job.grid = Some(entry.grid.clone());
+        self.run.job.grid = Some(Arc::new(entry.grid.clone()));
+        if let Ok(member) = self.class_type_member(entry.tech, "connectivity")
+            && let Ok(d) = self.dv(member)
+            && let Domain::Rule("connectivity", rules) = d.as_ref()
+        {
+            self.run.job.covered_connectivity = Some(covered_connectivity_layers(rules));
+        }
         self.run.job.frames.push(Frame::new(&entry.name, Some(entry.site.clone())));
         self.open_nets(&entry.nets).map_err(|e| e.at(|| entry.site.clone()))?;
         if let Some(target) = single {
@@ -380,13 +396,8 @@ impl Engine<'_, '_> {
             if job.roots.is_empty() {
                 return Err(no_root().at(|| entry.site.clone()));
             }
-            for (name, loc) in &job.trials {
-                if name.is_empty()
-                    || name.len() > 32
-                    || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-                {
-                    return Err(error(codes::E11_3, "invalid structure name").at(|| loc.clone()));
-                }
+            if let Some(loc) = &job.invalid_trial {
+                return Err(error(codes::E11_3, "invalid structure name").at(|| loc.clone()));
             }
             let roots = job
                 .roots
@@ -402,7 +413,7 @@ impl Engine<'_, '_> {
                 &mut layout::ReadContext::new(&mut job.geom, &mut load),
                 &roots,
             )
-            .map_err(|e| job.trace.placement_error(e.into(), &roots))?;
+            .map_err(|e| job.trace.placement_error(e.into(), &roots, &self.run.programs))?;
             job.check_hcells()?;
             let mut header = entry.header.view(&entry.grid);
             if default_libname {
@@ -464,28 +475,52 @@ impl Engine<'_, '_> {
                 if !job.skip_placements {
                     let mut ids = PlacementList::default();
                     for run in cell.event_runs() {
-                        if let Some((first_seq, _, count)) = run.plain_span() {
-                            self.run.budget.reserve(40)?;
-                            ids.push_single_range(first_seq, count)?;
-                            continue;
-                        }
-                        let evt = run.as_full().expect("full event");
-                        if let Some(span_idx) = evt.virtual_span {
-                            let span = &cell.virtual_flattens()[span_idx];
-                            self.run.budget.reserve(40)?;
-                            ids.push_flatten_span(span.place_seq, span.copy_count)?;
-                        } else if evt.kind == layout::EventKind::Flatten {
-                            self.run.budget.reserve(
-                                (evt.copies.len() as u64)
-                                    .checked_mul(40)
-                                    .ok_or_else(|| limit("memory"))?,
-                            )?;
-                            for copy in &evt.copies {
-                                ids.push_single(copy.id())?;
+                        match run {
+                            layout::EventRun::PlainBoxes { first_seq, count, .. }
+                            | layout::EventRun::ExternalSpan { first_seq, count, .. } => {
+                                self.run.budget.reserve(40)?;
+                                ids.push_single_range(*first_seq, *count)?;
                             }
-                        } else {
-                            self.run.budget.reserve(40)?;
-                            ids.push_single(evt.id())?;
+                            layout::EventRun::PlainBoxMixed { first_seq, layers, .. } => {
+                                self.run.budget.reserve(40)?;
+                                ids.push_single_range(*first_seq, layers.len() as u64)?;
+                            }
+                            layout::EventRun::PinReg { place_seq, .. }
+                            | layout::EventRun::PinRender { place_seq, .. } => {
+                                self.run.budget.reserve(40)?;
+                                ids.push_single(layout::PlacementId {
+                                    place_seq: *place_seq,
+                                    flatten_copy: None,
+                                    member: None,
+                                })?;
+                            }
+                            layout::EventRun::PlainRef { place_seq, .. } => {
+                                self.run.budget.reserve(40)?;
+                                ids.push_single(layout::PlacementId {
+                                    place_seq: u64::from(*place_seq),
+                                    flatten_copy: None,
+                                    member: None,
+                                })?;
+                            }
+                            layout::EventRun::Full(evt) => {
+                                if let Some(span_idx) = evt.virtual_span {
+                                    let span = &cell.virtual_flattens()[span_idx];
+                                    self.run.budget.reserve(40)?;
+                                    ids.push_flatten_span(span.place_seq, span.copy_count)?;
+                                } else if evt.kind == layout::EventKind::Flatten {
+                                    self.run.budget.reserve(
+                                        (evt.copies.len() as u64)
+                                            .checked_mul(40)
+                                            .ok_or_else(|| limit("memory"))?,
+                                    )?;
+                                    for copy in &evt.copies {
+                                        ids.push_single(copy.id())?;
+                                    }
+                                } else {
+                                    self.run.budget.reserve(40)?;
+                                    ids.push_single(evt.id())?;
+                                }
+                            }
                         }
                     }
                     placements.push(ids);
@@ -527,7 +562,7 @@ impl Job {
             if seen.insert(id) {
                 let call = self.trace.calls.get(&id);
                 for p in cell.instances().rev() {
-                    if p.reference().occurrence.is_some() {
+                    if p.occurrence().is_some() {
                         let binding = call.and_then(|g| g.marks.bindings.get(&p.id()));
                         stack.push((self.trace.target(id, p), p.target(), binding));
                     }
@@ -748,54 +783,94 @@ impl Engine<'_, '_> {
                     call.and_then(|g| usize::try_from(seq).ok().and_then(|i| g.marks.sites.get(i)))
                         .cloned()
                 };
-                for e in cell.full_items() {
-                    if let (Some(net), Some(layer)) = (&e.net, &e.layer)
-                        && layer.datatype() >= 0
-                        && (!e.physical.is_empty() || e.special.is_some())
-                    {
-                        let key = (layer.number().clone(), layer.datatype());
-                        if !covered.contains(&key) {
-                            let info = findings.entry(layer.clone()).or_insert_with(|| {
-                                UnmodeledLayerInfo {
-                                    first_loc: site_of(e.place_seq),
-                                    first_cell: cell.info().name.clone(),
-                                    nets: BTreeSet::new(),
-                                    pins: BTreeSet::new(),
-                                    net_count: 0,
-                                    pin_count: 0,
+                for run in cell.event_runs() {
+                    match run {
+                        layout::EventRun::PinReg { place_seq, group_idx, pin_idx, .. } => {
+                            if let Some(pin_name) = cell.pin_group_name(*group_idx)
+                                && let Some(p) =
+                                    cell.pins(pin_name).and_then(|ps| ps.get(*pin_idx as usize))
+                            {
+                                let layer = p.layer();
+                                let key = (layer.number().clone(), layer.datatype());
+                                if !covered.contains(&key) {
+                                    let info = findings.entry(layer.clone()).or_insert_with(|| {
+                                        UnmodeledLayerInfo {
+                                            first_loc: site_of(*place_seq),
+                                            first_cell: cell.info().name.clone(),
+                                            nets: BTreeSet::new(),
+                                            pins: BTreeSet::new(),
+                                            net_count: 0,
+                                            pin_count: 0,
+                                        }
+                                    });
+                                    if info.first_loc.is_none() {
+                                        info.first_loc = site_of(*place_seq);
+                                    }
+                                    info.pins.insert(pin_name.to_owned());
+                                    info.pin_count += 1;
                                 }
-                            });
-                            if info.first_loc.is_none() {
-                                info.first_loc = site_of(e.place_seq);
                             }
-                            info.nets.insert(net.clone());
-                            info.net_count += 1;
                         }
-                    }
-                    if let Some((pin_name, idx)) = &e.access
-                        && let Some(p) = usize::try_from(*idx)
-                            .ok()
-                            .and_then(|i| cell.pins(pin_name).and_then(|ps| ps.get(i)))
-                    {
-                        let layer = p.layer();
-                        let key = (layer.number().clone(), layer.datatype());
-                        if !covered.contains(&key) {
-                            let info = findings.entry(layer.clone()).or_insert_with(|| {
-                                UnmodeledLayerInfo {
-                                    first_loc: site_of(e.place_seq),
-                                    first_cell: cell.info().name.clone(),
-                                    nets: BTreeSet::new(),
-                                    pins: BTreeSet::new(),
-                                    net_count: 0,
-                                    pin_count: 0,
+                        layout::EventRun::Full(evt) => {
+                            let items = if evt.kind == layout::EventKind::Flatten {
+                                evt.copies.as_slice()
+                            } else {
+                                std::slice::from_ref(evt.as_ref())
+                            };
+                            for e in items {
+                                if let (Some(net), Some(layer)) = (&e.net, &e.layer)
+                                    && layer.datatype() >= 0
+                                    && (!e.physical.is_empty() || e.special.is_some())
+                                {
+                                    let key = (layer.number().clone(), layer.datatype());
+                                    if !covered.contains(&key) {
+                                        let info =
+                                            findings.entry(layer.clone()).or_insert_with(|| {
+                                                UnmodeledLayerInfo {
+                                                    first_loc: site_of(e.place_seq),
+                                                    first_cell: cell.info().name.clone(),
+                                                    nets: BTreeSet::new(),
+                                                    pins: BTreeSet::new(),
+                                                    net_count: 0,
+                                                    pin_count: 0,
+                                                }
+                                            });
+                                        if info.first_loc.is_none() {
+                                            info.first_loc = site_of(e.place_seq);
+                                        }
+                                        info.nets.insert(net.clone());
+                                        info.net_count += 1;
+                                    }
                                 }
-                            });
-                            if info.first_loc.is_none() {
-                                info.first_loc = site_of(e.place_seq);
+                                if let Some((pin_name, idx)) = &e.access
+                                    && let Some(p) = usize::try_from(*idx)
+                                        .ok()
+                                        .and_then(|i| cell.pins(pin_name).and_then(|ps| ps.get(i)))
+                                {
+                                    let layer = p.layer();
+                                    let key = (layer.number().clone(), layer.datatype());
+                                    if !covered.contains(&key) {
+                                        let info =
+                                            findings.entry(layer.clone()).or_insert_with(|| {
+                                                UnmodeledLayerInfo {
+                                                    first_loc: site_of(e.place_seq),
+                                                    first_cell: cell.info().name.clone(),
+                                                    nets: BTreeSet::new(),
+                                                    pins: BTreeSet::new(),
+                                                    net_count: 0,
+                                                    pin_count: 0,
+                                                }
+                                            });
+                                        if info.first_loc.is_none() {
+                                            info.first_loc = site_of(e.place_seq);
+                                        }
+                                        info.pins.insert(pin_name.clone());
+                                        info.pin_count += 1;
+                                    }
+                                }
                             }
-                            info.pins.insert(pin_name.clone());
-                            info.pin_count += 1;
                         }
+                        _ => {}
                     }
                 }
             }

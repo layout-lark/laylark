@@ -291,7 +291,12 @@ fn query<'a>(
                 c.visit(read, |ctx, e, shape| {
                     if let Some(r) = e.instance.as_ref() {
                         reserve(&mut stack, 1)?;
-                        stack.push(Frame::Members((**r).clone(), identity.clone(), 0, q.path.len()));
+                        stack.push(Frame::Members(
+                            (**r).clone(),
+                            identity.clone(),
+                            0,
+                            q.path.len(),
+                        ));
                     } else if e.layer.as_ref() == Some(layer)
                         && let Some(s) = shape
                     {
@@ -303,40 +308,35 @@ fn query<'a>(
         }
         Start::Placed(p) => stack.push(Frame::Members(p.clone(), identity, 0, 0)),
         Start::Active(c) => {
-            use crate::cell::PendingEntry;
+            use crate::pending::PendingRef;
             let mut mask = Region::default();
             let negative =
                 if layer.kind() == LayerKind::Ordinary { Some(layer.negative()?) } else { None };
-            for entry in &c.pending {
-                let PendingEntry::Full(item) = entry else { continue };
+            for item in c.pending.iter_full() {
                 if negative.is_some() && item.event.layer == negative {
                     mask = mask.union(read.geom, item.area.as_ref().expect("negative area"))?;
                 }
             }
-            for (seq, entry) in c.pending.iter().enumerate() {
+            c.pending.for_each_entry(|seq, entry| {
                 let item = match entry {
-                    PendingEntry::PlainBox { layer_idx, coords: [x0, y0, x1, y1] } => {
+                    PendingRef::PlainBox { layer_idx, coords: [x0, y0, x1, y1] } => {
                         read.geom.work(1)?;
-                        if &c.plain_layers[*layer_idx as usize] == layer {
+                        if &c.plain_layers[layer_idx as usize] == layer {
                             let b = c.grid.dbu_to_box2(
                                 read.geom,
-                                [i64::from(*x0), i64::from(*y0), i64::from(*x1), i64::from(*y1)],
+                                [i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1)],
                             )?;
                             q.shape(
                                 read.geom,
                                 identity.as_ref(),
-                                PlacementId {
-                                    place_seq: seq as u64,
-                                    flatten_copy: None,
-                                    member: None,
-                                },
+                                PlacementId { place_seq: seq, flatten_copy: None, member: None },
                                 Shape::Box(b),
                                 Some(&mask),
                             )?;
                         }
-                        continue;
+                        return Ok(());
                     }
-                    PendingEntry::Full(item) => item,
+                    PendingRef::Full(item) => item,
                 };
                 if let Some(vf) = &item.virtual_flatten {
                     for inst in &vf.instances {
@@ -371,13 +371,10 @@ fn query<'a>(
                             Ok(())
                         })?;
                     }
-                    continue;
+                    return Ok(());
                 }
-                let slice = if item.copies.is_empty() {
-                    std::slice::from_ref(item.as_ref())
-                } else {
-                    &item.copies
-                };
+                let slice =
+                    if item.copies.is_empty() { std::slice::from_ref(item) } else { &item.copies };
                 for sub in slice {
                     read.geom.work(1)?;
                     if let Some(r) = &sub.event.instance {
@@ -395,7 +392,8 @@ fn query<'a>(
                         )?;
                     }
                 }
-            }
+                Ok(())
+            })?;
         }
     }
     while let Some(frame) = stack.pop() {

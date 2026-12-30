@@ -187,7 +187,7 @@ fn write_placement(
     laylark_evidence::write_exact_canonical(w, pose.mag.as_ref().unwrap_or(&Num::ONE))?;
     w.write_str(",\"points\":[")?;
     if let Some(a) = &rec.array {
-        let pts = a.native_points(p.pos());
+        let pts = a.native_points(&p.pos());
         for (i, pt) in pts.iter().enumerate() {
             if i > 0 {
                 w.write_char(',')?;
@@ -195,7 +195,7 @@ fn write_placement(
             write_point(w, pt)?;
         }
     } else {
-        write_point(w, p.pos())?;
+        write_point(w, &p.pos())?;
     }
     w.write_str(if pose.reflect { "],\"reflect\":true}}" } else { "],\"reflect\":false}}" })
 }
@@ -574,8 +574,7 @@ fn warnings(run: &Run<'_>, trace: &Trace, rows: &Rows) -> V {
                 ),
             ]);
             if let Some(seq) = e.pin_seq
-                && let Some((name, index)) =
-                    g.cell.event_at_seq(seq).and_then(|p| p.access.as_ref())
+                && let Some((name, index)) = g.cell.pin_access_at_seq(seq)
             {
                 fields.insert("pin_name".into(), text(display_name(name)));
                 fields.insert("place_index".into(), int(index));

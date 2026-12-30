@@ -85,6 +85,12 @@ impl Grid {
     pub(crate) fn dbu_fast_fits(&self, ctx: &GeomContext) -> bool {
         ctx.limits().number_bits >= self.dbu_fast_min_bits
     }
+    pub(crate) fn dbu_fast_context(&self) -> GeomContext {
+        GeomContext::new(laylark_geom::GeomLimits {
+            number_bits: laylark_num::DEFAULT_NUMBER_BITS.max(self.dbu_fast_min_bits),
+            ..Default::default()
+        })
+    }
     pub fn dbu(&self) -> &Num {
         &self.dbu
     }
@@ -140,10 +146,13 @@ impl Grid {
             {
                 return Ok(v);
             }
-            return Err(Diagnostic::error(codes::E8_2, "coordinate outside signed 32-bit DBU range")
-                .with_extra("value", n)
-                .with_extra("dbu", &self.dbu)
-                .into());
+            return Err(Diagnostic::error(
+                codes::E8_2,
+                "coordinate outside signed 32-bit DBU range",
+            )
+            .with_extra("value", n)
+            .with_extra("dbu", &self.dbu)
+            .into());
         }
         n.div(&self.dbu)
             .ok()
@@ -215,12 +224,13 @@ impl Grid {
                 .into());
         }
         if let Some(value) = first_overflow {
-            return Err(
-                Diagnostic::error(codes::E8_2, "coordinate outside signed 32-bit DBU range")
-                    .with_extra("value", value)
-                    .with_extra("dbu", &self.dbu)
-                    .into(),
-            );
+            return Err(Diagnostic::error(
+                codes::E8_2,
+                "coordinate outside signed 32-bit DBU range",
+            )
+            .with_extra("value", value)
+            .with_extra("dbu", &self.dbu)
+            .into());
         }
         Ok(CheckedBox(coords))
     }
@@ -236,6 +246,17 @@ impl Grid {
             Point::new(floor(b.x0()), floor(b.y0())),
             Point::new(ceil(b.x1()), ceil(b.y1())),
         )?)
+    }
+
+    /// Integer DBU equivalent of [`Self::outward`] when `step` is an `i64` multiple of `dbu`.
+    pub(crate) fn outward_dbu(&self, b: [i64; 4]) -> Option<[i64; 4]> {
+        let k = self.step_in_dbu?;
+        if k == 1 {
+            return Some(b);
+        }
+        let floor = |x: i64| x.div_euclid(k).checked_mul(k);
+        let ceil = |x: i64| x.checked_neg()?.div_euclid(k).checked_mul(k)?.checked_neg();
+        Some([floor(b[0])?, floor(b[1])?, ceil(b[2])?, ceil(b[3])?])
     }
 
     pub(crate) fn validate(&self, ctx: &mut GeomContext, shape: &Shape) -> Result<()> {
@@ -346,12 +367,13 @@ impl Grid {
                 .into());
         }
         if let Some(value) = overflow {
-            return Err(
-                Diagnostic::error(codes::E8_2, "coordinate outside signed 32-bit DBU range")
-                    .with_extra("value", value)
-                    .with_extra("dbu", &self.dbu)
-                    .into(),
-            );
+            return Err(Diagnostic::error(
+                codes::E8_2,
+                "coordinate outside signed 32-bit DBU range",
+            )
+            .with_extra("value", value)
+            .with_extra("dbu", &self.dbu)
+            .into());
         }
         Ok(())
     }

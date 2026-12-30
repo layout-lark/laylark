@@ -186,12 +186,10 @@ fn parse_cell_frames(j: &Json) -> Result<CellFrameStyle> {
     }
     let cell_stroke = cell_stroke.ok_or(Failure::Invalid)?;
     let ext_stroke = ext_stroke.ok_or(Failure::Invalid)?;
-    let cell_fill = cell_fill
-        .filter(|_| cell_fill_opacity > 0.0)
-        .map(|c| lut(c, cell_fill_opacity.min(1.0)));
-    let ext_fill = ext_fill
-        .filter(|_| ext_fill_opacity > 0.0)
-        .map(|c| lut(c, ext_fill_opacity.min(1.0)));
+    let cell_fill =
+        cell_fill.filter(|_| cell_fill_opacity > 0.0).map(|c| lut(c, cell_fill_opacity.min(1.0)));
+    let ext_fill =
+        ext_fill.filter(|_| ext_fill_opacity > 0.0).map(|c| lut(c, ext_fill_opacity.min(1.0)));
     Ok(CellFrameStyle {
         cell_stroke,
         cell_fill,
@@ -237,7 +235,9 @@ fn parse_pass(j: &Json) -> Result<ResolvedPass> {
 fn check_optional_revision(m: &BTreeMap<String, Json>, current_revision: u64) -> Result<()> {
     if let Some(rev) = m.get("revision") {
         let supplied = match rev {
-            Json::String(_) | Json::Number(_) => control::unsigned(rev).or_else(|_| as_u64_flex(rev))?,
+            Json::String(_) | Json::Number(_) => {
+                control::unsigned(rev).or_else(|_| as_u64_flex(rev))?
+            }
             _ => return Err(Failure::Invalid),
         };
         if supplied != current_revision {
@@ -602,7 +602,73 @@ pub(super) async fn render_rgba<'a>(
     }
     let cancel = AtomicBool::new(false);
     let view = req.viewport();
-    let src = PackedLayerSource { scene, sidecar, view, cancel: &cancel };
+    let avail = b.usage().limit.saturating_sub(b.managed_bytes());
+    let candidate = if avail >= (1 << 20) {
+        laylark_raster::rgba_direct::SharedLeaves::for_budget(avail.min(32 << 20))
+    } else {
+        laylark_raster::rgba_direct::SharedLeaves::new(0)
+    };
+    let (_leaves_lease, leaves) = if candidate.total_cap() > 0 {
+        match b.reserve(Class::Scratch, candidate.total_cap() as u64) {
+            Ok(lease) => (Some(lease), candidate),
+            Err(_) => (None, laylark_raster::rgba_direct::SharedLeaves::new(0)),
+        }
+    } else {
+        (None, laylark_raster::rgba_direct::SharedLeaves::new(0))
+    };
+    let eff_filter = req.effective_filter(&scene.graph);
+    let unified_max_halo = laylark_raster::stamp::stamp_max_halo(
+        &req.style.passes,
+        eff_filter,
+        req.style.draw_text_origins,
+        req.ks,
+    );
+    let stamp_avail = b.usage().limit.saturating_sub(b.managed_bytes());
+    let candidate_stamps = if !req.exact_strict
+        && req.precision_px >= 2
+        && eff_filter.shapes
+        && unified_max_halo.is_some()
+        && stamp_avail >= (8 << 20)
+    {
+        laylark_raster::SharedStamps::for_budget(
+            stamp_avail.min(32 << 20),
+            stamp_avail.min(32 << 20),
+        )
+    } else {
+        laylark_raster::SharedStamps::new(0)
+    };
+    let (_stamps_lease, stamps) = if candidate_stamps.total_cap() > 0 {
+        match b.reserve(Class::Scratch, candidate_stamps.total_cap() as u64) {
+            Ok(lease) => (Some(lease), candidate_stamps),
+            Err(_) => (None, laylark_raster::SharedStamps::new(0)),
+        }
+    } else {
+        (None, laylark_raster::SharedStamps::new(0))
+    };
+    let stamp_eligible = if stamps.enabled()
+        && let Some(max_halo) = unified_max_halo
+    {
+        let inv = crate::evaluation::scene::PackedInventory { scene };
+        laylark_raster::stamp::compute_stamp_eligible(
+            &scene.graph,
+            &scene.cells,
+            &scene.stats,
+            &inv,
+            req.roots(&scene.graph),
+            view,
+            req.precision_px,
+            req.ks,
+            req.exact_strict,
+            req.max_depth,
+            eff_filter,
+            !scene.index.provenance.is_empty(),
+            max_halo,
+        )
+    } else {
+        Vec::new()
+    };
+    let src =
+        PackedLayerSource { scene, sidecar, view, cancel: &cancel, leaves, stamps, stamp_eligible };
     let passes = match plan(&src, &req) {
         Ok(p) => p,
         Err(Error::Unsupported { .. }) => {
@@ -643,8 +709,14 @@ pub(super) async fn render_rgba<'a>(
             Err(e) => return Err(Failure::from(e)),
         };
         let progress_done = ((idx as u64 + 1) * 1_000_000 / band_count.max(1) as u64) as u32;
-        let control =
-            format_rgba_patch(req.token, &req.generation, req.attempt, rect, progress_done, 1_000_000);
+        let control = format_rgba_patch(
+            req.token,
+            &req.generation,
+            req.attempt,
+            rect,
+            progress_done,
+            1_000_000,
+        );
         port::send_rgba_patch(&control, &pixels)?;
         drop(pixels);
 

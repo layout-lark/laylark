@@ -94,7 +94,11 @@ pub enum LayerEvent {
     Finished(LayerResult),
 }
 
-type PageKey = (Hash, Hash, u64);
+const BLOB_SEG: Hash = Hash([0; 32]);
+/// Cache key `(design_content, segment_hash, page_hash, byte_length)`.
+/// Including `segment_hash` keeps identical W16 page bytes across segments with distinct
+/// local layer dictionaries strictly isolated (`BLOB_SEG` for segment-independent blobs).
+type PageKey = (Hash, Hash, Hash, u64);
 
 const CACHE_SHARDS: usize = 64;
 
@@ -113,7 +117,8 @@ impl ShardKey for PageKey {
     fn shard_hash(self) -> u64 {
         let a = u64::from_le_bytes(self.0.0[..8].try_into().unwrap());
         let b = u64::from_le_bytes(self.1.0[..8].try_into().unwrap());
-        splitmix64(a ^ splitmix64(b) ^ self.2)
+        let c = u64::from_le_bytes(self.2.0[..8].try_into().unwrap());
+        splitmix64(a ^ splitmix64(b) ^ splitmix64(c) ^ self.3)
     }
 }
 
@@ -185,6 +190,19 @@ impl<K: Copy + Ord, V: ?Sized> Shard<K, V> {
 
     fn pop_oldest(&mut self) -> Option<u64> {
         let (_, victim) = self.age.pop_first()?;
+        let Some(Slot::Ready { size, .. }) = self.entries.remove(&victim) else {
+            return None;
+        };
+        if self.evicted.len() >= 1024 {
+            self.evicted.clear();
+        }
+        self.evicted.insert(victim);
+        Some(size)
+    }
+
+    fn pop_oldest_except(&mut self, keep: K) -> Option<u64> {
+        let (&age, &victim) = self.age.iter().find(|&(_, &k)| k != keep)?;
+        self.age.remove(&age);
         let Some(Slot::Ready { size, .. }) = self.entries.remove(&victim) else {
             return None;
         };
@@ -276,6 +294,92 @@ impl<K: ShardKey, V: ?Sized> ShardedLru<K, V> {
         (hits, misses, rebuilds)
     }
 
+    /// Best-effort non-evicting insert for cold-open prewarmed immutable pages.
+    /// Returns `false` once the cache has no remaining capacity for `size`.
+    fn insert_prewarmed(&self, key: K, size: u64, value: Arc<V>) -> bool {
+        if size == 0 || size > self.cap || !self.try_claim(size) {
+            return false;
+        }
+        let idx = usize::try_from(key.shard_hash() & self.shard_mask as u64).unwrap_or(0);
+        let mut shard = self.shards[idx].lock().unwrap();
+        if shard.entries.contains_key(&key) {
+            self.used.fetch_sub(size, Ordering::AcqRel);
+            return true;
+        }
+        let age = self.clock.fetch_add(1, Ordering::Relaxed) + 1;
+        shard.age.insert(age, key);
+        shard.entries.insert(key, Slot::Ready { age, size, value });
+        true
+    }
+
+    /// Reserve `extra` additional bytes for an already-resident `Slot::Ready` entry whose value
+    /// matches `target` by pointer identity, evicting older entries if needed without ever
+    /// evicting `key` itself. Returns `false` if `key` is absent, replaced, or exceeds `cap`.
+    fn try_grow(&self, key: K, target: &Arc<V>, extra: u64) -> bool {
+        if extra == 0 {
+            return true;
+        }
+        if extra > self.cap {
+            return false;
+        }
+        let idx = usize::try_from(key.shard_hash() & self.shard_mask as u64).unwrap_or(0);
+        let mut shard = self.shards[idx].lock().unwrap();
+        let Some(Slot::Ready { size, value, .. }) = shard.entries.get(&key) else {
+            return false;
+        };
+        if !Arc::ptr_eq(value, target) || size.saturating_add(extra) > self.cap {
+            return false;
+        }
+        let mut claimed = self.try_claim(extra);
+        while !claimed {
+            let Some(sz) = shard.pop_oldest_except(key) else { break };
+            self.used.fetch_sub(sz, Ordering::AcqRel);
+            claimed = self.try_claim(extra);
+        }
+        if claimed {
+            if let Some(Slot::Ready { size, value, .. }) = shard.entries.get_mut(&key)
+                && Arc::ptr_eq(value, target)
+            {
+                *size = size.saturating_add(extra);
+                return true;
+            }
+            self.used.fetch_sub(extra, Ordering::AcqRel);
+            return false;
+        }
+        drop(shard);
+        if self.shard_mask == 0 || !self.evict_cross_shards(idx, extra) {
+            return false;
+        }
+        let mut shard = self.shards[idx].lock().unwrap();
+        if let Some(Slot::Ready { size, value, .. }) = shard.entries.get_mut(&key)
+            && Arc::ptr_eq(value, target)
+        {
+            *size = size.saturating_add(extra);
+            true
+        } else {
+            drop(shard);
+            self.used.fetch_sub(extra, Ordering::AcqRel);
+            false
+        }
+    }
+
+    /// Release overestimated bytes previously added via `try_grow` only if `key` still points to
+    /// the identical `Arc<V>` instance.
+    fn shrink_entry(&self, key: K, target: &Arc<V>, delta: u64) {
+        if delta == 0 {
+            return;
+        }
+        let idx = usize::try_from(key.shard_hash() & self.shard_mask as u64).unwrap_or(0);
+        let mut shard = self.shards[idx].lock().unwrap();
+        if let Some(Slot::Ready { size, value, .. }) = shard.entries.get_mut(&key)
+            && Arc::ptr_eq(value, target)
+        {
+            let sub = delta.min(*size);
+            *size -= sub;
+            self.used.fetch_sub(sub, Ordering::AcqRel);
+        }
+    }
+
     fn get_or_build(
         &self,
         key: K,
@@ -324,14 +428,7 @@ impl<K: ShardKey, V: ?Sized> ShardedLru<K, V> {
                         let waiter = Waiter::new();
                         shard.entries.insert(key, Slot::InFlight(Arc::clone(&waiter)));
                         drop(shard);
-                        break Some(Rebuild {
-                            lru: self,
-                            idx,
-                            key,
-                            size,
-                            waiter,
-                            value: None,
-                        });
+                        break Some(Rebuild { lru: self, idx, key, size, waiter, value: None });
                     }
                     drop(shard);
                     if self.shard_mask == 0 || !self.evict_cross_shards(idx, size) {
@@ -398,8 +495,95 @@ impl<K: ShardKey, V: ?Sized> Drop for Rebuild<'_, K, V> {
     }
 }
 
+/// Immutable cached W16 page bytes bundled with its verified per-layer summary and optional
+/// lazily-built 2D spatial rectangle index so raw pages and spatial indexes never evict each other.
+pub(super) struct CachedPage {
+    pub(super) bytes: Arc<[u8]>,
+    pub(super) summary: Option<laylark_record::PageSummary>,
+    spatial: OnceLock<Option<Arc<laylark_raster::SpatialPage>>>,
+    spatial_init: Mutex<()>,
+}
+
+impl CachedPage {
+    pub(super) fn new(bytes: Arc<[u8]>, summary: Option<laylark_record::PageSummary>) -> Self {
+        Self { bytes, summary, spatial: OnceLock::new(), spatial_init: Mutex::new(()) }
+    }
+
+    fn spatial_fast(
+        &self,
+        seg_hash: Hash,
+        page_hash: Hash,
+    ) -> Option<Option<Arc<laylark_raster::SpatialPage>>> {
+        self.spatial
+            .get()
+            .map(|opt| opt.as_ref().filter(|sp| sp.matches(seg_hash, page_hash)).map(Arc::clone))
+    }
+
+    fn spatial_unmanaged<'b>(
+        &self,
+        seg: &Segment,
+        page_idx: usize,
+        page_hash: Hash,
+        budget: &'b Budget<'b>,
+    ) -> Result<Option<(Arc<laylark_raster::SpatialPage>, Option<Lease<'b>>)>> {
+        if let Some(opt) = self.spatial_fast(seg.hash(), page_hash) {
+            return Ok(opt.map(|sp| (sp, None)));
+        }
+        let Some(summary) = self.summary.as_ref().filter(|s| s.matches(seg.hash(), page_hash))
+        else {
+            return Ok(None);
+        };
+        let Some(est) = laylark_raster::SpatialPage::estimate_bytes(summary) else {
+            let _ = self.spatial.set(None);
+            return Ok(None);
+        };
+        let _guard = self.spatial_init.lock().unwrap();
+        if let Some(opt) = self.spatial_fast(seg.hash(), page_hash) {
+            return Ok(opt.map(|sp| (sp, None)));
+        }
+        let Ok(est_lease) = budget.reserve(Class::Pinned, est) else {
+            return Ok(None);
+        };
+        let built =
+            laylark_raster::SpatialPage::build(seg, page_idx, &self.bytes, summary)?.map(Arc::new);
+        let lease = if let Some(sp) = &built {
+            let actual = sp.allocated_bytes();
+            if actual < est {
+                drop(est_lease);
+                match budget.reserve(Class::Pinned, actual) {
+                    Ok(exact) => Some(exact),
+                    Err(_) => return Ok(None),
+                }
+            } else {
+                Some(est_lease)
+            }
+        } else {
+            drop(est_lease);
+            None
+        };
+        let _ = self.spatial.set(built.clone());
+        Ok(built.map(|sp| (sp, lease)))
+    }
+}
+
+/// A freshly-encoded immutable W16 page retained from cold open for zero-copy
+/// seeding into the initial `PageCache` on Frame 1.
+pub(crate) struct WarmPage {
+    pub(super) seg_hash: Hash,
+    pub(super) page_hash: Hash,
+    pub(super) len: u64,
+    pub(super) page: Arc<CachedPage>,
+}
+
+impl WarmPage {
+    pub(super) fn accounted_bytes(&self) -> u64 {
+        self.len
+            .saturating_add(self.page.summary.as_ref().map_or(0, |s| s.allocated_bytes() as u64))
+    }
+}
+
 pub(super) struct PageCache {
-    entries: ShardedLru<PageKey, [u8]>,
+    entries: ShardedLru<PageKey, CachedPage>,
     chunks: ShardedLru<u64, Vec<Placement>>,
     refs: ShardedLru<(u64, [i8; 4]), crate::planner::SimpleRefs>,
 }
@@ -440,12 +624,19 @@ impl PageCache {
         }
     }
     fn with_refs(shared: u64, refs: u64) -> Self {
+        Self::with_budgets(shared, refs, 32 << 20)
+    }
+    pub(super) fn with_budgets(shared: u64, refs: u64, chunks: u64) -> Self {
         // Guarantee at least 50% of shared cache capacity for element page `entries`
-        // so `SimpleRefs` / chunk caches cannot thrash decoded pages.
+        // so `SimpleRefs` / chunk caches cannot thrash decoded pages, while scaling
+        // `chunks` beyond 32 MiB on large shared pools (>= 256 MiB) when deferred
+        // chunk demand warrants it and preventing `refs` from starving `chunks`.
         let entries_floor = shared.div_ceil(2);
         let other = shared - entries_floor;
-        let refs_cap = refs.min(other);
-        let chunk_cap = (other - refs_cap).min(32 << 20);
+        let chunk_max = if shared >= (256 << 20) { shared / 4 } else { 32 << 20 };
+        let chunk_reserve = if chunks > 0 { chunks.min(other / 4).min(chunk_max) } else { 0 };
+        let refs_cap = refs.min(other.saturating_sub(chunk_reserve));
+        let chunk_cap = (other - refs_cap).min(chunk_max).min(chunks);
         let page_cap = shared - refs_cap - chunk_cap;
         Self {
             entries: ShardedLru::new(page_cap),
@@ -454,25 +645,98 @@ impl PageCache {
         }
     }
 
+    pub(super) fn seed_warm_pages(&self, content: Hash, pages: Vec<WarmPage>) {
+        if self.entries.cap == 0 || pages.is_empty() {
+            return;
+        }
+        for wp in pages {
+            let cost = wp.accounted_bytes();
+            let key = (content, wp.seg_hash, wp.page_hash, wp.len);
+            let _ = self.entries.insert_prewarmed(key, cost, wp.page);
+        }
+    }
+
+    #[cfg(test)]
     fn load(
         &self,
         key: PageKey,
         cancel: &AtomicBool,
         rebuild: impl FnOnce() -> Result<Vec<u8>>,
     ) -> Result<(Arc<[u8]>, bool)> {
+        let (page, hit) = self.load_page(key, 0, cancel, || Ok((rebuild()?, None)))?;
+        Ok((Arc::clone(&page.bytes), hit))
+    }
+
+    fn load_page(
+        &self,
+        key: PageKey,
+        summary_est: u64,
+        cancel: &AtomicBool,
+        rebuild: impl FnOnce() -> Result<(Vec<u8>, Option<laylark_record::PageSummary>)>,
+    ) -> Result<(Arc<CachedPage>, bool)> {
+        let reserve = key.3.saturating_add(summary_est);
         self.entries.get_or_build(
             key,
-            key.2,
+            reserve,
             cancel,
             || {
-                let bytes = rebuild()?;
-                if bytes.len() as u64 != key.2 {
+                let (bytes, summary) = rebuild()?;
+                if bytes.len() as u64 != key.3 {
                     return Err(Error::Stale);
                 }
-                Ok(Arc::from(bytes))
+                Ok(Arc::new(CachedPage::new(Arc::from(bytes), summary)))
             },
-            |_| key.2,
+            |page| {
+                let sum = page.summary.as_ref().map_or(0, |s| s.allocated_bytes() as u64);
+                key.3.saturating_add(sum)
+            },
         )
+    }
+
+    fn get_or_build_spatial(
+        &self,
+        key: PageKey,
+        cached: &Arc<CachedPage>,
+        seg: &Segment,
+        page_idx: usize,
+    ) -> Result<Option<Arc<laylark_raster::SpatialPage>>> {
+        if let Some(opt) = cached.spatial_fast(seg.hash(), key.2) {
+            return Ok(opt);
+        }
+        let Some(summary) = cached.summary.as_ref().filter(|s| s.matches(seg.hash(), key.2)) else {
+            return Ok(None);
+        };
+        let Some(est) = laylark_raster::SpatialPage::estimate_bytes(summary) else {
+            let _ = cached.spatial.set(None);
+            return Ok(None);
+        };
+        let _guard = cached.spatial_init.lock().unwrap();
+        if let Some(opt) = cached.spatial_fast(seg.hash(), key.2) {
+            return Ok(opt);
+        }
+        if !self.entries.try_grow(key, cached, est) {
+            return Ok(None);
+        }
+        match laylark_raster::SpatialPage::build(seg, page_idx, &cached.bytes, summary) {
+            Ok(Some(sp)) => {
+                let actual = sp.allocated_bytes();
+                if actual < est {
+                    self.entries.shrink_entry(key, cached, est - actual);
+                }
+                let arc = Arc::new(sp);
+                let _ = cached.spatial.set(Some(Arc::clone(&arc)));
+                Ok(Some(arc))
+            }
+            Ok(None) => {
+                self.entries.shrink_entry(key, cached, est);
+                let _ = cached.spatial.set(None);
+                Ok(None)
+            }
+            Err(e) => {
+                self.entries.shrink_entry(key, cached, est);
+                Err(e)
+            }
+        }
     }
 }
 
@@ -674,6 +938,7 @@ impl Shared<'_> {
             cancel: batch.cancel,
             layer,
             loaded: BTreeMap::new(),
+            spatial_leases: BTreeMap::new(),
             defaults: BTreeMap::new(),
             flat_skips: BTreeMap::new(),
             active_pages: BTreeSet::new(),
@@ -1087,10 +1352,14 @@ struct Worker<'s, 'b> {
     budget: &'b Budget<'b>,
     cancel: &'s AtomicBool,
     layer: Layer,
-    loaded: BTreeMap<Hash, (Lease<'b>, Arc<[u8]>)>,
+    /// Keyed by `(page_or_blob_hash, segment_hash)` (`BLOB_SEG` for blobs) so two segments
+    /// sharing identical W16 page bytes retain distinct `PageSummary` and `SpatialPage` entries
+    /// while `Store::bytes(hash)` remains an O(log N) range lookup.
+    loaded: BTreeMap<(Hash, Hash), (Lease<'b>, Arc<CachedPage>)>,
+    spatial_leases: BTreeMap<(Hash, Hash), Lease<'b>>,
     defaults: BTreeMap<u32, (laylark_record::prov::DefaultProvenance, Hash)>,
     flat_skips: BTreeMap<(u32, Hash), Vec<u64>>,
-    active_pages: BTreeSet<Hash>,
+    active_pages: BTreeSet<(Hash, Hash)>,
     active_blobs: BTreeSet<Hash>,
     used: u64,
 }
@@ -1099,7 +1368,7 @@ impl Inventory for Worker<'_, '_> {
         self.scene.segments.get(&h).copied()
     }
     fn has_page(&self, h: Hash) -> bool {
-        self.loaded.contains_key(&h)
+        self.loaded.range((h, Hash([0; 32]))..=(h, Hash([0xff; 32]))).next().is_some()
     }
     fn companion(&self, node: u32, page: u32) -> Option<&[Placement]> {
         let Source::File(_, p, ..) = self.scene.source else { return None };
@@ -1215,8 +1484,16 @@ impl Disk for Worker<'_, '_> {
 }
 impl Store for Worker<'_, '_> {
     fn bytes(&self, h: Hash) -> Option<InputBytes<'_>> {
-        let (lease, bytes) = self.loaded.get(&h)?;
-        InputBytes::pinned(lease, bytes).ok()
+        let (_, (lease, page)) =
+            self.loaded.range((h, Hash([0; 32]))..=(h, Hash([0xff; 32]))).next()?;
+        InputBytes::pinned(lease, &page.bytes).ok()
+    }
+    fn verified_page_summary(
+        &self,
+        segment: Hash,
+        page_hash: Hash,
+    ) -> Option<&laylark_record::PageSummary> {
+        self.loaded.get(&(page_hash, segment)).and_then(|(_, page)| page.summary.as_ref())
     }
     fn origins(&self, node: u32) -> Option<(&laylark_record::prov::DefaultProvenance, Hash)> {
         self.defaults.get(&node).map(|(d, h)| (d, *h))
@@ -1249,18 +1526,25 @@ impl laylark_raster::rgba_direct::RgbaPageStore for Worker<'_, '_> {
         self.active_blobs.clear();
     }
     fn load_page(&mut self, p: laylark_raster::engine::Page, need_prov: bool) -> Result<()> {
-        self.active_pages.insert(p.page_hash);
-        if !self.loaded.contains_key(&p.page_hash) {
+        let key = (p.page_hash, p.segment);
+        self.active_pages.insert(key);
+        if !self.loaded.contains_key(&key) {
             let seg = self.scene.segments.get(&p.segment).ok_or(Error::Stale)?;
             let entry = seg.directory().get(p.page as usize).ok_or(Error::Stale)?;
             let len = u64::from(entry.byte_length);
             self.evict_unprotected(len, &Default::default());
-            self.load(p.page_hash, len, Some((p.node, p.page)))?;
+            self.load(p.page_hash, len, Some((p.node, p.segment, p.page)))?;
         }
         if need_prov {
             self.ensure_origins_for_segment(p.node, p.segment)?;
         }
         Ok(())
+    }
+    fn spatial_page(
+        &mut self,
+        p: laylark_raster::engine::Page,
+    ) -> Result<Option<Arc<laylark_raster::SpatialPage>>> {
+        self.spatial_for_loaded(p)
     }
     fn supply_blob(&mut self, h: Hash) -> Result<bool> {
         if self.active_blobs.contains(&h) {
@@ -1328,11 +1612,8 @@ impl<'b> Worker<'_, 'b> {
             Source::File(..) => return Ok(()),
         };
         let info = self.scene.graph.node(node).ok_or(Error::Stale)?;
-        let count = info
-            .counts
-            .iter()
-            .try_fold(0u64, |a, &n| a.checked_add(n))
-            .ok_or(Error::Capacity)?;
+        let count =
+            info.counts.iter().try_fold(0u64, |a, &n| a.checked_add(n)).ok_or(Error::Capacity)?;
         let defaults = laylark_record::prov::DefaultProvenance::decode(&payload, count)?;
         self.defaults.insert(node, (defaults, Hash::of(&payload)));
         Ok(())
@@ -1347,7 +1628,7 @@ impl<'b> Worker<'_, 'b> {
         }
         .min(self.budget.usage().limit / 3)
     }
-    fn evict_unprotected(&mut self, incoming: u64, protected: &BTreeSet<Hash>) {
+    fn evict_unprotected(&mut self, incoming: u64, protected: &BTreeSet<(Hash, Hash)>) {
         let cap = self.soft_cap();
         while self.used.saturating_add(incoming) > cap {
             let Some(&victim) = self.loaded.keys().find(|k| !protected.contains(k)) else {
@@ -1356,50 +1637,125 @@ impl<'b> Worker<'_, 'b> {
             if let Some((lease, _)) = self.loaded.remove(&victim) {
                 self.used = self.used.saturating_sub(lease.bytes());
             }
+            if let Some(lease) = self.spatial_leases.remove(&victim) {
+                self.used = self.used.saturating_sub(lease.bytes());
+            }
         }
     }
-    fn load(&mut self, h: Hash, len: u64, page: Option<(u32, u32)>) -> Result<()> {
+    pub(super) fn spatial_for_loaded(
+        &mut self,
+        p: laylark_raster::engine::Page,
+    ) -> Result<Option<Arc<laylark_raster::SpatialPage>>> {
+        let lkey = (p.page_hash, p.segment);
+        let Some(cached) = self.loaded.get(&lkey).map(|(_, c)| Arc::clone(c)) else {
+            return Ok(None);
+        };
+        let Some(seg) = self.scene.segments.get(&p.segment).copied() else {
+            return Ok(None);
+        };
+        let Some(entry) = seg.directory().get(p.page as usize) else {
+            return Ok(None);
+        };
+        if entry.hash != p.page_hash {
+            return Ok(None);
+        }
+        match self.scene.source {
+            Source::File(..) | Source::Spilled(..) => self
+                .cache
+                .get_or_build_spatial(
+                    (self.scene.content, p.segment, p.page_hash, u64::from(entry.byte_length)),
+                    &cached,
+                    seg,
+                    p.page as usize,
+                )
+                .map(|opt| opt.filter(|sp| sp.matches(seg.hash(), p.page_hash))),
+            Source::Packed(_) => {
+                if self.budget.usage().limit < (32 << 20) {
+                    return Ok(None);
+                }
+                match cached.spatial_unmanaged(seg, p.page as usize, p.page_hash, self.budget)? {
+                    Some((sp, maybe_lease)) => {
+                        if let Some(lease) = maybe_lease {
+                            self.used = self.used.saturating_add(lease.bytes());
+                            self.spatial_leases.insert(lkey, lease);
+                        }
+                        Ok(sp.matches(seg.hash(), p.page_hash).then_some(sp))
+                    }
+                    None => Ok(None),
+                }
+            }
+        }
+    }
+
+    fn load(&mut self, h: Hash, len: u64, page: Option<(u32, Hash, u32)>) -> Result<()> {
         self.check()?;
-        if self.loaded.contains_key(&h) {
+        let seg_key = page.map_or(BLOB_SEG, |(_, seg_hash, _)| seg_hash);
+        let lkey = (h, seg_key);
+        if self.loaded.contains_key(&lkey) {
             return Ok(());
         }
+        let summary_est = if let Some((_, seg_hash, _)) = page {
+            let seg = self.scene.segments.get(&seg_hash).ok_or(Error::Stale)?;
+            (seg.layers().len() * size_of::<(Layer, laylark_record::PageLayerStats)>()) as u64
+        } else {
+            0
+        };
         let lease = self.budget.reserve(Class::Pinned, len)?;
         let index = self.scene.index;
-        let bytes: Arc<[u8]> = match self.scene.source {
+        let cached: Arc<CachedPage> = match self.scene.source {
             Source::Packed(src) => {
                 let side = Sidecar::open(&src, src.len() as u64)?;
-                Arc::from(index.packed_bytes(&side, h, len)?)
+                let bytes = index.packed_bytes(&side, h, len)?;
+                let summary = if let Some((_, seg_hash, p)) = page {
+                    let seg = self.scene.segments.get(&seg_hash).ok_or(Error::Stale)?;
+                    Some(seg.validate_page(p as usize, &bytes)?)
+                } else {
+                    None
+                };
+                Arc::new(CachedPage::new(Arc::from(bytes), summary))
             }
             Source::Spilled(store, blocks, _) => {
-                let (bytes, hit) =
-                    self.cache.load((self.scene.content, h, len), self.cancel, || {
+                let (cached, hit) = self.cache.load_page(
+                    (self.scene.content, seg_key, h, len),
+                    summary_est,
+                    self.cancel,
+                    || {
                         self.diagnostics.page_rebuilds += 1;
-                        Ok(index.packed_bytes_at(&store, blocks, h, len)?)
-                    })?;
+                        let bytes = index.packed_bytes_at(&store, blocks, h, len)?;
+                        let summary = if let Some((_, seg_hash, p)) = page {
+                            let seg = self.scene.segments.get(&seg_hash).ok_or(Error::Stale)?;
+                            Some(seg.validate_page(p as usize, &bytes)?)
+                        } else {
+                            None
+                        };
+                        Ok((bytes, summary))
+                    },
+                )?;
                 self.diagnostics.page_cache_hits += usize::from(hit);
-                bytes
+                cached
             }
             Source::File(file, ..) => {
-                if let Some((node, p)) = page {
-                    let seg = self
-                        .scene
-                        .segments
-                        .get(&index.structures.get(&node).ok_or(Error::Stale)?.segment)
-                        .ok_or(Error::Stale)?;
-                    let (bytes, hit) =
-                        self.cache.load((self.scene.content, h, len), self.cancel, || {
+                if let Some((node, seg_hash, p)) = page {
+                    let seg = self.scene.segments.get(&seg_hash).ok_or(Error::Stale)?;
+                    let (cached, hit) = self.cache.load_page(
+                        (self.scene.content, seg_hash, h, len),
+                        summary_est,
+                        self.cancel,
+                        || {
                             let _scratch = self.budget.reserve(Class::Scratch, 4 * len + 65536)?;
                             self.diagnostics.page_rebuilds += 1;
-                            Ok(index.rebuild_gds_page(
+                            let (bytes, summary) = index.rebuild_gds_page_with_summary(
                                 node,
                                 p as usize,
                                 seg,
                                 &file::LocalReader { file, cancel: Some(self.cancel), abort: None },
                                 file,
-                            )?)
-                        })?;
+                            )?;
+                            Ok((bytes, Some(summary)))
+                        },
+                    )?;
                     self.diagnostics.page_cache_hits += usize::from(hit);
-                    bytes
+                    cached
                 } else {
                     let blob = file.get(h)?.ok_or(Error::Stale)?;
                     let mut bytes = vec![0; usize::try_from(len).map_err(|_| Error::Capacity)?];
@@ -1415,12 +1771,12 @@ impl<'b> Worker<'_, 'b> {
                     if Hash::of(&bytes) != h {
                         return Err(Error::Stale);
                     }
-                    Arc::from(bytes)
+                    Arc::new(CachedPage::new(Arc::from(bytes), None))
                 }
             }
         };
         self.used = self.used.saturating_add(len);
-        self.loaded.insert(h, (lease, bytes));
+        self.loaded.insert(lkey, (lease, cached));
         Ok(())
     }
     fn supply(&mut self, need: Need) -> Result<()> {
@@ -1460,33 +1816,33 @@ impl<'b> Worker<'_, 'b> {
                             .node(node)
                             .and_then(|n| self.scene.segments.get(&n.segment?))
                             .copied()
-                            .filter(|s| {
-                                s.directory().get(p as usize).is_some_and(|r| r.hash == h)
-                            })
+                            .filter(|s| s.directory().get(p as usize).is_some_and(|r| r.hash == h))
                             .or_else(|| {
-                                self.scene
-                                    .segments
-                                    .values()
-                                    .copied()
-                                    .find(|s| {
-                                        s.directory().get(p as usize).is_some_and(|r| r.hash == h)
-                                    })
+                                self.scene.segments.values().copied().find(|s| {
+                                    s.directory().get(p as usize).is_some_and(|r| r.hash == h)
+                                })
                             })
                             .ok_or(Error::Stale)?;
                         (seg, len)
                     }
                 };
+                let pkey = (h, seg.hash());
                 let mut protected = self.active_pages.clone();
-                protected.extend(self.active_blobs.iter().copied());
-                protected.insert(h);
+                protected.extend(self.active_blobs.iter().map(|&bh| (bh, BLOB_SEG)));
+                protected.insert(pkey);
                 self.evict_unprotected(len, &protected);
-                self.load(h, len, Some((node, p)))?;
-                self.active_pages.insert(h);
+                self.load(h, len, Some((node, seg.hash(), p)))?;
+                self.active_pages.insert(pkey);
+                let cached = &self.loaded[&pkey].1;
+                if !cached.summary.as_ref().is_some_and(|s| s.matches(seg.hash(), h)) {
+                    seg.validate_page(p as usize, &cached.bytes)?;
+                }
                 let mut blobs = Vec::new();
-                for elem in seg.open_page(p as usize, &self.loaded[&h].1)?.elements() {
+                for elem in seg.open_page_verified(p as usize, &cached.bytes)?.elements() {
                     let elem = elem?;
                     if elem.layer == Some(self.layer)
-                        && let ElementData::External { hash, length } = elem.data
+                        && let laylark_record::VerifiedElementData::External { hash, length } =
+                            elem.data
                     {
                         blobs.push((hash, length));
                     }
@@ -1494,9 +1850,10 @@ impl<'b> Worker<'_, 'b> {
                 // Best-effort preload within soft cap; never fail Need::Page on speculative blobs.
                 let cap = self.soft_cap();
                 for (bh, blen) in blobs {
-                    if self.loaded.contains_key(&bh) {
+                    let bkey = (bh, BLOB_SEG);
+                    if self.loaded.contains_key(&bkey) {
                         self.active_blobs.insert(bh);
-                        protected.insert(bh);
+                        protected.insert(bkey);
                         continue;
                     }
                     let protected_used: u64 = self
@@ -1508,10 +1865,10 @@ impl<'b> Worker<'_, 'b> {
                     if protected_used.saturating_add(blen) > cap {
                         break;
                     }
-                    protected.insert(bh);
+                    protected.insert(bkey);
                     self.evict_unprotected(blen, &protected);
                     if self.load(bh, blen, None).is_err() {
-                        protected.remove(&bh);
+                        protected.remove(&bkey);
                         break;
                     }
                     self.active_blobs.insert(bh);
@@ -1525,9 +1882,10 @@ impl<'b> Worker<'_, 'b> {
                     }
                     Source::File(file, ..) => file.get(h)?.ok_or(Error::Stale)?.length(),
                 };
+                let bkey = (h, BLOB_SEG);
                 let mut protected = self.active_pages.clone();
-                protected.extend(self.active_blobs.iter().copied());
-                protected.insert(h);
+                protected.extend(self.active_blobs.iter().map(|&bh| (bh, BLOB_SEG)));
+                protected.insert(bkey);
                 self.evict_unprotected(len, &protected);
                 self.load(h, len, None)?;
                 self.active_blobs.insert(h);
@@ -1554,8 +1912,12 @@ mod tests {
     fn independent_lru_and_chunk_single_flight() {
         let cache = PageCache::new(4);
         let cancel = AtomicBool::new(false);
-        let page =
-            |i| cache.load((Hash::of(b"d"), Hash::of(&[i]), 1), &cancel, || Ok(vec![i])).unwrap().1;
+        let page = |i| {
+            cache
+                .load((Hash::of(b"d"), BLOB_SEG, Hash::of(&[i]), 1), &cancel, || Ok(vec![i]))
+                .unwrap()
+                .1
+        };
         let builds = AtomicUsize::new(0);
         let chunk = |i, size| {
             cache
@@ -1594,6 +1956,16 @@ mod tests {
         let split = PageCache::with_refs(4096, 3000);
         assert!(split.entries.cap >= 2048, "entries must have >= 50% floor");
         assert_eq!(split.entries.cap + split.chunks.cap + split.refs.cap, 4096);
+        // Large shared pool (>= 256 MiB): chunks can scale past 32 MiB up to shared / 4
+        // while still protecting the >= 50% entries floor and avoiding refs/chunks starvation.
+        let large = PageCache::with_budgets(512 << 20, 100 << 20, 100 << 20);
+        assert_eq!(large.refs.cap, 100 << 20);
+        assert_eq!(large.chunks.cap, 100 << 20);
+        assert_eq!(large.entries.cap, 312 << 20);
+        let contended = PageCache::with_budgets(512 << 20, 300 << 20, 300 << 20);
+        assert!(contended.entries.cap >= 256 << 20);
+        assert!(contended.chunks.cap >= 64 << 20);
+        assert_eq!(contended.entries.cap + contended.chunks.cap + contended.refs.cap, 512 << 20);
         let pages_only = PageCache::for_pages_only(4096);
         assert_eq!(pages_only.entries.cap, 4096);
         assert_eq!(pages_only.chunks.cap, 0);
@@ -1602,7 +1974,7 @@ mod tests {
         // Exercise 64-shard mode (>= 64 KiB cap): zero-copy Arc<[u8]> hits & concurrent safety.
         let sharded = PageCache::for_pages_only(4 << 20);
         assert_eq!(sharded.entries.shard_mask, CACHE_SHARDS - 1);
-        let key_a = (Hash::of(b"d"), Hash::of(b"page-a"), 4096);
+        let key_a = (Hash::of(b"d"), BLOB_SEG, Hash::of(b"page-a"), 4096);
         let (first, hit0) = sharded.load(key_a, &cancel, || Ok(vec![0x5a; 4096])).unwrap();
         assert!(!hit0);
         let (second, hit1) = sharded.load(key_a, &cancel, || panic!("must hit cache")).unwrap();
@@ -1614,7 +1986,7 @@ mod tests {
                 let cancel = &cancel;
                 s.spawn(move || {
                     for p in 0..64u16 {
-                        let k = (Hash::of(b"d"), Hash::of(&p.to_le_bytes()), 1024);
+                        let k = (Hash::of(b"d"), BLOB_SEG, Hash::of(&p.to_le_bytes()), 1024);
                         let (buf, _) =
                             sharded.load(k, cancel, || Ok(vec![t ^ (p as u8); 1024])).unwrap();
                         assert_eq!(buf.len(), 1024);
@@ -1627,7 +1999,7 @@ mod tests {
     #[test]
     fn waiting_worker_can_cancel_while_producer_is_blocked() {
         let cache = PageCache::new(1);
-        let key = (Hash::of(b"design"), Hash::of(b"x"), 1);
+        let key = (Hash::of(b"design"), BLOB_SEG, Hash::of(b"x"), 1);
         let cancel = AtomicBool::new(false);
         std::thread::scope(|scope| {
             let (started, ready) = mpsc::channel();

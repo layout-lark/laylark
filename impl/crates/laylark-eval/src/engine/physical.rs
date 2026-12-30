@@ -84,7 +84,7 @@ impl Engine<'_, '_> {
                     .nets
                     .get(self.string(name.ok_or_else(signature)?)?)
                     .ok_or_else(bad_binding)?;
-                return self.domain(Domain::Net(view.clone()));
+                return self.domain(Domain::Net(Box::new(view.clone())));
             }
             "region" | "texts" => return self.readback(None, n, a, kw),
             "gds_file" => return self.mount(a, kw, span),
@@ -132,10 +132,12 @@ impl Engine<'_, '_> {
                         let loc = self.location(span);
                         let warning =
                             builder(&mut self.run.job)?.set_bbox(b.clone(), loc.clone())?;
-                        let boxes =
-                            &mut self.run.job.active.last_mut().ok_or_else(phase)?.marks.boxes;
-                        boxes.try_reserve(1).map_err(|_| limit("memory"))?;
-                        boxes.push((b, loc));
+                        if !self.run.job.light_trace {
+                            let boxes =
+                                &mut self.run.job.active.last_mut().ok_or_else(phase)?.marks.boxes;
+                            boxes.try_reserve(1).map_err(|_| limit("memory"))?;
+                            boxes.push((b, loc));
+                        }
                         if let Some(w) = warning {
                             self.warn(w)
                         }
@@ -180,7 +182,7 @@ impl Engine<'_, '_> {
             .filter(|n| (1..=32767).contains(n))
             .ok_or_else(|| error(codes::E10_5, "invalid array dimension"))
     }
-    fn active_builder(&mut self) -> Result<(&mut l::CellBuilder, &mut g::GeomContext)> {
+    pub(super) fn active_builder(&mut self) -> Result<(&mut l::CellBuilder, &mut g::GeomContext)> {
         let job = &mut self.run.job;
         Ok((
             job.active.last_mut().and_then(|ac| ac.builder.as_deref_mut()).ok_or_else(phase)?,
@@ -239,11 +241,11 @@ impl Engine<'_, '_> {
             let mut entries = BTreeMap::new();
             let mut indexed = vec![];
             for &(k, v) in self.dict(id).map_err(|_| bad())? {
-                if let Data::Tuple(pair) = self.data(k)
+                if let Some(pair) = self.data(k).tuple_slice()
                     && !root
                     && name == "netmap"
                 {
-                    let &[x, y] = pair.as_slice() else { return Err(bad()) };
+                    let &[x, y] = pair else { return Err(bad()) };
                     let (c, r) = (
                         self.narrow::<u16>(x).map_err(|_| bad())?,
                         self.narrow::<u16>(y).map_err(|_| bad())?,
@@ -321,7 +323,65 @@ impl Engine<'_, '_> {
         self.run.budget.reserve(bytes.len() as u64)?;
         Ok(Some(delivery::Binding { key: bytes.into(), row, hcell }))
     }
-    fn place(&mut self, id: Id, kw: &[Kw<'_>], span: Span, discard: bool) -> Result<Id> {
+    pub(super) fn record_place_site(&mut self, span: Span) -> Result<()> {
+        let site_key = (self.program.module_id, self.anchor.unwrap_or(span));
+        if self.run.job.light_trace {
+            let new_run = {
+                let active = self.run.job.active.last_mut().ok_or_else(phase)?;
+                active.light_sites_len =
+                    active.light_sites_len.checked_add(1).ok_or_else(|| limit("steps"))?;
+                if let Some(last) = active.light_sites.last_mut()
+                    && last.0 == site_key
+                {
+                    last.1 = active.light_sites_len;
+                    false
+                } else {
+                    active.light_sites.try_reserve(1).map_err(|_| limit("memory"))?;
+                    active.light_sites.push((site_key, active.light_sites_len));
+                    true
+                }
+            };
+            if new_run {
+                self.run.budget.reserve(16)?;
+            }
+            return Ok(());
+        }
+        let program = self.program;
+        let anchor = self.anchor;
+        let (stack_unique_len, stack_new_run, site_new_unique, site_new_run) = {
+            let job = &mut self.run.job;
+            let active = job.active.last_mut().ok_or_else(phase)?;
+            let (stack_unique_len, stack_new_run) = if job.recording {
+                let frames = job.frames.get(active.marks.frame_start..).ok_or_else(phase)?;
+                active.marks.stacks.push_frames(frames.iter().filter_map(|f| f.loc.as_ref()))?
+            } else {
+                (0, false)
+            };
+            let (site_new_unique, site_new_run) = active.sites.push_lazy(site_key, || {
+                let eff = anchor.unwrap_or(span);
+                let source = program.cst.source();
+                let text = std::str::from_utf8(source.bytes()).expect("checked UTF-8");
+                TextLoc::of(program.path().clone(), text, &program.lines, eff).into()
+            })?;
+            (stack_unique_len, stack_new_run, site_new_unique, site_new_run)
+        };
+        if stack_unique_len > 0 {
+            self.run.budget.reserve(
+                (stack_unique_len as u64).checked_mul(96).ok_or_else(|| limit("memory"))?,
+            )?;
+        }
+        if stack_new_run {
+            self.run.budget.reserve(16)?;
+        }
+        if site_new_unique {
+            self.run.budget.reserve(128)?;
+        }
+        if site_new_run {
+            self.run.budget.reserve(16)?;
+        }
+        Ok(())
+    }
+    pub(super) fn place(&mut self, id: Id, kw: &[Kw<'_>], span: Span, discard: bool) -> Result<Id> {
         let obj = self.dv(id)?;
         let k = |name| get(kw, name);
         if k("subckt").is_some() {
@@ -359,44 +419,12 @@ impl Engine<'_, '_> {
         if k("render_pin").is_some() && !matches!(obj.as_ref(), Domain::Pin(_)) {
             return Err(signature());
         }
-        self.run.budget.reserve(16)?;
         if self.run.job.query.is_some() {
             self.capture_place(id, kw)?;
         }
-        let site_key = (self.program.module_id, self.anchor.unwrap_or(span));
+        self.record_place_site(span)?;
         let program = self.program;
         let anchor = self.anchor;
-        let (stack_unique_len, stack_new_run, site_new_unique, site_new_run) = {
-            let job = &mut self.run.job;
-            let active = job.active.last_mut().ok_or_else(phase)?;
-            let (stack_unique_len, stack_new_run) = if job.recording {
-                let frames = job.frames.get(active.marks.frame_start..).ok_or_else(phase)?;
-                active.marks.stacks.push_frames(frames.iter().filter_map(|f| f.loc.as_ref()))?
-            } else {
-                (0, false)
-            };
-            let (site_new_unique, site_new_run) = active.sites.push_lazy(site_key, || {
-                let eff = anchor.unwrap_or(span);
-                let source = program.cst.source();
-                let text = std::str::from_utf8(source.bytes()).expect("checked UTF-8");
-                TextLoc::of(program.path().clone(), text, &program.lines, eff).into()
-            })?;
-            (stack_unique_len, stack_new_run, site_new_unique, site_new_run)
-        };
-        if stack_unique_len > 0 {
-            self.run.budget.reserve(
-                (stack_unique_len as u64).checked_mul(96).ok_or_else(|| limit("memory"))?,
-            )?;
-        }
-        if stack_new_run {
-            self.run.budget.reserve(16)?;
-        }
-        if site_new_unique {
-            self.run.budget.reserve(128)?;
-        }
-        if site_new_run {
-            self.run.budget.reserve(16)?;
-        }
         match obj.as_ref() {
             Domain::Shape(s) => {
                 if kw.iter().any(|(k, _)| {
@@ -418,10 +446,11 @@ impl Engine<'_, '_> {
                     .map_err(|_| error(codes::E13_1, "invalid net"))?;
                 let fields =
                     self.record_fields(None, None, k("props")).map_err(placement_fields)?;
-                let needs_mark_shape = layer.kind() == l::LayerKind::Negative
-                    || layer.kind() == l::LayerKind::Special
-                    || net.is_some()
-                    || matches!(s, Shape::Polygon(_) | Shape::Path(_) | Shape::Record(_));
+                let needs_mark_shape = !self.run.job.light_trace
+                    && (layer.kind() == l::LayerKind::Negative
+                        || layer.kind() == l::LayerKind::Special
+                        || net.is_some()
+                        || matches!(s, Shape::Polygon(_) | Shape::Path(_) | Shape::Record(_)));
                 if needs_mark_shape {
                     self.run.budget.reserve(256)?;
                     let ac = self.run.job.active.last_mut().ok_or_else(phase)?;
@@ -529,11 +558,10 @@ impl Engine<'_, '_> {
                     if discard {
                         return self.alloc(Data::None);
                     }
-                    return self.domain(Domain::Placement(handle));
+                    return self.domain(Domain::Placement(Box::new(handle)));
                 }
             }
             Domain::Pin(pin) => {
-                self.run.intern_epoch = self.run.intern_epoch.wrapping_add(1);
                 if kw.iter().any(|(k, _)| k != "render_pin") {
                     return Err(bad_place());
                 }
@@ -545,9 +573,9 @@ impl Engine<'_, '_> {
                     },
                 };
                 if should_render {
-                    self.render_pin(pin.clone(), id, span)?
+                    self.render_pin((**pin).clone(), id, span)?
                 } else {
-                    self.register_unrendered_pin(pin.clone())?
+                    self.register_unrendered_pin((**pin).clone())?
                 }
             }
             _ => return Err(invalid()),
@@ -560,31 +588,41 @@ impl Engine<'_, '_> {
     fn render_pin(&mut self, pin: Pin, id: Id, span: Span) -> Result<()> {
         let tech = self.run.job.bound.ok_or_else(phase)?;
         let render = self.class_read(tech, "render_pin")?;
-        let ac = self.run.job.active.last_mut().ok_or_else(phase)?;
-        if ac.rendering {
-            return Err(bad_pin());
-        }
-        ac.rendering = true;
-        let mut cell = ac.builder.take().ok_or_else(phase)?;
-        let mut ctx = std::mem::take(&mut self.run.job.geom);
-        let result = cell.place_pin::<EvalError>(&mut ctx, pin, |_, pending, geom| {
-            let grid = self.run.job.grid.clone().ok_or_else(phase)?;
-            let stub = l::CellInfo { name: String::new(), cell_source: None, check_flatten: false };
-            let mut holder = Box::new(l::CellBuilder::new(stub, grid, Default::default()));
-            std::mem::swap(pending, &mut holder);
-            self.run.job.active.last_mut().ok_or_else(phase)?.builder = Some(holder);
-            std::mem::swap(geom, &mut self.run.job.geom);
-            let result = self.callback(render, id, span);
-            std::mem::swap(geom, &mut self.run.job.geom);
-            std::mem::swap(pending, builder(&mut self.run.job)?);
-            result.map(|_| ())
-        });
-        self.run.job.geom = ctx;
-        let ac = self.run.job.active.last_mut().ok_or_else(phase)?;
-        ac.builder = Some(cell);
-        ac.rendering = false;
-        result?;
-        Ok(())
+        self.with_roots(|vm| {
+            vm.root_temp(render);
+            vm.root_temp(id);
+            vm.with_pin_fence(|vm| {
+                let ac = vm.run.job.active.last_mut().ok_or_else(phase)?;
+                if ac.rendering {
+                    return Err(bad_pin());
+                }
+                ac.rendering = true;
+                let mut cell = ac.builder.take().ok_or_else(phase)?;
+                let mut ctx = std::mem::take(&mut vm.run.job.geom);
+                let result = cell.place_pin::<EvalError>(&mut ctx, pin, |_, pending, geom| {
+                    let grid = vm.run.job.grid.clone().ok_or_else(phase)?;
+                    let stub = l::CellInfo {
+                        name: String::new(),
+                        cell_source: None,
+                        check_flatten: false,
+                    };
+                    let mut holder = Box::new(l::CellBuilder::new(stub, grid, Default::default()));
+                    std::mem::swap(pending, &mut holder);
+                    vm.run.job.active.last_mut().ok_or_else(phase)?.builder = Some(holder);
+                    std::mem::swap(geom, &mut vm.run.job.geom);
+                    let result = vm.callback(render, id, span);
+                    std::mem::swap(geom, &mut vm.run.job.geom);
+                    std::mem::swap(pending, builder(&mut vm.run.job)?);
+                    result.map(|_| ())
+                });
+                vm.run.job.geom = ctx;
+                let ac = vm.run.job.active.last_mut().ok_or_else(phase)?;
+                ac.builder = Some(cell);
+                ac.rendering = false;
+                result?;
+                Ok(())
+            })
+        })
     }
     fn register_unrendered_pin(&mut self, pin: Pin) -> Result<()> {
         let ac = self.run.job.active.last_mut().ok_or_else(phase)?;
@@ -593,7 +631,9 @@ impl Engine<'_, '_> {
         }
         let cell = ac.builder.as_mut().ok_or_else(phase)?;
         let seq = cell.place_pin::<EvalError>(&mut self.run.job.geom, pin, |_, _, _| Ok(()))?;
-        self.run.job.active.last_mut().ok_or_else(phase)?.marks.unrendered_pins.insert(seq);
+        if !self.run.job.light_trace {
+            self.run.job.active.last_mut().ok_or_else(phase)?.marks.unrendered_pins.insert(seq);
+        }
         Ok(())
     }
     fn pin(&mut self, a: &[Id], kw: &[Kw<'_>]) -> Result<Id> {
@@ -606,7 +646,7 @@ impl Engine<'_, '_> {
         let src = self.opt(from).map(|i| self.dv(i)).transpose().map_err(|_| bad_pin())?;
         let src = match src.as_deref() {
             None => None,
-            Some(Domain::Pin(p)) => Some(p),
+            Some(Domain::Pin(p)) => Some(p.as_ref()),
             _ => return Err(bad_pin()),
         };
         let name = self.string(name.ok_or_else(signature)?).map_err(|_| bad_pin())?.to_owned();
@@ -649,7 +689,7 @@ impl Engine<'_, '_> {
             _ => return Err(bad_pin()),
         };
         let pin = Pin::new(&mut self.run.job.geom, name, layer, shape, pos, direction, usage)?;
-        self.domain(Domain::Pin(pin))
+        self.domain(Domain::Pin(Box::new(pin)))
     }
 
     fn check_device_params(&self, id: Id) -> Result<()> {
@@ -660,10 +700,10 @@ impl Engine<'_, '_> {
                 continue;
             }
             match self.data(i) {
-                Data::Function { .. }
-                | Data::Method(..)
-                | Data::Builtin(_)
-                | Data::Bound { .. } => return Err(device_error()),
+                Data::Function(_) | Data::Method(..) | Data::Builtin(_) | Data::Bound(_) => {
+                    return Err(device_error());
+                }
+                Data::Pair(xs) => pending.extend(xs),
                 Data::Tuple(xs) | Data::List(xs) | Data::Set(xs) => pending.extend(xs),
                 Data::Dict(xs) => {
                     for &(k, v) in xs {
@@ -764,12 +804,7 @@ impl Engine<'_, '_> {
             .map_err(|_| EvalError::Internal("cut warning code"))?;
         let mut d = laylark_diag::Diagnostic::warning(code, "placement affected by negative layer")
             .with_extra("place_seq", &Num::from(seq));
-        d.loc = self
-            .run
-            .job
-            .active
-            .last()
-            .and_then(|a| a.sites.get(usize::try_from(seq).ok()?).cloned());
+        d.loc = usize::try_from(seq).ok().and_then(|i| self.active_site_loc(i));
         self.warn(d);
         Ok(())
     }
@@ -807,7 +842,7 @@ impl Engine<'_, '_> {
         let mut ctx = l::ReadContext::new(&mut job.geom, &mut load);
         let target: &dyn Readback = match receiver {
             Some(Domain::Structure(s, _)) => s.as_ref(),
-            Some(Domain::Placement(p)) => p,
+            Some(Domain::Placement(p)) => p.as_ref(),
             None => job.active.last().and_then(|ac| ac.builder.as_deref()).ok_or_else(phase)?,
             _ => return Err(invalid()),
         };
@@ -824,7 +859,7 @@ impl Engine<'_, '_> {
             } else {
                 Data::Bytes(label.text)
             })?;
-            out.push(self.alloc(Data::Tuple(vec![pos, value]))?)
+            out.push(self.alloc(Data::pair(pos, value))?)
         }
         self.alloc(Data::List(out))
     }

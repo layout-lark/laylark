@@ -34,7 +34,7 @@ mod options;
 use options::Monitor;
 pub use options::{CacheStats, GdsCacheConfig, GdsOptions, OpenProgress, OpenStage};
 mod cache;
-pub use cache::{gds_cache_clear, gds_cache_stats};
+pub use cache::{gds_cache_clear, gds_cache_stats, wait_pending_gds_cache_writes};
 mod build;
 mod file;
 pub(crate) mod parallel;
@@ -47,13 +47,14 @@ use laylark_record::{blob::BlobStore, sidecar::ContentIndex};
 
 struct Data<'a> {
     rgba_pages: std::sync::Arc<std::sync::Mutex<std::sync::Weak<parallel::PageCache>>>,
+    warm_pages: std::sync::Arc<std::sync::Mutex<Option<Vec<parallel::WarmPage>>>>,
     budget: &'a Budget<'a>,
     file: std::sync::Arc<FileSource>,
     graph: std::sync::Arc<Graph>,
     payloads: std::sync::Arc<GraphPayloads>,
     skeleton: Hash,
     segments: std::sync::Arc<BTreeMap<Hash, Segment>>,
-    bytes: Vec<u8>,
+    bytes: std::sync::Arc<Vec<u8>>,
     index: std::sync::Arc<ContentIndex>,
     _pin: Lease<'a>,
     _decoded: Option<Lease<'a>>,
@@ -62,6 +63,8 @@ struct Data<'a> {
     cells: std::sync::Arc<Vec<crate::planner::CellInfo>>,
     names: std::sync::Arc<BTreeMap<Vec<u8>, (u32, Extent)>>,
     stats: std::sync::Arc<crate::planner::Stats>,
+    #[cfg(test)]
+    flat_split_slices: u64,
     dbu_um: f64,
     selected: Option<Graph>,
     active_layer: Option<laylark_record::Layer>,
@@ -262,18 +265,43 @@ fn stamp(meta: fs::Metadata) -> io::Result<Stamp> {
     Ok((meta.len(), meta.modified()?))
 }
 
+fn trim_warm_pages(pages: &mut Vec<parallel::WarmPage>, limit: u64) {
+    if limit == 0 {
+        pages.clear();
+        pages.shrink_to_fit();
+        return;
+    }
+    let mut kept = 0u64;
+    let mut keep_len = 0usize;
+    for wp in pages.iter() {
+        let next = kept.saturating_add(wp.accounted_bytes());
+        if next > limit {
+            break;
+        }
+        kept = next;
+        keep_len += 1;
+    }
+    if keep_len < pages.len() {
+        pages.truncate(keep_len);
+        pages.shrink_to_fit();
+    }
+}
+
 pub(super) struct PreparedData {
-    pub(super) file: FileSource,
+    pub(super) file: std::sync::Arc<FileSource>,
     pub(super) graph: Graph,
     pub(super) payloads: GraphPayloads,
     pub(super) skeleton: Hash,
     pub(super) segments: BTreeMap<Hash, Segment>,
-    pub(super) bytes: Vec<u8>,
+    pub(super) bytes: std::sync::Arc<Vec<u8>>,
     pub(super) index: ContentIndex,
     pub(super) decoded_charge: Option<u64>,
-    pub(super) cells: Vec<crate::planner::CellInfo>,
+    pub(super) cells: std::sync::Arc<Vec<crate::planner::CellInfo>>,
     pub(super) names: BTreeMap<Vec<u8>, (u32, Extent)>,
-    pub(super) stats: crate::planner::Stats,
+    pub(super) stats: std::sync::Arc<crate::planner::Stats>,
+    pub(super) warm_pages: Vec<parallel::WarmPage>,
+    #[cfg(test)]
+    pub(super) flat_split_slices: u64,
 }
 
 /// Owned, pre-indexed GDS snapshot not bound to any active `Budget` lifetime.
@@ -290,11 +318,17 @@ pub struct PreparedGds {
     manifest: String,
     evidence: String,
     report: String,
+    pending_cache: cache::PendingWriteDrop,
 }
 
 impl PreparedGds {
     pub fn prepare(path: PathBuf, options: GdsOptions, memory_limit: u64) -> io::Result<Self> {
         Self::prepare_with_assets(path, None, options, memory_limit)
+    }
+
+    /// Explicitly wait for any background `.llcache` write started by this cold open to finish.
+    pub fn wait_cache_write(&self) {
+        self.pending_cache.wait();
     }
 
     pub(crate) fn prepare_with_assets(
@@ -374,11 +408,21 @@ impl PreparedGds {
             r#"{{"schema":"laylark-report/1","status":"ok","completed":true,"modes":{{"eval_mode":"external_gds"}},"diagnostics":[],"outputs":{{"gds_md5":"{md5}","gds_length":{length}}}}}"#
         );
         let count = data.cells.len() - 1;
-        if !hit && let Some(k) = key {
-            monitor.stage(OpenStage::WritingCache, count, false)?;
-            let _ = k.save(&data, base, digest, &monitor, [&manifest, &evidence, &report]);
-        }
         data.file.check()?;
+        let pending_cache = if !hit && let Some(k) = key {
+            monitor.stage(OpenStage::WritingCache, count, false)?;
+            k.save_async(cache::SaveSnapshot {
+                file: std::sync::Arc::clone(&data.file),
+                bytes: std::sync::Arc::clone(&data.bytes),
+                cells: std::sync::Arc::clone(&data.cells),
+                stats: std::sync::Arc::clone(&data.stats),
+                base,
+                md5: digest,
+                docs: [manifest.clone(), evidence.clone(), report.clone()],
+            })
+        } else {
+            cache::PendingWriteDrop::default()
+        };
         monitor.stage(OpenStage::Ready, count, hit)?;
         // Strip one-shot open lifecycle hooks so subsequent `refresh()` calls can never be
         // poisoned by an expired cancel flag or stale progress sink.
@@ -398,6 +442,7 @@ impl PreparedGds {
             manifest,
             evidence,
             report,
+            pending_cache,
         })
     }
 }
@@ -420,9 +465,14 @@ pub struct GdsDesign<'a> {
     manifest: String,
     evidence: String,
     report: String,
+    pending_cache: cache::PendingWriteDrop,
 }
 
 impl<'a> GdsDesign<'a> {
+    /// Explicitly wait for any background `.llcache` write started by this cold open to finish.
+    pub fn wait_cache_write(&self) {
+        self.pending_cache.wait();
+    }
     pub fn new(budget: &'a Budget<'a>, path: PathBuf) -> io::Result<Self> {
         Self::open_with_options(budget, path, GdsOptions::default())
     }
@@ -449,6 +499,7 @@ impl<'a> GdsDesign<'a> {
             manifest,
             evidence,
             report,
+            pending_cache,
         } = prepared;
         let decoded = match data.decoded_charge {
             Some(charge) => Some(
@@ -463,15 +514,21 @@ impl<'a> GdsDesign<'a> {
             .map_err(|_| io::Error::other("GDS sidecar exceeds memory budget"))?;
         let page_limit = options
             .page_cache_bytes
-            .unwrap_or_else(|| (budget.usage().limit / 4).min(128 << 20))
+            .unwrap_or_else(|| (budget.usage().limit / 2).min(512 << 20))
             .min(budget.usage().limit);
+        let mut warm_vec = data.warm_pages;
+        trim_warm_pages(&mut warm_vec, page_limit);
+        let warm_pages = (!warm_vec.is_empty()).then_some(warm_vec);
         let live_data = Data {
             rgba_pages: Default::default(),
+            warm_pages: std::sync::Arc::new(std::sync::Mutex::new(warm_pages)),
             budget,
-            file: data.file.into(),
+            file: data.file,
             graph: data.graph.into(),
             payloads: data.payloads.into(),
             skeleton: data.skeleton,
+            #[cfg(test)]
+            flat_split_slices: data.flat_split_slices,
             segments: data.segments.into(),
             bytes: data.bytes,
             index: data.index.into(),
@@ -479,9 +536,9 @@ impl<'a> GdsDesign<'a> {
             _decoded: decoded,
             page_limit,
             loaded: Default::default(),
-            cells: data.cells.into(),
+            cells: data.cells,
             names: data.names.into(),
-            stats: data.stats.into(),
+            stats: data.stats,
             dbu_um,
             selected: None,
             active_layer: None,
@@ -505,6 +562,7 @@ impl<'a> GdsDesign<'a> {
             manifest,
             evidence,
             report,
+            pending_cache,
         })
     }
     /// Resident coverage included in the owner budget as pinned memory.
@@ -519,11 +577,30 @@ impl<'a> GdsDesign<'a> {
         self.tiles.bytes()
     }
     pub fn page_cache_usage(&self) -> (u64, u64) {
-        (self.data.loaded.values().map(|(lease, _, _)| lease.bytes()).sum(), self.data.page_limit)
+        let loaded: u64 = self.data.loaded.values().map(|(lease, _, _)| lease.bytes()).sum();
+        let warm: u64 = self
+            .data
+            .warm_pages
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map_or(0, |pages| pages.iter().map(parallel::WarmPage::accounted_bytes).sum());
+        (loaded.saturating_add(warm), self.data.page_limit)
     }
     pub fn set_runtime_limits(&mut self, page_cache_bytes: u64) {
         self.options.page_cache_bytes = Some(page_cache_bytes);
         self.data.page_limit = page_cache_bytes.min(self.budget.usage().limit);
+        {
+            let mut slot = self.data.warm_pages.lock().unwrap();
+            if self.data.page_limit == 0 {
+                *slot = None;
+            } else if let Some(pages) = slot.as_mut() {
+                trim_warm_pages(pages, self.data.page_limit);
+                if pages.is_empty() {
+                    *slot = None;
+                }
+            }
+        }
         self.data.evict_unprotected(0, &BTreeSet::new());
     }
     pub fn set_cache_config(&mut self, cache: Option<GdsCacheConfig>) {
