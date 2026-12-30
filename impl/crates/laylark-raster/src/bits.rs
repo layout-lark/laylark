@@ -72,52 +72,121 @@ impl Tile<'_> {
 
     /// Record a subpixel/micro primitive into the dedicated RGBA micro coverage plane without
     /// touching the 7 frame/vertex/cross planes.
+    #[inline]
+    pub(super) fn cover_micro_cached(&mut self, a: Point, b: Point) -> Result<()> {
+        if let Some(map) = &self.changes
+            && let Some((lo, hi, cost)) = map.last
+            && a == lo
+            && b == hi
+        {
+            return charge(&mut self.work, cost);
+        }
+        let before = self.work;
+        self.cover_micro(a, b)?;
+        if let Some(map) = &mut self.changes {
+            map.last = Some((a, b, before - self.work));
+        }
+        Ok(())
+    }
+
+    /// Record a subpixel/micro primitive into the dedicated RGBA micro coverage plane without
+    /// touching the 7 frame/vertex/cross planes.
     pub(super) fn cover_micro(&mut self, a: Point, b: Point) -> Result<()> {
         let s = self.spec;
-        let min = [i128::from(a[0].min(b[0])), i128::from(a[1].min(b[1]))];
-        let max = [
-            i128::from(a[0].max(b[0])).max(min[0] + 1),
-            i128::from(a[1].max(b[1])).max(min[1] + 1),
-        ];
-        let mut lo = [0u64; 2];
-        let mut hi = lo;
-        for i in 0..2 {
-            let x0 = min[i].max(s.lo(i));
-            let x1 = max[i].min(s.hi(i));
-            if x0 >= x1 {
+        let (lo, hi) = if s.step == 1 {
+            let ox = i64::from(s.origin[0]);
+            let oy = i64::from(s.origin[1]);
+            let ex = ox + i64::from(s.width);
+            let ey = oy + i64::from(s.height);
+            let (ax, mut bx) = if a[0] <= b[0] { (a[0], b[0]) } else { (b[0], a[0]) };
+            let (ay, mut by) = if a[1] <= b[1] { (a[1], b[1]) } else { (b[1], a[1]) };
+            if ax >= ex || ay >= ey {
                 return Ok(());
             }
-            let offset = |v| u64::try_from(v - s.lo(i)).map_err(|_| Error::Reduce);
-            lo[i] = offset(x0)? / u64::from(s.step);
-            hi[i] = offset(x1)?.div_ceil(u64::from(s.step));
-        }
-        if let Some(map) = &mut self.changes {
-            map.mark(changes::MICRO_BIT, lo.map(|v| v as usize), hi.map(|v| v as usize - 1));
-        }
+            if bx == ax {
+                bx = ax + 1;
+            }
+            if by == ay {
+                by = ay + 1;
+            }
+            if bx <= ox || by <= oy {
+                return Ok(());
+            }
+            (
+                [(ax.max(ox) - ox) as u64, (ay.max(oy) - oy) as u64],
+                [(bx.min(ex) - ox) as u64, (by.min(ey) - oy) as u64],
+            )
+        } else {
+            let min = [i128::from(a[0].min(b[0])), i128::from(a[1].min(b[1]))];
+            let max = [
+                i128::from(a[0].max(b[0])).max(min[0] + 1),
+                i128::from(a[1].max(b[1])).max(min[1] + 1),
+            ];
+            let mut lo = [0u64; 2];
+            let mut hi = lo;
+            for i in 0..2 {
+                let x0 = min[i].max(s.lo(i));
+                let x1 = max[i].min(s.hi(i));
+                if x0 >= x1 {
+                    return Ok(());
+                }
+                let offset = |v| u64::try_from(v - s.lo(i)).map_err(|_| Error::Reduce);
+                lo[i] = offset(x0)? / u64::from(s.step);
+                hi[i] = offset(x1)?.div_ceil(u64::from(s.step));
+            }
+            (lo, hi)
+        };
         let rows = hi[1] - lo[1];
         let columns = hi[0] - lo[0];
-        charge(&mut self.work, rows * (columns.div_ceil(8) + 2))?;
-        if let Some(map) = &mut self.changes
-            && map.sparse()
-        {
-            for y in lo[1]..hi[1] {
-                map.span_micro(lo[0] as usize, hi[0] as usize, y as usize)?;
+        charge(&mut self.work, rows * (((columns + 7) >> 3) + 2))?;
+        if let Some(map) = &mut self.changes {
+            if map.sparse() {
+                let x0 = lo[0] as usize;
+                let x1 = hi[0] as usize;
+                let y0 = lo[1] as usize;
+                let y1 = hi[1] as usize;
+                let bx0 = x0 >> 6;
+                let bx1 = (x1 - 1) >> 6;
+                let by0 = y0 >> 6;
+                let by1 = (y1 - 1) >> 6;
+                if bx0 == bx1 && by0 == by1 {
+                    let mask = (u64::MAX << (x0 & 63)) & (u64::MAX >> (63 - ((x1 - 1) & 63)));
+                    let words = map.micro_block_words_mut(bx0, by0)?;
+                    let ly0 = y0 & 63;
+                    let ly1 = (y1 - 1) & 63;
+                    if ly0 == ly1 {
+                        words[ly0] |= mask;
+                    } else {
+                        for dst in &mut words[ly0..=ly1] {
+                            *dst |= mask;
+                        }
+                    }
+                    return Ok(());
+                }
+                for y in y0..y1 {
+                    map.span_micro(x0, x1, y)?;
+                }
+                return Ok(());
             }
-            return Ok(());
+            map.mark(changes::MICRO_BIT, lo.map(|v| v as usize), hi.map(|v| v as usize - 1));
         }
         if self.micro.is_empty() {
-            let lease = self.budget.reserve(Class::Scratch, self.stride).map_err(|e| match e {
-                Error::Reduce => Error::Capacity,
-                other => other,
-            })?;
             let n = index(self.stride)?;
-            let mut buf = buffer(n).map_err(|e| match e {
-                Error::Reduce => Error::Capacity,
-                other => other,
-            })?;
-            buf.resize(n, 0);
-            self.micro = buf;
-            self.micro_lease = Some(lease);
+            let need_alloc = self.micro.capacity() < n
+                || self.micro_lease.as_ref().is_none_or(|l| l.bytes() < self.stride);
+            if need_alloc {
+                let lease =
+                    self.budget.reserve(Class::Scratch, self.stride).map_err(|e| match e {
+                        Error::Reduce => Error::Capacity,
+                        other => other,
+                    })?;
+                self.micro = buffer(n).map_err(|e| match e {
+                    Error::Reduce => Error::Capacity,
+                    other => other,
+                })?;
+                self.micro_lease = Some(lease);
+            }
+            self.micro.resize(n, 0);
         }
         for y in lo[1]..hi[1] {
             let row = u64::from(s.height) - 1 - y;

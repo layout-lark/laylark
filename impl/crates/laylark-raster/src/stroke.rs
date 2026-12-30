@@ -91,6 +91,7 @@ static BOXES: [SmallBox; 64] = {
 // the ordinary rasterizer, once per size, rather than approximating them.
 struct Stamp {
     runs: Vec<(Plane, usize, u32)>,
+    planes: u16,
     work: u64,
 }
 static STAMPS: [std::sync::OnceLock<Stamp>; 256] = [const { std::sync::OnceLock::new() }; 256];
@@ -104,6 +105,7 @@ impl Tile<'_> {
             let before = temp.tile.work;
             temp.tile.rectangle([0; 2], [w as i64, h as i64], true)?;
             let mut runs = Vec::new();
+            let mut planes = 0u16;
             for plane in [
                 Plane::Interior,
                 Plane::Bottom,
@@ -118,11 +120,12 @@ impl Tile<'_> {
                 {
                     let word = u32::from_le_bytes(*row);
                     if word != 0 {
+                        planes |= 1u16 << (plane as u8);
                         runs.push((plane, i, word));
                     }
                 }
             }
-            let _ = slot.set(Stamp { runs, work: before - temp.tile.work });
+            let _ = slot.set(Stamp { runs, planes, work: before - temp.tile.work });
         }
         let stamp = slot.get().unwrap();
         charge(&mut self.work, stamp.work)?;
@@ -151,39 +154,93 @@ impl Tile<'_> {
             }
         }
         if !map.sparse() {
-            map.mark(ALL_PLANES, [start, y - 2], [x + w + 1, y + h + 1]);
+            map.mark(stamp.planes, [start, y - 2], [x + w + 1, y + h + 1]);
         }
         Ok(())
     }
 
     // Folded cells are whole rectangles, never clipped in this path.
-    // Mark the bounding box once instead of once per edge and vertex.
+    // Mark only the 7 planes actually written (never TextOrigin or the unused cross plane),
+    // and use a single-block fast loop on sparse writers when the box fits inside one 64x64 block.
     fn small_box(&mut self, x: usize, y: usize, w: usize, h: usize) -> Result<()> {
         let glyph = &BOXES[(h - 1) * 8 + w - 1];
         charge(&mut self.work, glyph.work)?;
+        let cross = if w >= h { Plane::CrossHorizontal } else { Plane::CrossVertical };
+        if let Some(map) = &mut self.changes
+            && map.sparse()
+        {
+            let shift = x % 64;
+            if y / 64 == (y + h) / 64 && shift + w < 64 {
+                let bx = x / 64;
+                let by = y / 64;
+                let y0 = y % 64;
+                let span = ((1u64 << w) - 1) << shift;
+                let left = 1u64 << shift;
+                let right = 1u64 << (shift + w - 1);
+                let verts = (1u64 | (1u64 << w)) << shift;
+                map.block_words_mut(Plane::Bottom, bx, by)?[y0] |= span;
+                map.block_words_mut(Plane::Top, bx, by)?[y0 + h - 1] |= span;
+                {
+                    let vw = map.block_words_mut(Plane::Vertex, bx, by)?;
+                    vw[y0] |= verts;
+                    vw[y0 + h] |= verts;
+                }
+                for dst in &mut map.block_words_mut(Plane::Interior, bx, by)?[y0..y0 + h] {
+                    *dst |= span;
+                }
+                for dst in &mut map.block_words_mut(Plane::Left, bx, by)?[y0..y0 + h] {
+                    *dst |= left;
+                }
+                for dst in &mut map.block_words_mut(Plane::Right, bx, by)?[y0..y0 + h] {
+                    *dst |= right;
+                }
+                let cw = map.block_words_mut(cross, bx, by)?;
+                for (dst, &bits) in cw[y0..y0 + h].iter_mut().zip(&glyph.cross[..h]) {
+                    *dst |= u64::from(bits) << shift;
+                }
+                return Ok(());
+            }
+            let bx = x / 64;
+            let mut put_sparse = |p: Plane, row: usize, bits: u16| -> Result<()> {
+                if bits == 0 {
+                    return Ok(());
+                }
+                map.put(p, bx, y + row, u64::from(bits) << shift)?;
+                if shift > 55 {
+                    let hi = u64::from(bits) >> (64 - shift);
+                    if hi != 0 {
+                        map.put(p, bx + 1, y + row, hi)?;
+                    }
+                }
+                Ok(())
+            };
+            let span = (1 << w) - 1;
+            put_sparse(Plane::Bottom, 0, span)?;
+            put_sparse(Plane::Top, h - 1, span)?;
+            put_sparse(Plane::Vertex, 0, 1 | (1 << w))?;
+            put_sparse(Plane::Vertex, h, 1 | (1 << w))?;
+            for row in 0..h {
+                put_sparse(Plane::Interior, row, span)?;
+                put_sparse(Plane::Left, row, 1)?;
+                put_sparse(Plane::Right, row, 1 << (w - 1))?;
+                put_sparse(cross, row, u16::from(glyph.cross[row]))?;
+            }
+            return Ok(());
+        }
         if let Some(map) = &mut self.changes {
-            map.mark(ALL_PLANES, [x, y], [x + w, y + h]);
+            let planes_mask: u16 = (1 << Plane::Interior as u8)
+                | (1 << Plane::Bottom as u8)
+                | (1 << Plane::Top as u8)
+                | (1 << Plane::Left as u8)
+                | (1 << Plane::Right as u8)
+                | (1 << Plane::Vertex as u8)
+                | (1 << cross as u8);
+            map.mark(planes_mask, [x, y], [x + w, y + h]);
         }
         let pitch = self.spec.width as usize;
         let base = (self.spec.height as usize - 1 - y) * pitch + x;
         let stride = self.stride as usize;
-        let mut put = |p: Plane, row: usize, bits: u16| -> Result<()> {
-            if let Some(map) = &mut self.changes
-                && map.sparse()
-            {
-                if bits == 0 {
-                    return Ok(());
-                }
-                let shift = x % 64;
-                map.put(p, x / 64, y + row, u64::from(bits) << shift)?;
-                if shift > 55 {
-                    let hi = u64::from(bits) >> (64 - shift);
-                    if hi != 0 {
-                        map.put(p, x / 64 + 1, y + row, hi)?;
-                    }
-                }
-                return Ok(());
-            }
+        let mut put_dense = |p: Plane, row: usize, bits: u16| {
             let i = base - row * pitch;
             let j = p as usize * stride + i / 8;
             let v = bits << (i % 8);
@@ -191,19 +248,17 @@ impl Tile<'_> {
             if v > 255 {
                 self.bytes[j + 1] |= (v >> 8) as u8;
             }
-            Ok(())
         };
         let span = (1 << w) - 1;
-        put(Plane::Bottom, 0, span)?;
-        put(Plane::Top, h - 1, span)?;
-        put(Plane::Vertex, 0, 1 | (1 << w))?;
-        put(Plane::Vertex, h, 1 | (1 << w))?;
-        let cross = if w >= h { Plane::CrossHorizontal } else { Plane::CrossVertical };
+        put_dense(Plane::Bottom, 0, span);
+        put_dense(Plane::Top, h - 1, span);
+        put_dense(Plane::Vertex, 0, 1 | (1 << w));
+        put_dense(Plane::Vertex, h, 1 | (1 << w));
         for row in 0..h {
-            put(Plane::Interior, row, span)?;
-            put(Plane::Left, row, 1)?;
-            put(Plane::Right, row, 1 << (w - 1))?;
-            put(cross, row, u16::from(glyph.cross[row]))?;
+            put_dense(Plane::Interior, row, span);
+            put_dense(Plane::Left, row, 1);
+            put_dense(Plane::Right, row, 1 << (w - 1));
+            put_dense(cross, row, u16::from(glyph.cross[row]));
         }
         Ok(())
     }
@@ -217,19 +272,7 @@ impl Tile<'_> {
             && a[0].abs_diff(b[0]) <= self.subpixel_limit
             && a[1].abs_diff(b[1]) <= self.subpixel_limit
         {
-            if let Some(map) = &self.changes
-                && let Some((lo, hi, cost)) = map.last
-                && a == lo
-                && b == hi
-            {
-                return charge(&mut self.work, cost);
-            }
-            let before = self.work;
-            self.cover_micro(a, b)?;
-            if let Some(map) = &mut self.changes {
-                map.last = Some((a, b, before - self.work));
-            }
-            return Ok(());
+            return self.cover_micro_cached(a, b);
         }
         // A snapped point has no interior, nonzero side or diagonal.
         // Repeated vertex hits are idempotent on an OR plane.
@@ -267,7 +310,6 @@ impl Tile<'_> {
             return Ok(());
         }
         if whole
-            && self.changes.is_some()
             && self.spec.k == 1
             && self.spec.cross_width == 1
             && self.spec.step == 1
@@ -284,7 +326,9 @@ impl Tile<'_> {
                 (b[0] - a[0]) as usize,
                 (b[1] - a[1]) as usize,
             )?;
-            self.changes.as_mut().unwrap().last = Some((a, b, before - self.work));
+            if let Some(map) = &mut self.changes {
+                map.last = Some((a, b, before - self.work));
+            }
             return Ok(());
         }
         // A unit folded box at unit stroke covers the same sample with
@@ -582,6 +626,80 @@ mod tests {
         ] {
             assert_eq!(a.plane(p)?, b.plane(p)?, "{p:?}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn small_box_sparse_fast_path_and_exact_7_plane_dirty_mask() -> Result<()> {
+        let budget = Budget::new(Usage { limit: 4 << 20, ..Default::default() }, None)?;
+        let spec = Spec {
+            revision: 1,
+            view: 1,
+            layer: Layer(1, 0),
+            group: 0,
+            origin: [0; 2],
+            width: 128,
+            height: 128,
+            step: 1,
+            planes: ALL_PLANES,
+            k: 1,
+            cross_width: 1,
+        };
+        // Test both single-block ([10, 12]) and 64x64 block-straddling ([60, 60]) positions.
+        for [ox, oy] in [[10i64, 12], [60, 60]] {
+            for w in 1..=8i64 {
+                for h in 1..=8i64 {
+                    let mut dense = Raster::new(&budget, spec, 1_000_000)?;
+                    let mut sparse = Raster::sparse(&budget, spec, 1_000_000, false)?;
+                    dense.paint(Shape::Rect([ox, oy], [ox + w, oy + h]))?;
+                    sparse.paint(Shape::Rect([ox, oy], [ox + w, oy + h]))?;
+                    let dt = dense.finish()?;
+                    sparse.extract(|_, changes| {
+                        // TextOrigin must NEVER be marked dirty by small_box.
+                        assert!(
+                            !changes.intersects(Plane::TextOrigin, [0, 0], [127, 127]),
+                            "TextOrigin falsely dirtied for w={w} h={h} at ({ox},{oy})"
+                        );
+                        // Unused cross plane must NOT be marked dirty.
+                        let unused_cross =
+                            if w >= h { Plane::CrossVertical } else { Plane::CrossHorizontal };
+                        assert!(
+                            !changes.intersects(unused_cross, [0, 0], [127, 127]),
+                            "unused {unused_cross:?} falsely dirtied for w={w} h={h} at ({ox},{oy})"
+                        );
+                        for plane in crate::stamp::ALL_PLANE_LIST {
+                            for y in 0..128usize {
+                                for col in 0..2usize {
+                                    let got = changes.word(plane, col, y);
+                                    let mut want = 0u64;
+                                    for bit in 0..64usize {
+                                        let top_row = (127 - y) as u16;
+                                        let x = (col * 64 + bit) as u16;
+                                        if dt.sample(plane, x, top_row)? {
+                                            want |= 1u64 << bit;
+                                        }
+                                    }
+                                    assert_eq!(
+                                        got, want,
+                                        "sparse!=dense plane={plane:?} w={w} h={h} ox={ox} oy={oy} col={col} y={y}"
+                                    );
+                                }
+                            }
+                        }
+                        Ok(())
+                    })?;
+                }
+            }
+        }
+        // k=2 Stamp must also keep TextOrigin clean on tracked/sparse tiles.
+        let spec_k2 = Spec { k: 2, cross_width: 2, ..spec };
+        let mut sparse_k2 = Raster::sparse(&budget, spec_k2, 1_000_000, false)?;
+        sparse_k2.paint(Shape::Rect([16, 16], [24, 20]))?;
+        sparse_k2.extract(|_, changes| {
+            assert!(!changes.intersects(Plane::TextOrigin, [0, 0], [127, 127]));
+            assert!(changes.intersects(Plane::Interior, [16, 16], [24, 20]));
+            Ok(())
+        })?;
         Ok(())
     }
 }

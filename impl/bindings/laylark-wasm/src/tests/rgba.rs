@@ -117,13 +117,8 @@ fn build_gds_with_external_blob_and_text() -> Vec<u8> {
         rec(17, 0, &[]),
     ]
     .concat();
-    let sref_child = [
-        rec(10, 0, &[]),
-        str_rec(18, b"SUB"),
-        xy_rec(&[90, 20]),
-        rec(17, 0, &[]),
-    ]
-    .concat();
+    let sref_child =
+        [rec(10, 0, &[]), str_rec(18, b"SUB"), xy_rec(&[90, 20]), rec(17, 0, &[])].concat();
     let aref_child = [
         rec(11, 0, &[]),
         str_rec(18, b"SUB"),
@@ -232,10 +227,7 @@ fn rgba_streaming_external_blob_cancel_filters_and_viewport_texts() {
     // 2. Cooperative mid-frame cancel_rgba: reject wrong token with Stale, abort on matching token.
     assert_eq!(send(id, req.as_bytes(), None), 0);
     assert_eq!(request::op(&message()).unwrap(), "rgba_patch");
-    assert_eq!(
-        send(id, br#"{"op":"cancel_rgba","token":999}"#, None),
-        Failure::Stale as u32
-    );
+    assert_eq!(send(id, br#"{"op":"cancel_rgba","token":999}"#, None), Failure::Stale as u32);
     assert_eq!(send(id, br#"{"op":"cancel_rgba","token":7}"#, None), 0);
     let cancel_done = message();
     assert_eq!(request::op(&cancel_done).unwrap(), "rgba_done");
@@ -407,8 +399,8 @@ fn record_and_record_gds_free_cached_scene_under_tight_budget_and_preserve_prior
             3,
             5,
             &[
-                0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0,
-                0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b, 0x5a, 0x53,
+                0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b,
+                0x5a, 0x53,
             ],
         ),
         cells,
@@ -420,7 +412,10 @@ fn record_and_record_gds_free_cached_scene_under_tight_budget_and_preserve_prior
     // Measure baseline GDS decoded bytes vs CachedScene decoded delta on an unconstrained session.
     let probe = ll_session_new(0);
     assert_eq!(send(probe, OPEN.as_bytes(), None), 0);
-    assert_eq!(send_with_bin(probe, r#"{"op":"record_gds","revision":"1","name":"first.gds"}"#, &gds), 0);
+    assert_eq!(
+        send_with_bin(probe, r#"{"op":"record_gds","revision":"1","name":"first.gds"}"#, &gds),
+        0
+    );
     let probe_out = drain_product(probe, "record");
     let gds_base = stats_u64(probe, "decoded");
     run_rgba_once(probe);
@@ -444,30 +439,46 @@ fn record_and_record_gds_free_cached_scene_under_tight_budget_and_preserve_prior
         min_for_first < max_without_free_gds,
         "scene_decoded ({scene_decoded}) must exceed headroom (min={min_for_first}, max={max_without_free_gds})"
     );
-    let tight_limit = u32::try_from(min_for_first + (max_without_free_gds - min_for_first) / 2).unwrap();
+    let tight_limit =
+        u32::try_from(min_for_first + (max_without_free_gds - min_for_first) / 2).unwrap();
     let tight_share = u64::from(tight_limit) / 5;
     let id = ll_session_new(tight_limit);
     assert_ne!(id, 0);
     assert_eq!(send(id, OPEN.as_bytes(), None), 0);
-    assert_eq!(send_with_bin(id, r#"{"op":"record_gds","revision":"1","name":"first.gds"}"#, &gds), 0);
+    assert_eq!(
+        send_with_bin(id, r#"{"op":"record_gds","revision":"1","name":"first.gds"}"#, &gds),
+        0
+    );
     let _ = drain_product(id, "record");
     assert_eq!(stats_u64(id, "decoded"), gds_base);
     run_rgba_once(id);
-    assert_eq!(stats_u64(id, "decoded"), gds_with_scene);
+    // Tight session (< 8 MiB) skips CellStamp, so CachedScene omits the optional StampTopology
+    // lease charged on the unconstrained probe while still charging its full segment decoded lease.
+    let tight_with_scene = stats_u64(id, "decoded");
+    assert!(
+        tight_with_scene > gds_base && tight_with_scene <= gds_with_scene,
+        "tight CachedScene decoded ({tight_with_scene}) must stay in (gds_base={gds_base}, probe={gds_with_scene}]"
+    );
 
     // Failed second record_gds frees CachedScene before failing, while preserving prior SnapshotBody for re-render.
-    assert_eq!(send_with_bin(id, r#"{"op":"record_gds","revision":"2","name":"bad.gds"}"#, b"not-gds"), 0);
+    assert_eq!(
+        send_with_bin(id, r#"{"op":"record_gds","revision":"2","name":"bad.gds"}"#, b"not-gds"),
+        0
+    );
     let _ = drain_product(id, "diagnostic");
     assert_eq!(stats_u64(id, "decoded"), gds_base);
     run_rgba_once(id);
-    assert_eq!(stats_u64(id, "decoded"), gds_with_scene);
+    assert_eq!(stats_u64(id, "decoded"), tight_with_scene);
 
     // Valid second `record_gds` succeeds under tight_limit ONLY because CachedScene was freed up front.
-    assert_eq!(send_with_bin(id, r#"{"op":"record_gds","revision":"2","name":"first.gds"}"#, &gds), 0);
+    assert_eq!(
+        send_with_bin(id, r#"{"op":"record_gds","revision":"2","name":"first.gds"}"#, &gds),
+        0
+    );
     let _ = drain_product(id, "record");
     assert_eq!(stats_u64(id, "decoded"), gds_base);
     run_rgba_once(id);
-    assert_eq!(stats_u64(id, "decoded"), gds_with_scene);
+    assert_eq!(stats_u64(id, "decoded"), tight_with_scene);
 
     // Subsequent `record` (.lyk) also succeeds under tight_limit ONLY because CachedScene was freed up front.
     let small_lyk = concat!(
@@ -501,6 +512,10 @@ fn send_rgba_patch_propagates_text_overflow_and_leaves_binary_empty() {
     let huge = "x".repeat(crate::queries::MAX_REPLY + 64);
     let pixels: Vec<laylark_raster::rgba::Pixel> = vec![[1, 2, 3, 255]; 4];
     assert!(matches!(port::send_rgba_patch(&huge, &pixels), Err(Failure::Reduce)));
-    assert_eq!(port::output(true).1, 0, "binary output must stay empty when control text overflows");
+    assert_eq!(
+        port::output(true).1,
+        0,
+        "binary output must stay empty when control text overflows"
+    );
     port::clear();
 }

@@ -1,6 +1,6 @@
 {
   "Benchmarks · Laylark": "性能实测 · Laylark",
-  "Laylark 0.2.2 real-machine benchmarks: multi-GiB Viewer rendering (S–XL2) and sub-GB >1 GiB Core GDS generation (G1–G3).": "Laylark 0.2.2 真机性能实测：多 GiB Viewer 渲染（S–XL2）与亚 GB 内存 >1 GiB Core 版图生成（G1–G3）。",
+  "Laylark 0.2.3 real-machine benchmarks: multi-GiB Viewer rendering (S–XL2) and sub-GB >1 GiB Core GDS generation (G1–G3).": "Laylark 0.2.3 真机性能实测：多 GiB Viewer 渲染（S–XL2）与亚 GB 内存 >1 GiB Core 版图生成（G1–G3）。",
   "Benchmarks": "性能实测",
   "Real-machine Viewer rendering (up to 2.22 GiB) and Core GDS generation (&gt;1 GiB), reproducible in <a href=\"https://github.com/layout-lark/laylark-bench\" target=\"_blank\" rel=\"noopener\"><code>laylark-bench</code></a>.": "多 GiB 查看器渲染（最高 2.22 GiB）与 &gt;1 GiB 版图生成真机实测，全部用例公开于 <a href=\"https://github.com/layout-lark/laylark-bench\" target=\"_blank\" rel=\"noopener\"><code>laylark-bench</code></a>。",
   "Viewer rendering": "Viewer 渲染性能",
@@ -34,9 +34,7 @@
   "1080p HD (≤8 px)": "1080p HD (≤8 px)",
   "8-VP zoom/pan p50": "8 视口缩放平移 p50",
   "KLayout <code>drop 8px</code> reaches 611 ms by hiding small cells into blank holes.": "注：KLayout <code>drop 8px</code> 达 611 ms，但会丢弃小单元留下黑色空洞。",
-  "memory &amp; open": "内存与开图",
   "HD (≤8 px)": "HD (≤8 px)",
-  "File open to ready": "文件打开就绪",
   "HD ≤8px · 32T · p50 · RSS": "HD ≤8px · 32T · p50 · 内存",
   "Normal m2/r10 · 32T · p50 · RSS": "Normal m2/r10 · 32T · p50 · 内存",
   "0px default · 16T · p50 · RSS": "0px 默认 · 16T · p50 · 内存",
@@ -51,7 +49,7 @@
   "open+full · 2% · RSS": "开图+全帧 · 2% · 内存",
   "0px open+full": "0px 开图+全帧",
   "16T open+full · 2%": "16T 开图+全帧 · 2%",
-  "<strong>Honest boundaries:</strong> In interactive <code>HD</code> (≤8 px), Laylark's first full-chip frame builds CellStamps and is slower than its own <code>Fine</code> and Calibre <code>Normal</code> redraw (3.57 s), trading that once for 24%–52% faster 8-viewport pan/zoom. Calibre <code>-HC</code> reaches 6.90 s on <code>XL2</code> excluding ~33 s HC Server boot and uses 4.53 GB process-tree RSS (2.04× GDS).": "<strong>诚实边界：</strong>交互默认档 <code>HD</code>（≤8 px）首次全芯片渲染因构建 CellStamp 略慢于自身 <code>Fine</code> 与 Calibre <code>Normal</code> 纯重绘（3.57 s），以一次性开销换取后续 8 视口平移缩放再快 24%–52%；Calibre <code>-HC</code> 在 <code>XL2</code> 达 6.90 s（不含约 33 s HC Server 启动），进程树峰值内存达 4.53 GB（2.04× GDS）。",
+  "<strong>Honest boundaries:</strong> In interactive <code>HD</code> (≤8 px), Laylark 0.2.3 cold full-chip redraw on <code>XL2</code> (4.28 s) is 1.20× Calibre <code>Normal</code> (3.57 s), while <code>.llcache</code> v6 warm redraw (3.49 s) and <code>S</code>–<code>L1</code> cold redraws beat Calibre <code>Normal</code> and end-to-end open+full leads by 2.63× cold / 8.89× warm; small-chip warm open (<code>M2</code>) still decodes pages lazily on frame 1 (1.19 s). Calibre <code>-HC</code> reaches 6.90 s on <code>XL2</code> excluding ~33 s HC Server boot and uses 4.53 GB process-tree RSS (2.04× GDS).": "<strong>诚实边界：</strong>交互默认档 <code>HD</code>（≤8 px）下，Laylark 0.2.3 在 <code>XL2</code> 的冷开纯重绘（4.28 s）为 Calibre <code>Normal</code>（3.57 s）的 1.20×，而 <code>.llcache</code> v6 温开纯重绘（3.49 s）与 <code>S</code>–<code>L1</code> 冷开重绘均已反超 Calibre <code>Normal</code>，端到端开图+首帧领先 2.63×（冷）/ 8.89×（温）；中小芯片（<code>M2</code>）温开首帧需按需读盘解码（1.19 s）。Calibre <code>-HC</code> 在 <code>XL2</code> 达 6.90 s（不含约 33 s HC Server 启动），进程树峰值内存达 4.53 GB（2.04× GDS）。",
   "02 · Laylark Core": "02 · Laylark Core",
   "&gt;1 GiB GDS generation": "&gt;1 GiB GDS 版图生成性能",
   "Flat metal dummy fill": "扁平金属填充",
@@ -92,7 +90,7 @@
   "Method": "采集口径",
   "1920×1080 full-depth, all-layers rendering under matched precision tiers (<code>Fine ≤1px</code> &amp; <code>HD ≤8px</code>); exact RSS via <code>/usr/bin/time -v</code> (process tree for <code>-HC</code>); C2 MD5 verified for Core.": "1920×1080 全层级全图层按对齐精度档（<code>Fine ≤1px</code> 与 <code>HD ≤8px</code>）实渲染；<code>/usr/bin/time -v</code> 采集精确 RSS（<code>-HC</code> 计进程树总和）；Core 经 C2 MD5 校验。",
   "Baselines": "同机基线",
-  "Laylark 0.2.2 vs same-host Calibre DESIGNrev 2025.2 (Xvfb <code>waitForDrawing</code> + PNG check), KLayout 0.30.14 (16T/1T), <code>gdstk 1.0.3</code>, and <code>gdsfactory 9.45.0</code>.": "Laylark 0.2.2 同机对照 Calibre DESIGNrev 2025.2（Xvfb <code>waitForDrawing</code> 同步与 PNG 像素校验）、KLayout 0.30.14（16T/1T）、<code>gdstk 1.0.3</code> 与 <code>gdsfactory 9.45.0</code>。",
+  "Laylark 0.2.3 vs same-host Calibre DESIGNrev 2025.2 (Xvfb <code>waitForDrawing</code> + PNG check), KLayout 0.30.14 (16T/1T), <code>gdstk 1.0.3</code>, and <code>gdsfactory 9.45.0</code>.": "Laylark 0.2.3 同机对照 Calibre DESIGNrev 2025.2（Xvfb <code>waitForDrawing</code> 同步与 PNG 像素校验）、KLayout 0.30.14（16T/1T）、<code>gdstk 1.0.3</code> 与 <code>gdsfactory 9.45.0</code>。",
   "layout-lark/laylark-bench": "layout-lark/laylark-bench",
   "Open workloads, harnesses, and raw results.": "开源测试用例、复现脚本与原始实测数据。"
 }

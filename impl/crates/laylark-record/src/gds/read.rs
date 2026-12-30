@@ -113,6 +113,10 @@ impl<'a> GdsElement<'a> {
         matches!(self.kind, SREF | AREF)
     }
 
+    pub(crate) fn is_text(&self) -> bool {
+        self.kind == TEXT
+    }
+
     pub(crate) fn bounds(&self) -> Option<LayerBounds> {
         let mut bounds = Bounds::from_points(self.points()?)?;
         let mut has_absolute_width = false;

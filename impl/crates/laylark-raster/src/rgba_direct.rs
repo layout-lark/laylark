@@ -16,8 +16,8 @@ use crate::{
         tile_has_ink,
     },
     stamp::{
-        CellStamp, SharedStamps, StampKey, StampLayer, StampLookup, d4_index, direct_layer_key,
-        quantize_phase_4x4, stamp_bounds_px, stamp_filter_sig, stamp_viewport,
+        CellStamp, SharedStamps, StampAcquire, StampKey, StampLayer, d4_index, direct_layer_key,
+        quantize_phase, stamp_bounds_px, stamp_filter_sig, stamp_viewport,
     },
 };
 use laylark_record::{
@@ -170,7 +170,9 @@ pub fn band_groups(count: usize, bands: usize) -> Vec<Range<usize>> {
 
 impl RgbaRenderRequest {
     pub fn effective_filter(&self, graph: &Graph) -> ObjectFilter {
-        self.object_filter.normalize_for_standalone_gds(is_standalone_gds(graph))
+        let mut f = self.object_filter.normalize_for_standalone_gds(is_standalone_gds(graph));
+        f.text &= self.style.draw_text_origins;
+        f
     }
 
     pub fn pass_active(pass: &ResolvedPass, filter: ObjectFilter, draw_text_origins: bool) -> bool {
@@ -382,22 +384,28 @@ impl SharedLeaves {
         if cost > self.per_shard_cap {
             return;
         }
-        let mut shard = self.shards[Self::shard_idx(p)].lock().unwrap();
-        if shard.entries.contains_key(&key) {
-            return;
+        let mut evicted: Vec<Option<Arc<LocalPage>>> = Vec::new();
+        {
+            let mut shard = self.shards[Self::shard_idx(p)].lock().unwrap();
+            if shard.entries.contains_key(&key) {
+                return;
+            }
+            while shard.bytes.saturating_add(cost) > self.per_shard_cap {
+                let Some((old_key, old_cost)) = shard.order.pop_front() else {
+                    evicted.extend(std::mem::take(&mut shard.entries).into_values());
+                    shard.bytes = 0;
+                    break;
+                };
+                if let Some(old) = shard.entries.remove(&old_key) {
+                    evicted.push(old);
+                }
+                shard.bytes = shard.bytes.saturating_sub(old_cost);
+            }
+            shard.order.push_back((key, cost));
+            shard.bytes = shard.bytes.saturating_add(cost);
+            shard.entries.insert(key, leaf);
         }
-        while shard.bytes.saturating_add(cost) > self.per_shard_cap {
-            let Some((old_key, old_cost)) = shard.order.pop_front() else {
-                shard.entries.clear();
-                shard.bytes = 0;
-                break;
-            };
-            shard.entries.remove(&old_key);
-            shard.bytes = shard.bytes.saturating_sub(old_cost);
-        }
-        shard.order.push_back((key, cost));
-        shard.bytes = shard.bytes.saturating_add(cost);
-        shard.entries.insert(key, leaf);
+        drop(evicted);
     }
 }
 
@@ -768,6 +776,7 @@ impl DirectPass<'_> {
             };
             let mut touched = false;
             let mut layer_raster = None;
+            let mut stamp_scratch: Option<Raster<'b>> = None;
             folded +=
                 src.with_layer_workers(band, layer, q.attempt, budget, |planner, pages| {
                     let layout = Layout {
@@ -821,7 +830,9 @@ impl DirectPass<'_> {
                                         work_limit,
                                     )?;
                                     if !q.exact_strict {
-                                        fresh.set_subpixel_limit(2 * u64::from(q.ks));
+                                        fresh.set_subpixel_limit(
+                                            crate::planner::subpixel_limit_px(q.precision_px, q.ks),
+                                        );
                                     }
                                     fresh.set_element_filter(ef);
                                     *slot = Some(fresh);
@@ -832,12 +843,18 @@ impl DirectPass<'_> {
                                 let Some(stamps) = shared_stamps else {
                                     return Ok(false);
                                 };
-                                let Extent::Known(local) = scene.cells[node as usize].extent else {
+                                let cell = &scene.cells[node as usize];
+                                let Extent::Known(local) =
+                                    crate::planner::fold_extent(cell, cell.extent, eff_filter)
+                                else {
                                     return Ok(false);
                                 };
-                                let Some((base_px, [qx, qy], canon_rem)) =
-                                    quantize_phase_4x4(offset, q.anchor_dbu, q.dbu_per_px)
-                                else {
+                                let Some((base_px, [qx, qy], canon_rem)) = quantize_phase(
+                                    offset,
+                                    q.anchor_dbu,
+                                    q.dbu_per_px,
+                                    q.precision_px,
+                                ) else {
                                     return Ok(false);
                                 };
                                 let key = StampKey {
@@ -850,9 +867,10 @@ impl DirectPass<'_> {
                                     precision_px: q.precision_px,
                                     ks: q.ks as u8,
                                 };
-                                let stamp = match stamps.get(key) {
-                                    StampLookup::Hit(s) => s,
-                                    StampLookup::Miss => {
+                                let stamp = match stamps.acquire(key, cancel)? {
+                                    StampAcquire::Hit(s) => s,
+                                    StampAcquire::Fallback => return Ok(false),
+                                    StampAcquire::Build(guard) => {
                                         let Some(mut sview) = stamp_viewport(view, canon_rem)
                                         else {
                                             return Ok(false);
@@ -867,24 +885,33 @@ impl DirectPass<'_> {
                                         else {
                                             return Ok(false);
                                         };
-                                        let mut sr = Raster::new(
-                                            budget,
-                                            Spec {
-                                                revision: begin.key.stamp.revision,
-                                                view: begin.key.stamp.view,
-                                                layer,
-                                                group: 0,
-                                                origin: so,
-                                                width: sw,
-                                                height: sh,
-                                                step: 1,
-                                                planes: ALL_PLANES,
-                                                k: self.stroke,
-                                                cross_width: self.stroke,
-                                            },
-                                            5_000_000_000,
-                                        )?;
-                                        sr.set_subpixel_limit(2 * u64::from(q.ks));
+                                        let stamp_spec = Spec {
+                                            revision: begin.key.stamp.revision,
+                                            view: begin.key.stamp.view,
+                                            layer,
+                                            group: 0,
+                                            origin: so,
+                                            width: sw,
+                                            height: sh,
+                                            step: 1,
+                                            planes: ALL_PLANES,
+                                            k: self.stroke,
+                                            cross_width: self.stroke,
+                                        };
+                                        if let Some(sr) = stamp_scratch.as_mut() {
+                                            sr.reset_dense(stamp_spec, 5_000_000_000)?;
+                                        } else {
+                                            stamp_scratch = Some(Raster::new(
+                                                budget,
+                                                stamp_spec,
+                                                5_000_000_000,
+                                            )?);
+                                        }
+                                        let sr = stamp_scratch.as_mut().unwrap();
+                                        sr.set_subpixel_limit(crate::planner::subpixel_limit_px(
+                                            q.precision_px,
+                                            q.ks,
+                                        ));
                                         sr.set_element_filter(ef);
                                         let sbegin = Begin {
                                             scope: Scope {
@@ -906,6 +933,7 @@ impl DirectPass<'_> {
                                             sview,
                                             budget,
                                             cancel,
+                                            q.precision_px,
                                             eff_filter,
                                             &mut |sub_part| {
                                                 pages.check_cancel()?;
@@ -917,7 +945,7 @@ impl DirectPass<'_> {
                                                                 shared.get(p)
                                                             {
                                                                 return local.paint_filtered(
-                                                                    &mut sr,
+                                                                    sr,
                                                                     sview,
                                                                     p,
                                                                     layer,
@@ -929,7 +957,7 @@ impl DirectPass<'_> {
                                                             .and_then(|l| l.get(p))
                                                         {
                                                             return local.paint_filtered(
-                                                                &mut sr,
+                                                                sr,
                                                                 sview,
                                                                 p,
                                                                 layer,
@@ -945,7 +973,7 @@ impl DirectPass<'_> {
                                                         && spatial.has_layer(layer)
                                                     {
                                                         return spatial.paint_layer(
-                                                            &mut sr,
+                                                            sr,
                                                             sview,
                                                             p,
                                                             layer,
@@ -958,7 +986,7 @@ impl DirectPass<'_> {
                                                         match shared.get(p) {
                                                             LeafLookup::Hit(local) => {
                                                                 return local.paint_filtered(
-                                                                    &mut sr,
+                                                                    sr,
                                                                     sview,
                                                                     p,
                                                                     layer,
@@ -989,7 +1017,7 @@ impl DirectPass<'_> {
                                                                 shared.insert(p, built.clone());
                                                                 if let Some(local) = built {
                                                                     return local.paint_filtered(
-                                                                        &mut sr,
+                                                                        sr,
                                                                         sview,
                                                                         p,
                                                                         layer,
@@ -1012,7 +1040,7 @@ impl DirectPass<'_> {
                                                 loop {
                                                     pages.check_cancel()?;
                                                     match paint_filtered(
-                                                        &mut sr,
+                                                        sr,
                                                         layer,
                                                         sview,
                                                         sub_part,
@@ -1027,13 +1055,13 @@ impl DirectPass<'_> {
                                                 }
                                             },
                                         )?;
-                                        let tile = sr.finish()?;
+                                        let tile = sr.tile_ref()?;
                                         let layers =
-                                            StampLayer::from_tile(layer, self.stroke, &tile)
+                                            StampLayer::from_tile(layer, self.stroke, tile)
                                                 .into_iter()
                                                 .collect();
                                         let built = Arc::new(CellStamp::new(so, sw, sh, layers));
-                                        stamps.insert(key, Arc::clone(&built));
+                                        guard.finish(Arc::clone(&built));
                                         built
                                     }
                                 };

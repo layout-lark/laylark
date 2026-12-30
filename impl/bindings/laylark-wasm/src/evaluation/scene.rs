@@ -28,6 +28,9 @@ use std::{
     },
 };
 
+type StampTopoCache<'a> =
+    std::cell::RefCell<BTreeMap<Option<u32>, (Arc<laylark_raster::StampTopology>, Lease<'a>)>>;
+
 pub(crate) struct CachedScene<'a> {
     pub(crate) graph: Arc<Graph>,
     pub(crate) cells: Arc<Vec<CellInfo>>,
@@ -35,10 +38,45 @@ pub(crate) struct CachedScene<'a> {
     pub(crate) index: ContentIndex,
     pub(crate) segments: BTreeMap<Hash, (Arc<Segment>, Lease<'a>)>,
     pub(crate) dbu_um: f64,
+    stamp_topos: StampTopoCache<'a>,
     _charges: Vec<Lease<'a>>,
 }
 
 impl<'a> CachedScene<'a> {
+    pub(crate) fn stamp_topology(
+        &self,
+        root: Option<u32>,
+        roots: &[u32],
+        budget: &'a Budget<'a>,
+    ) -> Arc<laylark_raster::StampTopology> {
+        if root.is_some_and(|r| {
+            r == 0 || r as usize >= self.cells.len() || self.graph.node(r).is_none()
+        }) {
+            return Arc::new(laylark_raster::StampTopology::empty());
+        }
+        if let Some((topo, _)) = self.stamp_topos.borrow().get(&root) {
+            return Arc::clone(topo);
+        }
+        let inv = PackedInventory { scene: self };
+        let built =
+            Arc::new(laylark_raster::StampTopology::build(&self.graph, &self.cells, &inv, roots));
+        let mut map = self.stamp_topos.borrow_mut();
+        if let Some((existing, _)) = map.get(&root) {
+            return Arc::clone(existing);
+        }
+        if map.len() >= laylark_raster::stamp::MAX_STAMP_TOPOS {
+            let victim =
+                map.keys().copied().find(|k| k.is_some()).or_else(|| map.keys().next().copied());
+            if let Some(k) = victim {
+                map.remove(&k);
+            }
+        }
+        if let Ok(lease) = budget.reserve(Class::Decoded, built.approx_bytes() as u64) {
+            map.insert(root, (Arc::clone(&built), lease));
+        }
+        built
+    }
+
     pub(crate) fn build(sidecar: &[u8], budget: &'a Budget<'a>) -> Result<Self> {
         let limit = sidecar.len() as u64;
         let side = Sidecar::open(&sidecar, limit).map_err(|_| Failure::Record)?;
@@ -55,6 +93,7 @@ impl<'a> CachedScene<'a> {
             index,
             segments,
             dbu_um,
+            stamp_topos: std::cell::RefCell::new(BTreeMap::new()),
             _charges: proj.charges,
         })
     }
@@ -404,5 +443,89 @@ impl ViewportTextSource for PackedTextSource<'_, '_> {
         let count =
             info.counts.iter().try_fold(0u64, |a, &n| a.checked_add(n)).ok_or(Error::Capacity)?;
         Ok(Some(DefaultProvenance::decode(&payload, count)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laylark_eval::{Config, GenerateOptions, MountedRoot, record_to};
+    use laylark_host::{MemHost, RootKind, VPath};
+    use laylark_view::budget::Usage;
+
+    #[test]
+    fn wasm_stamp_topology_cache_bounds_leases_and_invalid_roots() {
+        let mut host = MemHost::new();
+        let root = host.add_root(RootKind::Workspace, "");
+        let src = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="c1", tech=T)
+def c1(): place(box((0, 0), (10, 10)), layer=M1)
+@cell(name="c2", tech=T)
+def c2(): place(box((0, 0), (10, 10)), layer=M1)
+@cell(name="c3", tech=T)
+def c3(): place(box((0, 0), (10, 10)), layer=M1)
+@cell(name="c4", tech=T)
+def c4(): place(box((0, 0), (10, 10)), layer=M1)
+@cell(name="c5", tech=T)
+def c5(): place(box((0, 0), (10, 10)), layer=M1)
+@cell(name="top", tech=T)
+def top():
+    place(c1(), x=0)
+    place(c2(), x=20)
+    place(c3(), x=40)
+    place(c4(), x=60)
+    place(c5(), x=80)
+@entry(tech=T, dbu=nm, grid=nm)
+def main():
+    place(top())
+"#;
+        let entry = VPath::new(root, "main.lyk").unwrap();
+        host.insert_file(&entry, src.as_bytes()).unwrap();
+        let mut cfg = Config::default();
+        cfg.roots.insert("work".into(), MountedRoot::new(VPath::root_dir(root)));
+        cfg.entry_root = "work".into();
+        cfg.entry_file = "main.lyk".into();
+        let rec =
+            record_to(&host, &cfg, &GenerateOptions::default(), &mut std::io::sink()).unwrap();
+
+        let budget = Budget::new(Usage { limit: 64 << 20, ..Default::default() }, None).unwrap();
+        let scene = CachedScene::build(&rec.sidecar, &budget).unwrap();
+        let base_bytes = budget.managed_bytes();
+
+        // Invalid/out-of-range roots do not insert or charge budget.
+        let empty = scene.stamp_topology(Some(0), &[0], &budget);
+        assert_eq!(empty.root_extent(), laylark_record::graph::Extent::Empty);
+        let _ = scene.stamp_topology(Some(9999), &[9999], &budget);
+        assert_eq!(scene.stamp_topos.borrow().len(), 0);
+        assert_eq!(budget.managed_bytes(), base_bytes);
+
+        // Caching default root + 5 valid child roots caps at MAX_STAMP_TOPOS (4), keeps `None`,
+        // and releases evicted Lease bytes cleanly.
+        let _ = scene.stamp_topology(None, scene.graph.roots(), &budget);
+        let mut peak_entries = 0usize;
+        for id in 1..scene.cells.len() as u32 {
+            let _ = scene.stamp_topology(Some(id), &[id], &budget);
+            let map = scene.stamp_topos.borrow();
+            peak_entries = peak_entries.max(map.len());
+            assert!(map.len() <= laylark_raster::stamp::MAX_STAMP_TOPOS);
+            assert!(map.contains_key(&None), "default root None must survive eviction");
+        }
+        assert_eq!(peak_entries, laylark_raster::stamp::MAX_STAMP_TOPOS);
+        let expected_charged: u64 =
+            scene.stamp_topos.borrow().values().map(|(t, _)| t.approx_bytes() as u64).sum();
+        assert_eq!(budget.managed_bytes(), base_bytes + expected_charged);
+
+        // Tight budget that cannot fit another topology still succeeds uncached without OOM.
+        let tight = Budget::new(Usage { limit: 16 << 20, ..Default::default() }, None).unwrap();
+        let tight_scene = CachedScene::build(&rec.sidecar, &tight).unwrap();
+        let rem = tight.usage().limit.saturating_sub(tight.managed_bytes());
+        let _pin = tight.reserve(Class::Scratch, rem).unwrap();
+        let uncached = tight_scene.stamp_topology(None, tight_scene.graph.roots(), &tight);
+        assert_ne!(uncached.root_extent(), laylark_record::graph::Extent::Empty);
+        assert_eq!(tight_scene.stamp_topos.borrow().len(), 0);
     }
 }

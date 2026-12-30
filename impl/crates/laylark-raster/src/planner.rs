@@ -177,6 +177,13 @@ impl Stats {
 pub struct CellInfo {
     pub own: Extent,
     pub extent: Extent,
+    /// Bounding box of non-`TEXT` geometry in this cell's subtree (`Extent::Empty` if pure text;
+    /// equal to `extent` whenever `!has_subtree_text`).
+    pub shape_extent: Extent,
+    /// Bitset (aligned with `Graph::layers()`) of layers containing at least one non-`TEXT` shape
+    /// in this cell's subtree. Populated (`Some`) only when `has_subtree_text` is true (zero extra
+    /// heap bytes for text-free cells).
+    pub shape_layer_words: Option<Box<[u64]>>,
     pub flatten_work: u64,
     pub reachable: bool,
     pub safe: bool,
@@ -244,17 +251,60 @@ pub fn is_standalone_gds(graph: &Graph) -> bool {
     !roots.is_empty() && roots.iter().all(|&r| graph.node(r).is_some_and(|n| n.external.is_some()))
 }
 
+/// Pack a set of layers into a `Graph::layers()`-aligned bitset.
+pub fn pack_layer_words(graph: &Graph, layers: &BTreeSet<Layer>) -> Box<[u64]> {
+    let mut words = vec![0u64; graph.layers().len().div_ceil(64)];
+    for layer in layers {
+        if let Ok(i) = graph.layers().binary_search(layer) {
+            words[i / 64] |= 1u64 << (i % 64);
+        }
+    }
+    words.into_boxed_slice()
+}
+
+/// True when `cell` should be folded/filtered using its pure-shape summary (`shape_extent` and
+/// `shape_layer_words`) instead of full `extent`/`layer_words`.
+#[inline]
+pub fn use_shape_summary(cell: &CellInfo, filter: query::ObjectFilter) -> bool {
+    !filter.text && cell.has_subtree_text && cell.shape_layer_words.is_some()
+}
+
+/// Effective subtree extent for folding and shape-only traversal under `filter`.
+#[inline]
+pub fn fold_extent(cell: &CellInfo, full_extent: Extent, filter: query::ObjectFilter) -> Extent {
+    if use_shape_summary(cell, filter) { cell.shape_extent } else { full_extent }
+}
+
+/// Effective subtree layer bitmask for folding and shape-only traversal under `filter`.
+#[inline]
+pub fn fold_layer_words<'a>(
+    cell: &'a CellInfo,
+    full_words: &'a [u64],
+    filter: query::ObjectFilter,
+) -> &'a [u64] {
+    if !filter.text
+        && cell.has_subtree_text
+        && let Some(words) = cell.shape_layer_words.as_deref()
+    {
+        words
+    } else {
+        full_words
+    }
+}
+
 /// Shared subpixel cell-folding gate used identically by Mode A, Mode B, and Reference.
-/// Ensures 99.9% of non-text subpixel standard cells still fold when text is hidden, while
-/// preventing false fold boxes when a filtered subtree has text, external macros, or depth cutoff.
+/// Allows folding both text-free cells and text-bearing cells that carry a verified
+/// pure-shape summary (`shape_layer_words.is_some()`), while preventing false fold boxes when a
+/// filtered subtree has unindexed text, hidden shapes/pins, external macros, or depth cutoff.
 pub fn can_fold_cell(cell: &CellInfo, filter: query::ObjectFilter, max_depth: Option<u32>) -> bool {
     let subtree_all_full = !cell.has_children
         || (filter.cells == query::CellDisplay::Full
             && (filter.external_gds == query::CellDisplay::Full || !cell.has_subtree_external));
+    let text_safe = filter.text || !cell.has_subtree_text || cell.shape_layer_words.is_some();
     filter.shapes
         && filter.pins
         && subtree_all_full
-        && (filter.text || !cell.has_subtree_text)
+        && text_safe
         && (max_depth.is_none() || !cell.has_children)
 }
 
@@ -346,6 +396,14 @@ pub fn fold_px(mode: u8, ks: u32) -> u32 {
     }
 }
 
+/// Subpixel micro-rasterization threshold in physical pixels.
+/// Tracks `fold_px(FILL_8, ks)` (`8 * ks`) in HD mode (`precision_px == 254`), and preserves
+/// `2 * ks` across all other precision tiers (`0`, `1`, `2`, `16`, `64`).
+#[inline]
+pub fn subpixel_limit_px(precision_px: u8, ks: u32) -> u64 {
+    if precision_px == FILL_8 { u64::from(fold_px(precision_px, ks)) } else { 2 * u64::from(ks) }
+}
+
 pub fn hide_block(mode: u8) -> bool {
     matches!(mode, 16 | 64)
 }
@@ -389,6 +447,7 @@ impl CellInfo {
         }
         info.expanded_elements.clone_from(&info.own_elements);
         info.extent = info.own;
+        info.shape_extent = info.own;
         info
     }
     pub fn set_own_counts(&mut self, counts: [u64; 7], is_external: bool) {
@@ -591,6 +650,298 @@ pub fn scan_segment_text_heights(
     (max_mag_um, has_default, false)
 }
 
+fn placed_d4_extent(extent: Extent, orient: u8, offset_dbu: [i64; 2]) -> Extent {
+    let Extent::Known(b) = extent else { return extent };
+    let Ok(linear) = Orientation::new(laylark_record::graph::d4_matrix(orient)) else {
+        return Extent::Unknown;
+    };
+    let (Ok(p0), Ok(p1)) = (linear.apply(offset_dbu, b.min), linear.apply(offset_dbu, b.max))
+    else {
+        return Extent::Unknown;
+    };
+    Extent::Known(Bounds {
+        min: [p0[0].min(p1[0]), p0[1].min(p1[1])],
+        max: [p0[0].max(p1[0]), p0[1].max(p1[1])],
+    })
+}
+
+fn points_bounds(points: &[[i32; 2]]) -> Option<Bounds> {
+    let first = *points.first()?;
+    let mut min = [i64::from(first[0]), i64::from(first[1])];
+    let mut max = min;
+    for &p in &points[1..] {
+        min[0] = min[0].min(i64::from(p[0]));
+        min[1] = min[1].min(i64::from(p[1]));
+        max[0] = max[0].max(i64::from(p[0]));
+        max[1] = max[1].max(i64::from(p[1]));
+    }
+    Some(Bounds { min, max })
+}
+
+fn scan_segment_shapes(
+    seg: &Segment,
+    index: &ContentIndex,
+    side: &Sidecar<'_>,
+) -> Option<(Extent, BTreeSet<Layer>)> {
+    const MAX_SCAN_PAGES: usize = 256;
+    let mut shape_extent = Extent::Empty;
+    let mut shape_layers = BTreeSet::new();
+    for (page_idx, entry) in seg.directory().iter().enumerate() {
+        if page_idx >= MAX_SCAN_PAGES {
+            return None;
+        }
+        if entry.layer_bounds.is_empty() && !entry.uncullable {
+            continue;
+        }
+        let page_bytes = index.packed_bytes(side, entry.hash, u64::from(entry.byte_length)).ok()?;
+        let opened = seg.open_page(page_idx, &page_bytes).ok()?;
+        for elem in opened.elements() {
+            let elem = elem.ok()?;
+            match elem.data {
+                ElementData::Rectangle { min, max, .. } => {
+                    if let Some(layer) = elem.layer {
+                        shape_extent = union(
+                            shape_extent,
+                            Extent::Known(Bounds {
+                                min: [i64::from(min[0]), i64::from(min[1])],
+                                max: [i64::from(max[0]), i64::from(max[1])],
+                            }),
+                        );
+                        shape_layers.insert(layer);
+                    }
+                }
+                ElementData::Polygon(points) => {
+                    if let Some(layer) = elem.layer
+                        && let Some(bounds) = points_bounds(points)
+                    {
+                        shape_extent = union(shape_extent, Extent::Known(bounds));
+                        shape_layers.insert(layer);
+                    }
+                }
+                ElementData::Compact(c) => match c {
+                    CompactElement::Boundary { .. } | CompactElement::Path { .. } => {
+                        if let Some(lb) = c.bounds() {
+                            shape_extent = union(shape_extent, Extent::Known(lb.bounds));
+                            shape_layers.insert(lb.layer);
+                        }
+                    }
+                    CompactElement::Text { .. }
+                    | CompactElement::SRef { .. }
+                    | CompactElement::ARef { .. } => {}
+                },
+                ElementData::Raw(raw_bytes) => {
+                    match laylark_record::gds_element_shape_bounds(raw_bytes).ok()? {
+                        Some(Some(lb)) => {
+                            shape_extent = union(shape_extent, Extent::Known(lb.bounds));
+                            shape_layers.insert(lb.layer);
+                        }
+                        Some(None) => return None,
+                        None => {}
+                    }
+                }
+                ElementData::External { hash, length } => {
+                    let raw_bytes = index.packed_bytes(side, hash, length).ok()?;
+                    match laylark_record::gds_element_shape_bounds(&raw_bytes).ok()? {
+                        Some(Some(lb)) => {
+                            shape_extent = union(shape_extent, Extent::Known(lb.bounds));
+                            shape_layers.insert(lb.layer);
+                        }
+                        Some(None) => return None,
+                        None => {}
+                    }
+                }
+            }
+        }
+    }
+    Some((shape_extent, shape_layers))
+}
+
+fn scan_segment_text_and_shapes(
+    seg: &Segment,
+    expected_texts: u64,
+    has_own_shapes: bool,
+    index: &ContentIndex,
+    side: &Sidecar<'_>,
+) -> ((f32, bool, bool), Option<(Extent, BTreeSet<Layer>)>) {
+    if expected_texts == 0 {
+        return ((0.0, false, false), None);
+    }
+    if !has_own_shapes {
+        return (
+            scan_segment_text_heights(seg, expected_texts, index, side),
+            Some((Extent::Empty, BTreeSet::new())),
+        );
+    }
+    const MAX_SCAN_PAGES: usize = 256;
+    let mut max_mag_um = 0.0f32;
+    let mut has_default = false;
+    let mut has_abs = false;
+    let mut seen = 0u64;
+    let mut shape_extent = Extent::Empty;
+    let mut shape_layers = BTreeSet::new();
+    let mut shapes_ok = true;
+    for (page_idx, entry) in seg.directory().iter().enumerate() {
+        if page_idx >= MAX_SCAN_PAGES {
+            has_abs = true;
+            shapes_ok = false;
+            break;
+        }
+        if entry.layer_bounds.is_empty() && !entry.uncullable {
+            continue;
+        }
+        let Ok(page_bytes) = index.packed_bytes(side, entry.hash, u64::from(entry.byte_length))
+        else {
+            has_abs = true;
+            shapes_ok = false;
+            break;
+        };
+        let Ok(opened) = seg.open_page(page_idx, &page_bytes) else {
+            has_abs = true;
+            shapes_ok = false;
+            break;
+        };
+        for elem in opened.elements() {
+            let Ok(elem) = elem else {
+                has_abs = true;
+                shapes_ok = false;
+                break;
+            };
+            match elem.data {
+                ElementData::Rectangle { min, max, .. } => {
+                    if let Some(layer) = elem.layer {
+                        shape_extent = union(
+                            shape_extent,
+                            Extent::Known(Bounds {
+                                min: [i64::from(min[0]), i64::from(min[1])],
+                                max: [i64::from(max[0]), i64::from(max[1])],
+                            }),
+                        );
+                        shape_layers.insert(layer);
+                    }
+                }
+                ElementData::Polygon(points) => {
+                    if let Some(layer) = elem.layer
+                        && let Some(bounds) = points_bounds(points)
+                    {
+                        shape_extent = union(shape_extent, Extent::Known(bounds));
+                        shape_layers.insert(layer);
+                    }
+                }
+                ElementData::Compact(c) => match c {
+                    CompactElement::Text { .. } => {
+                        has_default = true;
+                        seen += 1;
+                    }
+                    CompactElement::Boundary { .. } | CompactElement::Path { .. } => {
+                        if let Some(lb) = c.bounds() {
+                            shape_extent = union(shape_extent, Extent::Known(lb.bounds));
+                            shape_layers.insert(lb.layer);
+                        }
+                    }
+                    CompactElement::SRef { .. } | CompactElement::ARef { .. } => {}
+                },
+                ElementData::Raw(raw_bytes) => {
+                    match laylark_record::gds_element_shape_bounds(raw_bytes) {
+                        Ok(Some(Some(lb))) => {
+                            shape_extent = union(shape_extent, Extent::Known(lb.bounds));
+                            shape_layers.insert(lb.layer);
+                        }
+                        Ok(Some(None)) => {
+                            shape_extent = Extent::Unknown;
+                            shapes_ok = false;
+                        }
+                        Ok(None) => {
+                            let Ok(parsed) = raw::parse(raw_bytes, || Ok(())) else {
+                                has_abs = true;
+                                continue;
+                            };
+                            if parsed.kind == K::Text {
+                                seen += 1;
+                                match parsed.text_attrs {
+                                    Some(a) if a.abs_mag => has_abs = true,
+                                    Some(a) => {
+                                        if let Some(m) = a.mag
+                                            && m.is_finite()
+                                            && m > 0.0
+                                        {
+                                            let upper = (m as f32).next_up();
+                                            if upper.is_finite() {
+                                                max_mag_um = max_mag_um.max(upper);
+                                            } else {
+                                                has_abs = true;
+                                            }
+                                        } else {
+                                            has_default = true;
+                                        }
+                                    }
+                                    None => has_default = true,
+                                }
+                            }
+                        }
+                        Err(_) => {
+                            has_abs = true;
+                            shapes_ok = false;
+                        }
+                    }
+                }
+                ElementData::External { hash, length } => {
+                    let Ok(raw_bytes) = index.packed_bytes(side, hash, length) else {
+                        has_abs = true;
+                        shapes_ok = false;
+                        break;
+                    };
+                    match laylark_record::gds_element_shape_bounds(&raw_bytes) {
+                        Ok(Some(Some(lb))) => {
+                            shape_extent = union(shape_extent, Extent::Known(lb.bounds));
+                            shape_layers.insert(lb.layer);
+                        }
+                        Ok(Some(None)) => {
+                            shape_extent = Extent::Unknown;
+                            shapes_ok = false;
+                        }
+                        Ok(None) => {
+                            let Ok(parsed) = raw::parse(&raw_bytes, || Ok(())) else {
+                                has_abs = true;
+                                continue;
+                            };
+                            if parsed.kind == K::Text {
+                                seen += 1;
+                                match parsed.text_attrs {
+                                    Some(a) if a.abs_mag => has_abs = true,
+                                    Some(a) => {
+                                        if let Some(m) = a.mag
+                                            && m.is_finite()
+                                            && m > 0.0
+                                        {
+                                            let upper = (m as f32).next_up();
+                                            if upper.is_finite() {
+                                                max_mag_um = max_mag_um.max(upper);
+                                            } else {
+                                                has_abs = true;
+                                            }
+                                        } else {
+                                            has_default = true;
+                                        }
+                                    }
+                                    None => has_default = true,
+                                }
+                            }
+                        }
+                        Err(_) => {
+                            has_abs = true;
+                            shapes_ok = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if seen < expected_texts {
+        has_abs = true;
+    }
+    ((max_mag_um, has_default, has_abs), shapes_ok.then_some((shape_extent, shape_layers)))
+}
+
 /// Physical projection built from a sidecar's logical graph and packed segments.
 pub struct PhysicalProjection<'a> {
     pub graph: Arc<Graph>,
@@ -612,6 +963,12 @@ pub fn build_physical_projection<'a>(
     let graph = stored.graph();
     let mut charges = Vec::new();
     let mut cells: Vec<_> = (0..graph.node_count()).map(|_| CellInfo::default()).collect();
+    let mut own_shape_extents = vec![Extent::Empty; graph.node_count()];
+    let mut own_shape_layers: Vec<Option<BTreeSet<Layer>>> = vec![None; graph.node_count()];
+    let mut virtual_shape_extents = vec![Extent::Empty; graph.node_count()];
+    let mut virtual_shape_layers: Vec<Option<BTreeSet<Layer>>> = vec![None; graph.node_count()];
+    let mut sub_shape_layers: Vec<Option<BTreeSet<Layer>>> = vec![None; graph.node_count()];
+    let mut shape_summary_valid = vec![true; graph.node_count()];
     let mut rows: BTreeMap<u32, Vec<Placement>> = BTreeMap::new();
     let mut stats = Stats::default();
     let mut stack: Vec<_> = graph.roots().iter().map(|&node| (node, false)).collect();
@@ -680,14 +1037,32 @@ pub fn build_physical_projection<'a>(
         let n = graph.node(node).ok_or(Error::Stale)?;
         let mut info = CellInfo::local(seg);
         info.set_own_counts(*n.counts, n.external.is_some());
+        let mut summary_ok = true;
+        let mut node_own_shape_ext = info.own;
+        let mut node_own_shape_layers: Option<BTreeSet<Layer>> = None;
         if n.counts[2] > 0 {
-            let (max_mag, has_def, has_abs) =
-                scan_segment_text_heights(seg, n.counts[2], index, side);
+            let ((max_mag, has_def, has_abs), shape_sum) =
+                scan_segment_text_and_shapes(seg, n.counts[2], info.has_own_shapes, index, side);
             info.set_own_text_heights(max_mag, has_def, has_abs);
+            if let Some((se, sl)) = shape_sum {
+                node_own_shape_ext = se;
+                node_own_shape_layers = Some(sl);
+            } else {
+                summary_ok = false;
+                node_own_shape_ext = Extent::Unknown;
+            }
         }
+        let mut node_virt_shape_ext = Extent::Empty;
+        let mut node_virt_shape_layers: Option<BTreeSet<Layer>> = None;
         info.flatten_work = cells[node as usize].flatten_work;
         for span in graph.virtual_flattens(node) {
             let donor = &cells[span.donor as usize];
+            if donor.has_subtree_text && node_own_shape_layers.is_none() {
+                node_own_shape_layers = Some(info.own_layers.clone());
+            }
+            if (donor.has_subtree_text || info.has_own_text) && node_virt_shape_layers.is_none() {
+                node_virt_shape_layers = Some(info.virtual_expanded.keys().copied().collect());
+            }
             info.has_own_shapes |= donor.has_subtree_shapes;
             info.has_own_text |= donor.has_subtree_text;
             info.has_subtree_shapes |= donor.has_subtree_shapes;
@@ -696,11 +1071,59 @@ pub fn build_physical_projection<'a>(
             info.include_text_heights(donor, 1.0, false);
             info.own = union(info.own, span.extent);
             info.extent = union(info.extent, span.extent);
+            if !donor.has_subtree_text {
+                node_own_shape_ext = union(node_own_shape_ext, span.extent);
+                node_virt_shape_ext = union(node_virt_shape_ext, span.extent);
+            } else if !shape_summary_valid[span.donor as usize] {
+                summary_ok = false;
+                node_own_shape_ext = Extent::Unknown;
+                node_virt_shape_ext = Extent::Unknown;
+            }
             if let Some(flat_h) = span.flat_segment {
                 if let Some((flat_seg, _)) = segments.get(&flat_h) {
                     for &layer in flat_seg.layers() {
                         info.layers.insert(layer);
                         info.own_layers.insert(layer);
+                    }
+                    if !donor.has_subtree_text {
+                        if let Some(sl) = &mut node_own_shape_layers {
+                            sl.extend(flat_seg.layers().iter().copied());
+                        }
+                        if let Some(vl) = &mut node_virt_shape_layers {
+                            vl.extend(flat_seg.layers().iter().copied());
+                        }
+                    } else if summary_ok {
+                        if let Some((fe, fl)) = scan_segment_shapes(flat_seg, index, side) {
+                            let pfe = placed_d4_extent(fe, span.orient, span.offset_dbu);
+                            let pve = placed_d4_extent(
+                                virtual_shape_extents[span.donor as usize],
+                                span.orient,
+                                span.offset_dbu,
+                            );
+                            let combined = union(pfe, pve);
+                            node_own_shape_ext = union(node_own_shape_ext, combined);
+                            node_virt_shape_ext = union(node_virt_shape_ext, combined);
+                            if let Some(sl) = &mut node_own_shape_layers {
+                                sl.extend(fl.iter().copied());
+                                if let Some(dvl) = &virtual_shape_layers[span.donor as usize] {
+                                    sl.extend(dvl.iter().copied());
+                                } else {
+                                    sl.extend(donor.virtual_expanded.keys().copied());
+                                }
+                            }
+                            if let Some(vl) = &mut node_virt_shape_layers {
+                                vl.extend(fl.iter().copied());
+                                if let Some(dvl) = &virtual_shape_layers[span.donor as usize] {
+                                    vl.extend(dvl.iter().copied());
+                                } else {
+                                    vl.extend(donor.virtual_expanded.keys().copied());
+                                }
+                            }
+                        } else {
+                            summary_ok = false;
+                            node_own_shape_ext = Extent::Unknown;
+                            node_virt_shape_ext = Extent::Unknown;
+                        }
                     }
                     for page in flat_seg.directory() {
                         for row in &page.layer_bounds {
@@ -722,6 +1145,14 @@ pub fn build_physical_projection<'a>(
                     *info.expanded.entry(layer).or_default() += count;
                     *info.own_expanded.entry(layer).or_default() += count;
                     *info.virtual_expanded.entry(layer).or_default() += count;
+                    if !donor.has_subtree_text {
+                        if let Some(sl) = &mut node_own_shape_layers {
+                            sl.insert(layer);
+                        }
+                        if let Some(vl) = &mut node_virt_shape_layers {
+                            vl.insert(layer);
+                        }
+                    }
                 }
                 for (&layer, &count) in &donor.virtual_elements {
                     let c = info.own_elements.entry(layer).or_default();
@@ -735,6 +1166,30 @@ pub fn build_physical_projection<'a>(
                 for &layer in &donor.own_layers {
                     info.layers.insert(layer);
                     info.own_layers.insert(layer);
+                }
+                if !donor.has_subtree_text {
+                    if let Some(sl) = &mut node_own_shape_layers {
+                        sl.extend(donor.own_layers.iter().copied());
+                    }
+                    if let Some(vl) = &mut node_virt_shape_layers {
+                        vl.extend(donor.own_layers.iter().copied());
+                    }
+                } else if summary_ok {
+                    let pde = placed_d4_extent(
+                        own_shape_extents[span.donor as usize],
+                        span.orient,
+                        span.offset_dbu,
+                    );
+                    node_own_shape_ext = union(node_own_shape_ext, pde);
+                    node_virt_shape_ext = union(node_virt_shape_ext, pde);
+                    let donor_sl =
+                        own_shape_layers[span.donor as usize].as_ref().unwrap_or(&donor.own_layers);
+                    if let Some(sl) = &mut node_own_shape_layers {
+                        sl.extend(donor_sl.iter().copied());
+                    }
+                    if let Some(vl) = &mut node_virt_shape_layers {
+                        vl.extend(donor_sl.iter().copied());
+                    }
                 }
                 for (&layer, &count) in &donor.own_expanded {
                     *info.expanded.entry(layer).or_default() += count;
@@ -752,7 +1207,9 @@ pub fn build_physical_projection<'a>(
             }
             info.safe &= donor.safe;
         }
-        for edge in rows.get_mut(&node).ok_or(Error::Stale)? {
+        let mut shape_extent = node_own_shape_ext;
+        let node_edges = rows.get_mut(&node).ok_or(Error::Stale)?;
+        for edge in node_edges.iter_mut() {
             if matches!(edge.elements, PlacementElements::Flatten { .. }) {
                 if matches!(edge.origin, PlacementOrigin::Call(_)) {
                     edge.origin = PlacementOrigin::External;
@@ -765,6 +1222,16 @@ pub fn build_physical_projection<'a>(
             let child = &cells[edge.child as usize];
             edge.extent = placed(child.extent, origin, transform, array).unwrap_or(Extent::Unknown);
             info.extent = union(info.extent, edge.extent);
+            if child.has_subtree_text {
+                if !shape_summary_valid[edge.child as usize] {
+                    summary_ok = false;
+                }
+                let child_shape_ext =
+                    placed(child.shape_extent, origin, transform, array).unwrap_or(Extent::Unknown);
+                shape_extent = union(shape_extent, child_shape_ext);
+            } else {
+                shape_extent = union(shape_extent, edge.extent);
+            }
             let times = stats.record(transform, array)?;
             info.include(child, times);
             let edge_abs_mag = (transform.flags & 0x0004) != 0;
@@ -776,6 +1243,34 @@ pub fn build_physical_projection<'a>(
             }
         }
         info.safe &= info.extent != Extent::Unknown;
+        if !info.has_subtree_text {
+            info.shape_extent = info.extent;
+            sub_shape_layers[node as usize] = None;
+            shape_summary_valid[node as usize] = true;
+        } else if summary_ok {
+            info.shape_extent = shape_extent;
+            let mut sl: BTreeSet<Layer> =
+                node_own_shape_layers.as_ref().unwrap_or(&info.own_layers).clone();
+            for edge in node_edges.iter() {
+                if matches!(edge.elements, PlacementElements::Flatten { .. }) {
+                    continue;
+                }
+                let child_sl = sub_shape_layers[edge.child as usize]
+                    .as_ref()
+                    .unwrap_or(&cells[edge.child as usize].layers);
+                sl.extend(child_sl.iter().copied());
+            }
+            sub_shape_layers[node as usize] = Some(sl);
+            shape_summary_valid[node as usize] = true;
+        } else {
+            info.shape_extent = Extent::Unknown;
+            sub_shape_layers[node as usize] = None;
+            shape_summary_valid[node as usize] = false;
+        }
+        own_shape_extents[node as usize] = node_own_shape_ext;
+        own_shape_layers[node as usize] = node_own_shape_layers;
+        virtual_shape_extents[node as usize] = node_virt_shape_ext;
+        virtual_shape_layers[node as usize] = node_virt_shape_layers;
         cells[node as usize] = info;
     }
     let mut builder = GraphBuilder::new(usize::MAX);
@@ -799,8 +1294,14 @@ pub fn build_physical_projection<'a>(
     for &root in graph.roots() {
         builder.commit_root(root)?;
     }
+    let (phys_graph, _) = builder.finish()?;
+    for (id, sl) in sub_shape_layers.into_iter().enumerate() {
+        if let Some(set) = sl {
+            cells[id].shape_layer_words = Some(pack_layer_words(&phys_graph, &set));
+        }
+    }
     Ok(PhysicalProjection {
-        graph: builder.finish()?.0.into(),
+        graph: phys_graph.into(),
         cells: cells.into(),
         stats: stats.into(),
         charges,
@@ -1520,6 +2021,7 @@ impl Layout<'_> {
             stream: Some(Stream {
                 chunk_done,
                 precision,
+                fold_root: true,
                 max_depth,
                 object_filter,
                 standalone_gds,
@@ -1551,7 +2053,8 @@ impl Layout<'_> {
         Ok(walk.stream.unwrap().folded)
     }
 
-    /// Stream one cell subtree rooted at `(node, linear, [0, 0])` without folding or stamping
+    /// Stream one cell subtree rooted at `(node, linear, [0, 0])` honoring `precision_px`
+    /// subcell/array folding for descendants while never folding or re-stamping the root itself
     /// (used to rasterize a single canonical `CellStamp` tile).
     #[allow(clippy::too_many_arguments)]
     pub fn stream_subtree<'a>(
@@ -1562,6 +2065,7 @@ impl Layout<'_> {
         view: Viewport,
         budget: &'a Budget<'a>,
         cancel: &std::sync::atomic::AtomicBool,
+        precision_px: u8,
         object_filter: query::ObjectFilter,
         emit: &mut dyn FnMut(Part<'static>) -> Result<()>,
     ) -> Result<()> {
@@ -1572,7 +2076,8 @@ impl Layout<'_> {
         let mut walk = Walk {
             stream: Some(Stream {
                 chunk_done: &mut noop,
-                precision: 0,
+                precision: precision_px,
+                fold_root: false,
                 max_depth: None,
                 object_filter,
                 standalone_gds,
@@ -1855,6 +2360,7 @@ struct Stream<'s> {
     object_filter: query::ObjectFilter,
     standalone_gds: bool,
     precision: u8,
+    fold_root: bool,
     stamp: laylark_view::session::Stamp,
     folded: u64,
     stamp_eligible: Option<&'s [bool]>,
@@ -1940,7 +2446,23 @@ impl Walk<'_, '_> {
         self.check_cancel()?;
         let Some(i) = self.layer_index else { return Ok(false) };
         let info = self.data.graph.node(node).ok_or(Error::Stale)?;
-        Ok(info.layer_words.get(i / 64).is_some_and(|word| word & (1u64 << (i % 64)) != 0))
+        let words = match &self.stream {
+            Some(s) => fold_layer_words(
+                self.data.cells.get(node as usize).ok_or(Error::Stale)?,
+                info.layer_words,
+                s.object_filter,
+            ),
+            None => info.layer_words,
+        };
+        Ok(words.get(i / 64).is_some_and(|word| word & (1u64 << (i % 64)) != 0))
+    }
+
+    #[inline]
+    fn stream_extent(&self, cell: &CellInfo, full_extent: Extent) -> Extent {
+        match &self.stream {
+            Some(s) => fold_extent(cell, full_extent, s.object_filter),
+            None => full_extent,
+        }
     }
 
     fn visible_in_frame(&self, extent: Extent, frame: &LocalFrame) -> Result<bool> {
@@ -2322,7 +2844,7 @@ impl Walk<'_, '_> {
         let Extent::Known(bounds) = extent else {
             return Ok(false);
         };
-        if !cell.safe || !matches!(cell.extent, Extent::Known(_)) {
+        if !cell.safe || !matches!(self.stream_extent(cell, cell.extent), Extent::Known(_)) {
             return Ok(false);
         }
         let a = project(self.view, linear.apply(offset, bounds.min)?)?;
@@ -2369,10 +2891,12 @@ impl Walk<'_, '_> {
                 continue;
             }
             let info = data.graph.node(node).ok_or(Error::Stale)?;
-            if !self.visible(info.extent, linear, offset)? {
+            let extent = self.stream_extent(cell, info.extent);
+            if !self.visible(extent, linear, offset)? {
                 continue;
             }
-            if self.aggregate(node, info.extent, linear, offset)? {
+            let allow_agg = self.stream.as_ref().is_none_or(|s| level > 0 || s.fold_root);
+            if allow_agg && self.aggregate(node, extent, linear, offset)? {
                 continue;
             }
             if let Some(s) = &mut self.stream
@@ -2448,7 +2972,7 @@ impl Walk<'_, '_> {
                 self.check_cancel()?;
                 if !chunk.children.iter().any(|&n| {
                     let c = &data.cells[n as usize];
-                    c.layers.contains(&self.scope.layer) && self.stream_has_subtree_work(c)
+                    self.contains(n).unwrap_or(false) && self.stream_has_subtree_work(c)
                 }) || !self.visible(chunk.extent, linear, offset)?
                 {
                     continue;
@@ -2494,7 +3018,9 @@ impl Walk<'_, '_> {
                                 continue;
                             }
                             let pos = linear.apply(offset, origin.map(i64::from))?;
-                            let extent = data.graph.node(child).ok_or(Error::Stale)?.extent;
+                            let full_extent = data.graph.node(child).ok_or(Error::Stale)?.extent;
+                            let extent =
+                                self.stream_extent(&data.cells[child as usize], full_extent);
                             if dims != [1, 1] {
                                 self.array(
                                     (child, orientation, pos),
@@ -2773,7 +3299,8 @@ impl Walk<'_, '_> {
                 }
                 *step = linear.apply([0; 2], *step)?;
             }
-            let extent = self.data.graph.node(edge.child).ok_or(Error::Stale)?.extent;
+            let full_extent = self.data.graph.node(edge.child).ok_or(Error::Stale)?.extent;
+            let extent = self.stream_extent(&self.data.cells[edge.child as usize], full_extent);
             self.array((edge.child, child, offset), extent, dims, steps, depth, level)?;
         }
         Ok(())

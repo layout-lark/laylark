@@ -24,6 +24,7 @@ struct Physical<'a> {
     graph: Arc<Graph>,
     cells: Arc<Vec<CellInfo>>,
     stats: Arc<Stats>,
+    stamp_topos: Arc<std::sync::Mutex<BTreeMap<Option<u32>, Arc<laylark_raster::StampTopology>>>>,
     _charges: Vec<Lease<'a>>,
 }
 pub(super) struct Data<'a> {
@@ -55,7 +56,8 @@ impl super::Design<'_> {
         self.ensure_initialized()?;
         let d = &self.data;
         let p = d.physical.as_ref().ok_or(Error::Stale)?;
-        let (graph, cells, stats) = (p.graph.clone(), p.cells.clone(), p.stats.clone());
+        let (graph, cells, stats, stamp_topos) =
+            (p.graph.clone(), p.cells.clone(), p.stats.clone(), p.stamp_topos.clone());
         let (index, blocks, content, recording, page_limit) = (
             d.index.clone(),
             d.blocks.clone(),
@@ -80,6 +82,7 @@ impl super::Design<'_> {
                 stats: &stats,
                 segments: segments.iter().map(|(h, s)| (*h, s.as_ref())).collect(),
                 source,
+                stamp_topos: Some(&stamp_topos),
             };
             engines.run(&scene, q, memory, workers, cancel, publish)
         }))
@@ -115,6 +118,7 @@ impl super::Design<'_> {
                 stats: &stats,
                 segments: segments.iter().map(|(h, s)| (*h, s.as_ref())).collect(),
                 source,
+                stamp_topos: None,
             };
             scene
                 .query_viewport_texts(req, dbu_um, cancel)
@@ -606,6 +610,7 @@ impl<'a> Data<'a> {
             graph: projection.graph,
             cells: projection.cells,
             stats: projection.stats,
+            stamp_topos: Default::default(),
             _charges: projection.charges,
         });
         Ok(())
@@ -627,6 +632,7 @@ impl<'a> Data<'a> {
             content: self.content,
             segments: self.segments.iter().map(|(&h, (seg, _))| (h, seg.as_ref())).collect(),
             source,
+            stamp_topos: Some(&p.stamp_topos),
         })
     }
     pub(super) fn layout(&mut self) -> Result<Layout<'_>> {

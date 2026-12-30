@@ -4,9 +4,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::blob::{BlobInfo, BlobStore};
 use crate::gds::GdsElement;
+use crate::graph::Extent;
 use crate::page::{PageBuffer, Row};
 use crate::wire::{size, u32_size};
 use crate::{Bounds, CompactElement, Hash, LayerBounds, Point, RecordError, Result};
+
+fn union_extent(a: Extent, b: Extent) -> Extent {
+    match (a, b) {
+        (Extent::Unknown, _) | (_, Extent::Unknown) => Extent::Unknown,
+        (Extent::Empty, x) | (x, Extent::Empty) => x,
+        (Extent::Known(x), Extent::Known(y)) => Extent::Known(Bounds {
+            min: [x.min[0].min(y.min[0]), x.min[1].min(y.min[1])],
+            max: [x.max[0].max(y.max[0]), x.max[1].max(y.max[1])],
+        }),
+    }
+}
 
 /// Reusable scratch buffers for [`SegmentBuilder`] so persistent scan workers avoid
 /// per-element, per-page, and per-structure heap allocations.
@@ -19,6 +31,7 @@ pub struct SegmentScratch {
     scratch: Vec<u8>,
     points: Vec<Point>,
     encoded_page: Vec<u8>,
+    shape_layer_bits: Vec<u64>,
 }
 
 impl SegmentScratch {
@@ -30,6 +43,7 @@ impl SegmentScratch {
         self.scratch.clear();
         self.points.clear();
         self.encoded_page.clear();
+        self.shape_layer_bits.clear();
     }
 }
 
@@ -72,6 +86,7 @@ pub struct SegmentBuilder<S> {
     element_count: u64,
     page_offset: u64,
     failed: bool,
+    shape_extent: Extent,
     scratch: SegmentScratch,
 }
 
@@ -85,6 +100,40 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
         self.directory.len()
     }
 
+    /// Return the accumulated non-`TEXT` shape bounding box and touched shape layers
+    /// observed across all elements pushed into this builder so far.
+    pub fn shape_summary(&self) -> (Extent, Vec<Layer>) {
+        let mut layers = Vec::new();
+        for (word_idx, &word) in self.scratch.shape_layer_bits.iter().enumerate() {
+            let mut bits = word;
+            while bits != 0 {
+                let idx = word_idx * 64 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                if let Some(&layer) = self.tables.layers.get(idx) {
+                    layers.push(layer);
+                }
+            }
+        }
+        (self.shape_extent, layers)
+    }
+
+    #[inline]
+    fn record_shape(&mut self, layer_idx: Option<u32>, bounds: Option<LayerBounds>) {
+        if let Some(idx) = layer_idx {
+            let idx = idx as usize;
+            let word = idx / 64;
+            if word >= self.scratch.shape_layer_bits.len() {
+                self.scratch.shape_layer_bits.resize(word + 1, 0);
+            }
+            self.scratch.shape_layer_bits[word] |= 1u64 << (idx % 64);
+        }
+        let ext = match bounds {
+            Some(b) => Extent::Known(b.bounds),
+            None => Extent::Unknown,
+        };
+        self.shape_extent = union_extent(self.shape_extent, ext);
+    }
+
     /// Construct a builder reusing previously allocated page and element scratch buffers.
     pub fn with_scratch(sink: S, mut scratch: SegmentScratch) -> Self {
         scratch.clear();
@@ -95,6 +144,7 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
             element_count: 0,
             page_offset: 0,
             failed: false,
+            shape_extent: Extent::Empty,
             scratch,
         }
     }
@@ -116,6 +166,7 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
             element_count: 0,
             page_offset: 0,
             failed: false,
+            shape_extent: Extent::Empty,
             scratch,
         })
     }
@@ -174,6 +225,7 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
                     },
                     has_absolute_width: false,
                 };
+                self.record_shape(Some(layer), Some(bounds));
                 return self.push_row(Row::rect(layer, min, max, orientation), Some(bounds), false);
             }
         } else if bytes.len() >= 56
@@ -232,6 +284,7 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
                 }
                 self.scratch.page.push(row, Some(bounds), false);
                 self.element_count = count;
+                self.record_shape(Some(layer), Some(bounds));
                 return Ok(());
             }
         }
@@ -266,15 +319,19 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
                         )?,
                         _ => 0,
                     };
+                    let is_shape = matches!(
+                        compact,
+                        CompactElement::Boundary { .. } | CompactElement::Path { .. }
+                    );
                     let row = Row::compact(compact, layer, dictionary)?;
-                    Some((row, bounds))
+                    Some((row, bounds, is_shape, layer))
                 } else {
                     None
                 }
             } else {
                 None
             };
-            if let Some((row, bounds)) = compact_row {
+            if let Some((row, bounds, is_shape, layer)) = compact_row {
                 let count = self.element_count.checked_add(1).ok_or(RecordError::Limit)?;
                 if !self.scratch.page.fits(&row) {
                     // `row` borrows `self.scratch.points`; flush_page only touches `page`,
@@ -294,6 +351,9 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
                 }
                 self.scratch.page.push(row, bounds, false);
                 self.element_count = count;
+                if is_shape {
+                    self.record_shape(Some(layer), bounds);
+                }
                 return Ok(());
             }
         }
@@ -313,6 +373,9 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
             }
             row.externalize(hash);
         }
+        if !gds.reference() && !gds.is_text() {
+            self.record_shape(layer, bounds);
+        }
         self.push_row(row, bounds, bounds.is_none() && !gds.reference())
     }
 
@@ -327,6 +390,9 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
             .map(|layer| intern(&mut self.tables.layers, &mut self.scratch.layer_index, layer))
             .transpose()?;
         let bounds = geometry.bounds();
+        if !geometry.reference() && !geometry.is_text() {
+            self.record_shape(layer, bounds);
+        }
         self.push_row(
             Row::external(layer, info.length, info.hash),
             bounds,
@@ -367,7 +433,12 @@ impl<S: FnMut(Hash, &[u8]) -> Result<()>> SegmentBuilder<S> {
             }
             _ => 0,
         };
+        let is_shape =
+            matches!(element, CompactElement::Boundary { .. } | CompactElement::Path { .. });
         let row = Row::compact(element, layer, dictionary)?;
+        if is_shape {
+            self.record_shape(Some(layer), bounds);
+        }
         self.push_row(row, bounds, false)
     }
 

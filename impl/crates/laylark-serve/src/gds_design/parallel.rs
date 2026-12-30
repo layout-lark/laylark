@@ -783,6 +783,66 @@ pub(crate) struct Shared<'s> {
     pub(crate) segments: BTreeMap<Hash, &'s Segment>,
     pub(crate) content: Hash,
     pub(crate) source: Source<'s>,
+    pub(crate) stamp_topos:
+        Option<&'s Mutex<BTreeMap<Option<u32>, Arc<laylark_raster::StampTopology>>>>,
+}
+
+impl Shared<'_> {
+    pub(crate) fn stamp_topology(
+        &self,
+        root: Option<u32>,
+        roots: &[u32],
+    ) -> Arc<laylark_raster::StampTopology> {
+        if root.is_some_and(|r| {
+            r == 0 || r as usize >= self.cells.len() || self.graph.node(r).is_none()
+        }) {
+            return Arc::new(laylark_raster::StampTopology::empty());
+        }
+        if let Some(cache) = self.stamp_topos
+            && let Some(topo) = cache.lock().unwrap().get(&root)
+        {
+            return Arc::clone(topo);
+        }
+        struct SceneInv<'a>(&'a Shared<'a>);
+        impl Inventory for SceneInv<'_> {
+            fn segment(&self, _: u32, h: Hash) -> Option<&Segment> {
+                self.0.segments.get(&h).copied()
+            }
+            fn has_page(&self, _: Hash) -> bool {
+                false
+            }
+            fn companion(&self, node: u32, page: u32) -> Option<&[Placement]> {
+                match self.0.source {
+                    Source::File(_, payloads, ..) => {
+                        payloads.placements.get(&(node, page)).map(Vec::as_slice)
+                    }
+                    _ => None,
+                }
+            }
+        }
+        let inv = SceneInv(self);
+        let built =
+            Arc::new(laylark_raster::StampTopology::build(self.graph, self.cells, &inv, roots));
+        if let Some(cache) = self.stamp_topos {
+            let mut map = cache.lock().unwrap();
+            if let Some(existing) = map.get(&root) {
+                return Arc::clone(existing);
+            }
+            if map.len() >= laylark_raster::stamp::MAX_STAMP_TOPOS {
+                let victim = map
+                    .keys()
+                    .copied()
+                    .find(|k| k.is_some())
+                    .or_else(|| map.keys().next().copied());
+                if let Some(k) = victim {
+                    map.remove(&k);
+                }
+            }
+            map.insert(root, Arc::clone(&built));
+            return built;
+        }
+        built
+    }
 }
 impl GdsDesign<'_> {
     pub fn render_layers_parallel<F>(
@@ -852,6 +912,7 @@ impl GdsDesign<'_> {
             segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
             content: self.content,
             source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+            stamp_topos: Some(&d.stamp_topos),
         }
         .stream(viewport, jobs, memory - cap, workers, cancel, output);
         // All scoped workers have joined, including on cancellation or I/O error.

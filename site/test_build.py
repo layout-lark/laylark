@@ -418,14 +418,14 @@ class Sources(unittest.TestCase):
         tab_ids = re.findall(r'id="(t-[^"]+)"', m_tabs.group(1))
         self.assertEqual(tab_ids, ["t-perf", "t-num", "t-sandbox", "t-pdk", "t-checks", "t-trace"])
 
-        # Homepage performance tab: Viewer-first unified Fine (1 px) 3-way XL2 + Core dual-panel
+        # Homepage performance tab: Viewer-first HD (<=8 px) 3-way XL2 + Core dual-panel
         m_perf = re.search(r'<div role="tabpanel" id="adv-perf".*?<!-- 02 Exact', src, re.S)
         self.assertIsNotNone(m_perf)
         perf_html = m_perf.group(0)
         self.assertNotIn("bench-kpis", perf_html)
         for metric in (
-            "Fine · 1 px", "8.90 s", "15.90 s", "33.09 s", "38.25 s", "Calibre Fine (32T)",
-            "0.62×", "0.78×", "1.25×", "1.37×", "247 ms", "280 ms", "435 ms", "525 ms",
+            "HD · ≤8 px", "3.99 s", "13.48 s", "33.09 s", "35.49 s", "Calibre Normal (32T)",
+            "0.58×", "0.79×", "1.24×", "1.37×", "498 ms", "565 ms", "789 ms", "984 ms",
             "21.9 MB", "180 MB", "725 MB", "&gt;600 s", "G1", "G2", "G3", "XL2",
         ):
             self.assertIn(metric, perf_html, msg=f"#adv-perf missing {metric}")
@@ -477,20 +477,21 @@ class Sources(unittest.TestCase):
         for bar_lbl in re.findall(r'<span class="bar-lbl">([^<]+)</span>', src):
             self.assertNotIn("0.2.1", bar_lbl)
             self.assertNotIn("0.2.2", bar_lbl)
-        self.assertIn('<span class="chip">Laylark 0.2.2</span>', src)
+            self.assertNotIn("0.2.3", bar_lbl)
+        self.assertIn('<span class="chip">Laylark 0.2.3</span>', src)
         self.assertIn("Calibre DESIGNrev 2025.2", src)
         self.assertIn("KLayout 0.30.14", src)
-        self.assertIn("Laylark 0.2.2 vs same-host", src)
-        self.assertIn("Laylark 0.2.2 同机对照", json.dumps(zh_cat, ensure_ascii=False))
+        self.assertIn("Laylark 0.2.3 vs same-host", src)
+        self.assertIn("Laylark 0.2.3 同机对照", json.dumps(zh_cat, ensure_ascii=False))
 
-        # Precision tier segmented switcher (Fine 1 px default + HD interactive default)
+        # Precision tier segmented switcher (HD interactive default + Fine 1 px unified)
         self.assertIn('data-tier-switch', src)
-        self.assertIn('data-tier-btn="fine" aria-pressed="true"', src)
-        self.assertIn('data-tier-btn="hd" aria-pressed="false"', src)
-        self.assertIn('data-tier-pane="fine"', src)
-        self.assertIn('data-tier-pane="hd" hidden', src)
-        self.assertIn("Fine ≤1px", src)
+        self.assertIn('data-tier-btn="hd" aria-pressed="true"', src)
+        self.assertIn('data-tier-btn="fine" aria-pressed="false"', src)
+        self.assertIn('data-tier-pane="hd"', src)
+        self.assertIn('data-tier-pane="fine" hidden', src)
         self.assertIn("HD ≤8px", src)
+        self.assertIn("Fine ≤1px", src)
 
         # Repo links, collapsible secondary panels (Precision semantics/-HC/1T/p0 + Core microbenchmarks), and verified metrics
         self.assertGreaterEqual(src.count("https://github.com/layout-lark/laylark-bench"), 3)
@@ -498,20 +499,20 @@ class Sources(unittest.TestCase):
         self.assertIn("is-timeout", src)
         self.assertIn("is-tool3", src)
         for metric in (
+            # Interactive HD (<=8 px) XL2 charts + S–XL2 ladder (Laylark 0.2.3)
+            "3.99 s", "5.78 s", "13.48 s", "33.09 s", "35.49 s",
+            "498 ms", "565 ms", "635 ms", "789 ms", "984 ms", "994 ms", "611 ms",
+            "0.58×", "0.66×", "0.79×", "1.24×", "1.37×", "2.04×",
+            "1.30 GB", "1.45 GB", "1.75 GB", "2.75 GB", "3.05 GB", "4.53 GB",
+            "3.49 s", "3.57 s", "4.28 s", "8.21 s",
             # Unified Fine (1 px) XL2 charts + S–XL2 ladder
-            "8.90 s", "15.90 s", "17.76 s", "33.09 s", "38.25 s",
-            "247 ms", "280 ms", "435 ms", "525 ms",
-            "0.62×", "0.70×", "0.78×", "1.25×", "1.37×",
-            "1.37 GB", "1.56 GB", "1.74 GB", "2.78 GB", "3.05 GB",
-            "6.78 s", "7.18 s", "8.21 s", "8.88 s",
-            # Interactive HD (<=8 px) XL2 charts + S–XL2 ladder
-            "11.62 s", "19.27 s", "21.44 s", "35.49 s",
-            "706 ms", "760 ms", "789 ms", "984 ms", "994 ms", "611 ms",
-            "0.63×", "0.77×", "1.24×", "2.04×",
-            "1.41 GB", "1.71 GB", "2.75 GB", "4.53 GB",
-            "0.43 s", "9.47 s", "24.88 s", "31.92 s",
+            "8.90 s", "15.47 s", "17.76 s", "38.25 s",
+            "247 ms", "395 ms", "435 ms", "525 ms",
+            "0.62×", "0.70×", "0.84×", "1.25×",
+            "1.37 GB", "1.56 GB", "1.87 GB", "2.78 GB",
+            "6.57 s", "7.18 s", "8.88 s",
             # Supplementary baselines (-HC / KL 1T / CLI Exact p=0 / honest caveats)
-            "6.90 s", "112.2 s", "70.68 s", "3.57 s",
+            "6.90 s", "112.2 s", "70.68 s",
             # Core G1 / G2 / G3 >1 GiB generation (wall time + normalized RSS/GDS)
             "25.02 s", "0.18×", "11.07 s", "16.55 s", "0.02×", "50.87 s", "0.54×", "128.3 s", "&gt;600 s", "TIMEOUT",
             # Collapsible cell microbenchmarks

@@ -188,8 +188,8 @@ impl GdsDesign<'_> {
         let (graph, cells, stats) = (d.graph.clone(), d.cells.clone(), d.stats.clone());
         let (index, content, segments) = (d.index.clone(), self.content, d.segments.clone());
         let (file, payloads, names) = (d.file.clone(), d.payloads.clone(), d.names.clone());
-        let (page_limit, pages, warm_pages) =
-            (d.page_limit, d.rgba_pages.clone(), d.warm_pages.clone());
+        let (page_limit, pages, warm_pages, stamp_topos) =
+            (d.page_limit, d.rgba_pages.clone(), d.warm_pages.clone(), d.stamp_topos.clone());
         Box::new(move |engines, request, memory, workers, cancel, publish| {
             file.check()?;
             let shared = Shared {
@@ -201,6 +201,7 @@ impl GdsDesign<'_> {
                 stats: &stats,
                 segments: segments.iter().map(|(&h, s)| (h, s)).collect(),
                 source: Source::File(&file, &payloads, &names, page_limit),
+                stamp_topos: Some(&stamp_topos),
             };
             let result = engines.run_with_warm(
                 &shared,
@@ -236,6 +237,7 @@ impl GdsDesign<'_> {
                 stats: &stats,
                 segments: segments.iter().map(|(&h, s)| (h, s)).collect(),
                 source: Source::File(&file, &payloads, &names, page_limit),
+                stamp_topos: None,
             };
             shared
                 .query_viewport_texts(req, dbu_um, cancel)
@@ -259,6 +261,7 @@ impl GdsDesign<'_> {
             stats: &d.stats,
             segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
             source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+            stamp_topos: None,
         };
         shared
             .query_viewport_texts(request, d.dbu_um, cancel)
@@ -550,7 +553,7 @@ impl RgbaContext<'_> {
         };
         let mut raster = Raster::new(budget, spec, 5_000_000_000)?;
         if !q.exact_strict {
-            raster.set_subpixel_limit(2 * u64::from(q.ks));
+            raster.set_subpixel_limit(crate::planner::subpixel_limit_px(q.precision_px, q.ks));
         }
         let eff_filter = q.effective_filter(self.scene.graph);
         let ef = laylark_raster::ElementFilter {

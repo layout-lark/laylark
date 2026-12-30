@@ -6,7 +6,7 @@ description: <en>Laylark 0.2: deterministic Python-syntax IC layout with sub-GB 
   <div class="wrap">
     <div class="hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow"><span>LAYLARK</span><span class="chip">0.2.2</span><span class="chip"><en>AI-Native · Safe · Fast</en></span><span class="chip chip-ok"><en>Desktop · Web · Mobile</en></span></p>
+        <p class="eyebrow"><span>LAYLARK</span><span class="chip">0.2.3</span><span class="chip"><en>AI-Native · Safe · Fast</en></span><span class="chip chip-ok"><en>Desktop · Web · Mobile</en></span></p>
         <div id="hero-brand" class="hero-brand">
           <h1 id="hero-title"><button id="hero-logo" type="button" class="hero-logo hero-logo-btn" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel" aria-label="<en>Inspect logo source</en>" title="<en>Inspect logo source</en>">{{mark:hero}}</button><span class="wordmark">Lay<span>lark</span></span></h1>
           <div class="logo-egg-bar">
@@ -41,10 +41,10 @@ description: <en>Laylark 0.2: deterministic Python-syntax IC layout with sub-GB 
         </div>
       </div>
       <dl class="titleblock" aria-label="<en>Project facts</en>">
-        <div class="tb-main"><dt><en>Project</en></dt><dd>Laylark 0.2.2</dd></div>
+        <div class="tb-main"><dt><en>Project</en></dt><dd>Laylark 0.2.3</dd></div>
         <div><dt><en>Safety</en></dt><dd><en>Zero-<code>unsafe</code> sandbox · memory &amp; step caps</en></dd></div>
         <div><dt><en>Precision</en></dt><dd><en>Exact rationals · strict <code>GRID</code></en></dd></div>
-        <div><dt><en>Speed</en></dt><dd><en>2.22 GiB Fine 8.9 s warm · &gt;1 GiB build &lt;1 GB</en></dd></div>
+        <div><dt><en>Speed</en></dt><dd><en>2.22 GiB HD 4.0 s warm · &gt;1 GiB build &lt;1 GB</en></dd></div>
         <div><dt><en>AI Loop</en></dt><dd><en><code>--json</code> CLI · render · bridge · <code>llms.txt</code></en></dd></div>
         <div><dt><en>License</en></dt><dd><en>MIT · spec CC-BY-4.0</en></dd></div>
       </dl>
@@ -105,7 +105,7 @@ description: <en>Laylark 0.2: deterministic Python-syntax IC layout with sub-GB 
       <div class="bench-charts">
         <div class="panel chart-card">
           <div class="ph">
-            <span class="ph-title">Viewer · <code>XL2</code><span class="tier-pill">Fine · 1 px</span></span>
+            <span class="ph-title">Viewer · <code>XL2</code><span class="tier-pill">HD · ≤8 px</span></span>
             <span class="ph-right">
               <span class="bench-legend">
                 <span><i class="sw sw-lay"></i>Laylark</span>
@@ -119,39 +119,39 @@ description: <en>Laylark 0.2: deterministic Python-syntax IC layout with sub-GB 
             <div class="bar-group">
               <div class="bar-group-head">
                 <b><en>Open → 1080p (2.22 GiB)</en></b>
-                <span class="bar-gain">2.41× / 4.30×</span>
+                <span class="bar-gain">2.63× / 8.89×</span>
               </div>
               <div class="bar-rows">
-                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (16T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:23.3%"></span></span><span class="bar-val">8.90 s</span></div>
-                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:41.6%"></span></span><span class="bar-val">15.90 s</span></div>
-                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:86.5%"></span></span><span class="bar-val">33.09 s</span></div>
-                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">38.25 s</span></div>
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (32T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:11.2%"></span></span><span class="bar-val">3.99 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:38.0%"></span></span><span class="bar-val">13.48 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:93.2%"></span></span><span class="bar-val">33.09 s</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">35.49 s</span></div>
               </div>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head">
                 <b><en>Peak RSS / GDS ratio</en></b>
-                <span class="bar-gain">0.62× · 2.0×–2.2× RSS</span>
+                <span class="bar-gain">0.58× · 2.1×–2.4× RSS</span>
               </div>
               <div class="bar-rows">
-                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (8T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:45.0%"></span></span><span class="bar-val">0.62×</span></div>
-                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:57.0%"></span></span><span class="bar-val">0.78×</span></div>
-                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:91.0%"></span></span><span class="bar-val">1.25×</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (8T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:42.3%"></span></span><span class="bar-val">0.58×</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:57.7%"></span></span><span class="bar-val">0.79×</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:90.5%"></span></span><span class="bar-val">1.24×</span></div>
                 <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">1.37×</span></div>
               </div>
             </div>
 
             <div class="bar-group">
               <div class="bar-group-head">
-                <b><en>2% deep zoom</en></b>
-                <span class="bar-gain">1.8×–2.1×</span>
+                <b><en>8-VP zoom/pan p50</en></b>
+                <span class="bar-gain">1.74× / 1.98×</span>
               </div>
               <div class="bar-rows">
-                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:47.1%"></span></span><span class="bar-val">247 ms</span></div>
-                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:53.4%"></span></span><span class="bar-val">280 ms</span></div>
-                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:82.9%"></span></span><span class="bar-val">435 ms</span></div>
-                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">525 ms</span></div>
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (32T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:50.6%"></span></span><span class="bar-val">498 ms</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:57.4%"></span></span><span class="bar-val">565 ms</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:80.2%"></span></span><span class="bar-val">789 ms</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">984 ms</span></div>
               </div>
             </div>
           </div>
@@ -565,7 +565,7 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
         </tr>
         <tr>
           <th scope="row"><en>End-to-end speed</en></th>
-          <td class="col-lay"><en>Sub-GB &gt;1 GiB GDS; 2.22 GiB Fine 1080p in 8.9 s warm (0.62× RSS)</en></td>
+          <td class="col-lay"><en>Sub-GB &gt;1 GiB GDS; 2.22 GiB HD 1080p in 3.99 s warm (0.58× RSS)</en></td>
           <td><en>Heavy tool startup</en></td>
           <td><en>Multi-GiB RAM or &gt;600 s timeouts</en></td>
           <td><en>Solver-bound scaling</en></td>
@@ -639,7 +639,7 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
 {{timeline:short}}
       </ol>
       <div class="note status-note">
-        <p><en><strong>Laylark 0.2.2</strong> ships the Rust CLI, headless <code>render</code>, Tauri Desktop Viewer, and Wasm web viewer.</en></p>
+        <p><en><strong>Laylark 0.2.3</strong> ships the Rust CLI, headless <code>render</code>, Tauri Desktop Viewer, and Wasm web viewer.</en></p>
         <p><en><strong>Conformance suite</strong> · 2026.12-r1</en></p>
       </div>
     </div>

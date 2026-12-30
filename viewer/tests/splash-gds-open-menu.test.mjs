@@ -103,7 +103,7 @@ test('index.html ships dark-default splash without white-flash var(--bg), single
   assert.match(html, /:root\.light\s+\.startup\s*\{\s*background:\s*#f4f4f2/);
   assert.doesNotMatch(html.match(/<style id="startup-style">[\s\S]*?<\/style>/)[0], /var\(--bg/);
   assert.match(html, /<body class="starting">/);
-  assert.match(html, /<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer<\/strong><small id="startup-version">0\.2\.2<\/small>/);
+  assert.match(html, /<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer<\/strong><small id="startup-version">0\.2\.3<\/small>/);
   assert.match(html, /<link id="viewer-style" rel="preload" as="style" href="\/assets\/workbench\.css">/);
   assert.doesNotMatch(html, /id="sample"/);
   assert.doesNotMatch(html, />Contacts</);

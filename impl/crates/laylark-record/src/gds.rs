@@ -171,7 +171,7 @@ pub enum CompactElement<'a> {
 }
 
 impl CompactElement<'_> {
-    pub(crate) fn bounds(self) -> Option<LayerBounds> {
+    pub fn bounds(self) -> Option<LayerBounds> {
         let (layer, bounds, has_absolute_width) = match self {
             Self::Boundary { layer, points } => {
                 (layer, Bounds::from_points(points.iter().copied())?, false)

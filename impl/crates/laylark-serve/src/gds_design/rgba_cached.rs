@@ -3,15 +3,17 @@
 #![forbid(unsafe_code)]
 
 use super::{rgba_direct::DirectLayerEngine, rgba_reference::*, *};
+#[cfg(test)]
+use laylark_raster::stamp::compute_stamp_eligible;
 use laylark_raster::{
-    CellStamp, Plane, Raster, Shape, SharedStamps, Spec, StampKey, StampLayer, StampLookup, Tile,
+    CellStamp, Plane, Raster, Shape, SharedStamps, Spec, StampAcquire, StampKey, StampLayer, Tile,
     engine::{Orientation, Page, SizeFilter, paint_sizes},
     project,
     rgba::{background, padded_width},
     rgba_direct::{LeafLookup, SharedLeaves},
     stamp::{
-        STAMP_MAX_SUBTREE_ELEMENTS, compute_stamp_eligible, d4_index, quantize_phase_4x4,
-        stamp_bounds_px, stamp_filter_sig, stamp_max_halo, stamp_viewport,
+        compute_stamp_eligible_with_topology, d4_index, quantize_phase, stamp_bounds_px,
+        stamp_filter_sig, stamp_max_halo, stamp_viewport,
     },
 };
 use laylark_record::{
@@ -82,12 +84,15 @@ struct Geometry {
     anchor_world_px: Point,
     precision_px: u8,
     ks: u32,
+    exact_strict: bool,
     object_filter: ObjectFilter,
+    stamp_max_halo: Option<u32>,
 }
 
 struct Center {
     geometry: Geometry,
     mask_valid_rect: Rect,
+    stamp_eligible: Option<Vec<bool>>,
     populated_layers: BTreeSet<Stroke>,
     frame_layers: Option<Vec<Layer>>,
     degraded_layers: BTreeSet<Layer>,
@@ -189,6 +194,18 @@ impl RgbaStreamEngine for CachedProgressiveEngine {
 
 impl CachedProgressiveEngine {
     fn geometry(content: Hash, graph: &Graph, request: &RgbaRenderRequest) -> Geometry {
+        let object_filter = request.effective_filter(graph);
+        let stamp_max_halo =
+            if !request.exact_strict && request.precision_px >= 2 && object_filter.shapes {
+                stamp_max_halo(
+                    &request.style.passes,
+                    object_filter,
+                    request.style.draw_text_origins,
+                    request.ks,
+                )
+            } else {
+                None
+            };
         Geometry {
             root: request.root,
             max_depth: request.max_depth,
@@ -198,7 +215,9 @@ impl CachedProgressiveEngine {
             anchor_world_px: request.anchor_world_px,
             precision_px: request.precision_px,
             ks: request.ks,
-            object_filter: request.effective_filter(graph),
+            exact_strict: request.exact_strict,
+            object_filter,
+            stamp_max_halo,
         }
     }
     pub(super) fn reusable(&self, content: Hash, graph: &Graph, q: &RgbaRenderRequest) -> bool {
@@ -259,11 +278,37 @@ impl CachedProgressiveEngine {
         let mut slot = self.center.lock().map_err(|_| Error::Stale)?;
         let geometry = Self::geometry(ctx.scene.content, ctx.scene.graph, request);
         let rect = request.rect_rel_px;
-        let center =
-            slot.take().filter(|c| c.geometry == geometry && contains(c.mask_valid_rect, rect));
+        let center = slot.take().filter(|c| {
+            if c.geometry != geometry || !contains(c.mask_valid_rect, rect) {
+                return false;
+            }
+            if rect == c.mask_valid_rect {
+                return true;
+            }
+            let Some(max_halo) = geometry.stamp_max_halo else {
+                return true;
+            };
+            let topo = ctx.scene.stamp_topology(request.root, request.roots(ctx.scene.graph));
+            let req_eligible = compute_stamp_eligible_with_topology(
+                &topo,
+                ctx.scene.cells,
+                ctx.scene.stats,
+                ctx.batch.view,
+                Some(rect),
+                request.precision_px,
+                request.ks,
+                request.exact_strict,
+                request.max_depth,
+                geometry.object_filter,
+                !ctx.scene.index.provenance.is_empty(),
+                max_halo,
+            );
+            c.stamp_eligible.as_deref() == Some(req_eligible.as_slice())
+        });
         let mut center = center.unwrap_or_else(|| Center {
             geometry,
             mask_valid_rect: rect,
+            stamp_eligible: None,
             populated_layers: BTreeSet::new(),
             frame_layers: None,
             degraded_layers: BTreeSet::new(),
@@ -470,23 +515,64 @@ impl Center {
         {
             self.last_col_tiles = 0;
         }
+        let mut next_stamp_eligible: Option<Vec<bool>> = None;
         if walk_needed {
             let visible = Visible::new(
                 ctx,
                 &missing,
                 need_frame_walk.then(|| wanted_frame_layers.as_deref().unwrap_or(&[])),
                 q,
+                self.mask_valid_rect,
             )?;
             let band_count = self.bands.len();
-            let allow_2d = viewport_covers_root_quarter(ctx, q, x, r);
-            let col_ranges = build_col_ranges(x, r, ctx.workers, allow_2d);
+            let covers_quarter = viewport_covers_root_quarter(ctx, q, x, r);
+            let mut root_expanded_pages = 0u64;
+            let mut root_expanded_elems = 0u64;
+            for &root in q.roots(ctx.scene.graph) {
+                let ri = root as usize;
+                if let Some(&w) = visible.work.get(ri) {
+                    root_expanded_pages = root_expanded_pages.saturating_add(w);
+                }
+                if let Some(cell) = ctx.scene.cells.get(ri) {
+                    for (layer, &count) in &cell.expanded_elements {
+                        if visible.layers.contains_key(layer) {
+                            root_expanded_elems = root_expanded_elems.saturating_add(count);
+                        }
+                    }
+                }
+            }
+            let heavy_scene = visible.refs >= 50_000
+                || root_expanded_pages >= 50_000
+                || root_expanded_elems >= 5_000_000;
+            let moderate_scene = visible.refs >= 10_000
+                || root_expanded_pages >= 10_000
+                || root_expanded_elems >= 1_000_000;
+            let max_col_tiles = if covers_quarter {
+                8
+            } else if heavy_scene {
+                4
+            } else if ctx.workers > band_count && moderate_scene {
+                2
+            } else {
+                1
+            };
+            let col_ranges = build_col_ranges_capped(x, r, ctx.workers, max_col_tiles);
             let col_tiles = col_ranges.len();
             // A job owns disjoint 2D columns of its vertical strip. Rebuild the dynamic queue
             // after the skeleton pass (sorted longest-queue-first) so localized hotspots start
-            // immediately across workers without delaying previews.
+            // immediately across workers without delaying previews. On >= 8 workers keep 2D tiles
+            // single-band (64 px tall) to eliminate multi-second single-tile tails (136 tiles at
+            // 32T, 68 at 16T, 34 at 8T).
             let rows = if r - x >= 1024 && worker_bytes >= 64 << 20 {
-                if col_tiles > 1 && band_count >= 8 && ctx.workers >= 4 {
-                    if band_count.div_ceil(2) * col_tiles >= ctx.workers * 2 { 2 } else { 1 }
+                if col_tiles > 1 {
+                    if ctx.workers <= 4
+                        && band_count >= 8
+                        && band_count.div_ceil(2) * col_tiles >= ctx.workers * 2
+                    {
+                        2
+                    } else {
+                        1
+                    }
                 } else if band_count.div_ceil(3) >= ctx.workers.min(band_count).max(1) {
                     3
                 } else if band_count.div_ceil(2) >= ctx.workers.min(band_count).max(1) {
@@ -561,10 +647,11 @@ impl Center {
                     }
                     let job_order: Vec<usize> = if detail {
                         let mut order: Vec<usize> = (0..tile_count).collect();
-                        // Schedule heaviest detail hotspots first (LPT) to eliminate tail stragglers.
+                        // Schedule heaviest detail hotspots first (LPT by estimated deferred work)
+                        // to eliminate tail stragglers.
                         order.sort_unstable_by_key(|&job_id| {
                             let st = pending[job_id].lock().unwrap();
-                            std::cmp::Reverse((st.tasks.len(), st.expected))
+                            std::cmp::Reverse((st.progress.pending, st.tasks.len()))
                         });
                         order
                     } else {
@@ -591,6 +678,7 @@ impl Center {
                             None,
                             q.attempt,
                         );
+                        let mut stamp_scratch = StampScratch::default();
                         loop {
                             worker.check()?;
                             if quota.stop.load(Ordering::Relaxed) {
@@ -643,6 +731,7 @@ impl Center {
                                 &mut output,
                                 &shared_leaves,
                                 &shared_stamps,
+                                &mut stamp_scratch,
                             )
                             .run(detail, &mut state)?;
                         }
@@ -669,10 +758,20 @@ impl Center {
                 self.last_stripe_rows = rows;
                 self.last_col_tiles = col_tiles;
             }
+            if visible.has_gds_work && self.geometry.stamp_max_halo.is_some() {
+                next_stamp_eligible = Some(if shared_stamps.enabled() {
+                    visible.stamp_eligible
+                } else {
+                    vec![false; ctx.scene.cells.len()]
+                });
+            }
         }
         self.recompose(ctx, q, &passes, frame_passes.as_ref(), &report)?;
         if ctx.cancelled() {
             return Err(Error::Stale);
+        }
+        if let Some(elig) = next_stamp_eligible {
+            self.stamp_eligible = Some(elig);
         }
         if need_frame_walk {
             self.frame_layers = wanted_frame_layers;
@@ -1244,23 +1343,37 @@ fn viewport_covers_root_quarter(
     4u128.saturating_mul(view_px).saturating_mul(dbu_num) >= root_w.saturating_mul(dbu_den)
 }
 
-/// Partition `0..total_cols` into at most 2 horizontal 2D column tiles (left/right halves)
-/// when `allow_2d` holds (viewport covers >= 25% of root width), the viewport is at least
-/// 1280 px wide, and at least 4 workers are available, merging any trailing pure-right-margin
-/// column (`x - 3 + col_start * 64 >= r`) into the preceding tile so every tile strictly
-/// satisfies `x <= rect[0] < rect[2] <= r`.
+/// Partition `0..total_cols` into 2..=8 horizontal 2D column tiles scaling with worker count
+/// (`workers / 4` clamped to `2..=max_cols.min(8)` and capped to at least 3 columns per tile)
+/// when `max_cols > 1`, the viewport is at least 1280 px wide, and at least 4 workers are
+/// available. Any trailing pure-right-margin column (`x - 3 + col_start * 64 >= r`) is merged
+/// into the preceding tile so every tile strictly satisfies `x <= rect[0] < rect[2] <= r`.
+#[cfg(test)]
 fn build_col_ranges(x: i32, r: i32, workers: usize, allow_2d: bool) -> Vec<(usize, usize)> {
+    build_col_ranges_capped(x, r, workers, if allow_2d { 8 } else { 1 })
+}
+
+fn build_col_ranges_capped(x: i32, r: i32, workers: usize, max_cols: usize) -> Vec<(usize, usize)> {
     let total_cols = ((r - x + 6) as usize).div_ceil(64);
-    if !allow_2d || r - x < 1280 || workers < 4 || total_cols < 2 {
+    if max_cols <= 1 || r - x < 1280 || workers < 4 || total_cols < 2 {
         return vec![(0, total_cols)];
     }
-    let mid = total_cols / 2;
-    let mut ranges = vec![(0, mid), (mid, total_cols)];
-    if ranges.len() >= 2 {
+    let desired = (workers / 4).clamp(2, max_cols.min(8)).min((total_cols / 3).max(2));
+    let mut ranges = Vec::with_capacity(desired);
+    for i in 0..desired {
+        let start = i * total_cols / desired;
+        let end = (i + 1) * total_cols / desired;
+        if start < end {
+            ranges.push((start, end));
+        }
+    }
+    while ranges.len() >= 2 {
         let last_start = ranges.last().unwrap().0;
         if i64::from(x) - 3 + (last_start as i64) * 64 >= i64::from(r) {
             let (_, last_end) = ranges.pop().unwrap();
             ranges.last_mut().unwrap().1 = last_end;
+        } else {
+            break;
         }
     }
     ranges
@@ -1510,8 +1623,10 @@ impl WalkProgress {
     }
 }
 
+#[cfg(test)]
 struct CachedSceneInv<'a>(&'a Shared<'a>);
 
+#[cfg(test)]
 impl Inventory for CachedSceneInv<'_> {
     fn segment(&self, _: u32, h: Hash) -> Option<&Segment> {
         self.0.segments.get(&h).copied()
@@ -1558,6 +1673,7 @@ impl Visible {
         missing: &BTreeSet<Stroke>,
         frame_layers: Option<&[Layer]>,
         q: &RgbaRenderRequest,
+        mask_valid_rect: Rect,
     ) -> Result<Self> {
         let graph = ctx.scene.graph;
         let standalone_gds = is_standalone_gds(graph);
@@ -1576,20 +1692,7 @@ impl Visible {
             by_index: vec![Vec::new(); graph.layers().len()],
             layers: BTreeMap::new(),
             refs: 0,
-            small: ctx
-                .scene
-                .cells
-                .iter()
-                .enumerate()
-                .map(|(i, _)| {
-                    matches!(
-                        graph.node(i as u32).map(|n| n.extent),
-                        Some(Extent::Known(b))
-                            if u128::from(longest(b)) * u128::from(q.dbu_per_px.den)
-                                <= 64 * u128::from(q.ks) * q.dbu_per_px.num as u128
-                    )
-                })
-                .collect(),
+            small: Vec::with_capacity(ctx.scene.cells.len()),
             extents: Vec::with_capacity(ctx.scene.cells.len()),
             work: Vec::with_capacity(ctx.scene.cells.len()),
             visible_layer_words: vec![0; graph.layers().len().div_ceil(64)],
@@ -1621,18 +1724,36 @@ impl Visible {
             result.layers.entry(layer).or_default().push(id);
             result.max_stroke = result.max_stroke.max(width);
         }
-        // Deferred chunks store deduplicated child ids, not layer words.
-        // Compute their intersection once, shared by every band/instance.
         for (id, cell) in ctx.scene.cells.iter().enumerate() {
             let info = graph.node(id as u32).ok_or(Error::Stale)?;
-            let active = result.cell_active(info.layer_words, cell);
-            result.extents.push(if active { info.extent } else { Extent::Empty });
+            let gds_words = crate::planner::fold_layer_words(cell, info.layer_words, eff);
+            let has_gds = result.has_gds_subtree(gds_words, cell);
+            let has_frame = result.hits_frame(info.layer_words)
+                && (!result.only_ext_frames || cell.has_subtree_external);
+            let ext = if has_frame {
+                info.extent
+            } else if has_gds {
+                crate::planner::fold_extent(cell, info.extent, eff)
+            } else {
+                Extent::Empty
+            };
+            result.extents.push(ext);
+            result.small.push(matches!(
+                ext,
+                Extent::Known(b)
+                    if u128::from(longest(b)) * u128::from(q.dbu_per_px.den)
+                        <= 64 * u128::from(q.ks) * q.dbu_per_px.num as u128
+            ));
             let visits = cell
                 .expanded
                 .iter()
                 .filter(|(l, _)| result.layers.contains_key(l))
                 .fold(0u64, |n, (_, v)| n.saturating_add(*v));
             result.work.push(visits.max(1));
+        }
+        // Deferred chunks store deduplicated child ids, not layer words.
+        // Compute their intersection once, shared by every band/instance.
+        for (id, cell) in ctx.scene.cells.iter().enumerate() {
             if cell.chunks.is_empty() {
                 continue;
             }
@@ -1644,12 +1765,8 @@ impl Visible {
                 }
                 hits.push((
                     chunk.children.iter().any(|&child| {
-                        graph.node(child).is_some_and(|n| {
-                            ctx.scene
-                                .cells
-                                .get(child as usize)
-                                .is_some_and(|c| result.cell_active(n.layer_words, c))
-                        })
+                        result.extents.get(child as usize).copied().unwrap_or(Extent::Empty)
+                            != Extent::Empty
                     }),
                     chunk.children.iter().all(|&c| result.small[c as usize]),
                 ));
@@ -1663,14 +1780,13 @@ impl Visible {
             && let Some(max_halo) =
                 stamp_max_halo(&q.style.passes, eff, q.style.draw_text_origins, q.ks)
         {
-            let inv = CachedSceneInv(ctx.scene);
-            result.stamp_eligible = compute_stamp_eligible(
-                graph,
+            let topo = ctx.scene.stamp_topology(q.root, q.roots(graph));
+            result.stamp_eligible = compute_stamp_eligible_with_topology(
+                &topo,
                 ctx.scene.cells,
                 ctx.scene.stats,
-                &inv,
-                q.roots(graph),
                 ctx.batch.view,
+                Some(mask_valid_rect),
                 q.precision_px,
                 q.ks,
                 q.exact_strict,
@@ -1698,10 +1814,6 @@ impl Visible {
         self.has_gds_work
             && ((self.allow_shapes && cell.has_own_shapes)
                 || (self.allow_text && cell.has_own_text))
-    }
-    fn cell_active(&self, words: &[u64], cell: &CellInfo) -> bool {
-        self.has_gds_subtree(words, cell)
-            || (self.hits_frame(words) && (!self.only_ext_frames || cell.has_subtree_external))
     }
 }
 
@@ -1871,6 +1983,156 @@ struct PenState {
     degraded: bool,
 }
 
+/// Internal circuit-breaker matching `planner::stream_subtree` (`remaining: 1_000_000`)
+/// so Mode B never diverges from Mode A on multi-layer stamp builds.
+const STAMP_BUILD_WORK_CAP: u64 = 1_000_000;
+
+#[derive(Default)]
+struct StampScratch<'b> {
+    raster_pool: Vec<Raster<'b>>,
+    stroke_to_slot: Vec<u32>,
+    pages: Vec<(u32, Hash, usize, Orientation, Point)>,
+    stack: Vec<(u32, Orientation, Point)>,
+    array_stack: Vec<(Point, [u16; 2])>,
+}
+
+struct StampRasterBuilder<'s, 'b> {
+    budget: &'b Budget<'b>,
+    origin: [i32; 2],
+    width: u16,
+    height: u16,
+    subpixel_limit: u64,
+    ef: laylark_raster::ElementFilter,
+    stroke_to_slot: &'s mut Vec<u32>,
+    active_rasters: Vec<(StrokeId, Raster<'b>)>,
+}
+
+impl Drop for StampRasterBuilder<'_, '_> {
+    fn drop(&mut self) {
+        for &(id, _) in &self.active_rasters {
+            self.stroke_to_slot[id] = u32::MAX;
+        }
+    }
+}
+
+impl<'s, 'b> StampRasterBuilder<'s, 'b> {
+    #[expect(clippy::too_many_arguments, reason = "internal sparse stamp raster builder")]
+    fn new(
+        budget: &'b Budget<'b>,
+        stroke_to_slot: &'s mut Vec<u32>,
+        stroke_count: usize,
+        origin: [i32; 2],
+        width: u16,
+        height: u16,
+        subpixel_limit: u64,
+        ef: laylark_raster::ElementFilter,
+    ) -> Self {
+        if stroke_to_slot.len() < stroke_count {
+            stroke_to_slot.resize(stroke_count, u32::MAX);
+        }
+        Self {
+            budget,
+            origin,
+            width,
+            height,
+            subpixel_limit,
+            ef,
+            stroke_to_slot,
+            active_rasters: Vec::new(),
+        }
+    }
+
+    fn ensure(
+        &mut self,
+        pool: &mut Vec<Raster<'b>>,
+        id: StrokeId,
+        key: Stroke,
+    ) -> Result<&mut Raster<'b>> {
+        let slot = self.stroke_to_slot[id];
+        let idx = if slot == u32::MAX {
+            let spec = Spec {
+                revision: 1,
+                view: 1,
+                layer: key.0,
+                group: 0,
+                origin: self.origin,
+                width: self.width,
+                height: self.height,
+                step: 1,
+                planes: ALL_PLANES,
+                k: key.1,
+                cross_width: key.1,
+            };
+            let mut r = if let Some(mut reused) = pool.pop() {
+                reused.reset_dense(spec, WORK)?;
+                reused
+            } else {
+                Raster::new(self.budget, spec, WORK)?
+            };
+            r.set_subpixel_limit(self.subpixel_limit);
+            r.set_element_filter(self.ef);
+            let idx = self.active_rasters.len();
+            self.stroke_to_slot[id] = idx as u32;
+            self.active_rasters.push((id, r));
+            idx
+        } else {
+            slot as usize
+        };
+        Ok(&mut self.active_rasters[idx].1)
+    }
+
+    #[inline]
+    fn get_mut(&mut self, id: StrokeId) -> &mut Raster<'b> {
+        let idx = self.stroke_to_slot[id] as usize;
+        &mut self.active_rasters[idx].1
+    }
+
+    fn finish(
+        mut self,
+        visible: &Visible,
+        pool: &mut Vec<Raster<'b>>,
+        pool_cap: usize,
+    ) -> Result<Vec<StampLayer>> {
+        for &(id, _) in &self.active_rasters {
+            self.stroke_to_slot[id] = u32::MAX;
+        }
+        let mut layers = Vec::with_capacity(self.active_rasters.len());
+        for (id, r) in self.active_rasters.drain(..) {
+            let tile = r.tile_ref()?;
+            let key = visible.keys[id];
+            if let Some(sl) = StampLayer::from_tile(key.0, key.1, tile) {
+                layers.push(sl);
+            }
+            if pool.len() < pool_cap {
+                pool.push(r);
+            }
+        }
+        Ok(layers)
+    }
+
+    fn paint_folded(
+        &mut self,
+        visible: &Visible,
+        pool: &mut Vec<Raster<'b>>,
+        words: &[u64],
+        min: Point,
+        max: Point,
+    ) -> Result<()> {
+        for (word, (&a, &b)) in words.iter().zip(&visible.visible_layer_words).enumerate() {
+            let mut bits = a & b;
+            while bits != 0 {
+                let index = word * 64 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                for &id in &visible.by_index[index] {
+                    let key = visible.keys[id];
+                    self.ensure(pool, id, key)?.paint(Shape::Rect(min, max))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 struct Walk<'a, 's, 'b, 'o> {
     worker: &'a mut Worker<'s, 'b>,
     out: &'a mut Stripe<'o>,
@@ -1895,6 +2157,7 @@ struct Walk<'a, 's, 'b, 'o> {
     deadline: Option<Instant>,
     leaves: &'a SharedLeaves,
     stamps: &'a SharedStamps,
+    stamp_scratch: &'a mut StampScratch<'b>,
 }
 
 impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
@@ -1905,6 +2168,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         out: &'a mut Stripe<'o>,
         leaves: &'a SharedLeaves,
         stamps: &'a SharedStamps,
+        stamp_scratch: &'a mut StampScratch<'b>,
     ) -> Self {
         let stroke = i64::from(visible.max_stroke);
         let exact = out.q.precision_px == 0;
@@ -1956,6 +2220,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             ticks: 0,
             leaves,
             stamps,
+            stamp_scratch,
             deadline: None,
         }
     }
@@ -2157,7 +2422,10 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
     }
 
     fn effective_filter(&self) -> ObjectFilter {
-        self.out.q.object_filter.normalize_for_standalone_gds(self.visible.standalone_gds)
+        let mut f =
+            self.out.q.object_filter.normalize_for_standalone_gds(self.visible.standalone_gds);
+        f.text &= self.out.q.style.draw_text_origins;
+        f
     }
 
     fn element_filter(&self) -> laylark_raster::ElementFilter {
@@ -2249,18 +2517,15 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             if let Some(a) = array {
                 b = a.envelope(b)?;
             }
-            let Some(mut px) = self.projected(b)? else {
+            let Some(px) = self.projected(b)? else {
                 self.progress.finish(1);
                 return Ok(());
             };
             span = longest(px);
             let mode = self.out.q.precision_px;
+            let eff = self.effective_filter();
             let allow_fold = self.visible.has_gds_work
-                && crate::planner::can_fold_cell(
-                    cell,
-                    self.effective_filter(),
-                    self.out.q.max_depth,
-                );
+                && crate::planner::can_fold_cell(cell, eff, self.out.q.max_depth);
             let precision = if allow_fold {
                 u64::from(crate::planner::fold_px(mode, self.out.q.ks))
             } else {
@@ -2279,28 +2544,47 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     }
                 }
             }
-            let size = span;
+            let fold_ext = crate::planner::fold_extent(cell, cell.extent, eff);
             if precision > 0
                 && cell.safe
-                && matches!(cell.extent, Extent::Known(_))
-                && size <= precision
+                && let Extent::Known(fold_local) = fold_ext
             {
-                if crate::planner::hide_block(mode) {
-                    self.progress.finish(1);
-                    return Ok(());
+                let fold_px_opt = if fold_local == local {
+                    Some(px)
+                } else {
+                    let mut fb = inst.envelope(fold_local)?;
+                    if let Some(a) = array {
+                        fb = a.envelope(fb)?;
+                    }
+                    self.projected(fb)?
+                };
+                if let Some(mut fold_box) = fold_px_opt {
+                    let size = longest(fold_box);
+                    if size <= precision {
+                        if crate::planner::hide_block(mode) {
+                            self.progress.finish(1);
+                            return Ok(());
+                        }
+                        for i in 0..2 {
+                            fold_box.max[i] =
+                                fold_box.max[i].max(fold_box.min[i].saturating_add(1));
+                        }
+                        if !self.detail && mode != 64 && size <= 64 * u64::from(self.out.q.ks) {
+                            return self.submit(
+                                WorkItem { span: size, instance: inst, task: Task::Fold(fold_box) },
+                                depth,
+                            );
+                        }
+                        let fold_words = crate::planner::fold_layer_words(
+                            cell,
+                            scene.graph.node(inst.node).ok_or(Error::Stale)?.layer_words,
+                            eff,
+                        );
+                        self.paint_block(fold_words, fold_box)?;
+                        self.progress.finish(1);
+                        return Ok(());
+                    }
                 }
-                for i in 0..2 {
-                    px.max[i] = px.max[i].max(px.min[i].saturating_add(1));
-                }
-                if !self.detail && mode != 64 && size <= 64 * u64::from(self.out.q.ks) {
-                    return self.submit(
-                        WorkItem { span: size, instance: inst, task: Task::Fold(px) },
-                        depth,
-                    );
-                }
-                self.paint_block(scene.graph.node(inst.node).ok_or(Error::Stale)?.layer_words, px)?;
-                self.progress.finish(1);
-                return Ok(());
             }
         }
         let task = array.filter(|a| a.dims != [1, 1]).map_or(Task::Cell, Task::Array);
@@ -2425,6 +2709,14 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
     }
 
     fn paint_block(&mut self, words: &[u64], px: Bounds) -> Result<()> {
+        let subpixel_limit = if !self.out.q.exact_strict {
+            crate::planner::subpixel_limit_px(self.out.q.precision_px, self.out.q.ks)
+        } else {
+            0
+        };
+        let use_micro = subpixel_limit > 0
+            && px.min[0].abs_diff(px.max[0]) <= subpixel_limit
+            && px.min[1].abs_diff(px.max[1]) <= subpixel_limit;
         for (word, (&a, &b)) in words.iter().zip(&self.visible.visible_layer_words).enumerate() {
             let mut bits = a & b;
             while bits != 0 {
@@ -2432,7 +2724,11 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 bits &= bits - 1;
                 for &id in &self.visible.by_index[index] {
                     if let Some(raster) = self.raster(id)? {
-                        raster.paint(Shape::Rect(px.min, px.max))?;
+                        if use_micro {
+                            raster.paint_micro_cached(px.min, px.max)?;
+                        } else {
+                            raster.paint(Shape::Rect(px.min, px.max))?;
+                        }
                         self.states[id].folded += 1;
                     }
                 }
@@ -2450,7 +2746,12 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         let cell = &scene.cells[node as usize];
         match item.task {
             Task::Fold(px) => {
-                self.paint_block(scene.graph.node(node).ok_or(Error::Stale)?.layer_words, px)?;
+                let fold_words = crate::planner::fold_layer_words(
+                    cell,
+                    scene.graph.node(node).ok_or(Error::Stale)?.layer_words,
+                    self.effective_filter(),
+                );
+                self.paint_block(fold_words, px)?;
                 self.progress.finish(1);
                 Ok(())
             }
@@ -2529,8 +2830,12 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                             let mut array = None;
                             if dims != [1, 1] {
                                 let mut block = Array { dims, steps, first: [0; 2], end: dims };
-                                if let Extent::Known(b) =
-                                    scene.graph.node(node).ok_or(Error::Stale)?.extent
+                                if let Extent::Known(b) = self
+                                    .visible
+                                    .extents
+                                    .get(node as usize)
+                                    .copied()
+                                    .unwrap_or(Extent::Empty)
                                 {
                                     let bounds = child.envelope(b)?;
                                     if !block.clip(
@@ -2597,6 +2902,13 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 Ok(())
             }
             Task::Cell => {
+                if self.stamps.enabled()
+                    && !self.detail
+                    && self.out.q.precision_px != 64
+                    && self.visible.stamp_eligible.get(node as usize).copied().unwrap_or(false)
+                {
+                    return self.defer(item);
+                }
                 if self.stamps.enabled()
                     && (self.detail || self.out.q.precision_px == 64)
                     && self.visible.stamp_eligible.get(node as usize).copied().unwrap_or(false)
@@ -2779,7 +3091,9 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 }
                 continue;
             }
-            if let Extent::Known(local) = child.extent {
+            if let Extent::Known(local) =
+                self.visible.extents.get(edge.child as usize).copied().unwrap_or(Extent::Empty)
+            {
                 let b = inst.envelope(local)?;
                 if !a.clip(&mut inst, b, self.out.rect, self.pad, self.out.q)? {
                     continue;
@@ -2971,7 +3285,12 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             prior.unwrap_or(WORK * self.out.parts.len() as u64),
             prior.is_some(),
         )?;
-        raster.set_subpixel_limit(2 * u64::from(self.out.q.ks));
+        if !self.out.q.exact_strict {
+            raster.set_subpixel_limit(crate::planner::subpixel_limit_px(
+                self.out.q.precision_px,
+                self.out.q.ks,
+            ));
+        }
         raster.set_element_filter(self.element_filter());
         self.rasters[id] = Some(raster);
         Ok(())
@@ -3064,12 +3383,18 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
     }
 
     fn try_paint_cell_stamp(&mut self, inst: Instance) -> Result<bool> {
-        let Extent::Known(local) = self.worker.scene.cells[inst.node as usize].extent else {
+        let cell = &self.worker.scene.cells[inst.node as usize];
+        let Extent::Known(local) =
+            crate::planner::fold_extent(cell, cell.extent, self.effective_filter())
+        else {
             return Ok(false);
         };
-        let Some((base_px, [qx, qy], canon_rem)) =
-            quantize_phase_4x4(inst.offset, self.out.q.anchor_dbu, self.out.q.dbu_per_px)
-        else {
+        let Some((base_px, [qx, qy], canon_rem)) = quantize_phase(
+            inst.offset,
+            self.out.q.anchor_dbu,
+            self.out.q.dbu_per_px,
+            self.out.q.precision_px,
+        ) else {
             return Ok(false);
         };
         let key = StampKey {
@@ -3082,9 +3407,10 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             precision_px: self.out.q.precision_px,
             ks: self.out.q.ks as u8,
         };
-        let stamp = match self.stamps.get(key) {
-            StampLookup::Hit(s) => s,
-            StampLookup::Miss => {
+        let stamp = match self.stamps.acquire(key, self.out.cancel)? {
+            StampAcquire::Hit(s) => s,
+            StampAcquire::Fallback => return Ok(false),
+            StampAcquire::Build(guard) => {
                 let Some(stamp_view) = stamp_viewport(self.view, canon_rem) else {
                     return Ok(false);
                 };
@@ -3109,7 +3435,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     return Ok(false);
                 };
                 let arc = Arc::new(built);
-                self.stamps.insert(key, Arc::clone(&arc));
+                guard.finish(Arc::clone(&arc));
                 arc
             }
         };
@@ -3139,14 +3465,23 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         Ok(true)
     }
 
+    #[expect(clippy::too_many_arguments, reason = "internal stamp subtree expander")]
     fn expand_stamp_edges(
         &mut self,
         edges: &[Placement],
         linear: Orientation,
         offset: Point,
+        stamp_view: Viewport,
+        fold: u64,
+        hide_blocks: bool,
+        eff_filter: ObjectFilter,
         stack: &mut Vec<(u32, Orientation, Point)>,
+        array_stack: &mut Vec<(Point, [u16; 2])>,
+        builder: &mut StampRasterBuilder<'_, 'b>,
+        raster_pool: &mut Vec<Raster<'b>>,
         expanded_nodes: &mut u64,
     ) -> Result<bool> {
+        let scene = self.worker.scene;
         for edge in edges {
             self.tick()?;
             if !matches!(edge.elements, PlacementElements::Reference { .. }) {
@@ -3164,12 +3499,6 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             let base_off = linear.apply(offset, eo.map(i64::from))?;
             if let Some(raw) = array {
                 let dims = [raw.columns, raw.rows];
-                let count = u64::from(dims[0]).saturating_mul(u64::from(dims[1]));
-                if (*expanded_nodes).saturating_add(count) > STAMP_MAX_SUBTREE_ELEMENTS
-                    || (stack.len() as u64).saturating_add(count) > STAMP_MAX_SUBTREE_ELEMENTS
-                {
-                    return Ok(false);
-                }
                 let mut steps = [[0i64; 2]; 2];
                 for (ax, step) in steps.iter_mut().enumerate() {
                     let n = i64::from(dims[ax]);
@@ -3182,20 +3511,87 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     }
                     *step = linear.apply([0; 2], *step)?;
                 }
-                for row in 0..i64::from(dims[1]) {
-                    for col in 0..i64::from(dims[0]) {
-                        self.tick()?;
-                        let off = [
-                            base_off[0] + steps[0][0] * col + steps[1][0] * row,
-                            base_off[1] + steps[0][1] * col + steps[1][1] * row,
-                        ];
+                let child_cell = &scene.cells[edge.child as usize];
+                let child_info = scene.graph.node(edge.child).ok_or(Error::Stale)?;
+                let child_extent =
+                    crate::planner::fold_extent(child_cell, child_info.extent, eff_filter);
+                let child_can_fold = fold > 0
+                    && child_cell.safe
+                    && matches!(child_extent, Extent::Known(_))
+                    && crate::planner::can_fold_cell(child_cell, eff_filter, None);
+                // Match Mode A (`planner::Walk::array`) bisection and whole-subarray folding
+                // bit-for-bit so `Mode A == Mode B` holds under `fold_px` inside composite stamps.
+                array_stack.clear();
+                array_stack.push((base_off, dims));
+                while let Some((off, d)) = array_stack.pop() {
+                    self.tick()?;
+                    if child_can_fold && let Extent::Known(b) = child_extent {
+                        let block_bounds = (|| -> Option<Bounds> {
+                            let a0 = clin.apply(off, b.min).ok()?;
+                            let b0 = clin.apply(off, b.max).ok()?;
+                            let mut bounds = Bounds { min: a0, max: b0 };
+                            for i in 0..2 {
+                                bounds.min[i] = a0[i].min(b0[i]);
+                                bounds.max[i] = a0[i].max(b0[i]);
+                                for j in 0..2 {
+                                    let delta = steps[j][i].checked_mul(i64::from(d[j] - 1))?;
+                                    bounds.min[i] = bounds.min[i].checked_add(delta.min(0))?;
+                                    bounds.max[i] = bounds.max[i].checked_add(delta.max(0))?;
+                                }
+                            }
+                            Some(bounds)
+                        })();
+                        if let Some(bounds) = block_bounds {
+                            let pa = project(stamp_view, bounds.min)?;
+                            let pb = project(stamp_view, bounds.max)?;
+                            let size = pa[0].abs_diff(pb[0]).max(pa[1].abs_diff(pb[1]));
+                            if size <= fold {
+                                if !hide_blocks {
+                                    let min = [pa[0].min(pb[0]), pa[1].min(pb[1])];
+                                    let max = std::array::from_fn(|i| {
+                                        pa[i].max(pb[i]).max(min[i].saturating_add(1))
+                                    });
+                                    let fold_words = crate::planner::fold_layer_words(
+                                        child_cell,
+                                        child_info.layer_words,
+                                        eff_filter,
+                                    );
+                                    builder.paint_folded(
+                                        self.visible,
+                                        raster_pool,
+                                        fold_words,
+                                        min,
+                                        max,
+                                    )?;
+                                }
+                                continue;
+                            }
+                        }
+                    }
+                    if d == [1, 1] {
+                        if *expanded_nodes >= STAMP_BUILD_WORK_CAP
+                            || stack.len() as u64 >= STAMP_BUILD_WORK_CAP
+                        {
+                            return Ok(false);
+                        }
                         *expanded_nodes += 1;
                         stack.push((edge.child, clin, off));
+                        continue;
                     }
+                    let axis = usize::from(d[1] > d[0]);
+                    let half = d[axis] / 2;
+                    let delta = steps[axis].map(|x| x * i64::from(half));
+                    let next = Orientation::default().apply(off, delta)?;
+                    let mut hi_d = d;
+                    hi_d[axis] -= half;
+                    let mut lo_d = d;
+                    lo_d[axis] = half;
+                    array_stack.push((next, hi_d));
+                    array_stack.push((off, lo_d));
                 }
             } else {
-                if *expanded_nodes >= STAMP_MAX_SUBTREE_ELEMENTS
-                    || stack.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS
+                if *expanded_nodes >= STAMP_BUILD_WORK_CAP
+                    || stack.len() as u64 >= STAMP_BUILD_WORK_CAP
                 {
                     return Ok(false);
                 }
@@ -3215,9 +3611,54 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
         width: u16,
         height: u16,
     ) -> Result<Option<CellStamp>> {
+        let mut scratch = std::mem::take(self.stamp_scratch);
+        let result = self.build_cell_stamp_with_scratch(
+            &mut scratch,
+            root_node,
+            root_linear,
+            stamp_view,
+            origin,
+            width,
+            height,
+        );
+        // Trim any temporary spike capacity before returning buffers to the worker-level pool.
+        if scratch.pages.capacity() > 4096 {
+            scratch.pages = Vec::new();
+        }
+        if scratch.stack.capacity() > 4096 {
+            scratch.stack = Vec::new();
+        }
+        if scratch.array_stack.capacity() > 256 {
+            scratch.array_stack = Vec::new();
+        }
+        *self.stamp_scratch = scratch;
+        result
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "internal pooled stamp rasterizer")]
+    fn build_cell_stamp_with_scratch(
+        &mut self,
+        scratch: &mut StampScratch<'b>,
+        root_node: u32,
+        root_linear: Orientation,
+        stamp_view: Viewport,
+        origin: [i32; 2],
+        width: u16,
+        height: u16,
+    ) -> Result<Option<CellStamp>> {
         let scene = self.worker.scene;
+        let budget = self.worker.budget;
+        let pool_cap = if budget.usage().limit >= 32 << 20 { 32usize } else { 0usize };
         let ef = self.element_filter();
-        let subpixel_limit = 2 * u64::from(self.out.q.ks);
+        let eff_filter = self.effective_filter();
+        let mode = self.out.q.precision_px;
+        let fold = u64::from(crate::planner::fold_px(mode, self.out.q.ks));
+        let hide_blocks = crate::planner::hide_block(mode);
+        let subpixel_limit = if !self.out.q.exact_strict {
+            crate::planner::subpixel_limit_px(mode, self.out.q.ks)
+        } else {
+            0
+        };
         let skip = self.out.q.skip();
         let stamp_area = Bounds {
             min: origin.map(i64::from),
@@ -3226,15 +3667,58 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                 i64::from(origin[1]) + i64::from(height),
             ],
         };
-        let mut rasters: Vec<Option<Raster<'b>>> = self.visible.keys.iter().map(|_| None).collect();
+        let mut builder = StampRasterBuilder::new(
+            budget,
+            &mut scratch.stroke_to_slot,
+            self.visible.keys.len(),
+            origin,
+            width,
+            height,
+            subpixel_limit,
+            ef,
+        );
 
-        // Collect visible pages in this safe, resident subtree (own pages + virtual spans + child refs).
-        let mut pages: Vec<(u32, Hash, usize, Orientation, Point)> = Vec::new();
-        let mut stack: Vec<(u32, Orientation, Point)> = vec![(root_node, root_linear, [0, 0])];
+        // Collect visible pages and stream-paint folded `<= fold_px` descendant blocks.
+        scratch.pages.clear();
+        scratch.stack.clear();
+        scratch.array_stack.clear();
+        scratch.stack.push((root_node, root_linear, [0, 0]));
         let mut expanded_nodes: u64 = 1;
-        while let Some((node, linear, offset)) = stack.pop() {
+        let mut is_root = true;
+        while let Some((node, linear, offset)) = scratch.stack.pop() {
             self.tick()?;
+            let cur_is_root = is_root;
+            is_root = false;
             let cell = &scene.cells[node as usize];
+            if !cur_is_root
+                && fold > 0
+                && cell.safe
+                && crate::planner::can_fold_cell(cell, eff_filter, None)
+                && let Some(info) = scene.graph.node(node)
+                && let Extent::Known(bounds) =
+                    crate::planner::fold_extent(cell, info.extent, eff_filter)
+            {
+                let pa = project(stamp_view, linear.apply(offset, bounds.min)?)?;
+                let pb = project(stamp_view, linear.apply(offset, bounds.max)?)?;
+                let size = pa[0].abs_diff(pb[0]).max(pa[1].abs_diff(pb[1]));
+                if size <= fold {
+                    if !hide_blocks {
+                        let min = [pa[0].min(pb[0]), pa[1].min(pb[1])];
+                        let max =
+                            std::array::from_fn(|i| pa[i].max(pb[i]).max(min[i].saturating_add(1)));
+                        let fold_words =
+                            crate::planner::fold_layer_words(cell, info.layer_words, eff_filter);
+                        builder.paint_folded(
+                            self.visible,
+                            &mut scratch.raster_pool,
+                            fold_words,
+                            min,
+                            max,
+                        )?;
+                    }
+                    continue;
+                }
+            }
             if self.visible.has_own_gds(cell)
                 && let Some(seg_hash) = scene.graph.node(node).and_then(|n| n.segment)
                 && let Some(seg) = scene.segments.get(&seg_hash)
@@ -3249,11 +3733,11 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     {
                         continue;
                     }
-                    if !cell.skip_page(i, stamp_view, self.out.q.precision_px) {
-                        if pages.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS {
+                    if !cell.skip_page(i, stamp_view, mode) {
+                        if scratch.pages.len() as u64 >= STAMP_BUILD_WORK_CAP {
                             return Ok(None);
                         }
-                        pages.push((node, seg_hash, i, linear, offset));
+                        scratch.pages.push((node, seg_hash, i, linear, offset));
                     }
                 }
             }
@@ -3290,18 +3774,18 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                                     continue;
                                 }
                                 if span.flat_segment.is_some()
-                                    || !donor_cell.skip_page(i, stamp_view, self.out.q.precision_px)
+                                    || !donor_cell.skip_page(i, stamp_view, mode)
                                 {
-                                    if pages.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS {
+                                    if scratch.pages.len() as u64 >= STAMP_BUILD_WORK_CAP {
                                         return Ok(None);
                                     }
-                                    pages.push((span.donor, seg_hash, i, clin, coff));
+                                    scratch.pages.push((span.donor, seg_hash, i, clin, coff));
                                 }
                             }
                         }
                         if !scene.graph.virtual_flattens(span.donor).is_empty() {
-                            if expanded_nodes >= STAMP_MAX_SUBTREE_ELEMENTS
-                                || vstack.len() as u64 >= STAMP_MAX_SUBTREE_ELEMENTS
+                            if expanded_nodes >= STAMP_BUILD_WORK_CAP
+                                || vstack.len() as u64 >= STAMP_BUILD_WORK_CAP
                             {
                                 return Ok(None);
                             }
@@ -3321,7 +3805,14 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                             edges,
                             linear,
                             offset,
-                            &mut stack,
+                            stamp_view,
+                            fold,
+                            hide_blocks,
+                            eff_filter,
+                            &mut scratch.stack,
+                            &mut scratch.array_stack,
+                            &mut builder,
+                            &mut scratch.raster_pool,
                             &mut expanded_nodes,
                         )?
                     {
@@ -3334,7 +3825,14 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     edges,
                     linear,
                     offset,
-                    &mut stack,
+                    stamp_view,
+                    fold,
+                    hide_blocks,
+                    eff_filter,
+                    &mut scratch.stack,
+                    &mut scratch.array_stack,
+                    &mut builder,
+                    &mut scratch.raster_pool,
                     &mut expanded_nodes,
                 )?
             {
@@ -3342,36 +3840,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             }
         }
 
-        let budget = self.worker.budget;
-        let ensure_stamp_raster =
-            |rasters: &mut [Option<Raster<'b>>], id: StrokeId, key: Stroke| -> Result<()> {
-                if rasters[id].is_none() {
-                    let mut r = Raster::new(
-                        budget,
-                        Spec {
-                            revision: 1,
-                            view: 1,
-                            layer: key.0,
-                            group: 0,
-                            origin,
-                            width,
-                            height,
-                            step: 1,
-                            planes: ALL_PLANES,
-                            k: key.1,
-                            cross_width: key.1,
-                        },
-                        WORK,
-                    )?;
-                    r.set_subpixel_limit(subpixel_limit);
-                    r.set_element_filter(ef);
-                    rasters[id] = Some(r);
-                }
-                Ok(())
-            };
-
         let mut filter = SizeFilter::new(skip);
-        for (node, segment, i, linear, offset) in pages {
+        for &(node, segment, i, linear, offset) in &scratch.pages {
             self.tick()?;
             let seg = scene.segments[&segment];
             let entry = &seg.directory()[i];
@@ -3390,14 +3860,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                         for &id in widths {
                             let key = self.visible.keys[id];
                             view.grid.cross_width = key.1;
-                            ensure_stamp_raster(&mut rasters, id, key)?;
-                            local.paint_filtered(
-                                rasters[id].as_mut().unwrap(),
-                                view,
-                                p,
-                                layer,
-                                &mut filter,
-                            )?;
+                            let r = builder.ensure(&mut scratch.raster_pool, id, key)?;
+                            local.paint_filtered(r, view, p, layer, &mut filter)?;
                         }
                     }
                 }
@@ -3448,14 +3912,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                             for &id in widths {
                                 let key = self.visible.keys[id];
                                 view.grid.cross_width = key.1;
-                                ensure_stamp_raster(&mut rasters, id, key)?;
-                                local.paint_filtered(
-                                    rasters[id].as_mut().unwrap(),
-                                    view,
-                                    p,
-                                    layer,
-                                    &mut filter,
-                                )?;
+                                let r = builder.ensure(&mut scratch.raster_pool, id, key)?;
+                                local.paint_filtered(r, view, p, layer, &mut filter)?;
                             }
                         }
                     }
@@ -3482,8 +3940,8 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                         if !sp.layer_may_draw(view, p, layer, stamp_area, pad, ef, &mut filter)? {
                             continue;
                         }
-                        ensure_stamp_raster(&mut rasters, id, key)?;
-                        sp.paint_layer(rasters[id].as_mut().unwrap(), view, p, layer, &mut filter)?;
+                        let r = builder.ensure(&mut scratch.raster_pool, id, key)?;
+                        sp.paint_layer(r, view, p, layer, &mut filter)?;
                     }
                 }
             }
@@ -3548,8 +4006,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     };
                     for &id in widths {
                         let key = self.visible.keys[id];
-                        ensure_stamp_raster(&mut rasters, id, key)?;
-                        rasters[id].as_mut().unwrap().paint(shape)?;
+                        builder.ensure(&mut scratch.raster_pool, id, key)?.paint(shape)?;
                     }
                 }
             }
@@ -3559,7 +4016,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     let key = self.visible.keys[id];
                     let mut view = stamp_view;
                     view.grid.cross_width = key.1;
-                    ensure_stamp_raster(&mut rasters, id, key)?;
+                    builder.ensure(&mut scratch.raster_pool, id, key)?;
                     let limits = laylark_view::vector::Limits {
                         unit_scale: true,
                         frame_bytes: 65536,
@@ -3570,7 +4027,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
                     self.worker.active_blobs.clear();
                     loop {
                         self.out.check()?;
-                        let r = rasters[id].as_mut().unwrap();
+                        let r = builder.get_mut(id);
                         match paint_sizes(
                             r,
                             layer,
@@ -3598,16 +4055,7 @@ impl<'a, 's, 'b, 'o> Walk<'a, 's, 'b, 'o> {
             }
         }
 
-        let mut layers = Vec::new();
-        for (id, slot) in rasters.into_iter().enumerate() {
-            if let Some(r) = slot {
-                let tile = r.finish()?;
-                let key = self.visible.keys[id];
-                if let Some(sl) = StampLayer::from_tile(key.0, key.1, &tile) {
-                    layers.push(sl);
-                }
-            }
-        }
+        let layers = builder.finish(self.visible, &mut scratch.raster_pool, pool_cap)?;
         Ok(Some(CellStamp::new(origin, width, height, layers)))
     }
 
@@ -4017,6 +4465,7 @@ mod tests {
             segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
             content: design.content,
             source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+            stamp_topos: Some(&d.stamp_topos),
         };
         let cancel = AtomicBool::new(false);
         let view = Viewport {
@@ -4291,6 +4740,7 @@ mod tests {
                 cells: ctx.scene.cells,
                 tiles: None,
                 content: ctx.scene.content,
+                stamp_topos: None,
             };
             let hit_ctx = RgbaContext {
                 scene: &empty,
@@ -5747,6 +6197,7 @@ mod tests {
             tiles: None,
             content: Hash::of(&sidecar_bytes),
             source: Source::Packed(&sidecar_bytes),
+            stamp_topos: None,
         };
         let cancel = AtomicBool::new(false);
         let view = Viewport {
@@ -6192,6 +6643,7 @@ def main():
             tiles: None,
             content: Hash::of(&sidecar_bytes),
             source: Source::Packed(&sidecar_bytes),
+            stamp_topos: None,
         };
         let cancel = AtomicBool::new(false);
         let view = Viewport {
@@ -6826,7 +7278,7 @@ def main():
                 layers: vec![Layer(l, 0)],
                 fill: Some(Fill::new(
                     [(l * 45) as u8, (l * 70) as u8, 200],
-                    0.5f64.to_bits(),
+                    0x3fe0_0000_0000_0000,
                     |s, d| ((u16::from(s) + u16::from(d)) / 2) as u8,
                 )),
                 frame: Some([(l * 50) as u8, 220, (l * 35) as u8]),
@@ -6958,7 +7410,7 @@ def main():
                 layers: vec![Layer(l, 0)],
                 fill: Some(Fill::new(
                     [(l * 9) as u8, (l * 17) as u8, 180],
-                    0.5f64.to_bits(),
+                    0x3fe0_0000_0000_0000,
                     |s, d| ((u16::from(s) + u16::from(d)) / 2) as u8,
                 )),
                 frame: Some([(l * 9) as u8, (l * 17) as u8, 220]),
@@ -7653,15 +8105,15 @@ def main():
             out
         };
 
-        // 160 instances across all 8 D4 orientations, straddling y=64 band seam (y=3200 DBU)
-        // and all 4 edges of rect_rel_px = [-96, -32, 96, 128] (x=-4800..4800, y=-1600..6400 DBU).
+        // 384 instances (48/orient >= 32) across all 8 D4 orientations, straddling y=64 band seam
+        // (y=3200 DBU) and all 4 edges of rect_rel_px = [-96, -32, 96, 128] (x=-4800..4800, y=-1600..6400 DBU).
         let mut top = Vec::new();
-        for row in 0..10i32 {
+        for row in 0..24i32 {
             for col in 0..16i32 {
                 let idx = (row * 16 + col) as usize;
                 let d4 = idx % 8;
-                let ox = -4900 + col * 623 + (row % 4) * 13;
-                let oy = -1700 + row * 829 + (col % 4) * 17;
+                let ox = -4750 + col * 580 + (row % 4) * 13;
+                let oy = -1550 + row * 320 + (col % 4) * 17;
                 top.extend(sref_d4(b"HOTS", d4, ox, oy));
             }
         }
@@ -7851,14 +8303,14 @@ def main():
 
         let p1 = ResolvedPass {
             layers: vec![Layer(1, 0)],
-            fill: Some(Fill::new([220, 60, 40], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            fill: Some(Fill::new([220, 60, 40], 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
             frame: Some([220, 60, 40]),
             width: 1,
             ..Default::default()
         };
         let p2 = ResolvedPass {
             layers: vec![Layer(2, 0)],
-            fill: Some(Fill::new([40, 200, 80], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            fill: Some(Fill::new([40, 200, 80], 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
             frame: Some([40, 200, 80]),
             width: 1,
             ..Default::default()
@@ -8144,7 +8596,7 @@ def main():
 
         let p1_a = ResolvedPass {
             layers: vec![Layer(1, 0)],
-            fill: Some(Fill::new([220, 60, 40], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            fill: Some(Fill::new([220, 60, 40], 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
             frame: Some([250, 120, 80]),
             cross: Some([255, 220, 180]),
             width: 5,
@@ -8152,7 +8604,7 @@ def main():
         };
         let p2_a = ResolvedPass {
             layers: vec![Layer(2, 0)],
-            fill: Some(Fill::new([40, 180, 220], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            fill: Some(Fill::new([40, 180, 220], 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
             frame: Some([90, 230, 255]),
             text: Some([255, 255, 80]),
             width: 3,
@@ -8160,7 +8612,7 @@ def main():
         };
         let p1_recolor = ResolvedPass {
             layers: vec![Layer(1, 0)],
-            fill: Some(Fill::new([60, 210, 90], 0.5f64.to_bits(), |s, d| s.midpoint(d))),
+            fill: Some(Fill::new([60, 210, 90], 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
             frame: Some([120, 255, 140]),
             cross: Some([200, 255, 210]),
             width: 5,
@@ -8813,6 +9265,1728 @@ def main():
                 ),
                 Err(Error::Capacity) => {}
                 Err(other) => panic!("unexpected error on tight preview budget: {other:?}"),
+            }
+        });
+    }
+
+    #[test]
+    fn composite_cell_stamp_fold_px_and_per_orient_eligibility_parity() {
+        use super::rgba_direct::LAST_DIRECT_STAMP_HITS;
+
+        // Leaf cell STD (~200x200 DBU -> 2x2 px at dbu_per_px=100, <= fold_px at p=2,16,254)
+        // with 8 small rectangles spanning 4 layers.
+        let mut std_body = Vec::new();
+        for k in 0..8i32 {
+            let lay = (k % 4 + 1) as u8;
+            let x0 = (k % 4) * 45 + 10;
+            let y0 = (k / 4) * 90 + 10;
+            std_body.extend(rect(lay, x0, y0, x0 + 35, y0 + 70));
+        }
+
+        let aref_bytes = |name: &[u8], cols: u16, rows: u16, ox: i32, oy: i32, sx: i32, sy: i32| {
+            let mut cr = [0u8; 4];
+            cr[0..2].copy_from_slice(&cols.to_be_bytes());
+            cr[2..4].copy_from_slice(&rows.to_be_bytes());
+            let mut out = Vec::new();
+            out.extend(rec(11, 0, &[]));
+            out.extend(rec(18, 6, name));
+            out.extend(rec(19, 2, &cr));
+            out.extend(xy(&[ox, oy, ox + i32::from(cols) * sx, oy, ox, oy + i32::from(rows) * sy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+
+        let angle_bytes: [Option<[u8; 8]>; 4] = [
+            None,
+            Some([0x42, 0x5A, 0, 0, 0, 0, 0, 0]),
+            Some([0x42, 0xB4, 0, 0, 0, 0, 0, 0]),
+            Some([0x43, 0x10, 0xE0, 0, 0, 0, 0, 0]),
+        ];
+        let sref_d4 = |name: &[u8], d4: usize, ox: i32, oy: i32| {
+            let reflect = d4 >= 4;
+            let rot = d4 % 4;
+            let mut out = Vec::new();
+            out.extend(rec(10, 0, &[]));
+            out.extend(rec(18, 6, name));
+            if reflect || rot != 0 {
+                let flags: u16 = if reflect { 0x8000 } else { 0 };
+                out.extend(rec(26, 1, &flags.to_be_bytes()));
+                if let Some(ab) = angle_bytes[rot] {
+                    out.extend(rec(28, 5, &ab));
+                }
+            }
+            out.extend(xy(&[ox, oy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+
+        // Composite body (~2400x2400 DBU -> 24x24 px at dbu_per_px=100):
+        // contains a 6x6 AREF of STD (sub-array fold!) + 4 individual SREFs of STD
+        // + own routing rects, L-polygon, bent path, and text across 4 layers.
+        let make_comp_body = || {
+            let mut body = Vec::new();
+            body.extend(aref_bytes(b"STD\0", 6, 6, 50, 50, 260, 260));
+            for i in 0..4i32 {
+                body.extend(sref_d4(b"STD\0", i as usize, 1750, 100 + i * 520));
+            }
+            for k in 0..6i32 {
+                let lay = (k % 4 + 1) as u8;
+                body.extend(rect(lay, 0, k * 380, 2350, k * 380 + 160));
+            }
+            body.extend(shape(
+                8,
+                2,
+                &[120, 1750, 1500, 1750, 1500, 1980, 620, 1980, 620, 2320, 120, 2320, 120, 1750],
+            ));
+            body.extend(
+                [
+                    rec(9, 0, &[]),
+                    rec(13, 2, &[0, 3]),
+                    rec(14, 2, &[0, 0]),
+                    rec(15, 3, &180i32.to_be_bytes()),
+                    xy(&[200, 2100, 1600, 2100, 1600, 2350, 2250, 2350]),
+                    rec(17, 0, &[]),
+                ]
+                .concat(),
+            );
+            body.extend(shape(12, 4, &[1100, 1200]));
+            body
+        };
+
+        let mut top = Vec::new();
+        // COMP: 64 instances in 1 orient (64 >= 64 -> MUST be stamp_eligible).
+        for i in 0..64i32 {
+            let col = i % 8;
+            let row = i / 8;
+            top.extend(sref_d4(b"COMP", 0, col * 2800 + (i % 3) * 25, row * 2800 + (i % 5) * 20));
+        }
+        // LOWB: 3 instances across 3 orients (1/orient < 64 -> MUST NOT be stamp_eligible).
+        for i in 0..3i32 {
+            top.extend(sref_d4(b"LOWB", i as usize, 24_000 + i * 2800, 0));
+        }
+        // ROTM: 40 instances spread across all 8 D4 orients (40/8 = 5/orient < 64 -> MUST NOT be stamp_eligible).
+        for i in 0..40i32 {
+            let col = i % 8;
+            let row = i / 8;
+            top.extend(sref_d4(
+                b"ROTM",
+                (i as usize) % 8,
+                col * 2800 + 200,
+                23_000 + row * 2800 + 200,
+            ));
+        }
+
+        let cells = vec![
+            cell(b"STD\0", std_body),
+            cell(b"COMP", make_comp_body()),
+            cell(b"LOWB", make_comp_body()),
+            cell(b"ROTM", make_comp_body()),
+            cell(b"TOP\0", top),
+        ];
+
+        fixture(cells, |ctx| {
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 100, den: 1 };
+
+            let style = StyleSnapshot {
+                background: [12, 15, 19],
+                passes: vec![
+                    ResolvedPass {
+                        layers: vec![Layer(1, 0)],
+                        fill: Some(Fill::new([220, 80, 60], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([220, 80, 60]),
+                        text: None,
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(2, 0)],
+                        fill: Some(Fill::new([70, 200, 110], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([70, 200, 110]),
+                        text: None,
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(3, 0)],
+                        fill: Some(Fill::new([80, 140, 240], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([80, 140, 240]),
+                        text: None,
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(4, 0)],
+                        fill: None,
+                        frame: None,
+                        text: Some([250, 230, 90]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                ],
+                draw_text_origins: true,
+                style_revision: 1,
+                ..Default::default()
+            };
+
+            let node_by_name = |want: &[u8]| -> usize {
+                (0..ctx.scene.graph.node_count())
+                    .find(|&id| ctx.scene.graph.node(id as u32).is_some_and(|n| n.name == want))
+                    .expect("named cell exists")
+            };
+            let comp_id = node_by_name(b"COMP");
+            let lowb_id = node_by_name(b"LOWB");
+            let rotm_id = node_by_name(b"ROTM");
+
+            let rect_px = [-32, -32, 384, 384];
+            let render_mode = |ctx: &mut RgbaContext<'_>,
+                               mode: EngineMode,
+                               precision: u8,
+                               workers: usize|
+             -> (Vec<Pixel>, u64) {
+                ctx.workers = workers;
+                let q = RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: format!("comp-fold-p{precision}-w{workers}"),
+                    token: 1,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 100, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px: rect_px,
+                    ks: 1,
+                    precision_px: precision,
+                    stage: RgbaStage::Center,
+                    engine_mode: mode,
+                    exact_strict: false,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: style.clone(),
+                };
+                let [x, y, r, _] = rect_px;
+                let w = (r - x) as usize;
+                let pixels = Mutex::new(vec![[0; 4]; count(rect_px)]);
+                let publish = |p: RgbaPatch<'_>| {
+                    if p.rgba.is_empty() {
+                        return;
+                    }
+                    let [a, b, c, d] = p.rect_rel_px;
+                    let bw = (c - a) as usize;
+                    let bh = (d - b) as usize;
+                    let mut dst = pixels.lock().unwrap();
+                    for row in 0..bh {
+                        let src = &p.rgba[row * bw..(row + 1) * bw];
+                        let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                        dst[off..off + bw].copy_from_slice(src);
+                    }
+                };
+                match mode {
+                    EngineMode::Cached => {
+                        let engine = CachedProgressiveEngine::default();
+                        let sum = engine.render(ctx, &q, &publish).unwrap();
+                        assert!(sum.degraded_layers.is_empty());
+                        (
+                            pixels.into_inner().unwrap(),
+                            engine.last_stamp_hits.load(Ordering::Relaxed),
+                        )
+                    }
+                    EngineMode::Direct => {
+                        let engine = DirectLayerEngine;
+                        let sum = engine.render(ctx, &q, &publish).unwrap();
+                        assert!(sum.degraded_layers.is_empty());
+                        (
+                            pixels.into_inner().unwrap(),
+                            LAST_DIRECT_STAMP_HITS.load(Ordering::Relaxed),
+                        )
+                    }
+                    EngineMode::Auto => unreachable!(),
+                }
+            };
+
+            // Verify per-orientation eligibility directly at p=2, 16, 254.
+            for prec in [2u8, 16, 254] {
+                let inv = CachedSceneInv(ctx.scene);
+                let elig = compute_stamp_eligible(
+                    ctx.scene.graph,
+                    ctx.scene.cells,
+                    ctx.scene.stats,
+                    &inv,
+                    ctx.scene.graph.roots(),
+                    ctx.batch.view,
+                    prec,
+                    1,
+                    false,
+                    None,
+                    ObjectFilter::default(),
+                    false,
+                    3,
+                );
+                assert!(elig[comp_id], "COMP (48x1 orient) must be stamp_eligible at p={prec}");
+                assert!(
+                    !elig[lowb_id],
+                    "LOWB (3x3 orients) must not be stamp_eligible at p={prec}"
+                );
+                assert!(
+                    !elig[rotm_id],
+                    "ROTM (40/8=5/orient) must not be stamp_eligible at p={prec}"
+                );
+            }
+
+            // Verify bit-for-bit parity across all precisions and worker counts (1T/4T/8T, Mode A == Mode B).
+            for prec in [0u8, 1, 2, 16, 64, 254] {
+                let (c1, ch1) = render_mode(ctx, EngineMode::Cached, prec, 1);
+                let (c4, _) = render_mode(ctx, EngineMode::Cached, prec, 4);
+                let (c8, ch8) = render_mode(ctx, EngineMode::Cached, prec, 8);
+                let (d1, dh1) = render_mode(ctx, EngineMode::Direct, prec, 1);
+                let (d8, dh8) = render_mode(ctx, EngineMode::Direct, prec, 8);
+                assert_eq!(c1, c4, "Cached 1T != Cached 4T at p={prec}");
+                assert_eq!(c1, c8, "Cached 1T != Cached 8T at p={prec}");
+                assert_eq!(c1, d1, "Cached 1T != Direct 1T at p={prec}");
+                assert_eq!(c1, d8, "Cached 1T != Direct 8T at p={prec}");
+                if matches!(prec, 2 | 16 | 254) {
+                    assert!(ch1 > 0 && ch8 > 0, "expected Cached composite stamp hits at p={prec}");
+                    assert!(dh1 > 0 && dh8 > 0, "expected Direct composite stamp hits at p={prec}");
+                } else if matches!(prec, 0 | 1) {
+                    assert_eq!(ch1, 0, "Exact/Fine must not use stamps in Cached at p={prec}");
+                    assert_eq!(dh1, 0, "Exact/Fine must not use stamps in Direct at p={prec}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn shared_stamps_singleflight_dedup_abort_and_cancel_wakeup() {
+        use std::sync::Barrier;
+
+        let stamps = Arc::new(SharedStamps::new(256 << 10));
+        let wait_for_dedup = |stamps: &SharedStamps, want: u64| {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while stamps.dedup_waits() < want {
+                assert!(
+                    Instant::now() < deadline,
+                    "timed out waiting for dedup_waits >= {want} (got {})",
+                    stamps.dedup_waits()
+                );
+                std::thread::yield_now();
+            }
+        };
+        let key = StampKey {
+            cell_id: 7,
+            layer_key: 0,
+            orient: 0,
+            phase_x_q4: 1,
+            phase_y_q4: 2,
+            filter_sig: 1,
+            precision_px: 254,
+            ks: 1,
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let barrier = Arc::new(Barrier::new(8));
+        let builds = Arc::new(AtomicU64::new(0));
+
+        // 1. 8 threads race the same StampKey: exactly 1 builder executes and all 8 share the Arc.
+        let results: Vec<Arc<CellStamp>> = std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for _ in 0..8 {
+                let stamps = Arc::clone(&stamps);
+                let cancel = Arc::clone(&cancel);
+                let barrier = Arc::clone(&barrier);
+                let builds = Arc::clone(&builds);
+                handles.push(s.spawn(move || {
+                    barrier.wait();
+                    match stamps.acquire(key, &cancel).unwrap() {
+                        StampAcquire::Build(guard) => {
+                            builds.fetch_add(1, Ordering::Relaxed);
+                            wait_for_dedup(&stamps, 7);
+                            let built = Arc::new(CellStamp::new([0, 0], 8, 8, Vec::new()));
+                            guard.finish(Arc::clone(&built));
+                            built
+                        }
+                        StampAcquire::Hit(s) => s,
+                        StampAcquire::Fallback => panic!("unexpected fallback on healthy build"),
+                    }
+                }));
+            }
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
+        assert_eq!(stamps.misses(), 1);
+        assert_eq!(stamps.dedup_waits(), 7);
+        assert_eq!(stamps.hits(), 7);
+        assert!(results.iter().all(|s| Arc::ptr_eq(s, &results[0])));
+
+        // 2. Builder early drop (abort) wakes all waiting threads cleanly with Fallback and clears slot.
+        let key_abort = StampKey { cell_id: 8, ..key };
+        let b2 = Arc::new(Barrier::new(4));
+        let outcomes: Vec<&'static str> = std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for _ in 0..4 {
+                let stamps = Arc::clone(&stamps);
+                let cancel = Arc::clone(&cancel);
+                let b2 = Arc::clone(&b2);
+                handles.push(s.spawn(move || {
+                    b2.wait();
+                    match stamps.acquire(key_abort, &cancel).unwrap() {
+                        StampAcquire::Build(guard) => {
+                            wait_for_dedup(&stamps, 10);
+                            drop(guard);
+                            "aborted_builder"
+                        }
+                        StampAcquire::Fallback => "fallback",
+                        StampAcquire::Hit(_) => "hit",
+                    }
+                }));
+            }
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(outcomes.iter().filter(|&&o| o == "aborted_builder").count(), 1);
+        assert_eq!(outcomes.iter().filter(|&&o| o == "fallback").count(), 3);
+        // Subsequent acquire after abort must be able to claim Build cleanly.
+        assert!(matches!(stamps.acquire(key_abort, &cancel).unwrap(), StampAcquire::Build(_)));
+
+        // 3. Mid-build cancel wakes waiting thread with Err(Error::Stale) without hanging.
+        let key_cancel = StampKey { cell_id: 9, ..key };
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let guard = match stamps.acquire(key_cancel, &cancel_flag).unwrap() {
+            StampAcquire::Build(g) => g,
+            _ => panic!("expected initial Build claim"),
+        };
+        let waiter_err = std::thread::scope(|s| {
+            let stamps_w = Arc::clone(&stamps);
+            let cf_w = Arc::clone(&cancel_flag);
+            let h = s.spawn(move || stamps_w.acquire(key_cancel, &cf_w).map(|_| ()));
+            wait_for_dedup(&stamps, 11);
+            cancel_flag.store(true, Ordering::Relaxed);
+            h.join().unwrap()
+        });
+        assert!(matches!(waiter_err, Err(Error::Stale)));
+        drop(guard);
+    }
+
+    #[test]
+    fn composite_stamp_draw_text_origins_off_and_toggle_parity() {
+        use super::rgba_direct::LAST_DIRECT_STAMP_HITS;
+
+        let sref_at = |name: &[u8], ox: i32, oy: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(10, 0, &[]));
+            out.extend(rec(18, 6, name));
+            out.extend(xy(&[ox, oy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+
+        // Pure-text subcell (~200x200 DBU -> 2x2 px at dbu_per_px=100, <= fold_px at p=2,254).
+        let mut text_only = Vec::new();
+        text_only.extend(shape(12, 4, &[20, 20]));
+        text_only.extend(shape(12, 4, &[200, 200]));
+
+        // Mixed (shape + text) subcell whose bbox (200x200 DBU = 2x2 px, <= fold_px at both p=2 and p=254)
+        // is inflated by text at [200,200] while its only shape is a tiny [0,0..40,40] rect.
+        let mut mixed_sub = Vec::new();
+        mixed_sub.extend(rect(1, 0, 0, 40, 40));
+        mixed_sub.extend(shape(12, 4, &[200, 200]));
+
+        // Stamp-eligible composite (~2400x2400 DBU -> 24x24 px, >= 32 elements, placed 64x in 1 orient).
+        let mut comp = Vec::new();
+        for i in 0..4i32 {
+            comp.extend(sref_at(b"TEXTO\0", 100 + i * 500, 100));
+            comp.extend(sref_at(b"MIXED\0", 100 + i * 500, 700));
+        }
+        for k in 0..32i32 {
+            let lay = (k % 3 + 1) as u8;
+            let x0 = (k % 8) * 280 + 20;
+            let y0 = 1350 + (k / 8) * 240;
+            comp.extend(rect(lay, x0, y0, x0 + 200, y0 + 160));
+        }
+
+        let mut top = Vec::new();
+        for i in 0..64i32 {
+            let col = i % 8;
+            let row = i / 8;
+            top.extend(sref_at(b"COMP", col * 2800 + (i % 3) * 20, row * 2800 + (i % 4) * 25));
+        }
+
+        let cells = vec![
+            cell(b"TEXTO\0", text_only),
+            cell(b"MIXED\0", mixed_sub),
+            cell(b"COMP", comp),
+            cell(b"TOP\0", top),
+        ];
+
+        fixture(cells, |ctx| {
+            ctx.workers = 4;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 100, den: 1 };
+
+            let make_style = |draw_text_origins: bool| StyleSnapshot {
+                background: [10, 12, 16],
+                passes: vec![
+                    ResolvedPass {
+                        layers: vec![Layer(1, 0)],
+                        fill: Some(Fill::new([220, 80, 60], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([220, 80, 60]),
+                        text: None,
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(2, 0)],
+                        fill: Some(Fill::new([70, 200, 110], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([70, 200, 110]),
+                        text: None,
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(3, 0)],
+                        fill: Some(Fill::new([80, 140, 240], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([80, 140, 240]),
+                        text: None,
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(4, 0)],
+                        fill: None,
+                        frame: None,
+                        text: Some([250, 230, 90]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                ],
+                draw_text_origins,
+                style_revision: u64::from(draw_text_origins) + 1,
+                ..Default::default()
+            };
+
+            let rect_px = [-16, -16, 256, 256];
+            let render_with = |ctx: &RgbaContext<'_>,
+                               cached_engine: &CachedProgressiveEngine,
+                               mode: EngineMode,
+                               prec: u8,
+                               draw_text_origins: bool,
+                               token: u64|
+             -> (Vec<Pixel>, u64) {
+                let q = RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: format!("txt-p{prec}-{draw_text_origins}-{token}"),
+                    token,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 100, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px: rect_px,
+                    ks: 1,
+                    precision_px: prec,
+                    stage: RgbaStage::Center,
+                    engine_mode: mode,
+                    exact_strict: false,
+                    viewport_override: None,
+                    object_filter: ObjectFilter { text: true, ..Default::default() },
+                    style: make_style(draw_text_origins),
+                };
+                let [x, y, r, _] = rect_px;
+                let w = (r - x) as usize;
+                let pixels = Mutex::new(vec![[0; 4]; count(rect_px)]);
+                let publish = |p: RgbaPatch<'_>| {
+                    if p.rgba.is_empty() {
+                        return;
+                    }
+                    let [a, b, c, d] = p.rect_rel_px;
+                    let bw = (c - a) as usize;
+                    let bh = (d - b) as usize;
+                    let mut dst = pixels.lock().unwrap();
+                    for row in 0..bh {
+                        let src = &p.rgba[row * bw..(row + 1) * bw];
+                        let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                        dst[off..off + bw].copy_from_slice(src);
+                    }
+                };
+                match mode {
+                    EngineMode::Cached => {
+                        let sum = cached_engine.render(ctx, &q, &publish).unwrap();
+                        assert!(sum.degraded_layers.is_empty());
+                        (
+                            pixels.into_inner().unwrap(),
+                            cached_engine.last_stamp_hits.load(Ordering::Relaxed),
+                        )
+                    }
+                    EngineMode::Direct => {
+                        let engine = DirectLayerEngine;
+                        let sum = engine.render(ctx, &q, &publish).unwrap();
+                        assert!(sum.degraded_layers.is_empty());
+                        (
+                            pixels.into_inner().unwrap(),
+                            LAST_DIRECT_STAMP_HITS.load(Ordering::Relaxed),
+                        )
+                    }
+                    EngineMode::Auto => unreachable!(),
+                }
+            };
+
+            for prec in [2u8, 254] {
+                let cached = CachedProgressiveEngine::default();
+                let (c_off, ch_off) = render_with(ctx, &cached, EngineMode::Cached, prec, false, 1);
+                let (d_off, dh_off) = render_with(ctx, &cached, EngineMode::Direct, prec, false, 1);
+                assert_eq!(
+                    c_off, d_off,
+                    "Direct != Cached for draw_text_origins=false at p={prec}"
+                );
+                assert!(ch_off > 0 && dh_off > 0, "expected composite stamp hits at p={prec}");
+
+                // Toggle draw_text_origins false -> true on the SAME CachedProgressiveEngine:
+                // cache geometry key must invalidate so text origins render identically to Direct.
+                let (c_on, _) = render_with(ctx, &cached, EngineMode::Cached, prec, true, 2);
+                let (d_on, _) = render_with(ctx, &cached, EngineMode::Direct, prec, true, 2);
+                assert_eq!(
+                    c_on, d_on,
+                    "Direct != Cached after draw_text_origins false->true toggle at p={prec}"
+                );
+                assert_ne!(
+                    c_off, c_on,
+                    "toggling draw_text_origins false->true must redraw visible text origins at p={prec}"
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn stamp_eligibility_cross_layer_node_cap_multilayer_sram_and_abs_angle() {
+        let aref_bytes = |name: &[u8], cols: u16, rows: u16, ox: i32, oy: i32, sx: i32, sy: i32| {
+            let mut cr = [0u8; 4];
+            cr[0..2].copy_from_slice(&cols.to_be_bytes());
+            cr[2..4].copy_from_slice(&rows.to_be_bytes());
+            let mut out = Vec::new();
+            out.extend(rec(11, 0, &[]));
+            out.extend(rec(18, 6, name));
+            out.extend(rec(19, 2, &cr));
+            out.extend(xy(&[ox, oy, ox + i32::from(cols) * sx, oy, ox, oy + i32::from(rows) * sy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+        let angle_bytes: [Option<[u8; 8]>; 4] = [
+            None,
+            Some([0x42, 0x5A, 0, 0, 0, 0, 0, 0]),
+            Some([0x42, 0xB4, 0, 0, 0, 0, 0, 0]),
+            Some([0x43, 0x10, 0xE0, 0, 0, 0, 0, 0]),
+        ];
+        let sref_raw = |name: &[u8], flags: u16, rot: usize, ox: i32, oy: i32| {
+            let mut out = Vec::new();
+            out.extend(rec(10, 0, &[]));
+            out.extend(rec(18, 6, name));
+            if flags != 0 || rot != 0 {
+                out.extend(rec(26, 1, &flags.to_be_bytes()));
+                if let Some(ab) = angle_bytes[rot] {
+                    out.extend(rec(28, 5, &ab));
+                }
+            }
+            out.extend(xy(&[ox, oy]));
+            out.extend(rec(17, 0, &[]));
+            out
+        };
+
+        // (a) Cross-layer 2 x (225x225) AREF -> 50,625 per layer (passes max_layer_elems),
+        //     but 101,250 total expanded nodes/pages (> 100,000 -> MUST be rejected).
+        let l1_leaf = rect(1, 0, 0, 8, 8);
+        let l2_leaf = rect(2, 0, 0, 8, 8);
+        let mut big_x = Vec::new();
+        big_x.extend(aref_bytes(b"L1CELL", 225, 225, 0, 0, 10, 10));
+        big_x.extend(aref_bytes(b"L2CELL", 225, 225, 10, 10, 10, 10));
+
+        // (b) 8-layer SRAM-like 64x64 AREF -> 4,096 nodes/pages, 10 rects across 8 layers per leaf
+        //     (~40,960 max_layer_elems, sum across 8 layers = 327,680 > 100,000 -> MUST be admitted).
+        let mut bit8 = Vec::new();
+        for k in 0..10i32 {
+            let lay = (k % 8 + 1) as u8;
+            bit8.extend(rect(lay, k * 2, k * 2, k * 2 + 12, k * 2 + 12));
+        }
+        let sram_8l = aref_bytes(b"BIT8", 64, 64, 0, 0, 35, 35);
+
+        // (c) End-to-end STRANS & 2 (absolute angle 0) leaf placed 8 times inside each of 4 rotated
+        //     parent instances (0/90/180/270 deg): total=32, effective orientations=1 (32/1 >= 32 -> admitted).
+        let mut abs_leaf = Vec::new();
+        for k in 0..32i32 {
+            let x0 = (k % 8) * 140 + 10;
+            let y0 = (k / 8) * 280 + 10;
+            abs_leaf.extend(rect(1, x0, y0, x0 + 100, y0 + 200));
+        }
+        let mut abs_holder = Vec::new();
+        for k in 0..8i32 {
+            abs_holder.extend(sref_raw(b"ABSLF\0", 2, 0, (k % 4) * 1400, (k / 4) * 1400));
+        }
+
+        let mut top = Vec::new();
+        for i in 0..64i32 {
+            let col = i % 8;
+            let row = i / 8;
+            top.extend(sref_raw(b"BIGX", 0, 0, col * 2600, row * 2600));
+            top.extend(sref_raw(b"SRAM8L", 0, 0, col * 2600, 22_000 + row * 2600));
+        }
+        for rot in 0..4usize {
+            top.extend(sref_raw(b"ABSHLD", 0, rot, 24_000 + rot as i32 * 6000, 0));
+        }
+
+        let cells = vec![
+            cell(b"L1CELL", l1_leaf),
+            cell(b"L2CELL", l2_leaf),
+            cell(b"BIGX", big_x),
+            cell(b"BIT8", bit8),
+            cell(b"SRAM8L", sram_8l),
+            cell(b"ABSLF\0", abs_leaf),
+            cell(b"ABSHLD", abs_holder),
+            cell(b"TOP\0", top),
+        ];
+
+        fixture(cells, |ctx| {
+            ctx.workers = 4;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 100, den: 1 };
+
+            let node_by_name = |want: &[u8]| -> usize {
+                (0..ctx.scene.graph.node_count())
+                    .find(|&id| ctx.scene.graph.node(id as u32).is_some_and(|n| n.name == want))
+                    .expect("named cell exists")
+            };
+            let big_x_id = node_by_name(b"BIGX");
+            let sram_id = node_by_name(b"SRAM8L");
+            let abs_leaf_id = node_by_name(b"ABSLF");
+
+            let inv = CachedSceneInv(ctx.scene);
+            let elig = compute_stamp_eligible(
+                ctx.scene.graph,
+                ctx.scene.cells,
+                ctx.scene.stats,
+                &inv,
+                ctx.scene.graph.roots(),
+                ctx.batch.view,
+                254,
+                1,
+                false,
+                None,
+                ObjectFilter::default(),
+                false,
+                3,
+            );
+            assert!(
+                !elig[big_x_id],
+                "BIGX (101,250 cross-layer expanded nodes) must be rejected by subtree_nodes/pages cap"
+            );
+            assert!(
+                elig[sram_id],
+                "SRAM8L (4,096 nodes, 8-layer mixed pages) must remain stamp-eligible"
+            );
+            assert!(
+                elig[abs_leaf_id],
+                "ABSLF (16 instances under 4 rotated parents via STRANS&2 -> 1 orient) must be eligible"
+            );
+
+            // Verify Direct == Cached and incremental 1-layer -> 2-layer toggle parity on BIGX + SRAM8L.
+            let make_passes = |layers: &[u16]| -> Vec<ResolvedPass> {
+                layers
+                    .iter()
+                    .map(|&l| {
+                        let rgb = [((l * 61) % 200 + 40) as u8, ((l * 107) % 200 + 40) as u8, 120];
+                        ResolvedPass {
+                            layers: vec![Layer(l, 0)],
+                            fill: Some(Fill::new(rgb, 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
+                            frame: Some(rgb),
+                            text: None,
+                            width: 1,
+                            ..Default::default()
+                        }
+                    })
+                    .collect()
+            };
+            let rect_px = [-16, -64, 496, 448];
+            let render_layers = |cached_engine: &CachedProgressiveEngine,
+                                 mode: EngineMode,
+                                 layers: &[u16],
+                                 token: u64|
+             -> (Vec<Pixel>, u64) {
+                let q = RgbaRenderRequest {
+                    root: None,
+                    max_depth: None,
+                    generation: format!("xcap-{token}"),
+                    token,
+                    attempt: 1,
+                    dbu_per_px: Ratio { num: 100, den: 1 },
+                    anchor_dbu: [0, 0],
+                    anchor_world_px: [0, 0],
+                    rect_rel_px: rect_px,
+                    ks: 1,
+                    precision_px: 254,
+                    stage: RgbaStage::Center,
+                    engine_mode: mode,
+                    exact_strict: false,
+                    viewport_override: None,
+                    object_filter: ObjectFilter::default(),
+                    style: StyleSnapshot {
+                        background: [12, 14, 18],
+                        passes: make_passes(layers),
+                        draw_text_origins: false,
+                        style_revision: token,
+                        ..Default::default()
+                    },
+                };
+                let [x, y, r, _] = rect_px;
+                let w = (r - x) as usize;
+                let pixels = Mutex::new(vec![[0; 4]; count(rect_px)]);
+                let publish = |p: RgbaPatch<'_>| {
+                    if p.rgba.is_empty() {
+                        return;
+                    }
+                    let [a, b, c, d] = p.rect_rel_px;
+                    let bw = (c - a) as usize;
+                    let bh = (d - b) as usize;
+                    let mut dst = pixels.lock().unwrap();
+                    for row in 0..bh {
+                        let src = &p.rgba[row * bw..(row + 1) * bw];
+                        let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                        dst[off..off + bw].copy_from_slice(src);
+                    }
+                };
+                match mode {
+                    EngineMode::Cached => {
+                        let sum = cached_engine.render(ctx, &q, &publish).unwrap();
+                        assert!(sum.degraded_layers.is_empty());
+                        (
+                            pixels.into_inner().unwrap(),
+                            cached_engine.last_stamp_hits.load(Ordering::Relaxed),
+                        )
+                    }
+                    EngineMode::Direct => {
+                        let engine = DirectLayerEngine;
+                        let sum = engine.render(ctx, &q, &publish).unwrap();
+                        assert!(sum.degraded_layers.is_empty());
+                        (pixels.into_inner().unwrap(), 0)
+                    }
+                    EngineMode::Auto => unreachable!(),
+                }
+            };
+
+            let cached = CachedProgressiveEngine::default();
+            let (c_one, hits_one) = render_layers(&cached, EngineMode::Cached, &[1], 1);
+            let (d_one, _) = render_layers(&cached, EngineMode::Direct, &[1], 1);
+            assert_eq!(c_one, d_one, "1-layer Direct != Cached parity failed");
+            assert!(hits_one > 0, "expected SRAM8L stamp hits on 1-layer render");
+
+            // Incrementally add layer 2 on the same CachedProgressiveEngine: must match Direct exactly.
+            let (c_two, _) = render_layers(&cached, EngineMode::Cached, &[1, 2], 2);
+            let (d_two, _) = render_layers(&cached, EngineMode::Direct, &[1, 2], 2);
+            assert_eq!(
+                c_two, d_two,
+                "1->2 layer incremental toggle Direct != Cached parity failed"
+            );
+        });
+    }
+
+    #[test]
+    fn wave_d1_shape_extent_folding_llcache_v6_and_tamper_rejection() {
+        use std::sync::atomic::AtomicBool as Flag;
+
+        let sref_at = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+
+        // MIX: tiny Layer 1 rect [0,0..200,200] (2x2 px at dbu_per_px=100) + distant Layer 4 TEXT
+        //      at [3000,3000] (30x30 px full extent -> would NOT fold without shape_extent, and
+        //      if folded blindly with full extent would paint false 30x30 px blocks on Layer 1 & 4!).
+        let mut mix = Vec::new();
+        mix.extend(rect(1, 0, 0, 200, 200));
+        mix.extend(shape(12, 4, &[3000, 3000]));
+
+        // TXTO: pure-text cell on Layer 4 only -> must draw 0 px when draw_text_origins=false.
+        let mut txto = Vec::new();
+        txto.extend(shape(12, 4, &[100, 100]));
+        txto.extend(shape(12, 4, &[300, 300]));
+
+        // SCELL: 36-element leaf placed 48x -> validates resident expanded_elements rebuild across
+        //        .llcache v6 warm open and identical compute_stamp_eligible mask.
+        let mut scell = Vec::new();
+        for k in 0..36i32 {
+            let x0 = (k % 6) * 200 + 10;
+            let y0 = (k / 6) * 200 + 10;
+            scell.extend(rect(2, x0, y0, x0 + 120, y0 + 120));
+        }
+
+        let mut top = Vec::new();
+        for i in 0..16i32 {
+            top.extend(sref_at(b"MIX\0", (i % 4) * 4000, (i / 4) * 4000));
+            top.extend(sref_at(b"TXTO", 18_000 + (i % 4) * 1000, (i / 4) * 1000));
+        }
+        for i in 0..48i32 {
+            top.extend(sref_at(b"SCEL", (i % 8) * 1600, 18_000 + (i / 8) * 1600));
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "ll-wave-d1-v6-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let cache_dir = dir.join("cache");
+        fs::create_dir_all(&cache_dir).unwrap();
+        let gds_path = dir.join("scene.gds");
+        let mut raw = [
+            rec(0, 2, &600u16.to_be_bytes()),
+            rec(1, 2, &[0; 24]),
+            rec(2, 6, b"V6"),
+            rec(
+                3,
+                5,
+                &[
+                    0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0,
+                    0x9b, 0x5a, 0x53,
+                ],
+            ),
+        ]
+        .concat();
+        for c in
+            [cell(b"MIX\0", mix), cell(b"TXTO", txto), cell(b"SCEL", scell), cell(b"TOP\0", top)]
+        {
+            raw.extend(c);
+        }
+        raw.extend(rec(4, 0, &[]));
+        fs::write(&gds_path, raw).unwrap();
+
+        let budget = Budget::new(Usage { limit: 128 << 20, ..Default::default() }, None).unwrap();
+        let open_with_hit_flag = |cache_dir: PathBuf| -> (GdsDesign<'_>, bool) {
+            let hit = Arc::new(Flag::new(false));
+            let hit_cb = Arc::clone(&hit);
+            let opts = GdsOptions {
+                cache: Some(GdsCacheConfig { dir: cache_dir, max_bytes: 32 << 20 }),
+                progress: Some(Arc::new(move |p: OpenProgress| {
+                    if p.stage == OpenStage::Ready && p.cache_hit {
+                        hit_cb.store(true, Ordering::Relaxed);
+                    }
+                })),
+                ..Default::default()
+            };
+            let design = GdsDesign::open_with_options(&budget, gds_path.clone(), opts).unwrap();
+            (design, hit.load(Ordering::Relaxed))
+        };
+
+        // 1. Cold open writes .llcache v6; warm open reloads from v6 cache.
+        let (cold, cold_hit) = open_with_hit_flag(cache_dir.clone());
+        assert!(!cold_hit, "first open must be cold");
+        cold.wait_cache_write();
+        let (warm, warm_hit) = open_with_hit_flag(cache_dir.clone());
+        assert!(warm_hit, "second open must hit .llcache v6");
+
+        // 2. Cold and warm CellInfo must match on shape_extent, shape_layer_words, and
+        //    rebuilt non-empty resident expanded_elements!
+        assert_eq!(cold.data.cells.len(), warm.data.cells.len());
+        let mut saw_expanded = false;
+        let mut saw_shape_summary = false;
+        for (i, (c, w)) in cold.data.cells.iter().zip(warm.data.cells.iter()).enumerate() {
+            assert_eq!(c.shape_extent, w.shape_extent, "cell {i} shape_extent mismatch");
+            assert_eq!(
+                c.shape_layer_words, w.shape_layer_words,
+                "cell {i} shape_layer_words mismatch"
+            );
+            assert_eq!(
+                c.expanded_elements, w.expanded_elements,
+                "cell {i} expanded_elements mismatch after warm .llcache open"
+            );
+            if !w.expanded_elements.is_empty() {
+                saw_expanded = true;
+            }
+            if w.shape_layer_words.is_some() {
+                saw_shape_summary = true;
+            }
+        }
+        assert!(saw_expanded, "warm .llcache open must rebuild non-empty expanded_elements");
+        assert!(saw_shape_summary, "text-bearing cells must retain shape_layer_words in v6 cache");
+
+        // 3. Render with draw_text_origins=false and true across Cold/Warm/Direct/Cached/Reference.
+        let make_req = |mode: EngineMode, prec: u8, draw_text: bool, tok: u64| RgbaRenderRequest {
+            root: None,
+            max_depth: None,
+            generation: format!("v6-p{prec}-{draw_text}-{tok}"),
+            token: tok,
+            attempt: 1,
+            dbu_per_px: Ratio { num: 100, den: 1 },
+            anchor_dbu: [0, 0],
+            anchor_world_px: [0, 0],
+            rect_rel_px: [-16, -16, 256, 304],
+            ks: 1,
+            precision_px: prec,
+            stage: RgbaStage::Center,
+            engine_mode: mode,
+            exact_strict: false,
+            viewport_override: None,
+            object_filter: ObjectFilter::default(),
+            style: StyleSnapshot {
+                background: [10, 12, 14],
+                passes: vec![
+                    ResolvedPass {
+                        layers: vec![Layer(1, 0)],
+                        fill: Some(Fill::new([220, 60, 40], 0x3ff0_0000_0000_0000, |s, _| s)),
+                        frame: Some([220, 60, 40]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(2, 0)],
+                        fill: Some(Fill::new([60, 200, 90], 0x3ff0_0000_0000_0000, |s, _| s)),
+                        frame: Some([60, 200, 90]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(4, 0)],
+                        text: Some([250, 230, 60]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                ],
+                draw_text_origins: draw_text,
+                style_revision: tok,
+                ..Default::default()
+            },
+        };
+        let render_design = |design: &GdsDesign<'_>,
+                             req: &RgbaRenderRequest|
+         -> (Vec<Pixel>, u64) {
+            let engines = RgbaEngines::default();
+            let [x, y, r, _] = req.rect_rel_px;
+            let w = (r - x) as usize;
+            let pixels = Mutex::new(vec![[0u8; 4]; count(req.rect_rel_px)]);
+            let cancel = AtomicBool::new(false);
+            let sum = design
+                .render_rgba(&engines, req, 128 << 20, 4, &cancel, &|p| {
+                    if p.complete && !p.rgba.is_empty() {
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = pixels.lock().unwrap();
+                        for row in 0..bh {
+                            let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                            dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                        }
+                    }
+                })
+                .unwrap();
+            assert!(sum.degraded_layers.is_empty());
+            (pixels.into_inner().unwrap(), sum.folded_count)
+        };
+
+        for prec in [2u8, 254] {
+            let q_c_off = make_req(EngineMode::Cached, prec, false, 1);
+            let q_d_off = make_req(EngineMode::Direct, prec, false, 1);
+            let (cold_c, cold_fold) = render_design(&cold, &q_c_off);
+            let (warm_c, warm_fold) = render_design(&warm, &q_c_off);
+            let (warm_d, _) = render_design(&warm, &q_d_off);
+            assert_eq!(cold_c, warm_c, "Cold Cached != Warm Cached at p={prec}");
+            assert_eq!(warm_c, warm_d, "Warm Cached != Warm Direct at p={prec}");
+            assert!(
+                cold_fold > 0 && cold_fold == warm_fold,
+                "MIX must fold safely via shape_extent when draw_text_origins=false (p={prec})"
+            );
+            // Zero yellow text pixels when draw_text_origins=false!
+            assert!(
+                !warm_c.iter().any(|p| p[0..3] == [250, 230, 60]),
+                "Layer 4 text must draw 0 px when draw_text_origins=false (p={prec})"
+            );
+            // Toggling draw_text_origins=true redraws text identically across Direct and Cached.
+            let q_c_on = make_req(EngineMode::Cached, prec, true, 2);
+            let q_d_on = make_req(EngineMode::Direct, prec, true, 2);
+            let (warm_c_on, _) = render_design(&warm, &q_c_on);
+            let (warm_d_on, _) = render_design(&warm, &q_d_on);
+            assert_eq!(warm_c_on, warm_d_on, "Warm Cached != Direct with draw_text_origins=true");
+            assert!(
+                warm_c_on.iter().any(|p| p[0..3] == [250, 230, 60]),
+                "Layer 4 text must appear when draw_text_origins=true (p={prec})"
+            );
+        }
+
+        // 4. Tampering with the v6 .llcache payload must be rejected cleanly and rebuilt cold.
+        let llcache_file = fs::read_dir(&cache_dir)
+            .unwrap()
+            .filter_map(std::result::Result::ok)
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|e| e == "llcache"))
+            .expect(".llcache v6 file exists");
+        let mut bytes = fs::read(&llcache_file).unwrap();
+        let idx = bytes.len() / 2;
+        bytes[idx] ^= 0xFF;
+        fs::write(&llcache_file, bytes).unwrap();
+        let (rebuilt, tampered_hit) = open_with_hit_flag(cache_dir.clone());
+        assert!(!tampered_hit, "tampered .llcache v6 must be rejected and rebuilt cold");
+        rebuilt.wait_cache_write();
+        assert_eq!(rebuilt.data.cells.len(), cold.data.cells.len());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave_d1_hd_micro_8px_16px_and_col_tiles_1t_8t_16t_32t_parity() {
+        // 1. Verify build_col_ranges_capped across 4T/8T/16T/32T and max_cols=4/8.
+        assert_eq!(build_col_ranges_capped(0, 1920, 4, 8).len(), 2);
+        assert_eq!(build_col_ranges_capped(0, 1920, 8, 8).len(), 2);
+        assert_eq!(build_col_ranges_capped(0, 1920, 16, 8).len(), 4);
+        assert_eq!(build_col_ranges_capped(0, 1920, 32, 8).len(), 8);
+        assert_eq!(build_col_ranges_capped(0, 1920, 32, 4).len(), 4);
+        assert_eq!(build_col_ranges_capped(0, 1920, 16, 4).len(), 4);
+        assert_eq!(build_col_ranges_capped(0, 1920, 8, 4).len(), 2);
+        assert_eq!(build_col_ranges_capped(0, 1920, 32, 1).len(), 1);
+
+        // 2. Build a 1920x576 scene with rects spanning 1..=18 px across 64px column & band seams
+        //    so HD(254) ks=1 (8px micro) and ks=2 (16px micro) plus 1T/4T/8T/16T/32T are all exercised.
+        let mut top = Vec::new();
+        for (idx, side_px) in (1..=18i32).enumerate() {
+            let x0 = (idx as i32 * 97 + 60) * 10; // crosses 64px column seams
+            let y0 = ((idx as i32 % 8) * 64 + 60) * 10; // crosses 64px band seams
+            let lay = ((idx % 2) + 1) as u8;
+            top.extend(rect(lay, x0, y0, x0 + side_px * 10, y0 + side_px * 10));
+        }
+        // Add full-width spanning rects so root_w = 19200 DBU -> covers_quarter = true at dbu_per_px=10.
+        top.extend(rect(1, 0, 0, 19200, 40));
+        top.extend(rect(2, 0, 5600, 19200, 5660));
+
+        fixture(vec![cell(b"TOP\0", top)], |ctx| {
+            ctx.batch.limit = 256 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 10, den: 1 };
+
+            let style = StyleSnapshot {
+                background: [11, 13, 17],
+                passes: vec![
+                    ResolvedPass {
+                        layers: vec![Layer(1, 0)],
+                        fill: Some(Fill::new([210, 70, 50], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([250, 110, 80]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(2, 0)],
+                        fill: Some(Fill::new([60, 190, 120], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([100, 240, 160]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                ],
+                draw_text_origins: false,
+                style_revision: 1,
+                ..Default::default()
+            };
+            let rect_wide = [0, 0, 1920, 576];
+            let make_req = |prec: u8, ks: u32, mode: EngineMode| RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: format!("d1-p{prec}-k{ks}"),
+                token: 1,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 10, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px: rect_wide,
+                ks,
+                precision_px: prec,
+                stage: RgbaStage::Center,
+                engine_mode: mode,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: style.clone(),
+            };
+            let run_direct = |ctx: &mut RgbaContext<'_>, q: &RgbaRenderRequest| -> Vec<Pixel> {
+                let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                let [x, y, r, _] = q.rect_rel_px;
+                let w = (r - x) as usize;
+                DirectLayerEngine
+                    .render(ctx, q, &|p| {
+                        if p.rgba.is_empty() {
+                            return;
+                        }
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = pixels.lock().unwrap();
+                        for row in 0..bh {
+                            let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                            dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                        }
+                    })
+                    .unwrap();
+                pixels.into_inner().unwrap()
+            };
+
+            // (a) HD(254) ks=1 (8px micro) and ks=2 (16px micro) plus Fine(1)/p=2:
+            //     Direct == Cached == Reference bit-for-bit!
+            for (prec, ks) in [(1u8, 1u32), (2, 1), (254, 1), (254, 2)] {
+                ctx.workers = 4;
+                let q_c = make_req(prec, ks, EngineMode::Cached);
+                let q_d = make_req(prec, ks, EngineMode::Direct);
+                let (ref_px, _) = image(ctx, &q_c, None);
+                let eng = CachedProgressiveEngine::default();
+                let (cached_px, _) = image(ctx, &q_c, Some(&eng));
+                let direct_px = run_direct(ctx, &q_d);
+                assert_eq!(cached_px, ref_px, "Cached != Reference at p={prec} ks={ks}");
+                assert_eq!(cached_px, direct_px, "Cached != Direct at p={prec} ks={ks}");
+            }
+            // Confirm HD(254) ks=1 renders 6px rects via micro (distinct from Fine(1)'s hollow frame).
+            let (hd_px, _) = image(ctx, &make_req(254, 1, EngineMode::Cached), None);
+            let (fine_px, _) = image(ctx, &make_req(1, 1, EngineMode::Cached), None);
+            assert_ne!(hd_px, fine_px, "HD(254) 8px micro folding must differ from Fine(1) 2px");
+
+            // (b) 1T == 4T == 8T == 16T == 32T parity + expected col_tiles & stripe_rows.
+            for prec in [1u8, 2, 254] {
+                let q_c = make_req(prec, 1, EngineMode::Cached);
+                ctx.workers = 1;
+                let eng_1 = CachedProgressiveEngine::default();
+                let (px_1, _) = image(ctx, &q_c, Some(&eng_1));
+                assert_eq!(eng_1.last_col_tiles.load(Ordering::Relaxed), 1);
+
+                for (workers, exp_cols, exp_rows) in
+                    [(4usize, 2usize, 2usize), (8, 2, 1), (16, 4, 1), (32, 8, 1)]
+                {
+                    ctx.workers = workers;
+                    let eng = CachedProgressiveEngine::default();
+                    let (px_n, _) = image(ctx, &q_c, Some(&eng));
+                    assert_eq!(
+                        eng.last_col_tiles.load(Ordering::Relaxed),
+                        exp_cols,
+                        "workers={workers} p={prec} expected {exp_cols} col_tiles"
+                    );
+                    assert_eq!(
+                        eng.last_stripe_rows.load(Ordering::Relaxed),
+                        exp_rows,
+                        "workers={workers} p={prec} expected {exp_rows} stripe_rows"
+                    );
+                    assert_eq!(px_n, px_1, "Cached {workers}T != 1T at p={prec}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn wave_d1_llcache_v6_65_layers_trimmed_words_and_all_zero_reject() {
+        use std::sync::atomic::AtomicBool as Flag;
+
+        let sref_at = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+
+        // Leaf cell TXL0 uses ONLY layer 0 (1 rect + 1 TEXT). Since TOP uses 65 layers (0..=64),
+        // Graph trims trailing zero words on TXL0 so `node.layer_words.len() == 1` while
+        // `expected_word_len == 2`.
+        let mut txl0 = Vec::new();
+        txl0.extend(rect(0, 0, 0, 100, 100));
+        txl0.extend(shape(12, 0, &[200, 200]));
+
+        let mut top = Vec::new();
+        top.extend(sref_at(b"TXL0", 0, 0));
+        for lay in 0..65u8 {
+            top.extend(rect(lay, i32::from(lay) * 20, 400, i32::from(lay) * 20 + 10, 410));
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "ll-wave-d1-65l-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let cache_dir = dir.join("cache");
+        fs::create_dir_all(&cache_dir).unwrap();
+        let gds_path = dir.join("layers65.gds");
+        let mut raw = [
+            rec(0, 2, &600u16.to_be_bytes()),
+            rec(1, 2, &[0; 24]),
+            rec(2, 6, b"L65\0"),
+            rec(
+                3,
+                5,
+                &[
+                    0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0, 0x39, 0x44, 0xb8, 0x2f, 0xa0,
+                    0x9b, 0x5a, 0x53,
+                ],
+            ),
+        ]
+        .concat();
+        raw.extend(cell(b"TXL0", txl0));
+        raw.extend(cell(b"TOP\0", top));
+        raw.extend(rec(4, 0, &[]));
+        fs::write(&gds_path, &raw).unwrap();
+
+        let budget = Budget::new(Usage { limit: 128 << 20, ..Default::default() }, None).unwrap();
+        let open_with_hit = || -> (GdsDesign<'_>, bool) {
+            let hit = Arc::new(Flag::new(false));
+            let hit_cb = Arc::clone(&hit);
+            let opts = GdsOptions {
+                cache: Some(GdsCacheConfig { dir: cache_dir.clone(), max_bytes: 32 << 20 }),
+                progress: Some(Arc::new(move |p: OpenProgress| {
+                    if p.stage == OpenStage::Ready && p.cache_hit {
+                        hit_cb.store(true, Ordering::Relaxed);
+                    }
+                })),
+                ..Default::default()
+            };
+            let design = GdsDesign::open_with_options(&budget, gds_path.clone(), opts).unwrap();
+            (design, hit.load(Ordering::Relaxed))
+        };
+
+        let (cold, cold_hit) = open_with_hit();
+        assert!(!cold_hit);
+        cold.wait_cache_write();
+        let (warm, warm_hit) = open_with_hit();
+        assert!(warm_hit, "65-layer design with trimmed node.layer_words must hit .llcache v6");
+        assert_eq!(warm.data.graph.layers().len(), 65);
+
+        let txl0_id = (1..warm.data.graph.node_count())
+            .find(|&id| warm.data.graph.node(id as u32).is_some_and(|n| n.name == b"TXL0"))
+            .expect("TXL0 exists");
+        assert_eq!(
+            warm.data.graph.node(txl0_id as u32).unwrap().layer_words.len(),
+            1,
+            "Graph trims trailing zero word on TXL0"
+        );
+        assert_eq!(
+            warm.data.cells[txl0_id].shape_layer_words.as_deref(),
+            Some([1u64, 0u64].as_slice())
+        );
+
+        // Verify validate_cached_metadata rejects:
+        // (a) tampered high word bit outside trimmed node.layer_words (P1.1), and
+        // (b) all-zero shape_layer_words when sub_shapes == true (P2.6).
+        let clone_cells = |src: &[CellInfo]| -> Vec<CellInfo> {
+            src.iter()
+                .map(|c| CellInfo {
+                    own: c.own,
+                    extent: c.extent,
+                    shape_extent: c.shape_extent,
+                    shape_layer_words: c.shape_layer_words.clone(),
+                    flatten_work: c.flatten_work,
+                    reachable: c.reachable,
+                    safe: c.safe,
+                    has_own_shapes: c.has_own_shapes,
+                    has_own_text: c.has_own_text,
+                    has_subtree_shapes: c.has_subtree_shapes,
+                    has_subtree_text: c.has_subtree_text,
+                    has_subtree_external: c.has_subtree_external,
+                    has_children: c.has_children,
+                    max_text_mag_um: c.max_text_mag_um,
+                    max_default_text_scale: c.max_default_text_scale,
+                    has_default_text: c.has_default_text,
+                    has_abs_mag_text: c.has_abs_mag_text,
+                    layers: c.layers.clone(),
+                    own_layers: c.own_layers.clone(),
+                    disk_layers: c.disk_layers.clone(),
+                    own_elements: c.own_elements.clone(),
+                    expanded_elements: c.expanded_elements.clone(),
+                    expanded: c.expanded.clone(),
+                    own_expanded: c.own_expanded.clone(),
+                    virtual_expanded: c.virtual_expanded.clone(),
+                    virtual_elements: c.virtual_elements.clone(),
+                    page_spans: c.page_spans.clone(),
+                    chunks: {
+                        assert!(c.chunks.is_empty());
+                        Vec::new()
+                    },
+                })
+                .collect()
+        };
+        let file_len = raw.len() as u64;
+        let mut tampered_high = clone_cells(&warm.data.cells);
+        tampered_high[txl0_id].shape_layer_words = Some(vec![1u64, 1u64].into_boxed_slice());
+        assert!(
+            crate::gds_design::cache::validate_cached_metadata(
+                &warm.data.graph,
+                &warm.data.payloads,
+                &warm.data.segments,
+                &warm.data.index,
+                &mut tampered_high,
+                &warm.data.stats,
+                file_len,
+            )
+            .is_err(),
+            "tampered high-word bit beyond trimmed node.layer_words must be rejected"
+        );
+
+        let mut tampered_zero = clone_cells(&warm.data.cells);
+        tampered_zero[txl0_id].shape_layer_words = Some(vec![0u64, 0u64].into_boxed_slice());
+        assert!(
+            crate::gds_design::cache::validate_cached_metadata(
+                &warm.data.graph,
+                &warm.data.payloads,
+                &warm.data.segments,
+                &warm.data.index,
+                &mut tampered_zero,
+                &warm.data.stats,
+                file_len,
+            )
+            .is_err(),
+            "all-zero shape_layer_words with sub_shapes==true must be rejected"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave_d1_crop_reuse_and_incremental_max_halo_parity() {
+        use super::rgba_direct::LAST_DIRECT_STAMP_HITS;
+
+        let sref_at = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+
+        // SLF: 36 rects (12x12 px at dbu_per_px=100), placed 48x in 6x8 grid -> eligible on full
+        // viewport (48 >= 32), ineligible on 1/4-area crop (48 / 4 = 12 < 32).
+        let mut slf = Vec::new();
+        for k in 0..36i32 {
+            let x0 = (k % 6) * 200 + 17;
+            let y0 = (k / 6) * 200 + 13;
+            let lay = if k < 24 { 1 } else { 2 };
+            slf.extend(rect(lay, x0, y0, x0 + 110, y0 + 110));
+        }
+        let mut top = Vec::new();
+        for i in 0..48i32 {
+            let col = i % 8;
+            let row = i / 8;
+            // Non-grid-aligned offsets so quantized stamp pixels differ measurably from unquantized Direct.
+            top.extend(sref_at(b"SLF\0", col * 2400 + (i % 7) * 19, row * 2400 + (i % 5) * 23));
+        }
+
+        fixture(vec![cell(b"SLF\0", slf), cell(b"TOP\0", top)], |ctx| {
+            ctx.workers = 4;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 100, den: 1 };
+
+            let make_pass = |layer: u16, rgb: [u8; 3], width: u16| ResolvedPass {
+                layers: vec![Layer(layer, 0)],
+                fill: Some(Fill::new(rgb, 0x3fe0_0000_0000_0000, |s, d| s.midpoint(d))),
+                frame: Some(rgb),
+                width,
+                ..Default::default()
+            };
+            let make_req = |rect_rel_px: Rect,
+                            passes: Vec<ResolvedPass>,
+                            mode: EngineMode,
+                            tok: u64| RgbaRenderRequest {
+                root: None,
+                max_depth: None,
+                generation: format!("p1-2-{tok}"),
+                token: tok,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 100, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px,
+                ks: 1,
+                precision_px: 254,
+                stage: RgbaStage::Center,
+                engine_mode: mode,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: StyleSnapshot {
+                    background: [9, 11, 15],
+                    passes,
+                    draw_text_origins: false,
+                    style_revision: tok,
+                    ..Default::default()
+                },
+            };
+            let run_direct = |ctx: &RgbaContext<'_>, q: &RgbaRenderRequest| -> (Vec<Pixel>, u64) {
+                let pixels = Mutex::new(vec![[0; 4]; count(q.rect_rel_px)]);
+                let [x, y, r, _] = q.rect_rel_px;
+                let w = (r - x) as usize;
+                LAST_DIRECT_STAMP_HITS.store(0, Ordering::Relaxed);
+                DirectLayerEngine
+                    .render(ctx, q, &|p| {
+                        if p.rgba.is_empty() {
+                            return;
+                        }
+                        let [a, b, c, d] = p.rect_rel_px;
+                        let bw = (c - a) as usize;
+                        let bh = (d - b) as usize;
+                        let mut dst = pixels.lock().unwrap();
+                        for row in 0..bh {
+                            let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                            dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                        }
+                    })
+                    .unwrap();
+                (pixels.into_inner().unwrap(), LAST_DIRECT_STAMP_HITS.load(Ordering::Relaxed))
+            };
+
+            let full_rect = [0, 0, 224, 192];
+            let quarter_crop = [0, 0, 112, 96];
+            let p1 = make_pass(1, [220, 70, 50], 1);
+            let p2_same = make_pass(2, [60, 200, 110], 1);
+            let p2_mid = make_pass(2, [60, 200, 110], 8);
+            let p2_wide = make_pass(2, [60, 200, 110], 30);
+
+            // (a) Full render uses stamps, then contained 1/4-area crop on the SAME persistent
+            //     CachedProgressiveEngine must detect stamp_eligible change and match Direct.
+            let persistent = CachedProgressiveEngine::default();
+            let q_full_c = make_req(full_rect, vec![p1.clone()], EngineMode::Cached, 1);
+            let q_full_d = make_req(full_rect, vec![p1.clone()], EngineMode::Direct, 1);
+            let (full_c, _) = image(ctx, &q_full_c, Some(&persistent));
+            let (full_d, d_full_hits) = run_direct(ctx, &q_full_d);
+            assert!(persistent.last_stamp_hits.load(Ordering::Relaxed) > 0);
+            assert!(d_full_hits > 0);
+            assert_eq!(full_c, full_d);
+
+            persistent.last_stamp_hits.store(u64::MAX, Ordering::Relaxed);
+            let q_crop_c = make_req(quarter_crop, vec![p1.clone()], EngineMode::Cached, 2);
+            let q_crop_d = make_req(quarter_crop, vec![p1.clone()], EngineMode::Direct, 2);
+            let (crop_c, _) = image(ctx, &q_crop_c, Some(&persistent));
+            let (crop_d, d_crop_hits) = run_direct(ctx, &q_crop_d);
+            assert_eq!(d_crop_hits, 0, "1/4 crop scales 48->12 < 32 so Direct skips stamps");
+            assert_eq!(
+                persistent.last_stamp_hits.load(Ordering::Relaxed),
+                0,
+                "1/4 crop must rebuild Center without stale full-rect stamps"
+            );
+            assert_eq!(crop_c, crop_d, "1/4 contained crop Cached != Direct");
+
+            // (b) Incremental layer toggle with same max_halo vs changed max_halo (width=8 and width=30).
+            let eng = CachedProgressiveEngine::default();
+            let _ = image(
+                ctx,
+                &make_req(full_rect, vec![p1.clone()], EngineMode::Cached, 10),
+                Some(&eng),
+            );
+            assert!(eng.last_stamp_hits.load(Ordering::Relaxed) > 0);
+
+            // Same width (max_halo = Some(3)) -> stays reusable and matches Direct.
+            let q_same_c =
+                make_req(full_rect, vec![p1.clone(), p2_same.clone()], EngineMode::Cached, 11);
+            let q_same_d = make_req(full_rect, vec![p1.clone(), p2_same], EngineMode::Direct, 11);
+            let (same_c, _) = image(ctx, &q_same_c, Some(&eng));
+            let (same_d, _) = run_direct(ctx, &q_same_d);
+            assert_eq!(same_c, same_d, "same max_halo incremental Cached != Direct");
+
+            // Wider pass (max_halo = Some(8)) -> Geometry invalidates cleanly and matches Direct.
+            let q_mid_c =
+                make_req(full_rect, vec![p1.clone(), p2_mid.clone()], EngineMode::Cached, 12);
+            let q_mid_d = make_req(full_rect, vec![p1.clone(), p2_mid], EngineMode::Direct, 12);
+            let (mid_c, _) = image(ctx, &q_mid_c, Some(&eng));
+            let (mid_d, _) = run_direct(ctx, &q_mid_d);
+            assert_eq!(mid_c, mid_d, "changed max_halo=8 Cached != Direct");
+
+            // Pass width=30 (> STAMP_MAX_HALO=24 -> max_halo=None) -> Geometry invalidates cleanly.
+            let q_wide_c =
+                make_req(full_rect, vec![p1.clone(), p2_wide.clone()], EngineMode::Cached, 13);
+            let q_wide_d = make_req(full_rect, vec![p1, p2_wide], EngineMode::Direct, 13);
+            let (wide_c, _) = image(ctx, &q_wide_c, Some(&eng));
+            let (wide_d, wd_hits) = run_direct(ctx, &q_wide_d);
+            assert_eq!(wd_hits, 0);
+            assert_eq!(eng.last_stamp_hits.load(Ordering::Relaxed), 0);
+            assert_eq!(wide_c, wide_d, "disabled max_halo=None Cached != Direct");
+        });
+    }
+
+    #[test]
+    fn wave_d1_max_depth_hidden_text_mixed_leaf_stamp_parity() {
+        use super::rgba_direct::LAST_DIRECT_STAMP_HITS;
+
+        let sref_at = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+
+        // MLEAF: 36 small Layer 1 shapes within [0,0..1200,1200] (12x12 px <= 62 px at dbu_per_px=100)
+        //        PLUS distant hidden Layer 4 TEXT at [10_000, 10_000] (100x100 px > 64*ks!).
+        // Under max_depth=Some(2) & draw_text_origins=false, `has_frame` uses `info.extent`
+        // (100x100 px -> `small == false`), while `fold_extent` is 12x12 px (stamp-eligible!).
+        let mut mleaf = Vec::new();
+        for k in 0..36i32 {
+            let x0 = (k % 6) * 200 + 13;
+            let y0 = (k / 6) * 200 + 19;
+            mleaf.extend(rect(1, x0, y0, x0 + 120, y0 + 120));
+        }
+        mleaf.extend(shape(12, 4, &[10_000, 10_000]));
+
+        // TOP places MLEAF 64x at level=1 (< max_depth=Some(2) so CellAction::Full, while
+        // `max_depth.is_some()` activates `has_frame` and makes `small[mleaf] == false`).
+        let mut top = Vec::new();
+        for i in 0..64i32 {
+            let col = i % 8;
+            let row = i / 8;
+            top.extend(sref_at(b"MLEF", col * 1600 + (i % 7) * 19, row * 1600 + (i % 5) * 23));
+        }
+
+        fixture(vec![cell(b"MLEF", mleaf), cell(b"TOP\0", top)], |ctx| {
+            ctx.workers = 4;
+            ctx.batch.limit = 128 << 20;
+            ctx.batch.cache = Arc::new(PageCache::with_budgets(64 << 20, 0, 0));
+            ctx.batch.view.grid.center = [Ratio { num: 0, den: 1 }, Ratio { num: 0, den: 1 }];
+            ctx.batch.view.grid.dbu_per_pixel = Ratio { num: 100, den: 1 };
+
+            let rect_px = [-16, -16, 256, 256];
+            let style = StyleSnapshot {
+                background: [8, 10, 14],
+                passes: vec![
+                    ResolvedPass {
+                        layers: vec![Layer(1, 0)],
+                        fill: Some(Fill::new([220, 75, 55], 0x3fe0_0000_0000_0000, |s, d| {
+                            s.midpoint(d)
+                        })),
+                        frame: Some([220, 75, 55]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    ResolvedPass {
+                        layers: vec![Layer(4, 0)],
+                        text: Some([250, 220, 70]),
+                        width: 1,
+                        ..Default::default()
+                    },
+                ],
+                draw_text_origins: false,
+                cell_frames: Some(laylark_raster::rgba::CellFrameStyle {
+                    cell_stroke: [90, 150, 220],
+                    cell_fill: None,
+                    ext_stroke: [220, 150, 90],
+                    ext_fill: None,
+                    dash: Vec::new(),
+                    visible_layers: vec![Layer(1, 0), Layer(4, 0)],
+                }),
+                style_revision: 1,
+                ..Default::default()
+            };
+            let make_req = |mode: EngineMode| RgbaRenderRequest {
+                root: None,
+                max_depth: Some(2),
+                generation: "p1-3-maxdepth".into(),
+                token: 1,
+                attempt: 1,
+                dbu_per_px: Ratio { num: 100, den: 1 },
+                anchor_dbu: [0, 0],
+                anchor_world_px: [0, 0],
+                rect_rel_px: rect_px,
+                ks: 1,
+                precision_px: 2,
+                stage: RgbaStage::Center,
+                engine_mode: mode,
+                exact_strict: false,
+                viewport_override: None,
+                object_filter: ObjectFilter::default(),
+                style: style.clone(),
+            };
+            let q_c = make_req(EngineMode::Cached);
+            let q_d = make_req(EngineMode::Direct);
+
+            let cached_eng = CachedProgressiveEngine::default();
+            let (cached_px, _) = image(ctx, &q_c, Some(&cached_eng));
+
+            let pixels = Mutex::new(vec![[0; 4]; count(rect_px)]);
+            let [x, y, r, _] = rect_px;
+            let w = (r - x) as usize;
+            LAST_DIRECT_STAMP_HITS.store(0, Ordering::Relaxed);
+            DirectLayerEngine
+                .render(ctx, &q_d, &|p| {
+                    if p.rgba.is_empty() {
+                        return;
+                    }
+                    let [a, b, c, d] = p.rect_rel_px;
+                    let bw = (c - a) as usize;
+                    let bh = (d - b) as usize;
+                    let mut dst = pixels.lock().unwrap();
+                    for row in 0..bh {
+                        let off = (b - y) as usize * w + row * w + (a - x) as usize;
+                        dst[off..off + bw].copy_from_slice(&p.rgba[row * bw..(row + 1) * bw]);
+                    }
+                })
+                .unwrap();
+            let direct_px = pixels.into_inner().unwrap();
+            let direct_hits = LAST_DIRECT_STAMP_HITS.load(Ordering::Relaxed);
+
+            assert!(direct_hits > 0, "Direct must stamp MLEAF under max_depth=Some(2)");
+            assert!(
+                cached_eng.last_stamp_hits.load(Ordering::Relaxed) > 0,
+                "Cached must defer & stamp MLEAF under max_depth=Some(2) even when full extent > 64px"
+            );
+            assert_eq!(
+                cached_px, direct_px,
+                "Cached != Direct for max_depth=Some(2) hidden-text mixed leaf"
+            );
+        });
+    }
+
+    #[test]
+    fn wave_d1_stamp_topology_cache_bounds_invalid_root_and_eviction() {
+        let sref_at = |name: &[u8], ox: i32, oy: i32| {
+            [rec(10, 0, &[]), rec(18, 6, name), xy(&[ox, oy]), rec(17, 0, &[])].concat()
+        };
+        let mut cells_raw = Vec::new();
+        let mut top = Vec::new();
+        let names: [&[u8]; 6] = [b"C1\0\0", b"C2\0\0", b"C3\0\0", b"C4\0\0", b"C5\0\0", b"C6\0\0"];
+        for (i, &name) in names.iter().enumerate() {
+            cells_raw.push(cell(name, rect(1, 0, 0, 50, 50)));
+            top.extend(sref_at(name, i as i32 * 100, 0));
+        }
+        cells_raw.push(cell(b"TOP\0", top));
+
+        fixture(cells_raw, |ctx| {
+            let cache = Mutex::new(BTreeMap::new());
+            let source = match ctx.scene.source {
+                Source::Packed(b) => Source::Packed(b),
+                Source::Spilled(s, d, l) => Source::Spilled(s, d, l),
+                Source::File(f, p, n, c) => Source::File(f, p, n, c),
+            };
+            let shared = Shared {
+                tiles: ctx.scene.tiles,
+                graph: ctx.scene.graph,
+                index: ctx.scene.index,
+                stats: ctx.scene.stats,
+                cells: ctx.scene.cells,
+                segments: ctx.scene.segments.clone(),
+                content: ctx.scene.content,
+                source,
+                stamp_topos: Some(&cache),
+            };
+
+            // Invalid/out-of-range roots must return empty without polluting cache.
+            let t0 = shared.stamp_topology(Some(0), &[0]);
+            let toob = shared.stamp_topology(Some(9999), &[9999]);
+            assert_eq!(t0.root_extent(), Extent::Empty);
+            assert_eq!(toob.root_extent(), Extent::Empty);
+            assert_eq!(t0.approx_bytes(), std::mem::size_of::<laylark_raster::StampTopology>());
+            assert_eq!(cache.lock().unwrap().len(), 0, "invalid roots must not be cached");
+
+            // Insert default root `None` + 6 valid subcell roots: cache stays <= MAX_STAMP_TOPOS (4)
+            // and retains `None`.
+            let default_topo = shared.stamp_topology(None, shared.graph.roots());
+            assert!(
+                default_topo.approx_bytes() > std::mem::size_of::<laylark_raster::StampTopology>()
+            );
+            for id in 1..shared.cells.len() as u32 {
+                let _ = shared.stamp_topology(Some(id), &[id]);
+                let map = cache.lock().unwrap();
+                assert!(
+                    map.len() <= laylark_raster::stamp::MAX_STAMP_TOPOS,
+                    "stamp_topos exceeded MAX_STAMP_TOPOS"
+                );
+                assert!(map.contains_key(&None), "default root None must be retained on eviction");
             }
         });
     }

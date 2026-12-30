@@ -20,6 +20,18 @@ use std::{fmt, io};
 
 pub use bounds::{Bounds, LayerBounds};
 pub use gds::{CompactElement, Layer, PathEnds, Point, Transform};
+
+/// Inspect raw GDS element bytes and classify shape-only bounds (excluding `TEXT` and references):
+/// - `Ok(None)`: `TEXT`, `SREF`, or `AREF` (not a drawable shape),
+/// - `Ok(Some(Some(lb)))`: shape with exact [`LayerBounds`],
+/// - `Ok(Some(None))`: uncullable shape whose bounds could not be computed (`Extent::Unknown`).
+pub fn gds_element_shape_bounds(bytes: &[u8]) -> Result<Option<Option<LayerBounds>>> {
+    let elem = gds::GdsElement::read(bytes)?;
+    if elem.reference() || elem.is_text() {
+        return Ok(None);
+    }
+    Ok(Some(elem.bounds()))
+}
 pub use page::{
     ElementData, ElementView, PAGE_SIZE, Page, PageLayerStats, PageSummary, SimpleElement,
     VerifiedElement, VerifiedElementData, VerifiedPage,

@@ -563,6 +563,7 @@ struct CommitCtx<'a> {
     root_reserve: usize,
     stats: Stats,
     cells: Vec<CellInfo>,
+    shape_layers: Vec<Option<BTreeSet<Layer>>>,
     nodes: BTreeMap<&'a [u8], (u32, Extent)>,
     builder: GraphBuilder,
     pack: Pack,
@@ -580,6 +581,7 @@ impl<'a> CommitCtx<'a> {
             root_reserve: 8000,
             stats: Stats::default(),
             cells: vec![CellInfo::default()],
+            shape_layers: vec![None],
             nodes: BTreeMap::new(),
             builder: GraphBuilder::default(),
             pack: Pack::default(),
@@ -611,16 +613,27 @@ impl<'a> CommitCtx<'a> {
             own_max_text_mag_um,
             own_has_default_text,
             own_has_abs_mag_text,
+            own_shape_extent,
+            own_shape_layers,
             tracked_bytes,
         } = row;
+        let mut child_shape_extent = Extent::Empty;
         let chunks: Vec<Chunk> = if !edges.is_empty() {
             for edge in &mut edges {
                 let PlacementTransform::Gds { origin, transform, array } = edge.transform else {
                     live_in_flight.fetch_sub(tracked_bytes, Ordering::Relaxed);
                     return Err("invalid GDS reference".into());
                 };
-                let bounds = self.cells[edge.child as usize].extent;
-                edge.extent = placed(bounds, origin, transform, array).unwrap_or(Extent::Unknown);
+                let child_cell = &self.cells[edge.child as usize];
+                edge.extent =
+                    placed(child_cell.extent, origin, transform, array).unwrap_or(Extent::Unknown);
+                let shape_e = if child_cell.has_subtree_text {
+                    placed(child_cell.shape_extent, origin, transform, array)
+                        .unwrap_or(Extent::Unknown)
+                } else {
+                    edge.extent
+                };
+                child_shape_extent = union(child_shape_extent, shape_e);
             }
             if edges.len() > cap {
                 let mut resolved = Vec::with_capacity(chunks_draft.len());
@@ -649,7 +662,13 @@ impl<'a> CommitCtx<'a> {
                 Vec::new()
             }
         } else {
-            chunks_draft.into_iter().map(|draft| resolve_chunk_draft(draft, &self.cells)).collect()
+            let mut resolved = Vec::with_capacity(chunks_draft.len());
+            for draft in chunks_draft {
+                let (chunk, chunk_shape_ext) = resolve_chunk_draft_with_shapes(draft, &self.cells);
+                child_shape_extent = union(child_shape_extent, chunk_shape_ext);
+                resolved.push(chunk);
+            }
+            resolved
         };
         self.stats.non_d4 += st.non_d4;
         self.stats.max_array = self.stats.max_array.max(st.max_array);
@@ -665,7 +684,7 @@ impl<'a> CommitCtx<'a> {
         info.set_own_text_heights(own_max_text_mag_um, own_has_default_text, own_has_abs_mag_text);
         info.chunks = chunks;
         info.page_spans = page_spans;
-        for (child_id, (times, max_mag, any_abs_mag)) in multiplicity {
+        for (&child_id, &(times, max_mag, any_abs_mag)) in &multiplicity {
             let child = &self.cells[child_id as usize];
             info.include(child, times);
             info.include_text_heights(child, max_mag, any_abs_mag);
@@ -710,6 +729,27 @@ impl<'a> CommitCtx<'a> {
         live_in_flight.fetch_sub(tracked_bytes, Ordering::Relaxed);
         info.safe &= extent != Extent::Unknown;
         info.extent = extent;
+        if !info.has_subtree_text {
+            info.shape_extent = extent;
+            self.shape_layers.push(None);
+        } else {
+            let own_se = if counts[2] > 0 { own_shape_extent } else { info.own };
+            info.shape_extent = union(own_se, child_shape_extent);
+            let mut sl = BTreeSet::new();
+            if counts[2] > 0 {
+                sl.extend(own_shape_layers);
+            } else {
+                sl.extend(&info.own_layers);
+            }
+            for &child_id in multiplicity.keys() {
+                if let Some(child_sl) = &self.shape_layers[child_id as usize] {
+                    sl.extend(child_sl.iter().copied());
+                } else {
+                    sl.extend(self.cells[child_id as usize].layers.iter().copied());
+                }
+            }
+            self.shape_layers.push(Some(sl));
+        }
         debug_assert_eq!(node as usize, self.cells.len());
         self.cells.push(info);
         self.nodes.insert(s.name.as_ref(), (node, extent));
@@ -922,6 +962,7 @@ fn record_with_split(
                 ctx.pack,
                 ctx.segments,
                 ctx.cells,
+                ctx.shape_layers,
                 ctx.stats,
                 nodes_owned,
                 ctx.warm_pages,
@@ -1318,6 +1359,7 @@ fn record_with_split(
                         ctx.pack,
                         ctx.segments,
                         ctx.cells,
+                        ctx.shape_layers,
                         ctx.stats,
                         nodes_owned,
                         ctx.warm_pages,
@@ -1331,7 +1373,7 @@ fn record_with_split(
         })?
     };
 
-    let (mut builder, pack, segments, cells, stats, names, mut warm_pages) = ctx;
+    let (mut builder, pack, segments, mut cells, shape_layers, stats, names, mut warm_pages) = ctx;
     let md5 = digest.bytes();
     #[cfg(test)]
     LAST_PEAK_PLACEMENT_BYTES
@@ -1342,6 +1384,11 @@ fn record_with_split(
     }
     monitor.check()?;
     let (graph, payloads) = builder.finish()?;
+    for (id, sl) in shape_layers.into_iter().enumerate() {
+        if let Some(set) = sl {
+            cells[id].shape_layer_words = Some(crate::planner::pack_layer_words(&graph, &set));
+        }
+    }
     let header = Header {
         gds_md5: md5,
         gds_length: gds.stamp.0,
@@ -1496,13 +1543,22 @@ fn local_transformed_box(b: Bounds, key: ChunkTransformKey) -> Option<([i128; 2]
     }
 }
 
-fn resolve_chunk_draft(mut draft: ChunkDraft, cells: &[CellInfo]) -> Chunk {
+#[cfg(test)]
+fn resolve_chunk_draft(draft: ChunkDraft, cells: &[CellInfo]) -> Chunk {
+    resolve_chunk_draft_with_shapes(draft, cells).0
+}
+
+fn resolve_chunk_draft_with_shapes(mut draft: ChunkDraft, cells: &[CellInfo]) -> (Chunk, Extent) {
+    let mut shape_extent = Extent::Empty;
     for ((child, key), group) in draft.groups {
-        match cells[child as usize].extent {
+        let cell = &cells[child as usize];
+        let mut resolved_full = Extent::Empty;
+        match cell.extent {
             Extent::Empty => {}
             Extent::Unknown => {
                 draft.chunk.extent = Extent::Unknown;
                 draft.chunk.max_span = u64::MAX;
+                resolved_full = Extent::Unknown;
             }
             Extent::Known(b) => {
                 if let Some((local_min, local_max)) = local_transformed_box(b, key)
@@ -1514,7 +1570,8 @@ fn resolve_chunk_draft(mut draft: ChunkDraft, cells: &[CellInfo]) -> Chunk {
                     )
                 {
                     let bounds = Bounds { min: [min0, min1], max: [max0, max1] };
-                    draft.chunk.extent = union(draft.chunk.extent, Extent::Known(bounds));
+                    resolved_full = Extent::Known(bounds);
+                    draft.chunk.extent = union(draft.chunk.extent, resolved_full);
                     let span0 = u64::try_from(local_max[0] - local_min[0])
                         .unwrap_or(u64::MAX)
                         .saturating_add(group.max_spread[0]);
@@ -1525,11 +1582,37 @@ fn resolve_chunk_draft(mut draft: ChunkDraft, cells: &[CellInfo]) -> Chunk {
                 } else {
                     draft.chunk.extent = Extent::Unknown;
                     draft.chunk.max_span = u64::MAX;
+                    resolved_full = Extent::Unknown;
+                }
+            }
+        }
+        if !cell.has_subtree_text {
+            shape_extent = union(shape_extent, resolved_full);
+        } else {
+            match cell.shape_extent {
+                Extent::Empty => {}
+                Extent::Unknown => shape_extent = Extent::Unknown,
+                Extent::Known(sb) => {
+                    if let Some((local_min, local_max)) = local_transformed_box(sb, key)
+                        && let (Ok(min0), Ok(min1), Ok(max0), Ok(max1)) = (
+                            i64::try_from(local_min[0] + i128::from(group.min_shift[0])),
+                            i64::try_from(local_min[1] + i128::from(group.min_shift[1])),
+                            i64::try_from(local_max[0] + i128::from(group.max_shift[0])),
+                            i64::try_from(local_max[1] + i128::from(group.max_shift[1])),
+                        )
+                    {
+                        shape_extent = union(
+                            shape_extent,
+                            Extent::Known(Bounds { min: [min0, min1], max: [max0, max1] }),
+                        );
+                    } else {
+                        shape_extent = Extent::Unknown;
+                    }
                 }
             }
         }
     }
-    draft.chunk
+    (draft.chunk, shape_extent)
 }
 
 struct WarmPageCollector {
@@ -1613,6 +1696,8 @@ struct Scanned {
     own_max_text_mag_um: f32,
     own_has_default_text: bool,
     own_has_abs_mag_text: bool,
+    own_shape_extent: Extent,
+    own_shape_layers: Vec<Layer>,
     tracked_bytes: u64,
 }
 
@@ -2035,6 +2120,8 @@ fn scan(
         draft.chunk.children.dedup();
         draft.chunk.children.shrink_to_fit();
     }
+    let (own_shape_extent, own_shape_layers) =
+        if counts[2] > 0 { builder.shape_summary() } else { (Extent::Empty, Vec::new()) };
     let (seg, seg_scratch) = builder.finish_with_scratch()?;
     let (captured_items, captured_claimed) = captured.finish();
     scratch.segment = seg_scratch;
@@ -2098,6 +2185,8 @@ fn scan(
         own_max_text_mag_um,
         own_has_default_text,
         own_has_abs_mag_text,
+        own_shape_extent,
+        own_shape_layers,
         tracked_bytes,
     })
 }
@@ -2134,6 +2223,8 @@ struct FlatSliceResult<'a> {
     own_max_text_mag_um: f32,
     own_has_default_text: bool,
     own_has_abs_mag_text: bool,
+    own_shape_extent: Extent,
+    own_shape_layers: Vec<Layer>,
 }
 
 fn split_plan_ranges(s: &StructureInfo) -> Vec<laylark_gds::ByteRange> {
@@ -2457,6 +2548,7 @@ fn scan_flat_slice<'a>(
     }
     edges.shrink_to_fit();
     tracked.update(&edges, placement_bytes, peak_placement_bytes);
+    let (own_shape_extent, own_shape_layers) = builder.shape_summary();
     let (sealed, seg_scratch) = builder.finish_slice_with_scratch(pre_tables)?;
     scratch.segment = seg_scratch;
     scratch.reader_buf = reader.into_buffer();
@@ -2487,6 +2579,8 @@ fn scan_flat_slice<'a>(
         own_max_text_mag_um,
         own_has_default_text,
         own_has_abs_mag_text,
+        own_shape_extent,
+        own_shape_layers,
     })
 }
 
@@ -2521,6 +2615,8 @@ fn assemble_flat_slices<'a>(
     let mut own_max_text_mag_um = 0.0f32;
     let mut own_has_default_text = false;
     let mut own_has_abs_mag_text = false;
+    let mut own_shape_extent = Extent::Empty;
+    let mut own_shape_layers_set = BTreeSet::new();
 
     let mut assembled_tracked = TrackedBytesGuard::new(live_in_flight);
     let non_empty_edge_slices = slices.iter().filter(|s| !s.edges.is_empty()).count();
@@ -2586,6 +2682,8 @@ fn assemble_flat_slices<'a>(
         own_max_text_mag_um = own_max_text_mag_um.max(slice.own_max_text_mag_um);
         own_has_default_text |= slice.own_has_default_text;
         own_has_abs_mag_text |= slice.own_has_abs_mag_text;
+        own_shape_extent = union(own_shape_extent, slice.own_shape_extent);
+        own_shape_layers_set.extend(slice.own_shape_layers);
         elem_offset += slice_elems;
     }
 
@@ -2635,6 +2733,8 @@ fn assemble_flat_slices<'a>(
         page_base += slice_page_count;
     }
     monitor.advance(OpenStage::Scanning, 0, 1)?;
+    let own_shape_layers =
+        if counts[2] > 0 { own_shape_layers_set.into_iter().collect() } else { Vec::new() };
     Ok(Some(Scanned {
         stats,
         segment: seg,
@@ -2649,6 +2749,8 @@ fn assemble_flat_slices<'a>(
         own_max_text_mag_um,
         own_has_default_text,
         own_has_abs_mag_text,
+        own_shape_extent,
+        own_shape_layers,
         tracked_bytes,
     }))
 }

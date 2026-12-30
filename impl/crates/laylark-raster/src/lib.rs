@@ -31,7 +31,10 @@ pub use laylark_view::{
     session::{ALL_PLANES, BASE_PLANES},
 };
 pub use spatial::{SPATIAL_MIN_RECTS, SpatialPage};
-pub use stamp::{CellStamp, SharedStamps, StampKey, StampLayer, StampLookup};
+pub use stamp::{
+    CellStamp, SharedStamps, StampAcquire, StampGuard, StampKey, StampLayer, StampLookup,
+    StampTopology,
+};
 pub use transfer::Zoom;
 
 /// Global y-up coordinates. Polygons require exact inputs, other shapes use snapped pixels.
@@ -203,6 +206,13 @@ impl<'a> Raster<'a> {
         self.apply(|tile| tile.cover_micro(a, b))
     }
 
+    /// Paint a micro-qualified rectangle directly into the micro coverage plane while preserving
+    /// `ChangedBlocks::last` deduplication and identical work accounting to `paint(Shape::Rect)`.
+    #[inline]
+    pub fn paint_micro_cached(&mut self, a: Point, b: Point) -> Result<()> {
+        self.apply(|tile| tile.cover_micro_cached(a, b))
+    }
+
     /// Bitwise-OR a pre-rasterized [`StampLayer`] at `stamp_origin` (device pixels) into this
     /// raster, clipping accurately against the raster bounds on both dense and sparse tiles.
     pub fn blit_stamp_layer(
@@ -240,6 +250,57 @@ impl<'a> Raster<'a> {
         op(&mut self.tile)?;
         self.failed = false;
         Ok(())
+    }
+
+    /// Reset a dense (`changes.is_none()`) raster for reuse on a new stamp tile,
+    /// reusing existing `bytes` / `micro` backing capacity whenever it suffices.
+    pub fn reset_dense(&mut self, spec: Spec, mut work: u64) -> Result<()> {
+        self.failed = true;
+        if self.tile.changes.is_some() {
+            return Err(Error::Protocol("tracked raster cannot reset_dense"));
+        }
+        spec.validate()?;
+        let stride = spec.samples().div_ceil(8);
+        let count = stride.checked_mul(u64::from(spec.planes.count_ones())).ok_or(Error::Reduce)?;
+        if count > u64::from(i32::MAX.unsigned_abs()) {
+            return Err(Error::Reduce);
+        }
+        charge(&mut work, count)?;
+        let n = index(count)?;
+        if count > self.tile._lease.bytes() || n > self.tile.bytes.capacity() {
+            let lease = self.tile.budget.reserve(Class::Scratch, count)?;
+            let mut bytes = buffer(n)?;
+            bytes.resize(n, 0);
+            self.tile.bytes = bytes;
+            self.tile._lease = lease;
+        } else {
+            self.tile.bytes.clear();
+            self.tile.bytes.resize(n, 0);
+        }
+        self.tile.micro.clear();
+        if self.tile.micro_lease.as_ref().is_some_and(|l| l.bytes() < stride) {
+            self.tile.micro = Vec::new();
+            self.tile.micro_lease = None;
+        }
+        self.tile.subpixel_limit = 0;
+        self.tile.element_filter = ElementFilter::default();
+        self.tile.spec = spec;
+        self.tile.quality = if spec.step == 1 { Quality::Exact } else { Quality::Preview };
+        self.tile.stride = stride;
+        self.tile.work = work;
+        self.failed = false;
+        Ok(())
+    }
+
+    /// Borrow the completed dense [`Tile`] in place without consuming the [`Raster`] buffer.
+    pub fn tile_ref(&self) -> Result<&Tile<'a>> {
+        if self.failed {
+            return Err(Error::Reduce);
+        }
+        if self.tile.changes.as_ref().is_some_and(ChangedBlocks::sparse) {
+            return Err(Error::Protocol("sparse raster cannot borrow tile"));
+        }
+        Ok(&self.tile)
     }
 
     pub fn finish(self) -> Result<Tile<'a>> {

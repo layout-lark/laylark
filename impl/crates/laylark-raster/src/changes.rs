@@ -40,7 +40,20 @@ impl ChangedBlocks<'_> {
         self.micro_sparse[i].as_ref().map_or(0, |b| b.words[row % 64])
     }
     #[inline]
-    pub(super) fn put_micro(&mut self, col: usize, row: usize, bits: u64) -> Result<()> {
+    pub(super) fn micro_block_words_mut(
+        &mut self,
+        col: usize,
+        block_y: usize,
+    ) -> Result<&mut [u64; 64]> {
+        let i = block_y * self.cols + col;
+        if !matches!(self.micro_sparse.get(i), Some(Some(_))) {
+            self.alloc_micro_block(col, block_y)?;
+        }
+        Ok(&mut self.micro_sparse[i].as_mut().unwrap().words)
+    }
+    #[cold]
+    #[inline(never)]
+    fn alloc_micro_block(&mut self, col: usize, block_y: usize) -> Result<()> {
         if self.micro_sparse.is_empty() {
             let n = self.planes.len();
             let lease = self
@@ -55,20 +68,24 @@ impl ChangedBlocks<'_> {
             self.micro_sparse = slots;
             self.micro_slots_lease = Some(lease);
         }
-        let i = (row / 64) * self.cols + col;
+        let i = block_y * self.cols + col;
         let block = &mut self.micro_sparse[i];
         if block.is_none() {
-            let lease = self
-                .budget
-                .reserve(Class::Scratch, size_of::<Block>() as u64)
-                .map_err(|e| match e {
+            let lease = self.budget.reserve(Class::Scratch, size_of::<Block>() as u64).map_err(
+                |e| match e {
                     Error::Reduce => Error::Capacity,
                     other => other,
-                })?;
+                },
+            )?;
             *block = Some(Box::new(Block { words: [0; 64], _lease: lease }));
         }
-        block.as_mut().unwrap().words[row % 64] |= bits;
         self.planes[i] |= MICRO_BIT;
+        Ok(())
+    }
+    #[inline]
+    pub(super) fn put_micro(&mut self, col: usize, row: usize, bits: u64) -> Result<()> {
+        let words = self.micro_block_words_mut(col, row / 64)?;
+        words[row % 64] |= bits;
         Ok(())
     }
     pub(super) fn span_micro(&mut self, x: usize, end: usize, y: usize) -> Result<()> {
@@ -86,21 +103,39 @@ impl ChangedBlocks<'_> {
         self.put_micro(last, y, right)
     }
     #[inline]
-    pub(super) fn put(&mut self, plane: Plane, col: usize, row: usize, bits: u64) -> Result<()> {
-        let i = (row / 64) * self.cols + col;
+    pub(super) fn block_words_mut(
+        &mut self,
+        plane: Plane,
+        col: usize,
+        block_y: usize,
+    ) -> Result<&mut [u64; 64]> {
+        let idx = (block_y * self.cols + col) * 9 + plane as usize;
+        if !matches!(self.sparse.get(idx), Some(Some(_))) {
+            self.alloc_plane_block(plane, col, block_y)?;
+        }
+        Ok(&mut self.sparse[idx].as_mut().unwrap().words)
+    }
+    #[cold]
+    #[inline(never)]
+    fn alloc_plane_block(&mut self, plane: Plane, col: usize, block_y: usize) -> Result<()> {
+        let i = block_y * self.cols + col;
         let block = &mut self.sparse[i * 9 + plane as usize];
         if block.is_none() {
-            let lease = self
-                .budget
-                .reserve(Class::Scratch, size_of::<Block>() as u64)
-                .map_err(|e| match e {
+            let lease = self.budget.reserve(Class::Scratch, size_of::<Block>() as u64).map_err(
+                |e| match e {
                     Error::Reduce => Error::Capacity,
                     other => other,
-                })?;
+                },
+            )?;
             *block = Some(Box::new(Block { words: [0; 64], _lease: lease }));
         }
-        block.as_mut().unwrap().words[row % 64] |= bits;
         self.planes[i] |= 1 << plane as u8;
+        Ok(())
+    }
+    #[inline]
+    pub(super) fn put(&mut self, plane: Plane, col: usize, row: usize, bits: u64) -> Result<()> {
+        let words = self.block_words_mut(plane, col, row / 64)?;
+        words[row % 64] |= bits;
         Ok(())
     }
     pub(super) fn span(&mut self, plane: Plane, x: usize, end: usize, y: usize) -> Result<()> {
@@ -337,6 +372,97 @@ mod tests {
         let tight = Budget::new(Usage { limit: 512, ..Default::default() }, None)?;
         let mut sparse_oom = Raster::sparse(&tight, spec, 100_000, false)?;
         assert!(matches!(sparse_oom.paint(Shape::Rect([0, 0], [10, 10])), Err(Error::Capacity)));
+        Ok(())
+    }
+
+    #[test]
+    fn cover_micro_i64_fast_path_and_paint_micro_cached_parity() -> Result<()> {
+        let budget = Budget::new(Usage { limit: 4 << 20, ..Default::default() }, None)?;
+        let spec = Spec {
+            revision: 1,
+            view: 1,
+            layer: Layer(1, 0),
+            group: 0,
+            origin: [-8, -8],
+            width: 128,
+            height: 128,
+            step: 1,
+            planes: ALL_PLANES,
+            k: 1,
+            cross_width: 1,
+        };
+        let boxes = [
+            // Single pixel, 1x1, 2x2, 8x8 (HD ks=1), 16x16 (HD ks=2)
+            ([0i64, 0], [0, 0]),
+            ([0, 0], [1, 1]),
+            ([5, 7], [7, 9]),
+            // 64-bit word seam & 64x64 block seam in tile-local coords (origin=-8 -> local 64 is dev 56)
+            ([52, 52], [60, 60]),
+            ([50, 50], [66, 66]),
+            // Negative & far-edge clips + completely outside
+            ([-12, -10], [-6, -5]),
+            ([114, 114], [126, 126]),
+            ([-30, -30], [-20, -20]),
+            ([200, 200], [204, 204]),
+            // Repeated box to verify map.last deduplication and identical work accounting
+            ([52, 52], [60, 60]),
+        ];
+        let mut dense_rect = Raster::new(&budget, spec, 1_000_000)?;
+        let mut sparse_rect = Raster::sparse(&budget, spec, 1_000_000, false)?;
+        let mut sparse_cached = Raster::sparse(&budget, spec, 1_000_000, false)?;
+        dense_rect.set_subpixel_limit(16);
+        sparse_rect.set_subpixel_limit(16);
+        sparse_cached.set_subpixel_limit(16);
+
+        for &(a, b) in &boxes {
+            dense_rect.paint(Shape::Rect(a, b))?;
+            sparse_rect.paint(Shape::Rect(a, b))?;
+            sparse_cached.paint_micro_cached(a, b)?;
+        }
+        let dt = dense_rect.finish()?;
+        let dense_micro = dt.micro().expect("micro plane allocated");
+
+        let mut sr_words = vec![0u64; 128 * 2];
+        let w_rect = sparse_rect.extract(|_, ch| {
+            for y in 0..128usize {
+                for col in 0..2usize {
+                    sr_words[y * 2 + col] = ch.micro_word(col, y);
+                }
+            }
+            Ok(())
+        })?;
+        let mut sc_words = vec![0u64; 128 * 2];
+        let w_cached = sparse_cached.extract(|_, ch| {
+            for y in 0..128usize {
+                for col in 0..2usize {
+                    sc_words[y * 2 + col] = ch.micro_word(col, y);
+                }
+            }
+            Ok(())
+        })?;
+        assert_eq!(
+            w_rect, w_cached,
+            "paint_micro_cached work accounting diverged from Shape::Rect"
+        );
+        assert_eq!(sr_words, sc_words, "paint_micro_cached bits diverged from Shape::Rect");
+
+        for y in 0..128usize {
+            let top_row = 127 - y;
+            for col in 0..2usize {
+                let mut want = 0u64;
+                for bit in 0..64usize {
+                    let idx = top_row * 128 + col * 64 + bit;
+                    if (dense_micro[idx / 8] >> (idx % 8)) & 1 != 0 {
+                        want |= 1u64 << bit;
+                    }
+                }
+                assert_eq!(
+                    sc_words[y * 2 + col],
+                    want,
+                    "sparse micro != dense micro at col={col} y={y}"
+                );
+            }
+        }
         Ok(())
     }
 }

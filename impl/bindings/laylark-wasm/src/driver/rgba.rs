@@ -648,14 +648,13 @@ pub(super) async fn render_rgba<'a>(
     let stamp_eligible = if stamps.enabled()
         && let Some(max_halo) = unified_max_halo
     {
-        let inv = crate::evaluation::scene::PackedInventory { scene };
-        laylark_raster::stamp::compute_stamp_eligible(
-            &scene.graph,
+        let topo = scene.stamp_topology(req.root, req.roots(&scene.graph), b);
+        laylark_raster::stamp::compute_stamp_eligible_with_topology(
+            &topo,
             &scene.cells,
             &scene.stats,
-            &inv,
-            req.roots(&scene.graph),
             view,
+            Some(req.rect_rel_px),
             req.precision_px,
             req.ks,
             req.exact_strict,

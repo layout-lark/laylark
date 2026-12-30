@@ -1,7 +1,7 @@
 //! Optional content-addressed, disposable cache. The LLRC stays in its
 //! native format. Additional columns describe on-disk placements and blobs.
 use super::*;
-use crate::planner::{CellInfo, Chunk, Stats, real8_f64, union};
+use crate::planner::{CellInfo, Chunk, Stats, pack_layer_words, placed, real8_f64, union};
 use laylark_evidence::Md5Digest;
 use laylark_record::{Bounds, Layer, graph::PlacementTransform, sidecar::Sidecar};
 use std::{
@@ -15,7 +15,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-const CACHE_FORMAT_VERSION: u32 = 5;
+const CACHE_FORMAT_VERSION: u32 = 6;
 static DIRECTORY: Mutex<()> = Mutex::new(());
 static PENDING_WRITES: Mutex<Vec<Arc<PendingCacheWrite>>> = Mutex::new(Vec::new());
 /// Leaf lock tracking per-canonical-directory clear epochs. Never holds or awaits any other lock.
@@ -477,6 +477,20 @@ impl Key {
             let flags = u8::from(c.has_default_text) | (u8::from(c.has_abs_mag_text) << 1);
             out.push(flags);
         }
+        // Per-cell pure-shape summary for safe subpixel folding when text origins are hidden
+        // (1 byte for text-free cells; extent + bitset only for text-bearing subtrees).
+        for c in snap.cells.iter() {
+            if let Some(words) = &c.shape_layer_words {
+                out.push(1);
+                extent(&mut out, c.shape_extent);
+                number(&mut out, words.len() as u64);
+                for &w in words.iter() {
+                    number(&mut out, w);
+                }
+            } else {
+                out.push(0);
+            }
+        }
         let limit = self.max_bytes;
         let size = (out.len() + self.header.len() + 32) as u64;
         if size > limit {
@@ -786,6 +800,24 @@ impl<'s> Decoder<'s> {
             c.has_default_text = (flags & 1) != 0;
             c.has_abs_mag_text = (flags & 2) != 0;
         }
+        let expected_word_len = graph.layers().len().div_ceil(64);
+        for c in &mut cells {
+            if self.flag()? {
+                c.shape_extent = self.extent()?;
+                let nwords = self.count()?;
+                if nwords != expected_word_len {
+                    return Err(bad());
+                }
+                let mut words = Vec::with_capacity(nwords);
+                for _ in 0..nwords {
+                    words.push(self.n()?);
+                }
+                c.shape_layer_words = Some(words.into_boxed_slice());
+            } else {
+                c.shape_extent = c.extent;
+                c.shape_layer_words = None;
+            }
+        }
         if !self.0.is_empty() {
             return Err(bad());
         }
@@ -820,7 +852,7 @@ impl<'s> Decoder<'s> {
     }
 }
 
-fn validate_cached_metadata(
+pub(in crate::gds_design) fn validate_cached_metadata(
     graph: &Graph,
     payloads: &GraphPayloads,
     segments: &BTreeMap<Hash, Segment>,
@@ -840,6 +872,8 @@ fn validate_cached_metadata(
         || !c0.layers.is_empty()
         || !c0.disk_layers.is_empty()
         || !c0.expanded.is_empty()
+        || c0.shape_extent != Extent::Empty
+        || c0.shape_layer_words.is_some()
         || c0.max_text_mag_um != 0.0
         || c0.max_default_text_scale != 0.0
         || c0.has_default_text
@@ -847,6 +881,8 @@ fn validate_cached_metadata(
     {
         return Err(bad());
     }
+
+    let expected_word_len = graph.layers().len().div_ceil(64);
 
     let mut resident_stats = Stats::default();
     let mut total_library_refs: u64 = 0;
@@ -866,7 +902,9 @@ fn validate_cached_metadata(
         let seg_hash = node.segment.ok_or_else(bad)?;
         let seg = segments.get(&seg_hash).ok_or_else(bad)?;
         let local = CellInfo::local(seg);
-        cells[id].own_elements = local.own_elements;
+        cells[id].own_elements = local.own_elements.clone();
+        cells[id].own_layers = local.own_layers.clone();
+        cells[id].own_expanded = local.own_expanded.clone();
         let own_shapes = node.counts[0]
             .saturating_add(node.counts[1])
             .saturating_add(node.counts[3])
@@ -916,15 +954,22 @@ fn validate_cached_metadata(
         let mut min_sub_def_scale = 0.0f32;
         let mut req_def_text = false;
         let mut req_abs_text = false;
+        let mut resident_expanded_elements: Option<BTreeMap<Layer, u64>> = None;
+        let mut resident_child_shape_extent = Extent::Empty;
+        let mut min_shape_words = vec![0u64; expected_word_len];
+        let mut has_resident_shape_exact = false;
 
         if !resident_edges.is_empty() {
             let mut expected_expanded = local.expanded.clone();
+            let mut expected_expanded_elements = local.own_elements.clone();
+            has_resident_shape_exact = true;
             for edge in &resident_edges {
                 if edge.child == 0 || edge.child as usize >= id {
                     return Err(bad());
                 }
                 let child = &cells[edge.child as usize];
-                let PlacementTransform::Gds { transform, array, .. } = edge.transform else {
+                let child_node = graph.node(edge.child).ok_or_else(bad)?;
+                let PlacementTransform::Gds { origin, transform, array } = edge.transform else {
                     return Err(bad());
                 };
                 let times = resident_stats.record(transform, array).map_err(|_| bad())?;
@@ -966,19 +1011,36 @@ fn validate_cached_metadata(
                     }
                 }
                 expected_extent = union(expected_extent, edge.extent);
+                let child_shape_ext = if child.has_subtree_text {
+                    placed(child.shape_extent, origin, transform, array).unwrap_or(Extent::Unknown)
+                } else {
+                    edge.extent
+                };
+                resident_child_shape_extent = union(resident_child_shape_extent, child_shape_ext);
+                let child_shape_words =
+                    child.shape_layer_words.as_deref().unwrap_or(child_node.layer_words);
+                for (dst, &src) in min_shape_words.iter_mut().zip(child_shape_words.iter()) {
+                    *dst |= src;
+                }
                 for (&layer, &cnt) in &child.expanded {
                     let sum = expected_expanded.entry(layer).or_default();
+                    *sum = sum.saturating_add(cnt.saturating_mul(times));
+                }
+                for (&layer, &cnt) in &child.expanded_elements {
+                    let sum = expected_expanded_elements.entry(layer).or_default();
                     *sum = sum.saturating_add(cnt.saturating_mul(times));
                 }
             }
             if c.expanded != expected_expanded {
                 return Err(bad());
             }
+            resident_expanded_elements = Some(expected_expanded_elements);
         } else if !c.chunks.is_empty() {
             let mut prev_range_end = gds_struct.bgnstr;
             let mut prev_ordinal_end = 0u64;
             let mut chunk_refs = 0u64;
             let mut min_expanded = local.expanded.clone();
+            let mut min_expanded_elements = local.own_elements.clone();
             for chunk in &c.chunks {
                 if chunk.range.start < prev_range_end
                     || chunk.range.start >= chunk.range.end
@@ -1008,6 +1070,7 @@ fn validate_cached_metadata(
                         return Err(bad());
                     }
                     let child = &cells[child_id as usize];
+                    let child_node = graph.node(child_id).ok_or_else(bad)?;
                     expected_layers.extend(&child.layers);
                     expected_disk_layers.extend(&child.layers);
                     expected_safe &= child.safe;
@@ -1018,8 +1081,17 @@ fn validate_cached_metadata(
                         req_def_text |= child.has_default_text;
                         req_abs_text |= child.has_abs_mag_text;
                     }
+                    let child_shape_words =
+                        child.shape_layer_words.as_deref().unwrap_or(child_node.layer_words);
+                    for (dst, &src) in min_shape_words.iter_mut().zip(child_shape_words.iter()) {
+                        *dst |= src;
+                    }
                     for (&layer, &cnt) in &child.expanded {
                         let sum = min_expanded.entry(layer).or_default();
+                        *sum = sum.saturating_add(cnt);
+                    }
+                    for (&layer, &cnt) in &child.expanded_elements {
+                        let sum = min_expanded_elements.entry(layer).or_default();
                         *sum = sum.saturating_add(cnt);
                     }
                 }
@@ -1027,7 +1099,11 @@ fn validate_cached_metadata(
             if chunk_refs != declared_refs {
                 return Err(bad());
             }
-            if c.expanded.iter().any(|(l, &cnt)| cnt == 0 || !expected_layers.contains(l)) {
+            if c.expanded.iter().any(|(l, &cnt)| cnt == 0 || !expected_layers.contains(l))
+                || c.expanded_elements
+                    .iter()
+                    .any(|(l, &cnt)| cnt == 0 || !expected_layers.contains(l))
+            {
                 return Err(bad());
             }
             for (&layer, &min_cnt) in &min_expanded {
@@ -1035,8 +1111,16 @@ fn validate_cached_metadata(
                     return Err(bad());
                 }
             }
-        } else if c.expanded != local.expanded {
-            return Err(bad());
+            for (&layer, &min_cnt) in &min_expanded_elements {
+                if c.expanded_elements.get(&layer).copied().unwrap_or(0) < min_cnt {
+                    return Err(bad());
+                }
+            }
+        } else {
+            if c.expanded != local.expanded {
+                return Err(bad());
+            }
+            resident_expanded_elements = Some(local.own_elements.clone());
         }
 
         if !sub_text {
@@ -1044,6 +1128,8 @@ fn validate_cached_metadata(
                 || c.max_default_text_scale != 0.0
                 || c.has_default_text
                 || c.has_abs_mag_text
+                || c.shape_layer_words.is_some()
+                || c.shape_extent != expected_extent
             {
                 return Err(bad());
             }
@@ -1057,6 +1143,59 @@ fn validate_cached_metadata(
             {
                 return Err(bad());
             }
+            let Some(words) = c.shape_layer_words.as_deref() else {
+                return Err(bad());
+            };
+            if words.len() != expected_word_len
+                || node.layer_words.len() > expected_word_len
+                || (0..expected_word_len).any(|i| {
+                    let nw = node.layer_words.get(i).copied().unwrap_or(0);
+                    (words[i] & !nw) != 0
+                })
+            {
+                return Err(bad());
+            }
+            if !sub_shapes {
+                if c.shape_extent != Extent::Empty || words.iter().any(|&w| w != 0) {
+                    return Err(bad());
+                }
+            } else {
+                if c.shape_extent == Extent::Empty || words.iter().all(|&w| w == 0) {
+                    return Err(bad());
+                }
+                if !extent_contained_in(c.shape_extent, expected_extent) {
+                    return Err(bad());
+                }
+                if !own_text {
+                    let own_words = pack_layer_words(graph, &local.own_layers);
+                    for (dst, &src) in min_shape_words.iter_mut().zip(own_words.iter()) {
+                        *dst |= src;
+                    }
+                    if has_resident_shape_exact {
+                        let expected_shape_ext = union(local.own, resident_child_shape_extent);
+                        if c.shape_extent != expected_shape_ext
+                            || words != min_shape_words.as_slice()
+                        {
+                            return Err(bad());
+                        }
+                    } else if words
+                        .iter()
+                        .zip(min_shape_words.iter())
+                        .any(|(&sw, &mw)| (mw & !sw) != 0)
+                    {
+                        return Err(bad());
+                    }
+                } else {
+                    if has_resident_shape_exact
+                        && !extent_contained_in(resident_child_shape_extent, c.shape_extent)
+                    {
+                        return Err(bad());
+                    }
+                    if words.iter().zip(min_shape_words.iter()).any(|(&sw, &mw)| (mw & !sw) != 0) {
+                        return Err(bad());
+                    }
+                }
+            }
         }
 
         expected_safe &= expected_extent != Extent::Unknown;
@@ -1069,6 +1208,9 @@ fn validate_cached_metadata(
             return Err(bad());
         }
         let has_children = !resident_edges.is_empty() || !c.chunks.is_empty();
+        if let Some(exp_elems) = resident_expanded_elements {
+            cells[id].expanded_elements = exp_elems;
+        }
         cells[id].has_own_shapes = own_shapes;
         cells[id].has_own_text = own_text;
         cells[id].has_subtree_shapes = sub_shapes;
@@ -1138,4 +1280,18 @@ fn validate_cached_metadata(
     }
 
     Ok(())
+}
+
+fn extent_contained_in(inner: Extent, outer: Extent) -> bool {
+    match (inner, outer) {
+        (Extent::Empty, _) => true,
+        (_, Extent::Unknown) => true,
+        (Extent::Known(a), Extent::Known(b)) => {
+            a.min[0] >= b.min[0]
+                && a.min[1] >= b.min[1]
+                && a.max[0] <= b.max[0]
+                && a.max[1] <= b.max[1]
+        }
+        _ => false,
+    }
 }

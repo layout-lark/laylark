@@ -48,6 +48,9 @@ use laylark_record::{blob::BlobStore, sidecar::ContentIndex};
 struct Data<'a> {
     rgba_pages: std::sync::Arc<std::sync::Mutex<std::sync::Weak<parallel::PageCache>>>,
     warm_pages: std::sync::Arc<std::sync::Mutex<Option<Vec<parallel::WarmPage>>>>,
+    stamp_topos: std::sync::Arc<
+        std::sync::Mutex<BTreeMap<Option<u32>, std::sync::Arc<laylark_raster::StampTopology>>>,
+    >,
     budget: &'a Budget<'a>,
     file: std::sync::Arc<FileSource>,
     graph: std::sync::Arc<Graph>,
@@ -522,6 +525,7 @@ impl<'a> GdsDesign<'a> {
         let live_data = Data {
             rgba_pages: Default::default(),
             warm_pages: std::sync::Arc::new(std::sync::Mutex::new(warm_pages)),
+            stamp_topos: Default::default(),
             budget,
             file: data.file,
             graph: data.graph.into(),

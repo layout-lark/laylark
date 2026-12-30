@@ -8,9 +8,12 @@ use laylark_raster::rgba::{WaveMask, background};
 use laylark_raster::rgba_direct::{
     LayerPlanner, LayerSource, RgbaPageStore, SceneView, SharedLeaves, plan,
 };
-use laylark_raster::stamp::{SharedStamps, compute_stamp_eligible, stamp_max_halo};
+#[cfg(test)]
+use laylark_raster::stamp::compute_stamp_eligible;
+use laylark_raster::stamp::{SharedStamps, compute_stamp_eligible_with_topology, stamp_max_halo};
 use laylark_view::Result;
 use laylark_view::session::Viewport;
+#[cfg(test)]
 use laylark_view::traverse::Inventory;
 
 #[cfg(test)]
@@ -27,8 +30,10 @@ pub(super) static LAST_DIRECT_STAMP_HITS: AtomicU64 = AtomicU64::new(0);
 #[derive(Default)]
 pub(super) struct DirectLayerEngine;
 
+#[cfg(test)]
 struct DirectSceneInv<'a>(&'a super::Shared<'a>);
 
+#[cfg(test)]
 impl Inventory for DirectSceneInv<'_> {
     fn segment(&self, _: u32, h: laylark_record::Hash) -> Option<&laylark_record::Segment> {
         self.0.segments.get(&h).copied()
@@ -153,14 +158,13 @@ impl RgbaStreamEngine for DirectLayerEngine {
         let stamp_eligible = if stamps.enabled()
             && let Some(max_halo) = unified_max_halo
         {
-            let inv = DirectSceneInv(ctx.scene);
-            compute_stamp_eligible(
-                ctx.scene.graph,
+            let topo = ctx.scene.stamp_topology(q.root, q.roots(ctx.scene.graph));
+            compute_stamp_eligible_with_topology(
+                &topo,
                 ctx.scene.cells,
                 ctx.scene.stats,
-                &inv,
-                q.roots(ctx.scene.graph),
                 ctx.batch.view,
+                Some(q.rect_rel_px),
                 q.precision_px,
                 q.ks,
                 q.exact_strict,
@@ -636,6 +640,7 @@ mod tests {
                 segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
                 content: design.content,
                 source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+                stamp_topos: Some(&d.stamp_topos),
             };
             let view = Viewport {
                 grid: Grid {
@@ -1051,10 +1056,10 @@ mod tests {
         s1.extend(external_blob_poly(3));
 
         let mut top = Vec::new();
-        for row in 0..6i32 {
-            for col in 0..8i32 {
-                let ox = col * 1350 + (row % 3) * 25;
-                let oy = row * 1250 + (col % 3) * 35;
+        for row in 0..8i32 {
+            for col in 0..12i32 {
+                let ox = col * 1000 + (row % 3) * 25;
+                let oy = row * 1050 + (col % 3) * 35;
                 let target = if (row + col) % 3 == 0 { b"S1" } else { b"S2" };
                 top.extend(sref(target, ox, oy));
             }
@@ -1163,6 +1168,7 @@ mod tests {
                 segments: d.segments.iter().map(|(&h, s)| (h, s)).collect(),
                 content: design.content,
                 source: Source::File(&d.file, &d.payloads, &d.names, d.page_limit),
+                stamp_topos: Some(&d.stamp_topos),
             };
             let inv = DirectSceneInv(&scene);
             let req = make_req(EngineMode::Direct, 0);

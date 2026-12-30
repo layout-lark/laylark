@@ -233,7 +233,7 @@ test('HTML and CSS enforce viewport-fit=cover, single narrow Panels button, safe
   const narrowWrapMatch = html.match(/<span class="narrow-docks">([\s\S]*?)<\/span>/);
   assert.ok(narrowWrapMatch, '.narrow-docks wrapper must exist');
   assert.equal((narrowWrapMatch[1].match(/<button\b/g) ?? []).length, 1, '.narrow-docks must contain exactly 1 button');
-  assert.ok(html.includes('<small id="startup-version">0.2.2</small>'), 'startup splash version must match release');
+  assert.ok(html.includes('<small id="startup-version">0.2.3</small>'), 'startup splash version must match release');
 
   // Strict desktop contract: never add <svg> or <strong> inside <header>
   const headerMatch = html.match(/<header>([\s\S]*?)<\/header>/);
