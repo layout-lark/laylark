@@ -1,0 +1,746 @@
+<!--
+title: <en>Benchmarks · Laylark</en>
+description: <en>Laylark 0.2.2 real-machine benchmarks: multi-GiB Viewer rendering (S–XL2) and sub-GB >1 GiB Core GDS generation (G1–G3).</en>
+-->
+<section class="hero tour-hero" id="top" aria-labelledby="bench-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <p class="eyebrow"><span>LAYLARK · BENCHMARKS</span><span class="chip">Laylark 0.2.2</span></p>
+      <h1 id="bench-title" class="tour-h1"><en>Benchmarks</en></h1>
+      <p class="lead"><en>Real-machine Viewer rendering (up to 2.22 GiB) and Core GDS generation (&gt;1 GiB), reproducible in <a href="https://github.com/layout-lark/laylark-bench" target="_blank" rel="noopener"><code>laylark-bench</code></a>.</en></p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#viewer"><en>Viewer rendering</en> <svg class="ico"><use href="#i-down"/></svg></a>
+        <a class="btn" href="#core"><en>Core GDS generation</en> <svg class="ico"><use href="#i-down"/></svg></a>
+        <a class="btn" href="https://github.com/layout-lark/laylark-bench" target="_blank" rel="noopener"><svg class="ico"><use href="#i-link"/></svg>laylark-bench</a>
+      </div>
+    </div>
+  </div>
+</section>{{translation-notice}}
+
+<div class="layout">
+<nav id="toc" aria-label="<en>Contents</en>">
+  <p class="toc-title"><en>Contents</en></p>
+  <ul>
+    <li><a href="#viewer"><en>Viewer rendering</en></a></li>
+    <li><a href="#core"><en>Core GDS generation</en></a></li>
+    <li><a href="#methodology"><en>Methodology &amp; repo</en></a></li>
+  </ul>
+</nav>
+<main id="main" class="page-content">
+
+<section id="viewer" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>01 · Laylark Viewer</en></p>
+      <h2><en>Multi-GiB tapeout GDS rendering</en></h2>
+    </header>
+
+    <!-- Warm-blueprint light/dark adaptive Viewer workload schematic -->
+    <figure class="viewer-scene">
+      <svg class="s-svg" viewBox="0 0 660 156" role="img" aria-label="<en>Multi-GiB GDS stream loaded directly into 1080p full-chip render and 8-viewport zoom/pan inspection</en>">
+        <!-- Stage 1: Raw Multi-GiB Tapeout GDS -->
+        <rect class="s-die" x="10" y="14" width="172" height="128" rx="8"/>
+        <text class="s-lbl" x="22" y="33"><en>Raw Tapeout GDS</en></text>
+        <text class="s-mono" x="22" y="47">42 KiB → 2.22 GiB (S–XL2)</text>
+        <rect class="s-fill0" x="22" y="58" width="64" height="32" rx="2"/>
+        <rect class="s-fill1" x="92" y="58" width="78" height="32" rx="2"/>
+        <rect class="s-fill3" x="22" y="96" width="96" height="34" rx="2"/>
+        <rect class="s-fill2" x="124" y="96" width="46" height="34" rx="2"/>
+        <line class="s-wire" x1="54" y1="90" x2="54" y2="96"/>
+        <line class="s-wire0" x1="136" y1="90" x2="136" y2="96"/>
+
+        <!-- Arrow 1 -->
+        <path class="s-arr s-arr-acc" d="M188 78h40m-6-5 6 5-6 5"/>
+        <text class="s-acc" x="208" y="66" text-anchor="middle"><en>Zero</en></text>
+        <text class="s-mono" x="208" y="96" text-anchor="middle"><en>preprocess</en></text>
+
+        <!-- Stage 2: 1080p Full-Chip Render -->
+        <rect class="s-frame-acc" x="234" y="14" width="194" height="128" rx="8"/>
+        <text class="s-lbl" x="248" y="33"><en>1080p Full-Chip Render</en></text>
+        <text class="s-acc" x="248" y="47">2.4× vs Calibre · 2.1× vs KL</text>
+        <rect class="s-die" x="248" y="56" width="166" height="74" rx="4"/>
+        <!-- Mini chip plot inside screen -->
+        <rect class="s-fill0" x="256" y="63" width="46" height="24" rx="1"/>
+        <rect class="s-fill1" x="308" y="63" width="52" height="24" rx="1"/>
+        <rect class="s-fill2" x="366" y="63" width="40" height="24" rx="1"/>
+        <rect class="s-fill3" x="256" y="92" width="66" height="30" rx="1"/>
+        <rect class="s-fill0" x="328" y="92" width="78" height="30" rx="1"/>
+        <!-- Highlighted zoom/pan viewport boxes -->
+        <rect class="s-vp" x="282" y="68" width="72" height="44" rx="2"/>
+        <rect class="s-vp" x="302" y="78" width="30" height="20" rx="1"/>
+
+        <!-- Arrow 2 -->
+        <path class="s-arr s-arr-acc" d="M434 78h38m-6-5 6 5-6 5"/>
+        <text class="s-mono" x="453" y="67" text-anchor="middle">8-VP</text>
+        <text class="s-mono" x="453" y="96" text-anchor="middle">2%</text>
+
+        <!-- Stage 3: 8-Viewport Zoom/Pan + .llcache -->
+        <rect class="s-frame" x="478" y="14" width="172" height="128" rx="8"/>
+        <text class="s-lbl" x="488" y="33"><en>Zoom, Pan &amp; Cache</en></text>
+        <rect class="s-fill1" x="488" y="44" width="72" height="24" rx="3"/>
+        <text class="s-mono" x="524" y="59" text-anchor="middle">50% / 25%</text>
+        <rect class="s-fill0" x="568" y="44" width="72" height="24" rx="3"/>
+        <text class="s-mono" x="604" y="59" text-anchor="middle">10% / 2%</text>
+        <rect class="s-fill3" x="488" y="74" width="152" height="22" rx="3"/>
+        <text class="s-mono" x="564" y="88" text-anchor="middle">2% zoom · 8–280 ms</text>
+        <rect class="s-frame-ok" x="488" y="104" width="152" height="26" rx="4"/>
+        <text class="s-ok" x="564" y="121" text-anchor="middle">.llcache open: 3–430 ms</text>
+      </svg>
+    </figure>
+
+    <div class="tier-bar" data-tier-switch>
+      <div class="seg" role="group" aria-label="<en>Viewer rendering precision tier</en>">
+        <button type="button" data-tier-btn="fine" aria-pressed="true"><en>Fine · 1 px unified</en></button>
+        <button type="button" data-tier-btn="hd" aria-pressed="false"><en>HD · interactive default</en></button>
+      </div>
+      <p class="tier-spec" data-tier-spec="fine"><en>Laylark <code>Fine</code> (≤1 px fill) · Calibre <code>Fine</code> (<code>m0/r1</code>) · KLayout <code>16T</code> (0 px default)</en></p>
+      <p class="tier-spec" data-tier-spec="hd" hidden><en>Laylark <code>HD</code> (default ≤8 px fill) · Calibre <code>Normal</code> (<code>m2/r10</code>) · KLayout <code>16T</code> (0 px / <code>drop 8px</code>)</en></p>
+    </div>
+
+    <!-- Tier 1 (default): Fine · 1 px unified precision -->
+    <div data-tier-pane="fine">
+      <div class="bench-charts">
+        <div class="panel chart-card">
+          <div class="ph">
+            <span class="ph-title"><code>XL2</code> · <en>1080p Fine (1 px)</en></span>
+            <span class="ph-right">
+              <span class="bench-legend">
+                <span><i class="sw sw-lay"></i>Laylark</span>
+                <span><i class="sw sw-lay2"></i>.llcache</span>
+                <span><i class="sw sw-tool3"></i>Calibre</span>
+                <span><i class="sw"></i>KLayout</span>
+              </span>
+            </span>
+          </div>
+          <div class="chart-body">
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>Open → 1080p full frame</en></b><span class="bar-gain">2.41× / 4.30×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (16T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:23.3%"></span></span><span class="bar-val">8.90 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T cold)</span><span class="bar-track"><span class="bar-fill" style="--p:41.6%"></span></span><span class="bar-val">15.90 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T cold)</span><span class="bar-track"><span class="bar-fill" style="--p:46.4%"></span></span><span class="bar-val">17.76 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:86.5%"></span></span><span class="bar-val">33.09 s</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">38.25 s</span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>2% deep zoom</en></b><span class="bar-gain">1.8×–2.1×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:47.1%"></span></span><span class="bar-val">247 ms</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:53.4%"></span></span><span class="bar-val">280 ms</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:82.9%"></span></span><span class="bar-val">435 ms</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">525 ms</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel chart-card">
+          <div class="ph">
+            <span class="ph-title"><code>XL2</code> · <en>memory &amp; redraw</en></span>
+            <span class="ph-right"><span class="bar-group-meta">2.22 GiB · <en>Fine (1 px)</en></span></span>
+          </div>
+          <div class="chart-body">
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>Peak RSS / GDS ratio</en></b><span class="bar-gain">0.62× · 2.0×–2.2× RSS</span></div>
+              <div class="bar-rows has-gb">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (8T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:45.0%"></span></span><span class="bar-val">0.62×<span class="bar-gb">(1.37 GB)</span></span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:51.0%"></span></span><span class="bar-val">0.70×<span class="bar-gb">(1.56 GB)</span></span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:57.0%"></span></span><span class="bar-val">0.78×<span class="bar-gb">(1.74 GB)</span></span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:91.0%"></span></span><span class="bar-val">1.25×<span class="bar-gb">(2.78 GB)</span></span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">1.37×<span class="bar-gb">(3.05 GB)</span></span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>Full-chip 1080p redraw</en></b><span class="bar-gain">1.06× / 1.21×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:76.3%"></span></span><span class="bar-val">6.78 s</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:80.8%"></span></span><span class="bar-val">7.18 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:92.4%"></span></span><span class="bar-val">8.21 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">8.88 s</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="bench-table gds-table">
+          <thead>
+            <tr>
+              <th scope="col"><en>Chip</en><span class="th-sub"><en>Size</en></span></th>
+              <th scope="col" class="col-lay">Laylark 0.2.2<span class="th-sub"><en>Fine ≤1px · 32T · 2% · RSS</en></span></th>
+              <th scope="col">Calibre DESIGNrev 2025.2<span class="th-sub"><en>Fine m0/r1 · 32T · 2% · RSS</en></span></th>
+              <th scope="col">KLayout 0.30.14<span class="th-sub"><en>0px default · 16T · 2% · RSS</en></span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>S</code> · 42 KiB</th>
+              <td class="col-lay num-cell">44 ms · 8 ms · 165 MB</td>
+              <td class="num-cell">430 ms · 101 ms · 441 MB</td>
+              <td class="num-cell">228 ms · 61 ms · 196 MB</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>M1</code> · 133 MiB</th>
+              <td class="col-lay num-cell">2.22 s · 126 ms · 6.64×</td>
+              <td class="num-cell">4.37 s · 378 ms · 7.66×</td>
+              <td class="num-cell">2.84 s · 624 ms · 3.60×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>M2</code> · 170 MiB</th>
+              <td class="col-lay num-cell">1.22 s · 51 ms · 3.63×</td>
+              <td class="num-cell">2.35 s · 205 ms · 4.90×</td>
+              <td class="num-cell">1.12 s · 400 ms · 1.85×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>L1</code> · 551 MiB</th>
+              <td class="col-lay num-cell">4.94 s · 297 ms · 1.73×</td>
+              <td class="num-cell">11.48 s · 604 ms · 2.55×</td>
+              <td class="num-cell">14.01 s · 655 ms · 1.97×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>XL1</code> · 1.21 GiB</th>
+              <td class="col-lay num-cell">11.07 s · 122 ms · 1.17×</td>
+              <td class="num-cell">22.73 s · 394 ms · 1.71×</td>
+              <td class="num-cell">21.25 s · 649 ms · 1.61×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>XL2</code> · 2.22 GiB</th>
+              <td class="col-lay num-cell">15.90 s · 280 ms · 0.78×</td>
+              <td class="num-cell">38.25 s · 525 ms · 1.25×</td>
+              <td class="num-cell">33.09 s · 435 ms · 1.37×</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tier 2: HD · interactive default -->
+    <div data-tier-pane="hd" hidden>
+      <div class="bench-charts">
+        <div class="panel chart-card">
+          <div class="ph">
+            <span class="ph-title"><code>XL2</code> · <en>1080p HD (≤8 px)</en></span>
+            <span class="ph-right">
+              <span class="bench-legend">
+                <span><i class="sw sw-lay"></i>Laylark</span>
+                <span><i class="sw sw-lay2"></i>.llcache</span>
+                <span><i class="sw sw-tool3"></i>Calibre</span>
+                <span><i class="sw"></i>KLayout</span>
+              </span>
+            </span>
+          </div>
+          <div class="chart-body">
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>Open → 1080p full frame</en></b><span class="bar-gain">1.84× / 3.05×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (16T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:32.7%"></span></span><span class="bar-val">11.62 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T cold)</span><span class="bar-track"><span class="bar-fill" style="--p:54.3%"></span></span><span class="bar-val">19.27 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T cold)</span><span class="bar-track"><span class="bar-fill" style="--p:60.4%"></span></span><span class="bar-val">21.44 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:93.2%"></span></span><span class="bar-val">33.09 s</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">35.49 s</span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>8-VP zoom/pan p50</en></b><span class="bar-gain">1.12×–1.41×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:71.0%"></span></span><span class="bar-val">706 ms</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:76.4%"></span></span><span class="bar-val">760 ms</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:79.4%"></span></span><span class="bar-val">789 ms</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:98.9%"></span></span><span class="bar-val">984 ms</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre -HC (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">994 ms</span></div>
+              </div>
+              <p class="bar-note"><en>KLayout <code>drop 8px</code> reaches 611 ms by hiding small cells into blank holes.</en></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel chart-card">
+          <div class="ph">
+            <span class="ph-title"><code>XL2</code> · <en>memory &amp; open</en></span>
+            <span class="ph-right"><span class="bar-group-meta">2.22 GiB · <en>HD (≤8 px)</en></span></span>
+          </div>
+          <div class="chart-body">
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>Peak RSS / GDS ratio</en></b><span class="bar-gain">0.63× · 2.0×–3.2× RSS</span></div>
+              <div class="bar-rows has-gb">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (8T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:31.0%"></span></span><span class="bar-val">0.63×<span class="bar-gb">(1.41 GB)</span></span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T HD)</span><span class="bar-track"><span class="bar-fill" style="--p:37.8%"></span></span><span class="bar-val">0.77×<span class="bar-gb">(1.71 GB)</span></span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:60.7%"></span></span><span class="bar-val">1.24×<span class="bar-gb">(2.75 GB)</span></span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:67.3%"></span></span><span class="bar-val">1.37×<span class="bar-gb">(3.05 GB)</span></span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre -HC (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">2.04×<span class="bar-gb">(4.53 GB)</span></span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head"><b><en>File open to ready</en></b><span class="bar-gain">3.4× cold · 75× warm</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (16T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:1.3%"></span></span><span class="bar-val">0.43 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T cold)</span><span class="bar-track"><span class="bar-fill" style="--p:29.7%"></span></span><span class="bar-val">9.47 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T)</span><span class="bar-track"><span class="bar-fill" style="--p:77.9%"></span></span><span class="bar-val">24.88 s</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Normal (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">31.92 s</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="bench-table gds-table">
+          <thead>
+            <tr>
+              <th scope="col"><en>Chip</en><span class="th-sub"><en>Size</en></span></th>
+              <th scope="col" class="col-lay">Laylark 0.2.2<span class="th-sub"><en>HD ≤8px · 32T · p50 · RSS</en></span></th>
+              <th scope="col">Calibre DESIGNrev 2025.2<span class="th-sub"><en>Normal m2/r10 · 32T · p50 · RSS</en></span></th>
+              <th scope="col">KLayout 0.30.14<span class="th-sub"><en>0px default · 16T · p50 · RSS</en></span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>S</code> · 42 KiB</th>
+              <td class="col-lay num-cell">48 ms · 10 ms · 164 MB</td>
+              <td class="num-cell">392 ms · 96 ms · 439 MB</td>
+              <td class="num-cell">228 ms · 78 ms · 196 MB</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>M1</code> · 133 MiB</th>
+              <td class="col-lay num-cell">1.81 s · 212 ms · 7.38×</td>
+              <td class="num-cell">3.24 s · 587 ms · 7.59×</td>
+              <td class="num-cell">2.84 s · 578 ms · 3.60×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>M2</code> · 170 MiB</th>
+              <td class="col-lay num-cell">2.81 s · 201 ms · 4.17×</td>
+              <td class="num-cell">1.99 s · 341 ms · 4.91×</td>
+              <td class="num-cell">1.12 s · 395 ms · 1.85×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>L1</code> · 551 MiB</th>
+              <td class="col-lay num-cell">5.85 s · 489 ms · 2.06×</td>
+              <td class="num-cell">10.71 s · 733 ms · 2.59×</td>
+              <td class="num-cell">14.01 s · 980 ms · 1.97×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>XL1</code> · 1.21 GiB</th>
+              <td class="col-lay num-cell">11.87 s · 601 ms · 1.51×</td>
+              <td class="num-cell">20.23 s · 908 ms · 1.70×</td>
+              <td class="num-cell">21.25 s · 686 ms · 1.61×</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>XL2</code> · 2.22 GiB</th>
+              <td class="col-lay num-cell">19.27 s · 706 ms · 1.02×</td>
+              <td class="num-cell">35.49 s · 984 ms · 1.24×</td>
+              <td class="num-cell">33.09 s · 789 ms · 1.37×</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <details class="bench-more">
+      <summary><en>Precision semantics, Calibre -HC (32T), KLayout 1T &amp; CLI Exact (p=0)</en></summary>
+      <div class="bench-more-body">
+        <div class="table-wrap">
+          <table class="bench-table sem-table">
+            <thead>
+              <tr>
+                <th scope="col"><en>Viewer</en></th>
+                <th scope="col"><en>Default / interactive</en></th>
+                <th scope="col"><en>Fine / exact</en></th>
+                <th scope="col"><en>Small-feature rendering</en></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Laylark 0.2.2</th>
+                <td><code>HD</code> (<code>p=254</code>, ≤8 px)</td>
+                <td><code>Fine</code> (<code>p=1</code>, ≤1 px); CLI <code>p=0</code></td>
+                <td><en>Per-layer color fill (zero blank holes)</en></td>
+              </tr>
+              <tr>
+                <th scope="row">Calibre DESIGNrev 2025.2</th>
+                <td><code>Normal</code> (<code>m2/r10</code>, 32T)</td>
+                <td><code>Fine</code> (<code>m0/r1</code>, 32T); <code>-HC</code> (32T)</td>
+                <td><en>Binary Express-LOD fill (zero blank holes)</en></td>
+              </tr>
+              <tr>
+                <th scope="row">KLayout 0.30.14</th>
+                <td>0 px (<code>drop=false</code>)</td>
+                <td><code>drop=true</code> (<code>v=8</code> / <code>v=1</code>)</td>
+                <td><en>0 px exact; <code>drop</code> hides cells into black holes</en></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th scope="col"><en>Chip</en></th>
+                <th scope="col">Calibre -HC (32T)<span class="th-sub"><en>open+full · 2% · RSS</en></span></th>
+                <th scope="col">KLayout 1T<span class="th-sub"><en>0px open+full</en></span></th>
+                <th scope="col">Laylark CLI <code>p=0</code><span class="th-sub"><en>16T open+full · 2%</en></span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>S</code></th><td class="num-cell">481 ms · 147 ms · 675 MB</td><td class="num-cell">242 ms</td><td class="num-cell">41 ms · 12 ms</td></tr>
+              <tr><th scope="row"><code>M1</code></th><td class="num-cell">1.74 s · 898 ms · 20.2×</td><td class="num-cell">8.31 s</td><td class="num-cell">7.33 s · 149 ms</td></tr>
+              <tr><th scope="row"><code>M2</code></th><td class="num-cell">1.15 s · 340 ms · 12.1×</td><td class="num-cell">1.90 s</td><td class="num-cell">4.74 s · 26 ms</td></tr>
+              <tr><th scope="row"><code>L1</code></th><td class="num-cell">3.26 s · 796 ms · 4.63×</td><td class="num-cell">53.18 s</td><td class="num-cell">23.76 s · 197 ms</td></tr>
+              <tr><th scope="row"><code>XL1</code></th><td class="num-cell">5.53 s · 544 ms · 3.38×</td><td class="num-cell">72.81 s</td><td class="num-cell">47.75 s · 113 ms</td></tr>
+              <tr><th scope="row"><code>XL2</code></th><td class="num-cell">6.90 s · 794 ms · 2.04×</td><td class="num-cell">112.2 s</td><td class="num-cell">70.68 s · 274 ms</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="bench-caveat"><en><strong>Honest boundaries:</strong> In interactive <code>HD</code> (≤8 px), Laylark's first full-chip frame builds CellStamps and is slower than its own <code>Fine</code> and Calibre <code>Normal</code> redraw (3.57 s), trading that once for 24%–52% faster 8-viewport pan/zoom. Calibre <code>-HC</code> reaches 6.90 s on <code>XL2</code> excluding ~33 s HC Server boot and uses 4.53 GB process-tree RSS (2.04× GDS).</en></p>
+      </div>
+    </details>
+  </div>
+</section>
+
+<section id="core" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>02 · Laylark Core</en></p>
+      <h2><en>&gt;1 GiB GDS generation</en></h2>
+    </header>
+
+    <div class="scene-stack">
+      <!-- G1: Flat metal dummy fill -->
+      <article class="panel scene-card">
+        <div class="scene-head">
+          <div class="scene-title">
+            <span class="scene-tag">G1</span>
+            <h3><en>Flat metal dummy fill</en></h3>
+          </div>
+          <span class="scene-meta">1.005 GiB · 16.87M rects · 8 layers</span>
+        </div>
+        <p class="scene-lead"><en>Dense 8-layer staggered dummy rectangles with 4 keepout exclusions; default 256 MiB cap stays at 0.18× GDS size.</en></p>
+        <div class="scene-grid">
+          <div class="scene-fig">
+            <svg class="s-svg" viewBox="0 0 360 192" role="img" aria-label="<en>Dense multi-layer dummy fill grid with four keepout exclusion zones</en>">
+              <rect class="s-die" x="12" y="10" width="336" height="156" rx="6"/>
+              <!-- Dense multi-layer fill grid (row bands) -->
+              <g class="s-fill0">
+                <rect x="20" y="18" width="14" height="8"/><rect x="38" y="18" width="14" height="8"/><rect x="56" y="18" width="14" height="8"/><rect x="74" y="18" width="14" height="8"/><rect x="92" y="18" width="14" height="8"/><rect x="110" y="18" width="14" height="8"/><rect x="128" y="18" width="14" height="8"/><rect x="146" y="18" width="14" height="8"/><rect x="164" y="18" width="14" height="8"/><rect x="182" y="18" width="14" height="8"/><rect x="200" y="18" width="14" height="8"/><rect x="218" y="18" width="14" height="8"/><rect x="236" y="18" width="14" height="8"/><rect x="254" y="18" width="14" height="8"/><rect x="272" y="18" width="14" height="8"/><rect x="290" y="18" width="14" height="8"/><rect x="308" y="18" width="14" height="8"/><rect x="326" y="18" width="14" height="8"/>
+                <rect x="20" y="42" width="14" height="8"/><rect x="38" y="42" width="14" height="8"/><rect x="128" y="42" width="14" height="8"/><rect x="146" y="42" width="14" height="8"/><rect x="164" y="42" width="14" height="8"/><rect x="182" y="42" width="14" height="8"/><rect x="200" y="42" width="14" height="8"/><rect x="218" y="42" width="14" height="8"/><rect x="308" y="42" width="14" height="8"/><rect x="326" y="42" width="14" height="8"/>
+                <rect x="20" y="66" width="14" height="8"/><rect x="38" y="66" width="14" height="8"/><rect x="128" y="66" width="14" height="8"/><rect x="146" y="66" width="14" height="8"/><rect x="164" y="66" width="14" height="8"/><rect x="182" y="66" width="14" height="8"/><rect x="200" y="66" width="14" height="8"/><rect x="218" y="66" width="14" height="8"/><rect x="308" y="66" width="14" height="8"/><rect x="326" y="66" width="14" height="8"/>
+                <rect x="20" y="90" width="14" height="8"/><rect x="38" y="90" width="14" height="8"/><rect x="56" y="90" width="14" height="8"/><rect x="74" y="90" width="14" height="8"/><rect x="92" y="90" width="14" height="8"/><rect x="110" y="90" width="14" height="8"/><rect x="128" y="90" width="14" height="8"/><rect x="146" y="90" width="14" height="8"/><rect x="164" y="90" width="14" height="8"/><rect x="182" y="90" width="14" height="8"/><rect x="200" y="90" width="14" height="8"/><rect x="218" y="90" width="14" height="8"/><rect x="236" y="90" width="14" height="8"/><rect x="254" y="90" width="14" height="8"/><rect x="272" y="90" width="14" height="8"/><rect x="290" y="90" width="14" height="8"/><rect x="308" y="90" width="14" height="8"/><rect x="326" y="90" width="14" height="8"/>
+                <rect x="20" y="114" width="14" height="8"/><rect x="38" y="114" width="14" height="8"/><rect x="56" y="114" width="14" height="8"/><rect x="146" y="114" width="14" height="8"/><rect x="164" y="114" width="14" height="8"/><rect x="182" y="114" width="14" height="8"/><rect x="200" y="114" width="14" height="8"/><rect x="290" y="114" width="14" height="8"/><rect x="308" y="114" width="14" height="8"/><rect x="326" y="114" width="14" height="8"/>
+                <rect x="20" y="138" width="14" height="8"/><rect x="38" y="138" width="14" height="8"/><rect x="56" y="138" width="14" height="8"/><rect x="146" y="138" width="14" height="8"/><rect x="164" y="138" width="14" height="8"/><rect x="182" y="138" width="14" height="8"/><rect x="200" y="138" width="14" height="8"/><rect x="290" y="138" width="14" height="8"/><rect x="308" y="138" width="14" height="8"/><rect x="326" y="138" width="14" height="8"/>
+              </g>
+              <g class="s-fill1">
+                <rect x="29" y="30" width="14" height="8"/><rect x="47" y="30" width="14" height="8"/><rect x="65" y="30" width="14" height="8"/><rect x="83" y="30" width="14" height="8"/><rect x="101" y="30" width="14" height="8"/><rect x="119" y="30" width="14" height="8"/><rect x="137" y="30" width="14" height="8"/><rect x="155" y="30" width="14" height="8"/><rect x="173" y="30" width="14" height="8"/><rect x="191" y="30" width="14" height="8"/><rect x="209" y="30" width="14" height="8"/><rect x="227" y="30" width="14" height="8"/><rect x="245" y="30" width="14" height="8"/><rect x="263" y="30" width="14" height="8"/><rect x="281" y="30" width="14" height="8"/><rect x="299" y="30" width="14" height="8"/><rect x="317" y="30" width="14" height="8"/>
+                <rect x="29" y="54" width="14" height="8"/><rect x="137" y="54" width="14" height="8"/><rect x="155" y="54" width="14" height="8"/><rect x="173" y="54" width="14" height="8"/><rect x="191" y="54" width="14" height="8"/><rect x="209" y="54" width="14" height="8"/><rect x="317" y="54" width="14" height="8"/>
+                <rect x="29" y="78" width="14" height="8"/><rect x="47" y="78" width="14" height="8"/><rect x="65" y="78" width="14" height="8"/><rect x="83" y="78" width="14" height="8"/><rect x="101" y="78" width="14" height="8"/><rect x="119" y="78" width="14" height="8"/><rect x="137" y="78" width="14" height="8"/><rect x="155" y="78" width="14" height="8"/><rect x="173" y="78" width="14" height="8"/><rect x="191" y="78" width="14" height="8"/><rect x="209" y="78" width="14" height="8"/><rect x="227" y="78" width="14" height="8"/><rect x="245" y="78" width="14" height="8"/><rect x="263" y="78" width="14" height="8"/><rect x="281" y="78" width="14" height="8"/><rect x="299" y="78" width="14" height="8"/><rect x="317" y="78" width="14" height="8"/>
+                <rect x="29" y="102" width="14" height="8"/><rect x="47" y="102" width="14" height="8"/><rect x="155" y="102" width="14" height="8"/><rect x="173" y="102" width="14" height="8"/><rect x="191" y="102" width="14" height="8"/><rect x="299" y="102" width="14" height="8"/><rect x="317" y="102" width="14" height="8"/>
+                <rect x="29" y="126" width="14" height="8"/><rect x="47" y="126" width="14" height="8"/><rect x="155" y="126" width="14" height="8"/><rect x="173" y="126" width="14" height="8"/><rect x="191" y="126" width="14" height="8"/><rect x="299" y="126" width="14" height="8"/><rect x="317" y="126" width="14" height="8"/>
+                <rect x="29" y="150" width="14" height="8"/><rect x="47" y="150" width="14" height="8"/><rect x="65" y="150" width="14" height="8"/><rect x="83" y="150" width="14" height="8"/><rect x="101" y="150" width="14" height="8"/><rect x="119" y="150" width="14" height="8"/><rect x="137" y="150" width="14" height="8"/><rect x="155" y="150" width="14" height="8"/><rect x="173" y="150" width="14" height="8"/><rect x="191" y="150" width="14" height="8"/><rect x="209" y="150" width="14" height="8"/><rect x="227" y="150" width="14" height="8"/><rect x="245" y="150" width="14" height="8"/><rect x="263" y="150" width="14" height="8"/><rect x="281" y="150" width="14" height="8"/><rect x="299" y="150" width="14" height="8"/><rect x="317" y="150" width="14" height="8"/>
+              </g>
+              <!-- 4 Keepout Exclusion Zones -->
+              <rect class="s-keepout" x="56" y="40" width="66" height="34" rx="3"/>
+              <text class="s-err" x="89" y="60" text-anchor="middle">KEEPOUT</text>
+              <rect class="s-keepout" x="236" y="40" width="66" height="34" rx="3"/>
+              <text class="s-err" x="269" y="60" text-anchor="middle">KEEPOUT</text>
+              <rect class="s-keepout" x="74" y="112" width="66" height="34" rx="3"/>
+              <text class="s-err" x="107" y="132" text-anchor="middle">KEEPOUT</text>
+              <rect class="s-keepout" x="218" y="112" width="66" height="34" rx="3"/>
+              <text class="s-err" x="251" y="132" text-anchor="middle">KEEPOUT</text>
+              <text class="s-mono" x="180" y="182" text-anchor="middle"><en>8 metal layers · staggered rects · 4 keepout exclusions</en></text>
+            </svg>
+          </div>
+          <div class="scene-bars">
+            <div class="scene-metric">
+              <div class="scene-metric-head"><b><en>Wall time</en></b><span class="bar-gain">3.96× / 10.7×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (256 MiB)</span><span class="bar-track"><span class="bar-fill" style="--p:9.3%"></span></span><span class="bar-val">25.02 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:8.1%"></span></span><span class="bar-val">21.62 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout</span><span class="bar-track"><span class="bar-fill" style="--p:36.9%"></span></span><span class="bar-val">99.18 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdsfactory</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">268.5 s</span></div>
+              </div>
+            </div>
+            <div class="scene-metric">
+              <div class="scene-metric-head"><b><en>Peak RSS / GDS ratio</en></b><span class="bar-gain">0.18× GDS · 20.9× RSS</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (256 MiB)</span><span class="bar-track"><span class="bar-fill" style="--p:4.8%"></span></span><span class="bar-val">0.18×</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout</span><span class="bar-track"><span class="bar-fill" style="--p:12.9%"></span></span><span class="bar-val">0.47×</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdsfactory</span><span class="bar-track"><span class="bar-fill" style="--p:61.9%"></span></span><span class="bar-val">2.26×</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">3.66×</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- G2: Top-level multi-macro SoC assembly -->
+      <article class="panel scene-card">
+        <div class="scene-head">
+          <div class="scene-title">
+            <span class="scene-tag">G2</span>
+            <h3><en>Top-level multi-macro assembly</en></h3>
+          </div>
+          <span class="scene-meta">1.083 GiB · 9 × 123 MiB macros · 18.17M shapes</span>
+        </div>
+        <p class="scene-lead"><en>3×3 external GDS macros framed by power/seal rings and I/O pads; streams at 0.02× GDS memory (21.9 MB).</en></p>
+        <div class="scene-grid">
+          <div class="scene-fig">
+            <svg class="s-svg" viewBox="0 0 360 192" role="img" aria-label="<en>3 by 3 external macro array surrounded by four seal and power rings and perimeter I/O pads</en>">
+              <rect class="s-die" x="28" y="8" width="304" height="158" rx="6"/>
+              <!-- Perimeter I/O Pads -->
+              <g class="s-pad">
+                <rect x="60" y="12" width="16" height="6"/><rect x="86" y="12" width="16" height="6"/><rect x="112" y="12" width="16" height="6"/><rect x="138" y="12" width="16" height="6"/><rect x="172" y="12" width="16" height="6"/><rect x="198" y="12" width="16" height="6"/><rect x="224" y="12" width="16" height="6"/><rect x="250" y="12" width="16" height="6"/><rect x="276" y="12" width="16" height="6"/>
+                <rect x="60" y="156" width="16" height="6"/><rect x="86" y="156" width="16" height="6"/><rect x="112" y="156" width="16" height="6"/><rect x="138" y="156" width="16" height="6"/><rect x="172" y="156" width="16" height="6"/><rect x="198" y="156" width="16" height="6"/><rect x="224" y="156" width="16" height="6"/><rect x="250" y="156" width="16" height="6"/><rect x="276" y="156" width="16" height="6"/>
+                <rect x="33" y="34" width="6" height="14"/><rect x="33" y="56" width="6" height="14"/><rect x="33" y="78" width="6" height="14"/><rect x="33" y="100" width="6" height="14"/><rect x="33" y="122" width="6" height="14"/>
+                <rect x="321" y="34" width="6" height="14"/><rect x="321" y="56" width="6" height="14"/><rect x="321" y="78" width="6" height="14"/><rect x="321" y="100" width="6" height="14"/><rect x="321" y="122" width="6" height="14"/>
+              </g>
+              <!-- 4 Concentric Seal / VDD-VSS Power Rings -->
+              <rect class="s-ring2" x="45" y="23" width="270" height="128" rx="3"/>
+              <rect class="s-ring0" x="50" y="28" width="260" height="118" rx="2"/>
+              <rect class="s-ring1" x="55" y="33" width="250" height="108" rx="2"/>
+              <rect class="s-ring3" x="60" y="38" width="240" height="98" rx="2"/>
+              <!-- 3x3 External Macro Array -->
+              <g class="s-macro">
+                <rect x="69" y="45" width="68" height="24" rx="2"/><rect x="146" y="45" width="68" height="24" rx="2"/><rect x="223" y="45" width="68" height="24" rx="2"/>
+                <rect x="69" y="75" width="68" height="24" rx="2"/><rect x="146" y="75" width="68" height="24" rx="2"/><rect x="223" y="75" width="68" height="24" rx="2"/>
+                <rect x="69" y="105" width="68" height="24" rx="2"/><rect x="146" y="105" width="68" height="24" rx="2"/><rect x="223" y="105" width="68" height="24" rx="2"/>
+              </g>
+              <g class="s-mono" text-anchor="middle">
+                <text x="103" y="61">M0</text><text x="180" y="61">M1</text><text x="257" y="61">M2</text>
+                <text x="103" y="91">M3</text><text x="180" y="91">M4</text><text x="257" y="91">M5</text>
+                <text x="103" y="121">M6</text><text x="180" y="121">M7</text><text x="257" y="121">M8</text>
+              </g>
+              <text class="s-mono" x="180" y="182" text-anchor="middle"><en>3×3 external macros · 4 seal/power rings · I/O pads</en></text>
+            </svg>
+          </div>
+          <div class="scene-bars">
+            <div class="scene-metric">
+              <div class="scene-metric-head"><b><en>Wall time</en></b><span class="bar-gain">1.87× / 2.17×</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (passthrough)</span><span class="bar-track"><span class="bar-fill" style="--p:46.0%"></span></span><span class="bar-val">11.07 s</span></div>
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (re-encode)</span><span class="bar-track"><span class="bar-fill" style="--p:68.8%"></span></span><span class="bar-val">16.55 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout</span><span class="bar-track"><span class="bar-fill" style="--p:47.4%"></span></span><span class="bar-val">11.41 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:86.0%"></span></span><span class="bar-val">20.71 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdsfactory</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">24.07 s</span></div>
+              </div>
+            </div>
+            <div class="scene-metric">
+              <div class="scene-metric-head"><b><en>Peak RSS / GDS ratio</en></b><span class="bar-gain">0.02× GDS · 198× RSS</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (passthrough)</span><span class="bar-track"><span class="bar-fill" style="--p:1.5%"></span></span><span class="bar-val">0.02×</span></div>
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (re-encode)</span><span class="bar-track"><span class="bar-fill" style="--p:1.5%"></span></span><span class="bar-val">0.02×</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout</span><span class="bar-track"><span class="bar-fill" style="--p:11.5%"></span></span><span class="bar-val">0.45×</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdsfactory</span><span class="bar-track"><span class="bar-fill" style="--p:26.9%"></span></span><span class="bar-val">1.05×</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">3.90×</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- G3: 100% unique zero-reuse PCell array -->
+      <article class="panel scene-card">
+        <div class="scene-head">
+          <div class="scene-title">
+            <span class="scene-tag">G3</span>
+            <h3><en>100% unique zero-reuse PCell array</en></h3>
+          </div>
+          <span class="scene-meta">1.308 GiB · 149,651 unique cells · 21.75M shapes</span>
+        </div>
+        <p class="scene-lead"><en>Every MOS/passive PCell has unique sizing with dynamic <code>bbox()</code> &amp; <code>pins</code>; default KLayout &amp; gdsfactory time out.</en></p>
+        <div class="scene-grid">
+          <div class="scene-fig">
+            <svg class="s-svg" viewBox="0 0 360 192" role="img" aria-label="<en>Hierarchy from Top to Bank to Stage to distinct width and finger MOS and passive PCells with pin routing</en>">
+              <!-- Hierarchy bar -->
+              <rect class="s-frame-acc" x="14" y="10" width="52" height="24" rx="4"/>
+              <text class="s-acc" x="40" y="26" text-anchor="middle">TOP</text>
+              <path class="s-arr" d="M66 22h16m-4-3 4 3-4 3"/>
+              <rect class="s-frame" x="84" y="10" width="72" height="24" rx="4"/>
+              <text class="s-mono" x="120" y="26" text-anchor="middle">Bank ×3.6K</text>
+              <path class="s-arr" d="M156 22h16m-4-3 4 3-4 3"/>
+              <rect class="s-frame" x="174" y="10" width="56" height="24" rx="4"/>
+              <text class="s-mono" x="202" y="26" text-anchor="middle">Stage</text>
+              <path class="s-arr s-arr-acc" d="M230 22h16m-4-3 4 3-4 3"/>
+              <rect class="s-frame-ok" x="248" y="10" width="98" height="24" rx="4"/>
+              <text class="s-ok" x="297" y="26" text-anchor="middle">150K unique</text>
+
+              <!-- 6 visually distinct PCells with unique finger count/width + pin wires -->
+              <!-- Cell 1: 2-finger narrow MOS -->
+              <rect class="s-die" x="14" y="46" width="104" height="52" rx="4"/>
+              <rect class="s-fill1" x="24" y="56" width="84" height="16" rx="1"/>
+              <rect class="s-fill0" x="42" y="52" width="6" height="24"/><rect class="s-fill0" x="78" y="52" width="6" height="24"/>
+              <text class="s-mono" x="66" y="91" text-anchor="middle">2f · W=0.8 μm</text>
+
+              <!-- Cell 2: 4-finger wider MOS -->
+              <rect class="s-die" x="128" y="46" width="104" height="52" rx="4"/>
+              <rect class="s-fill1" x="138" y="54" width="84" height="22" rx="1"/>
+              <rect class="s-fill0" x="148" y="50" width="5" height="30"/><rect class="s-fill0" x="166" y="50" width="5" height="30"/><rect class="s-fill0" x="184" y="50" width="5" height="30"/><rect class="s-fill0" x="202" y="50" width="5" height="30"/>
+              <text class="s-mono" x="180" y="91" text-anchor="middle">4f · W=1.4 μm</text>
+
+              <!-- Cell 3: 6-finger wide MOS -->
+              <rect class="s-die" x="242" y="46" width="104" height="52" rx="4"/>
+              <rect class="s-fill1" x="250" y="52" width="88" height="26" rx="1"/>
+              <rect class="s-fill0" x="258" y="49" width="4" height="32"/><rect class="s-fill0" x="272" y="49" width="4" height="32"/><rect class="s-fill0" x="286" y="49" width="4" height="32"/><rect class="s-fill0" x="300" y="49" width="4" height="32"/><rect class="s-fill0" x="314" y="49" width="4" height="32"/><rect class="s-fill0" x="328" y="49" width="4" height="32"/>
+              <text class="s-mono" x="294" y="91" text-anchor="middle">6f · W=2.2 μm</text>
+
+              <!-- Inter-cell pin routing wires -->
+              <path class="s-wire" d="M118 64h10M232 64h10M66 98v12M180 98v12M294 98v12"/>
+
+              <!-- Cell 4: Serpentine Resistor -->
+              <rect class="s-die" x="14" y="110" width="104" height="54" rx="4"/>
+              <path class="s-wire0" d="M26 122h80v8H26v8h80v8H26"/>
+              <text class="s-mono" x="66" y="157" text-anchor="middle">RES · 12 sq</text>
+
+              <!-- Cell 5: MIM Capacitor -->
+              <rect class="s-die" x="128" y="110" width="104" height="54" rx="4"/>
+              <rect class="s-fill3" x="142" y="118" width="76" height="26" rx="2"/>
+              <rect class="s-fill2" x="150" y="123" width="60" height="16" rx="1"/>
+              <text class="s-mono" x="180" y="157" text-anchor="middle">MIM · 4×6 μm</text>
+
+              <!-- Cell 6: 3-finger asymmetric MOS -->
+              <rect class="s-die" x="242" y="110" width="104" height="54" rx="4"/>
+              <rect class="s-fill1" x="254" y="118" width="80" height="24" rx="1"/>
+              <rect class="s-fill0" x="268" y="115" width="7" height="30"/><rect class="s-fill0" x="290" y="115" width="7" height="30"/><rect class="s-fill0" x="312" y="115" width="7" height="30"/>
+              <text class="s-mono" x="294" y="157" text-anchor="middle">3f · L=0.35 μm</text>
+
+              <text class="s-mono" x="180" y="182" text-anchor="middle"><en>Zero cell reuse · dynamic bbox() &amp; pins · 4.96 KiB/cell</en></text>
+            </svg>
+          </div>
+          <div class="scene-bars">
+            <div class="scene-metric">
+              <div class="scene-metric-head"><b><en>Wall time</en></b><span class="bar-gain">2.52× vs tuned KL</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (512 MiB)</span><span class="bar-track"><span class="bar-fill" style="--p:8.5%"></span></span><span class="bar-val">50.87 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:4.3%"></span></span><span class="bar-val">26.01 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (tuned)</span><span class="bar-track"><span class="bar-fill" style="--p:21.4%"></span></span><span class="bar-val">128.3 s</span></div>
+                <div class="bar-row is-timeout"><span class="bar-lbl">KLayout (default)</span><span class="bar-track"><span class="bar-fill"></span></span><span class="bar-val">&gt;600 s</span></div>
+                <div class="bar-row is-timeout"><span class="bar-lbl">gdsfactory</span><span class="bar-track"><span class="bar-fill"></span></span><span class="bar-val">&gt;600 s</span></div>
+              </div>
+            </div>
+            <div class="scene-metric">
+              <div class="scene-metric-head"><b><en>Peak RSS / GDS ratio</en></b><span class="bar-gain">0.54× GDS · 6.74× RSS</span></div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (512 MiB)</span><span class="bar-track"><span class="bar-fill" style="--p:14.8%"></span></span><span class="bar-val">0.54×</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (tuned)</span><span class="bar-track"><span class="bar-fill" style="--p:22.1%"></span></span><span class="bar-val">0.81×</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">3.65×</span></div>
+                <div class="bar-row is-timeout"><span class="bar-lbl">KLayout / gdsfactory</span><span class="bar-track"><span class="bar-fill"></span></span><span class="bar-val">TIMEOUT</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <!-- Collapsible secondary microbenchmarks -->
+    <details class="bench-more">
+      <summary><en>Cell microbenchmarks, SKY130 OTA2 &amp; batch throughput</en></summary>
+      <div class="bench-more-body">
+        <div class="table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th scope="col"><en>Workload</en></th>
+                <th scope="col" class="col-lay">Laylark</th>
+                <th scope="col">gdstk</th>
+                <th scope="col">KLayout</th>
+                <th scope="col">gdsfactory</th>
+                <th scope="col"><en>Advantage</en></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><en>4-finger CMOS Inv</en></th>
+                <td class="col-lay num-cell">8.6 ms · 16.3 MB</td>
+                <td class="num-cell">254 ms</td>
+                <td class="num-cell">264 ms</td>
+                <td class="num-cell">2,147 ms</td>
+                <td class="gain-cell">29.5×–250×</td>
+              </tr>
+              <tr>
+                <th scope="row"><en>30K flat rectangles</en></th>
+                <td class="col-lay num-cell">97.4 ms · 33.9 MB</td>
+                <td class="num-cell">287 ms</td>
+                <td class="num-cell">461 ms</td>
+                <td class="num-cell">2,745 ms</td>
+                <td class="gain-cell">2.9×–28×</td>
+              </tr>
+              <tr>
+                <th scope="row"><en>1M AREF array</en></th>
+                <td class="col-lay num-cell">9.6 ms · 13.8 MB</td>
+                <td class="num-cell">—</td>
+                <td class="num-cell">265 ms</td>
+                <td class="num-cell">2,147 ms</td>
+                <td class="gain-cell">27.6×–224×</td>
+              </tr>
+              <tr>
+                <th scope="row"><en>1M flat shapes</en></th>
+                <td class="col-lay num-cell">2.32 s · 95.1 MB</td>
+                <td class="num-cell">1.37 s · 253 MB</td>
+                <td class="num-cell">5.99 s · 99 MB</td>
+                <td class="num-cell">7.76 s · 278 MB</td>
+                <td class="gain-cell">2.59×–3.35× · -66% RSS</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bench-subgrid">
+          <div class="panel">
+            <div class="ph"><span class="ph-title"><en>SKY130 OTA2 &amp; runtime</en></span></div>
+            <table class="mini-table">
+              <tbody>
+                <tr><th scope="row"><code>OTA2 build --check</code></th><td class="num-cell">216 ms</td><td class="meta-cell"><en>Build + check</en></td></tr>
+                <tr><th scope="row"><code>OTA2 assert full</code></th><td class="num-cell">90.5 ms</td><td class="meta-cell"><en>25/25 assertions</en></td></tr>
+                <tr><th scope="row"><code>OTA2 render --annotate</code></th><td class="num-cell">297 ms</td><td class="meta-cell"><en>Headless PNG</en></td></tr>
+                <tr><th scope="row"><en><code>@cell</code> cache (500 calls)</en></th><td class="num-cell">31.2 ms</td><td class="meta-cell">27.9 MB RSS</td></tr>
+                <tr><th scope="row"><en>Exact rational loop</en></th><td class="num-cell">+15.3%</td><td class="meta-cell"><en>0 MB extra RSS</en></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="panel">
+            <div class="ph"><span class="ph-title"><en>Batch throughput</en></span></div>
+            <div class="bench-tp">
+              <div class="tp-card">
+                <div class="tp-head"><b><en>4-finger CMOS Inv</en></b><span class="tp-tag"><en>16 workers</en></span></div>
+                <div class="tp-num">1,054<small>builds/s</small></div>
+              </div>
+              <div class="tp-card">
+                <div class="tp-head"><b><en>30K flat rectangles</en></b><span class="tp-tag"><en>32 workers</en></span></div>
+                <div class="tp-num">182.9<small>builds/s</small></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+</section>
+
+<section id="methodology" class="sheet">
+  <div class="wrap">
+    <header class="sheet-head">
+      <p class="sheet-no"><en>03 · Methodology</en></p>
+      <h2><en>Testbed &amp; reproducible suite</en></h2>
+    </header>
+
+    <ul class="bench-facts">
+      <li><b><en>Host</en></b><span><en>Idle dual-socket 32C/64T Xeon Linux workstation (124 GiB RAM, local SSD).</en></span></li>
+      <li><b><en>Method</en></b><span><en>1920×1080 full-depth, all-layers rendering under matched precision tiers (<code>Fine ≤1px</code> &amp; <code>HD ≤8px</code>); exact RSS via <code>/usr/bin/time -v</code> (process tree for <code>-HC</code>); C2 MD5 verified for Core.</en></span></li>
+      <li><b><en>Baselines</en></b><span><en>Laylark 0.2.2 vs same-host Calibre DESIGNrev 2025.2 (Xvfb <code>waitForDrawing</code> + PNG check), KLayout 0.30.14 (16T/1T), <code>gdstk 1.0.3</code>, and <code>gdsfactory 9.45.0</code>.</en></span></li>
+    </ul>
+
+    <a class="tour-cta" href="https://github.com/layout-lark/laylark-bench" target="_blank" rel="noopener">
+      <span class="tour-cta-ico"><svg class="ico"><use href="#i-link"/></svg></span>
+      <span class="tour-cta-body"><b><en>layout-lark/laylark-bench</en></b><span><en>Open workloads, harnesses, and raw results.</en></span></span>
+      <svg class="ico tour-cta-arrow"><use href="#i-arrow"/></svg>
+    </a>
+  </div>
+</section>
+
+</main>
+</div>

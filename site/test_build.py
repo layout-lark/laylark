@@ -287,7 +287,7 @@ class Sources(unittest.TestCase):
             self.assertNotIn("gds(", txt, msg=f"{p.name} still uses removed gds()")
             self.assertNotIn("REQUIRED", txt, msg=f"{p.name} still uses removed REQUIRED")
             self.assertNotIn("BOUNDARY", txt, msg=f"{p.name} still uses removed BOUNDARY")
-        for fn in ("index.html", "language.html", "gallery.html", "tools.html", "agents.html", "llms.txt"):
+        for fn in ("index.html", "language.html", "gallery.html", "benchmarks.html", "tools.html", "agents.html", "llms.txt"):
             txt = build.read_src(fn)
             self.assertNotIn("laylark_1_0", txt, msg=f"{fn} still references laylark_1_0")
             self.assertNotIn("--full", txt, msg=f"{fn} still references removed --full flag")
@@ -344,19 +344,22 @@ class Sources(unittest.TestCase):
 
 
     def test_homepage_advantage_tabs_and_panels(self):
-        import re
         src = build.read_src("index.html")
-        self.assertIn('role="tablist" id="adv-tabs"', src)
+        m_adv = re.search(r'<section id="advantages"[^>]*>.*?</section>', src, re.S)
+        self.assertIsNotNone(m_adv, "missing #advantages section")
+        adv = m_adv.group(0)
+        self.assertIn('role="tablist" id="adv-tabs"', adv)
         tabs = re.findall(
             r'<button[^>]*role="tab"[^>]*id="([^"]+)"[^>]*aria-controls="([^"]+)"[^>]*aria-selected="(true|false)"',
-            src,
+            adv,
         )
         panels = re.findall(
             r'<div[^>]*role="tabpanel"[^>]*id="([^"]+)"[^>]*aria-labelledby="([^"]+)"([^>]*)>',
-            src,
+            adv,
         )
         self.assertEqual(len(tabs), 6)
         self.assertEqual(len(panels), 6)
+        self.assertEqual(tabs[0], ("t-perf", "adv-perf", "true"))
         selected = [t for t in tabs if t[2] == "true"]
         self.assertEqual(len(selected), 1)
         for (tid, cid, sel), (pid, lbl, tail) in zip(tabs, panels):
@@ -366,6 +369,11 @@ class Sources(unittest.TestCase):
                 self.assertNotIn("hidden", tail)
             else:
                 self.assertIn("hidden", tail)
+        # First performance highlight tab links out to benchmarks.html without embedding full data tables
+        m_perf = re.search(r'<div role="tabpanel" id="adv-perf".*?<!-- 02 Exact', adv, re.S)
+        self.assertIsNotNone(m_perf)
+        self.assertIn('href="benchmarks.html"', m_perf.group(0))
+        self.assertNotIn("<table", m_perf.group(0))
         # Canonical assertion status is 'violation', never 'violated'
         self.assertNotIn("violated", src)
         # License settled to MIT + CC-BY-4.0 (no License TBD remaining)
@@ -374,6 +382,162 @@ class Sources(unittest.TestCase):
         self.assertIn("CC-BY-4.0", build.read_src("_layout.html"))
         # Legacy placeholder favicon removed (generated at build time from brand/laylark-logo.lyk)
         self.assertFalse((Path(build.SRC) / "assets" / "favicon.svg").exists())
+
+    def test_homepage_positioning_and_comparison(self):
+        src = build.read_src("index.html")
+        zh_cat = json.loads((Path(build.SITE) / "i18n/zh/site/index.html.json").read_text(encoding="utf-8"))
+
+        # Upgraded positioning + slim 1-sentence hero lead
+        self.assertIn("An AI-native, safe, high-performance layout generation language", src)
+        self.assertEqual(
+            zh_cat["An AI-native, safe, high-performance layout generation language"],
+            "AI-Native 的安全、高性能版图生成语言",
+        )
+        m_hero = re.search(r'<section class="hero".*?</section>', src, re.S)
+        self.assertIsNotNone(m_hero)
+        self.assertIn('href="benchmarks.html"', m_hero.group(0))
+        self.assertIn("Write deterministic IC layouts in Python syntax", m_hero.group(0))
+
+        # No redundant .lead subtitles inside section headers
+        for head in re.findall(r'<header class="sheet-head">.*?</header>', src, re.S):
+            self.assertNotIn('class="lead"', head)
+
+        # Streamlined 6-section homepage order (full benchmarks live on benchmarks.html)
+        self.assertNotIn('<section id="benchmarks"', src)
+        section_ids = ("example", "advantages", "compare", "what", "status", "more")
+        positions = [src.index(f'<section id="{sid}"') for sid in section_ids]
+        self.assertEqual(positions, sorted(positions))
+
+        # Six guarantees tabs (L.neg tab removed)
+        self.assertIn("Six guarantees, shown side by side", src)
+        self.assertEqual(zh_cat["Six guarantees, shown side by side"], "六项核心优势，直观对照")
+        self.assertNotIn('id="t-neg"', src)
+        self.assertNotIn('id="adv-neg"', src)
+        m_tabs = re.search(r'<div class="tabs"[^>]*id="adv-tabs"[^>]*>(.*?)</div>', src, re.S)
+        self.assertIsNotNone(m_tabs)
+        tab_ids = re.findall(r'id="(t-[^"]+)"', m_tabs.group(1))
+        self.assertEqual(tab_ids, ["t-perf", "t-num", "t-sandbox", "t-pdk", "t-checks", "t-trace"])
+
+        # Homepage performance tab: Viewer-first unified Fine (1 px) 3-way XL2 + Core dual-panel
+        m_perf = re.search(r'<div role="tabpanel" id="adv-perf".*?<!-- 02 Exact', src, re.S)
+        self.assertIsNotNone(m_perf)
+        perf_html = m_perf.group(0)
+        self.assertNotIn("bench-kpis", perf_html)
+        for metric in (
+            "Fine · 1 px", "8.90 s", "15.90 s", "33.09 s", "38.25 s", "Calibre Fine (32T)",
+            "0.62×", "0.78×", "1.25×", "1.37×", "247 ms", "280 ms", "435 ms", "525 ms",
+            "21.9 MB", "180 MB", "725 MB", "&gt;600 s", "G1", "G2", "G3", "XL2",
+        ):
+            self.assertIn(metric, perf_html, msg=f"#adv-perf missing {metric}")
+        for stale_old in ("10.01 s", "87.30 s", "8.72×", "4.79 s", "47.71 s", "7.55 s", "15.78 s"):
+            self.assertNotIn(stale_old, src, msg=f"index.html still has stale figure {stale_old}")
+
+        # #compare: title updated to layout generation approaches; Cross-PDK row drops L.neg
+        m_cmp = re.search(r'<section id="compare"[^>]*>.*?</section>', src, re.S)
+        self.assertIsNotNone(m_cmp, "missing #compare section")
+        cmp_html = m_cmp.group(0)
+        self.assertIn("Comparison of layout generation approaches", cmp_html)
+        self.assertEqual(zh_cat["Comparison of layout generation approaches"], "版图生成方案对比")
+        self.assertNotIn("L.neg", cmp_html)
+        rows = re.findall(r'<tbody>(.*?)</tbody>', cmp_html, re.S)
+        self.assertEqual(len(rows), 1)
+        row_headers = re.findall(r'<th scope="row">(.*?)</th>', rows[0], re.S)
+        self.assertEqual(len(row_headers), 6)
+        self.assertIn("AI-native constraints", row_headers[0])
+        self.assertIn("Bounded safe sandbox", row_headers[1])
+        self.assertIn("End-to-end speed", row_headers[2])
+        self.assertIn("Exact math &amp; grid", row_headers[3])
+        self.assertIn("Cross-PDK interface", row_headers[4])
+        self.assertIn("4-state checks", row_headers[5])
+        # Homepage performance tab uses clean naming (no Laylark V2 / Laylark 0.2.1)
+        self.assertNotIn("Laylark V2", src)
+        self.assertNotIn("Laylark 0.2.1", src)
+
+    def test_benchmarks_page_and_navigation(self):
+        self.assertIn(("benchmarks", "benchmarks.html", "benchmarks"), build.PAGES)
+        src = build.read_src("benchmarks.html")
+        zh_cat = json.loads((Path(build.SITE) / "i18n/zh/site/benchmarks.html.json").read_text(encoding="utf-8"))
+
+        # Viewer-first, then Core, then Methodology; no mixed top KPI overview block, no redundant header leads
+        self.assertNotIn('<section id="overview"', src)
+        self.assertNotIn("bench-kpis", src)
+        for head in re.findall(r'<header class="sheet-head">.*?</header>', src, re.S):
+            self.assertNotIn('class="lead"', head)
+        sec_order = [src.index(f'<section id="{sid}"') for sid in ("viewer", "core", "methodology")]
+        self.assertEqual(sec_order, sorted(sec_order))
+
+        # Four warm-blueprint inline SVG scene illustrations (Viewer + G1 + G2 + G3)
+        self.assertEqual(len(re.findall(r'<svg class="s-svg"', src)), 4)
+
+        # Clean bar labels; exact tool versions in 3-way table headers, hero chip & methodology; zero stale old numbers
+        self.assertNotIn("Laylark V2", src)
+        self.assertNotIn("0.2.0", src)
+        for stale_old in ("10.01 s", "87.30 s", "8.72×", "4.79 s", "47.71 s", "56.27 s", "527 ms", "7.55 s", "15.78 s"):
+            self.assertNotIn(stale_old, src, msg=f"benchmarks.html still has stale figure {stale_old}")
+        for bar_lbl in re.findall(r'<span class="bar-lbl">([^<]+)</span>', src):
+            self.assertNotIn("0.2.1", bar_lbl)
+            self.assertNotIn("0.2.2", bar_lbl)
+        self.assertIn('<span class="chip">Laylark 0.2.2</span>', src)
+        self.assertIn("Calibre DESIGNrev 2025.2", src)
+        self.assertIn("KLayout 0.30.14", src)
+        self.assertIn("Laylark 0.2.2 vs same-host", src)
+        self.assertIn("Laylark 0.2.2 同机对照", json.dumps(zh_cat, ensure_ascii=False))
+
+        # Precision tier segmented switcher (Fine 1 px default + HD interactive default)
+        self.assertIn('data-tier-switch', src)
+        self.assertIn('data-tier-btn="fine" aria-pressed="true"', src)
+        self.assertIn('data-tier-btn="hd" aria-pressed="false"', src)
+        self.assertIn('data-tier-pane="fine"', src)
+        self.assertIn('data-tier-pane="hd" hidden', src)
+        self.assertIn("Fine ≤1px", src)
+        self.assertIn("HD ≤8px", src)
+
+        # Repo links, collapsible secondary panels (Precision semantics/-HC/1T/p0 + Core microbenchmarks), and verified metrics
+        self.assertGreaterEqual(src.count("https://github.com/layout-lark/laylark-bench"), 3)
+        self.assertEqual(len(re.findall(r'<details class="bench-more">', src)), 2)
+        self.assertIn("is-timeout", src)
+        self.assertIn("is-tool3", src)
+        for metric in (
+            # Unified Fine (1 px) XL2 charts + S–XL2 ladder
+            "8.90 s", "15.90 s", "17.76 s", "33.09 s", "38.25 s",
+            "247 ms", "280 ms", "435 ms", "525 ms",
+            "0.62×", "0.70×", "0.78×", "1.25×", "1.37×",
+            "1.37 GB", "1.56 GB", "1.74 GB", "2.78 GB", "3.05 GB",
+            "6.78 s", "7.18 s", "8.21 s", "8.88 s",
+            # Interactive HD (<=8 px) XL2 charts + S–XL2 ladder
+            "11.62 s", "19.27 s", "21.44 s", "35.49 s",
+            "706 ms", "760 ms", "789 ms", "984 ms", "994 ms", "611 ms",
+            "0.63×", "0.77×", "1.24×", "2.04×",
+            "1.41 GB", "1.71 GB", "2.75 GB", "4.53 GB",
+            "0.43 s", "9.47 s", "24.88 s", "31.92 s",
+            # Supplementary baselines (-HC / KL 1T / CLI Exact p=0 / honest caveats)
+            "6.90 s", "112.2 s", "70.68 s", "3.57 s",
+            # Core G1 / G2 / G3 >1 GiB generation (wall time + normalized RSS/GDS)
+            "25.02 s", "0.18×", "11.07 s", "16.55 s", "0.02×", "50.87 s", "0.54×", "128.3 s", "&gt;600 s", "TIMEOUT",
+            # Collapsible cell microbenchmarks
+            "8.6 ms", "97.4 ms", "9.6 ms", "2.32 s", "216 ms", "90.5 ms", "297 ms", "31.2 ms", "+15.3%", "1,054", "182.9",
+        ):
+            self.assertIn(metric, src, msg=f"benchmarks.html missing verified metric {metric}")
+
+        # Public benchmark disclosure must never leak internal hostnames, foundry names, process nodes, or review terms
+        for forbidden in (
+            "thu" + "-qi", "ts" + "mc", "sm" + "ic", "um" + "c", "g" + "f22", "28nm", "180nm",
+            "166." + "111.", "wave a", "step 3.5", "round 2", "round 3",
+        ):
+            self.assertNotIn(forbidden, src.lower())
+            self.assertNotIn(forbidden, json.dumps(zh_cat, ensure_ascii=False).lower())
+
+        # Offline bilingual render check for benchmarks.html (0 language leaks, topbar nav active)
+        with tempfile.TemporaryDirectory() as tmp:
+            site = build.Site(None, None, tmp, ["en", "zh"], publish=True,
+                              viewer_version="0.2.9", core_version="0.2.8")
+            site._brand_cache["24"] = "<svg/>"
+            site._brand_cache["22"] = "<svg/>"
+            for code, nav_label in (("en", "Benchmarks"), ("zh", "性能")):
+                page = site.render_page("benchmarks", "benchmarks.html", code)
+                self.assertEqual(build.check_leaks(page, f"benchmarks.html ({code})", code), [])
+                self.assertIn(f'class="is-on" aria-current="page" href="benchmarks.html">{nav_label}</a>', page)
+                self.assertIn("https://github.com/layout-lark/laylark-bench", page)
 
 
 class BrandLogo(unittest.TestCase):

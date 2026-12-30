@@ -1,51 +1,52 @@
 <!--
-title: <en>Laylark: a language for how layout is made</en>
-description: <en>Write deterministic analog layout in Laylark 0.2. Build GDSII and headless PNG/SVG plots with the Rust CLI, and inspect designs in the Desktop or Wasm viewer.</en>
+title: <en>Laylark: an AI-native, safe, high-performance layout language</en>
+description: <en>Laylark 0.2: deterministic Python-syntax IC layout with sub-GB GDS generation, a multi-GiB viewer, and offline assertions.</en>
 -->
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="wrap">
     <div class="hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow"><span>LAYLARK</span><span class="chip"><en>Laylark 0.2</en></span><span class="chip"><en>Rust CLI</en></span><span class="chip chip-ok"><en>Desktop &amp; Wasm viewer</en></span></p>
+        <p class="eyebrow"><span>LAYLARK</span><span class="chip">0.2.2</span><span class="chip"><en>AI-Native · Safe · Fast</en></span><span class="chip chip-ok"><en>Desktop · Web · Mobile</en></span></p>
         <div id="hero-brand" class="hero-brand">
-          <h1 id="hero-title"><button id="hero-logo" type="button" class="hero-logo hero-logo-btn" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel" aria-label="<en>Inspect the logo's Laylark source</en>" title="<en>Inspect the logo's Laylark source</en>">{{mark:hero}}</button><span class="wordmark">Lay<span>lark</span></span></h1>
+          <h1 id="hero-title"><button id="hero-logo" type="button" class="hero-logo hero-logo-btn" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel" aria-label="<en>Inspect logo source</en>" title="<en>Inspect logo source</en>">{{mark:hero}}</button><span class="wordmark">Lay<span>lark</span></span></h1>
           <div class="logo-egg-bar">
-            <button type="button" class="logo-egg-hint" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel"><code>site/src/laylark-logo.lyk</code> · <en>View logo source</en></button>
+            <button type="button" class="logo-egg-hint" data-logo-toggle aria-expanded="false" aria-controls="hero-logo-panel"><code>laylark-logo.lyk</code> · <en>Logo source</en></button>
           </div>
           <div id="hero-logo-panel" class="hero-logo-panel panel" role="region" aria-labelledby="hero-logo-panel-title" hidden>
             <div class="hero-logo-head">
               <div>
                 <p id="hero-logo-panel-title" class="hero-logo-title"><en>This logo is Laylark 0.2 code</en></p>
-                <p class="hero-logo-sub"><en>One <code>.lyk</code> source generates four verified entries on a 22.5 × 22.5 μm square canvas—this site evaluates it live at build time.</en></p>
+                <p class="hero-logo-sub"><en>One <code>.lyk</code> file generates all four verified entries at build time.</en></p>
               </div>
               <button id="hero-logo-close" type="button" class="icon-btn" aria-label="<en>Close</en>" title="<en>Close</en>"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg></button>
             </div>
             <ul class="logo-entries">
-              <li><code>official_logo</code><span><en>Hero mark (≥ 36 px): M1 + M2 + readback-centered VIA + CMP feather &amp; tail slots (5/5 checks)</en></span></li>
-              <li><code>official_small</code><span><en>Topbar &amp; favicon (≤ 32 px): omits wing slots to stay crisp at 24 px and 16 px (5/5 checks)</en></span></li>
-              <li><code>tapeout_dual</code><span><en>Dual-layer silicon tape-out: replaces VIA with an M2.neg cutout exposing copper M1 (2/2 checks)</en></span></li>
-              <li><code>mono_single</code><span><en>Monochrome &amp; single top-metal: pure M1 with L.neg wing moat and 2.2 μm cutout (2/2 checks)</en></span></li>
+              <li><code>official_logo</code><span><en>Hero mark: M1 + M2 + centered VIA + CMP slots (5/5)</en></span></li>
+              <li><code>official_small</code><span><en>Icon mark: omits wing slots for 24/16 px (5/5)</en></span></li>
+              <li><code>tapeout_dual</code><span><en>Dual-metal silicon: M2.neg cutout over M1 (2/2)</en></span></li>
+              <li><code>mono_single</code><span><en>Single-metal M1 with L.neg moat (2/2)</en></span></li>
             </ul>
             <div class="hero-logo-src">
               {{src:site/src/laylark-logo.lyk}}
             </div>
           </div>
         </div>
-        <p class="thesis"><en>A deterministic layout language for analog and mixed-signal ICs</en></p>
-        <p class="lead"><en>Describe a cell with Python syntax and exact numbers. Place it by reference, then check its design intent. One <a href="gallery.html#opdk-ota2-sky"><code>OTA2</code></a> source satisfies 25 assertions at full depth on both SKY130 and GF180MCU.</en></p>
+        <p class="thesis"><en>An AI-native, safe, high-performance layout generation language</en></p>
+        <p class="lead"><en>Write deterministic IC layouts in Python syntax—with sub-GB GDS generation, a multi-GiB viewer, and offline assertions.</en></p>
         <div class="cta">
           <a class="btn btn-primary" href="#example"><en>See code</en> <svg class="ico"><use href="#i-down"/></svg></a>
+          <a class="btn" href="benchmarks.html"><en>Benchmarks</en> <svg class="ico"><use href="#i-arrow"/></svg></a>
           <a class="btn" href="gallery.html"><en>Cases</en> <svg class="ico"><use href="#i-arrow"/></svg></a>
           <a class="btn" href="language.html"><en>Language</en> <svg class="ico"><use href="#i-arrow"/></svg></a>
         </div>
       </div>
       <dl class="titleblock" aria-label="<en>Project facts</en>">
-        <div class="tb-main"><dt><en>Project</en></dt><dd>Laylark</dd></div>
-        <div><dt><en>Source</en></dt><dd><en><code>.lyk</code>, sandboxed Python syntax</en></dd></div>
-        <div><dt><en>Numbers</en></dt><dd><en>Exact <code>int</code> / rational <code>num</code> (μm)</en></dd></div>
-        <div><dt><en>Output</en></dt><dd><en>GDSII, PNG/SVG, trace &amp; report</en></dd></div>
-        <div><dt><en>Status</en></dt><dd><en>0.2 · Rust CLI, Desktop &amp; Wasm</en></dd></div>
-        <div><dt><en>License</en></dt><dd><en>Code &amp; site MIT · spec CC-BY-4.0</en></dd></div>
+        <div class="tb-main"><dt><en>Project</en></dt><dd>Laylark 0.2.2</dd></div>
+        <div><dt><en>Safety</en></dt><dd><en>Zero-<code>unsafe</code> sandbox · memory &amp; step caps</en></dd></div>
+        <div><dt><en>Precision</en></dt><dd><en>Exact rationals · strict <code>GRID</code></en></dd></div>
+        <div><dt><en>Speed</en></dt><dd><en>2.22 GiB Fine 8.9 s warm · &gt;1 GiB build &lt;1 GB</en></dd></div>
+        <div><dt><en>AI Loop</en></dt><dd><en><code>--json</code> CLI · render · bridge · <code>llms.txt</code></en></dd></div>
+        <div><dt><en>License</en></dt><dd><en>MIT · spec CC-BY-4.0</en></dd></div>
       </dl>
     </div>
   </div>
@@ -71,16 +72,14 @@ description: <en>Write deterministic analog layout in Laylark 0.2. Build GDSII a
     <header class="sheet-head">
       <p class="sheet-no"><en>01 · Example</en></p>
       <h2><en>One CMOS stage, two open PDKs</en></h2>
-      <p class="lead"><en><code>INV_STAGE</code> builds a four-finger CMOS inverter against <code>OpenCmos</code>—zero hardcoded layer numbers or process dimensions. Switch between SKY130 and GF180MCU to compare real device geometry, contacts, vias, and layer palettes, or open the active workspace in the Wasm viewer.</en></p>
     </header>
   {{pdk-demo}}
   <h3><en>Key mechanics</en></h3>
   <ul class="prose">
-    <li><en><b>Contract-based cross-PDK.</b> <code>t: OpenCmos = tech()</code> supplies <code>NMOS</code>, <code>PMOS</code>, <code>PTAP</code>, <code>NTAP</code>, <code>VIA</code>, and <code>metal_rules</code>; swapping <code>@entry(tech=Sky130, ...)</code> for <code>@entry(tech=Gf180, ...)</code> retargets the entire cell.</en></li>
-    <li><en><b>Generate, query, place.</b> Device generators return immutable <code>Structure</code> values; <code>hn.bbox()</code> and <code>hn.pins["d"]</code> align wires explicitly with no black-box solver.</en></li>
-    <li><en><b>Readback joins wells.</b> <code>place(region(t.l_nwell).bbox(), layer=t.l_nwell)</code> reads back the PMOS and NTAP n-wells placed so far and merges them into one continuous well.</en></li>
-    <li><en><b>Strict grid, exact rationals.</b> <code>floor(..., GRID)</code> and <code>ceil(..., GRID)</code> keep every wire and via on the 5 nm grid—off-<code>GRID</code> placements fail at <code>place()</code> (<code>E8-1</code>).</en></li>
-    <li><en><b>8/8 full-depth assertions.</b> Physical connectivity, isolation, spacing, width, and minimum metal area (<code>assert_area</code>) are verified from final GDS shapes on both processes.</en></li>
+    <li><en><b>Cross-PDK without edits.</b> Swap <code>@entry(tech=...)</code> to switch SKY130 and GF180MCU.</en></li>
+    <li><en><b>Explicit placement.</b> Query <code>bbox()</code> and <code>pins</code> directly—no black-box solver.</en></li>
+    <li><en><b>Exact math &amp; grid guard.</b> Rational coordinates checked strictly against <code>GRID</code>.</en></li>
+    <li><en><b>Offline physical assertions.</b> 8/8 checks verified on final GDS shapes.</en></li>
   </ul>
   </div>
 </section>
@@ -90,25 +89,132 @@ description: <en>Write deterministic analog layout in Laylark 0.2. Build GDSII a
     <header class="sheet-head">
       <p class="sheet-no"><en>02 · Advantages</en></p>
       <h2><en>Six guarantees, shown side by side</en></h2>
-      <p class="lead"><en>Switch tabs to compare conventional layout scripts with Laylark—no solver, zero boilerplate for pure shapes.</en></p>
     </header>
 
     <div class="tabs" role="tablist" id="adv-tabs" aria-label="<en ctx=tabs>Advantages</en>">
-      <button type="button" role="tab" id="t-num" aria-controls="adv-num" aria-selected="true"><i>01</i><en>Exact math &amp; grid</en></button>
-      <button type="button" role="tab" id="t-neg" aria-controls="adv-neg" aria-selected="false"><i>02</i><en>Immutable <code>L.neg</code></en></button>
+      <button type="button" role="tab" id="t-perf" aria-controls="adv-perf" aria-selected="true"><i>01</i><en>Native speed</en></button>
+      <button type="button" role="tab" id="t-num" aria-controls="adv-num" aria-selected="false"><i>02</i><en>Exact math &amp; grid</en></button>
       <button type="button" role="tab" id="t-sandbox" aria-controls="adv-sandbox" aria-selected="false"><i>03</i><en>Sandboxed runtime</en></button>
       <button type="button" role="tab" id="t-pdk" aria-controls="adv-pdk" aria-selected="false"><i>04</i><en>Cross-PDK</en></button>
       <button type="button" role="tab" id="t-checks" aria-controls="adv-checks" aria-selected="false"><i>05</i><en>4-state &amp; waivers</en></button>
       <button type="button" role="tab" id="t-trace" aria-controls="adv-trace" aria-selected="false"><i>06</i><en>Trace &amp; GDS</en></button>
     </div>
 
-    <!-- 01 Exact numbers & grid -->
-    <div role="tabpanel" id="adv-num" aria-labelledby="t-num">
+    <!-- 01 Native speed (Viewer-first + Core >1 GiB) -->
+    <div role="tabpanel" id="adv-perf" aria-labelledby="t-perf">
+      <div class="bench-charts">
+        <div class="panel chart-card">
+          <div class="ph">
+            <span class="ph-title">Viewer · <code>XL2</code><span class="tier-pill">Fine · 1 px</span></span>
+            <span class="ph-right">
+              <span class="bench-legend">
+                <span><i class="sw sw-lay"></i>Laylark</span>
+                <span><i class="sw sw-lay2"></i>.llcache</span>
+                <span><i class="sw sw-tool3"></i>Calibre</span>
+                <span><i class="sw"></i>KLayout</span>
+              </span>
+            </span>
+          </div>
+          <div class="chart-body">
+            <div class="bar-group">
+              <div class="bar-group-head">
+                <b><en>Open → 1080p (2.22 GiB)</en></b>
+                <span class="bar-gain">2.41× / 4.30×</span>
+              </div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay2"><span class="bar-lbl">Laylark (16T warm)</span><span class="bar-track"><span class="bar-fill" style="--p:23.3%"></span></span><span class="bar-val">8.90 s</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:41.6%"></span></span><span class="bar-val">15.90 s</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:86.5%"></span></span><span class="bar-val">33.09 s</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">38.25 s</span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head">
+                <b><en>Peak RSS / GDS ratio</en></b>
+                <span class="bar-gain">0.62× · 2.0×–2.2× RSS</span>
+              </div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (8T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:45.0%"></span></span><span class="bar-val">0.62×</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:57.0%"></span></span><span class="bar-val">0.78×</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:91.0%"></span></span><span class="bar-val">1.25×</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">1.37×</span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head">
+                <b><en>2% deep zoom</en></b>
+                <span class="bar-gain">1.8×–2.1×</span>
+              </div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (16T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:47.1%"></span></span><span class="bar-val">247 ms</span></div>
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark (32T Fine)</span><span class="bar-track"><span class="bar-fill" style="--p:53.4%"></span></span><span class="bar-val">280 ms</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout (16T 0px)</span><span class="bar-track"><span class="bar-fill" style="--p:82.9%"></span></span><span class="bar-val">435 ms</span></div>
+                <div class="bar-row is-tool3"><span class="bar-lbl">Calibre Fine (32T)</span><span class="bar-track"><span class="bar-fill" style="--p:100%"></span></span><span class="bar-val">525 ms</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel chart-card">
+          <div class="ph">
+            <span class="ph-title"><en>Core · &gt;1 GiB GDS peak RSS</en></span>
+            <span class="ph-right"><span class="bar-group-meta"><en>Log scale · RSS / GDS</en></span></span>
+          </div>
+          <div class="chart-body">
+            <div class="bar-group">
+              <div class="bar-group-head">
+                <b><code>G2</code> · 1.08 GiB <en>macros</en></b>
+                <span class="bar-gain">0.02× GDS · 198× RSS</span>
+              </div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark</span><span class="bar-track"><span class="bar-fill" style="--p:12.2%"></span></span><span class="bar-val">21.9 MB</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout</span><span class="bar-track"><span class="bar-fill" style="--p:61.1%"></span></span><span class="bar-val">497 MB</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:94.9%"></span></span><span class="bar-val">4,329 MB</span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head">
+                <b><code>G1</code> · 1.01 GiB <en>flat fill</en></b>
+                <span class="bar-gain">0.18× GDS · 20.9× RSS</span>
+              </div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark</span><span class="bar-track"><span class="bar-fill" style="--p:45.2%"></span></span><span class="bar-val">180 MB</span></div>
+                <div class="bar-row"><span class="bar-lbl">KLayout</span><span class="bar-track"><span class="bar-fill" style="--p:60.7%"></span></span><span class="bar-val">486 MB</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:92.7%"></span></span><span class="bar-val">3,765 MB</span></div>
+              </div>
+            </div>
+
+            <div class="bar-group">
+              <div class="bar-group-head">
+                <b><code>G3</code> · 1.31 GiB · <en>150K PCells</en></b>
+                <span class="bar-gain">0.54× GDS · 2.52×</span>
+              </div>
+              <div class="bar-rows">
+                <div class="bar-row is-lay"><span class="bar-lbl">Laylark</span><span class="bar-track"><span class="bar-fill" style="--p:67.0%"></span></span><span class="bar-val">725 MB</span></div>
+                <div class="bar-row"><span class="bar-lbl">gdstk</span><span class="bar-track"><span class="bar-fill" style="--p:96.8%"></span></span><span class="bar-val">4,890 MB</span></div>
+                <div class="bar-row is-timeout"><span class="bar-lbl">KLayout / gdsfactory</span><span class="bar-track"><span class="bar-fill"></span></span><span class="bar-val">&gt;600 s</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="perf-cta-row">
+        <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Multi-GiB viewing in seconds and &gt;1 GiB GDS generation in sub-GB memory.</en></p>
+        <a class="btn btn-primary btn-sm" href="benchmarks.html"><en>Full benchmarks</en> <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+    </div>
+
+    <!-- 02 Exact numbers & grid -->
+    <div role="tabpanel" id="adv-num" aria-labelledby="t-num" hidden>
       <div class="vs">
         <div class="vs-side">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Float drift and eager snapping when splitting 25 nm into three on a 5 nm grid</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Float drift and eager snapping</en>">
               <text class="d-lbl" x="20" y="16"><en>Split 25 nm into 3 · GRID = 5 nm</en></text>
               <g class="d-grid">
                 <line x1="20" y1="26" x2="20" y2="152"/><line x1="60" y1="26" x2="60" y2="152"/>
@@ -144,15 +250,14 @@ description: <en>Write deterministic analog layout in Laylark 0.2. Build GDSII a
               <text class="d-sub dm" x="180" y="166" text-anchor="middle">20</text>
               <text class="d-tag d-ok" x="220" y="166" text-anchor="middle">25</text>
               <text class="d-tag d-err" x="260" y="166" text-anchor="middle">30 nm</text>
-              <text class="d-sub" x="20" y="184"><en>Silent rounding shifts total width from 25 nm to 30 nm</en></text>
+              <text class="d-sub" x="20" y="184"><en>Silent rounding shifts 25 nm to 30 nm</en></text>
             </svg>
           </div>
-          <p class="vs-text"><en>Float division drifts across tools; eager snapping silently stretches three 25/3 nm steps into 30 nm.</en></p>
         </div>
         <div class="vs-side lay">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 124" role="img" aria-label="<en>Exact rational 25/3 nm math and explicit GRID rounding in Laylark</en>">
+            <svg class="diag" viewBox="0 0 360 124" role="img" aria-label="<en>Exact rational math and explicit GRID rounding</en>">
               <g class="d-grid">
                 <line x1="20" y1="20" x2="20" y2="106"/><line x1="60" y1="20" x2="60" y2="106"/>
                 <line x1="100" y1="20" x2="100" y2="106"/><line x1="140" y1="20" x2="140" y2="106"/>
@@ -187,53 +292,9 @@ description: <en>Write deterministic analog layout in Laylark 0.2. Build GDSII a
             <div class="vs-code err"><span class="em-dim">place(box((0, 0), (25 * nm / 3, 1)), layer=M1)</span>
 <span class="em-err">E8-1</span>: xmax = 25/3 nm <en>is not a multiple of</en> GRID 5 nm</div>
           </div>
-          <p class="vs-text"><en>Arithmetic stays exact on <code>int</code> and rational <code>num</code>; off-<code>GRID</code> placements fail with <code>E8-1</code> until rounded explicitly.</en></p>
         </div>
       </div>
-      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>No float drift and no silent snapping—every conforming tool writes XOR-identical GDS.</en></p>
-    </div>
-
-    <!-- 02 Immutable shapes & L.neg -->
-    <div role="tabpanel" id="adv-neg" aria-labelledby="t-neg" hidden>
-      <div class="vs">
-        <div class="vs-side">
-          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
-          <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Order-dependent erase and subcell damage in mutable layout tools</en>">
-              <rect class="d-box" x="6" y="8" width="168" height="174" rx="8"/>
-              <text class="d-lbl" x="90" y="27" text-anchor="middle"><en>Order changes result</en></text>
-              <rect class="d-m1" x="24" y="38" width="132" height="26" rx="2"/>
-              <text class="d-sub dm" x="90" y="77" text-anchor="middle">erase(); paint()</text>
-              <text class="d-err" x="90" y="102" text-anchor="middle" font-size="17" font-weight="700">≠</text>
-              <rect class="d-m1" x="24" y="112" width="54" height="26" rx="2"/>
-              <rect class="d-m1" x="102" y="112" width="54" height="26" rx="2"/>
-              <rect class="d-cut" x="78" y="112" width="24" height="26"/>
-              <text class="d-sub dm" x="90" y="152" text-anchor="middle">paint(); erase()</text>
-              <text class="d-tag d-err" x="90" y="171" text-anchor="middle"><en>Fragile to reorder</en></text>
-
-              <rect class="d-box" x="186" y="8" width="168" height="174" rx="8"/>
-              <text class="d-lbl" x="270" y="27" text-anchor="middle"><en>Cuts through subcell</en></text>
-              <rect class="d-box-dash" x="208" y="48" width="124" height="90" rx="6"/>
-              <text class="d-sub dm" x="216" y="63">SUB</text>
-              <rect class="d-m2" x="220" y="82" width="100" height="24" rx="2"/>
-              <rect class="d-cut" x="256" y="40" width="28" height="106" rx="2"/>
-              <text class="d-err" x="270" y="99" text-anchor="middle" font-size="14" font-weight="700">✕</text>
-              <text class="d-tag d-err" x="270" y="171" text-anchor="middle"><en>Subcell metal damaged</en></text>
-            </svg>
-          </div>
-          <p class="vs-text"><en>Mutable-canvas erase depends on statement order, and global subtraction can carve shapes inside child cells.</en></p>
-        </div>
-        <div class="vs-side lay">
-          <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
-          <div class="vs-fig">
-            <div class="vs-mini-lay">{{fig:negative}}</div>
-            <div class="vs-code">place(slot,  layer=M1.neg)  <span class="em-dim"># <en>written before metal</en></span>
-place(plate, layer=M1)      <span class="em-ok"># <en>order-free · own cell only</en></span></div>
-          </div>
-          <p class="vs-text"><en>Placed shapes never mutate; <code>M1.neg</code> subtracts only this cell's own M1 regardless of order (live output of <code>negative.lyk</code>), sparing subcells.</en></p>
-        </div>
-      </div>
-      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Local reasoning holds: a subcell's geometry stays intact wherever it is placed.</en></p>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Exact rationals throughout; off-<code>GRID</code> placements fail with <code>E8-1</code> for XOR-identical GDS.</en></p>
     </div>
 
     <!-- 03 Closed sandbox & zero solver -->
@@ -242,7 +303,7 @@ place(plate, layer=M1)      <span class="em-ok"># <en>order-free · own cell onl
         <div class="vs-side">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Open host script exposed to global PDK state, OS I/O, and black-box solvers</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Open host script with mutable globals and I/O</en>">
               <rect class="d-box-err" x="10" y="14" width="106" height="34" rx="6"/>
               <text class="d-tag d-err" x="63" y="35" text-anchor="middle">PDK.activate()</text>
               <rect class="d-box-err" x="127" y="14" width="106" height="34" rx="6"/>
@@ -260,15 +321,14 @@ place(plate, layer=M1)      <span class="em-ok"># <en>order-free · own cell onl
               <text class="d-lbl d-warn" x="305" y="105" text-anchor="middle">GDS ?</text>
               <text class="d-sub" x="305" y="122" text-anchor="middle"><en>May drift</en></text>
 
-              <text class="d-sub" x="180" y="166" text-anchor="middle"><en>Global state, I/O, or solver versions can alter output</en></text>
+              <text class="d-sub" x="180" y="166" text-anchor="middle"><en>Global state, I/O, or solver versions alter output</en></text>
             </svg>
           </div>
-          <p class="vs-text"><en>Open host runtimes permit global mutable state, host I/O, and opaque solvers—the same script can emit different layouts.</en></p>
         </div>
         <div class="vs-side lay">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Sandboxed Laylark runtime freezing globals and running generate, query, and place</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Sandboxed Laylark runtime</en>">
               <rect class="d-frame" x="8" y="24" width="344" height="132" rx="10"/>
               <rect class="d-box-lay" x="64" y="11" width="232" height="22" rx="11"/>
               <text class="d-tag d-lay" x="180" y="26" text-anchor="middle"><en>Sandboxed .lyk runtime · no I/O · no solver</en></text>
@@ -296,13 +356,12 @@ place(plate, layer=M1)      <span class="em-ok"># <en>order-free · own cell onl
               <text class="d-lbl d-ok" x="294" y="61" text-anchor="middle">GDS ✓</text>
               <text class="d-sub" x="294" y="76" text-anchor="middle"><en>Deterministic</en></text>
 
-              <text class="d-sub" x="180" y="177" text-anchor="middle"><en>Explicit generate–query–place · reproducible for CI and agents</en></text>
+              <text class="d-sub" x="180" y="177" text-anchor="middle"><en>Explicit generate–query–place · reproducible</en></text>
             </svg>
           </div>
-          <p class="vs-text"><en>Globals freeze after load, host calls do not exist, and placement is explicit generate–query–place—safe for review and AI agents.</en></p>
         </div>
       </div>
-      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Same source and declared inputs always yield the exact same geometry—nothing hidden.</en></p>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Frozen globals, zero host I/O, and memory/step caps guarantee byte-identical GDS.</en></p>
     </div>
 
     <!-- 04 Contract-based cross-PDK -->
@@ -315,7 +374,7 @@ place(plate, layer=M1)      <span class="em-ok"># <en>order-free · own cell onl
 M1 = (68, 20)
 draw_pdk_a_nmos(w=2.0, l=0.15)
 place(box((0, 0), (2, 0.4)), layer=M1)</div>
-            <svg class="diag" viewBox="0 0 360 72" role="img" aria-label="<en>Hardcoded layers and devices break when migrating to a second PDK</en>">
+            <svg class="diag" viewBox="0 0 360 72" role="img" aria-label="<en>Hardcoded PDK migration failure</en>">
               <rect class="d-box" x="12" y="14" width="102" height="44" rx="7"/>
               <text class="d-lbl" x="63" y="34" text-anchor="middle">PDK A</text>
               <text class="d-tag d-ok" x="63" y="49" text-anchor="middle">OK ✓</text>
@@ -326,7 +385,6 @@ place(box((0, 0), (2, 0.4)), layer=M1)</div>
               <text class="d-sub" x="263" y="49" text-anchor="middle"><en>Rewrite layers &amp; devices</en></text>
             </svg>
           </div>
-          <p class="vs-text"><en>Layer numbers and device code hardcoded inside upper modules force a rewrite on every process migration.</en></p>
         </div>
         <div class="vs-side lay">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
@@ -338,10 +396,9 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
               <a class="vs-pdk-card" href="gallery.html#opdk-ota2-gf">{{scene:opdk-ota2:gf_ota2}}<span class="vs-pdk-cap"><span>GF180MCU</span><span class="ok">full · 25/25 ✓</span></span></a>
             </div>
           </div>
-          <p class="vs-text"><en>Devices stay in each PDK behind checked <code>@abstract</code> interfaces; swapping <code>@entry(tech=...)</code> builds both real <a href="gallery.html#opdk-ota2-sky">SKY130</a> and <a href="gallery.html#opdk-ota2-gf">GF180MCU</a> layouts.</en></p>
         </div>
       </div>
-      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>One upper-level source targets multiple PDKs—verified on real SKY130 and GF180MCU OTA2 layouts.</en></p>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>One source behind <code>@abstract</code> contracts builds <a href="gallery.html#opdk-ota2-sky">SKY130</a> and <a href="gallery.html#opdk-ota2-gf">GF180MCU</a> unchanged.</en></p>
     </div>
 
     <!-- 05 4-state checks & downward waivers -->
@@ -350,7 +407,7 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
         <div class="vs-side">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Binary checks misreporting non-orthogonal shapes and GUI waivers leaking upward</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Binary checks and upward waiver leaks</en>">
               <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
               <line class="d-round" x1="28" y1="64" x2="86" y2="28"/>
               <path d="M22 70h16v-10h16v-10h16v-10h16v-10h10" fill="none" stroke="var(--err)" stroke-width="1.4" stroke-dasharray="3 2"/>
@@ -373,12 +430,11 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
               <path class="d-arr d-arr-err" d="M298 134 C298 117 58 117 58 135m-4-5 4 5 4-5"/>
             </svg>
           </div>
-          <p class="vs-text"><en>Binary checks either spam noise or false-pass on non-orthogonal geometry, and external GUI waivers can silence top-level bugs.</en></p>
         </div>
         <div class="vs-side lay">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Four assertion states with unchecked for opaque geometry and downward-only source waivers</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Four-state assertions and downward-only waivers</en>">
               <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
               <rect class="d-box-ok" x="16" y="17" width="78" height="24" rx="12"/>
               <text class="d-tag d-ok" x="55" y="33" text-anchor="middle">satisfied</text>
@@ -410,10 +466,9 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
               <text class="d-tag d-ok" x="284" y="117" text-anchor="middle"><en>Downward only ✓</en></text>
             </svg>
           </div>
-          <p class="vs-text"><en>Eleven assertions report <code>satisfied</code>, <code>violation</code>, <code>unchecked</code>, or <code>waived</code>; source waivers carry a reason and apply strictly downward.</en></p>
         </div>
       </div>
-      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Never false-pass on unknowns, and never let a sub-block silence a top-level bug.</en></p>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>11 four-state assertions never false-pass on unknowns; waivers apply downward only.</en></p>
     </div>
 
     <!-- 06 Full trace & strict external GDS -->
@@ -422,7 +477,7 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
         <div class="vs-side">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-cross"/></svg><en>Conventional scripts</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Flat GDS losing source provenance and unmapped external layers leaking in</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Flat GDS losing provenance and leaking layers</en>">
               <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
               <rect class="d-m1" x="20" y="20" width="34" height="22" rx="2"/>
               <rect class="d-m2" x="44" y="34" width="44" height="24" rx="2"/>
@@ -445,12 +500,11 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
               <text class="d-sub dm" x="257" y="152" text-anchor="middle">(99, 0) → GDS</text>
             </svg>
           </div>
-          <p class="vs-text"><en>In-place edits erase polygon provenance, and external GDS macros silently carry stray layers into the chip.</en></p>
         </div>
         <div class="vs-side lay">
           <div class="vs-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><en>With Laylark</en></div>
           <div class="vs-fig">
-            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Hierarchical place() provenance trace and explicit gds_file layer gate with MD5</en>">
+            <svg class="diag" viewBox="0 0 360 190" role="img" aria-label="<en>Hierarchical provenance and gds_file layer gate</en>">
               <rect class="d-box" x="8" y="8" width="344" height="78" rx="8"/>
               <rect class="d-m1" x="20" y="22" width="44" height="48" rx="3" stroke="var(--hot)" stroke-width="2"/>
               <path class="d-arr d-arr-lay" d="M64 46h22m-5-4 5 4-5 4"/>
@@ -469,10 +523,9 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
               <text class="d-tag d-err" x="146" y="163"><en>unmapped → E12-4</en></text>
             </svg>
           </div>
-          <p class="vs-text"><en>Output polygons trace via hierarchy and array indices to <code>place()</code>; <code>gds_file()</code> gates every layer explicitly and checks optional <code>md5=</code>.</en></p>
         </div>
       </div>
-      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Click any shape to locate its exact source line, and keep external macros strictly fenced.</en></p>
+      <p class="vs-diff"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg><en>Every polygon traces to <code>place()</code>; <code>gds_file()</code> gates every layer and MD5.</en></p>
     </div>
 
   </div>
@@ -482,8 +535,7 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
   <div class="wrap">
     <header class="sheet-head">
       <p class="sheet-no"><en>03 · Comparison</en></p>
-      <h2><en>Where Laylark sits</en></h2>
-      <p class="lead"><en>Trade-offs by paradigm—neither an open host script nor a solver.</en></p>
+      <h2><en>Comparison of layout generation approaches</en></h2>
     </header>
   <div class="table-wrap">
     <table class="compare">
@@ -498,46 +550,46 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
       </thead>
       <tbody>
         <tr>
-          <th scope="row"><en>Sandbox</en></th>
-          <td class="col-lay"><en>Closed; frozen after load</en></td>
-          <td><en>Open; coupled to tool DB</en></td>
-          <td><en>Full OS, I/O, mutable globals</en></td>
-          <td><en>Custom DSL; mixes host</en></td>
+          <th scope="row"><en>AI-native constraints</en></th>
+          <td class="col-lay"><en>Exact math, inline assertions, <code>--json</code>, headless render &amp; <code>llms.txt</code></en></td>
+          <td><en>GUI-bound sessions</en></td>
+          <td><en>Ad-hoc glue scripts</en></td>
+          <td><en>Opaque solver failures</en></td>
         </tr>
         <tr>
-          <th scope="row"><en>Numbers &amp; grid</en></th>
-          <td class="col-lay"><en>Exact <code>int</code>/<code>num</code>; strict <code>GRID</code></en></td>
-          <td><en>Floats + manual round</en></td>
-          <td><en>Float or eager DBU snap</en></td>
-          <td><en>Rationals or solver coords</en></td>
+          <th scope="row"><en>Bounded safe sandbox</en></th>
+          <td class="col-lay"><en>Zero I/O, memory/step caps, auto-spill, zero <code>unsafe</code></en></td>
+          <td><en>Mutates live DB</en></td>
+          <td><en>Full OS/net, unbounded RAM</en></td>
+          <td><en>Often embeds host hooks</en></td>
         </tr>
         <tr>
-          <th scope="row"><en>Subtraction</en></th>
-          <td class="col-lay"><en>Immutable; order-free <code>L.neg</code></en></td>
-          <td><en>Mutable DB erase / chop</en></td>
-          <td><en>Memory Booleans / global cut</en></td>
-          <td><en>Constructive / post Booleans</en></td>
+          <th scope="row"><en>End-to-end speed</en></th>
+          <td class="col-lay"><en>Sub-GB &gt;1 GiB GDS; 2.22 GiB Fine 1080p in 8.9 s warm (0.62× RSS)</en></td>
+          <td><en>Heavy tool startup</en></td>
+          <td><en>Multi-GiB RAM or &gt;600 s timeouts</en></td>
+          <td><en>Solver-bound scaling</en></td>
         </tr>
         <tr>
-          <th scope="row"><en>Assembly</en></th>
-          <td class="col-lay"><en>Zero solver; generate–query–place</en></td>
-          <td><en>Interactive handles / callbacks</en></td>
-          <td><en>Imperative APIs / tile tracks</en></td>
-          <td><en>Built-in placement solver</en></td>
+          <th scope="row"><en>Exact math &amp; grid</en></th>
+          <td class="col-lay"><en>Exact <code>int</code>/<code>num</code>; strict <code>GRID</code> check</en></td>
+          <td><en>Floats + manual snap</en></td>
+          <td><en>Float or eager snap</en></td>
+          <td><en>Solver-chosen coords</en></td>
         </tr>
         <tr>
-          <th scope="row"><en>Checks &amp; waivers</en></th>
-          <td class="col-lay"><en>4-state built-ins; downward waivers</en></td>
-          <td><en>External DRC/LVS &amp; GUI</en></td>
-          <td><en>External DRC/LVS scripts</en></td>
-          <td><en>Batch DRC or schematic checks</en></td>
+          <th scope="row"><en>Cross-PDK interface</en></th>
+          <td class="col-lay"><en>Checked <code>@abstract</code> contracts; swap <code>@entry(tech=...)</code></en></td>
+          <td><en>Foundry-bound PCells</en></td>
+          <td><en>Unchecked wrappers</en></td>
+          <td><en>Solver-coupled templates</en></td>
         </tr>
         <tr>
-          <th scope="row"><en>Provenance</en></th>
-          <td class="col-lay"><en>Full hierarchical <code>place()</code> trace</en></td>
-          <td><en>Lost on in-place edits</en></td>
-          <td><en>Manual tags; flat-friendly</en></td>
-          <td><en>Hidden behind solver</en></td>
+          <th scope="row"><en>4-state checks &amp; trace</en></th>
+          <td class="col-lay"><en>11 checks, downward waivers, hierarchical <code>place()</code> trace</en></td>
+          <td><en>External DRC; edits lose origin</en></td>
+          <td><en>External scripts; flat tags</en></td>
+          <td><en>Solver hides source lines</en></td>
         </tr>
       </tbody>
     </table>
@@ -555,24 +607,24 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
     <div class="card is">
       <h3><en>Laylark is</en></h3>
       <ul>
-        <li><en>A faithful form for existing GDSII: files with mainstream default records can be written as placements or via <code>gds_file()</code>, keeping every record unchanged.</en></li>
-        <li><en>Deterministic, sandboxed layout generator.</en></li>
-        <li><en>Plain-text carrier for layers, rules, connectivity, and PCells.</en></li>
-        <li><en>Optional pre-signoff checker for netlists and assertions.</en></li>
+        <li><en>Lossless plain-text representation for mainstream GDSII and <code>gds_file()</code> macros.</en></li>
+        <li><en>Bounded zero-<code>unsafe</code> generator with sub-GB &gt;1 GiB output and multi-GiB viewing.</en></li>
+        <li><en>Portable carrier for layers, rules, connectivity, and PCells.</en></li>
+        <li><en>Pre-signoff checker for netlists and design-intent assertions.</en></li>
       </ul>
     </div>
     <div class="card isnt">
       <h3><en>Laylark is not</en></h3>
       <ul>
         <li><en>Circuit truth: the netlist defines the circuit.</en></li>
-        <li><en>Sign-off: assertions do not replace DRC or LVS.</en></li>
-        <li><en>A P&amp;R solver: external tools emit source or GDS.</en></li>
-        <li><en>General-purpose Python: no host calls, network, or undeclared files.</en></li>
-        <li><en>An NDA tool: layers and rules appear in plain text; compliance is yours.</en></li>
+        <li><en>Sign-off: does not replace foundry DRC or LVS.</en></li>
+        <li><en>A P&amp;R solver: external tools feed source or GDS.</en></li>
+        <li><en>General-purpose Python: no OS, network, or undeclared I/O.</en></li>
+        <li><en>An NDA vault: PDK data stays plain text; compliance is yours.</en></li>
       </ul>
     </div>
   </div>
-  <p class="prose"><en>Sister language to <a href="https://rich-netlist.github.io/rnl/">RNL</a>: RNL draws schematics in netlist comments; Laylark generates layout.</en></p>
+  <p class="prose"><en>Sister language to <a href="https://rich-netlist.github.io/rnl/">RNL</a> (schematics in netlists; Laylark generates layout).</en></p>
   </div>
 </section>
 
@@ -587,7 +639,7 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
 {{timeline:short}}
       </ol>
       <div class="note status-note">
-        <p><en><strong>Laylark 0.2</strong> pairs the Rust CLI (including headless <code>laylark render</code> PNG/SVG export) with the native Tauri 2 Desktop Viewer for large GDS streams and the zero-install Wasm browser viewer.</en></p>
+        <p><en><strong>Laylark 0.2.2</strong> ships the Rust CLI, headless <code>render</code>, Tauri Desktop Viewer, and Wasm web viewer.</en></p>
         <p><en><strong>Conformance suite</strong> · 2026.12-r1</en></p>
       </div>
     </div>
@@ -601,10 +653,12 @@ def OTA2(): ...  <span class="em-ok"># <en>swap @entry(tech=...) only</en></span
       <h2><en>Explore further</en></h2>
     </header>
     <ol class="tour-map">
-      <li><a href="language.html"><span class="n">→</span><b><en ctx=tour-map>Language</en></b><span><en>Semantics by topic and 0.2 spec chapters.</en></span></a></li>
-      <li><a href="gallery.html"><span class="n">→</span><b><en ctx=tour-map>Cases</en></b><span><en>SKY130, GF180MCU, OTA2, and scenario cases in WebGL2.</en></span></a></li>
-      <li><a href="tools.html"><span class="n">→</span><b><en ctx=tour-map>Tools</en></b><span><en>Rust CLI, headless PNG/SVG render, and Desktop / Wasm Viewer.</en></span></a></li>
-      <li><a href="agents.html"><span class="n">→</span><b><en ctx=tour-map>Agents</en></b><span><en><code>.lyk</code> rules, visual render loop, diagnostics, and <code>llms.txt</code>.</en></span></a></li>
+      <li><a href="language.html"><span class="n">→</span><b><en ctx=tour-map>Language</en></b><span><en>Semantics and 0.2 spec chapters.</en></span></a></li>
+      <li><a href="gallery.html"><span class="n">→</span><b><en ctx=tour-map>Cases</en></b><span><en>SKY130, GF180MCU, and OTA2 in WebGL2.</en></span></a></li>
+      <li><a href="benchmarks.html"><span class="n">→</span><b><en ctx=tour-map>Benchmarks</en></b><span><en>Multi-GiB Viewer and &gt;1 GiB Core benchmarks.</en></span></a></li>
+      <li><a href="tools.html"><span class="n">→</span><b><en ctx=tour-map>Tools</en></b><span><en>CLI, headless render, Desktop &amp; Web Viewer.</en></span></a></li>
+      <li><a href="agents.html"><span class="n">→</span><b><en ctx=tour-map>Agents</en></b><span><en>Visual loop, diagnostics, and <code>llms.txt</code>.</en></span></a></li>
+      <li><a href="../spec/index.html"><span class="n">→</span><b><en ctx=tour-map>0.2 Specification</en></b><span><en>31 chapters, 130 error codes, <code>.pyi</code> stub.</en></span></a></li>
     </ol>
   </div>
 </section>

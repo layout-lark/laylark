@@ -9,7 +9,7 @@
       "matches": [
         "en"
       ],
-      "nav_breakpoint": 920,
+      "nav_breakpoint": 1020,
       "fonts": {
         "body": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
         "display": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
@@ -19,6 +19,7 @@
         "intro": "Home",
         "language": "Language",
         "gallery": "Cases",
+        "benchmarks": "Benchmarks",
         "tools": "Tools",
         "agents": "Agents",
         "pages": "Pages",
@@ -71,7 +72,7 @@
       "names": {
         "en": "Simplified Chinese"
       },
-      "nav_breakpoint": 820,
+      "nav_breakpoint": 880,
       "fonts": {
         "body": "system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif",
         "display": "system-ui, -apple-system, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif",

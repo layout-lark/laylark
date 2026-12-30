@@ -184,8 +184,31 @@
       if (!svgs.length) return;
       var shapes = $$('svg.lay [data-l]', demo);
       var lines = $$('.ln[data-l]', demo);
+      var scroller = $('.demo-code .code pre', demo);
       var pinned = null;
       function linesOf(el) { return el.getAttribute('data-l').split(' '); }
+      function scrollToLine(lineSet) {
+        if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) return;
+        var target = null;
+        for (var i = 0; i < lines.length; i++) {
+          if (lineSet.indexOf(lines[i].getAttribute('data-l')) >= 0) {
+            target = lines[i];
+            break;
+          }
+        }
+        if (!target) return;
+        var sRect = scroller.getBoundingClientRect();
+        var tRect = target.getBoundingClientRect();
+        var rawTop = scroller.scrollTop + (tRect.top - sRect.top) - (scroller.clientHeight - tRect.height) / 2;
+        var maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        var top = Math.max(0, Math.min(maxTop, rawTop));
+        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (scroller.scrollTo) {
+          scroller.scrollTo({ top: top, behavior: reduced ? 'auto' : 'smooth' });
+        } else {
+          scroller.scrollTop = top;
+        }
+      }
       function show(lineSet) {
         svgs.forEach(function (svg) {
           var any = false;
@@ -215,8 +238,10 @@
         s.addEventListener('mouseleave', clear);
         s.addEventListener('click', function () {
           var ls = linesOf(s);
-          pinned = pinned && pinned.join() === ls.join() ? null : ls;
+          var unpin = pinned && pinned.join() === ls.join();
+          pinned = unpin ? null : ls;
           clear();
+          if (!unpin) scrollToLine(ls);
         });
       });
       svgs.forEach(function (svg) {
@@ -418,12 +443,45 @@
     });
   }
 
+  /* ================= Segmented tier switchers (benchmarks precision tiers) ================= */
+
+  function initTierSwitch() {
+    $$('[data-tier-switch]').forEach(function (rootEl) {
+      var btns = $$('[data-tier-btn]', rootEl);
+      var scope = rootEl.parentNode || document;
+      var panes = $$('[data-tier-pane]', scope);
+      var specs = $$('[data-tier-spec]', rootEl);
+      if (!btns.length || !panes.length) return;
+      function selectTier(key, focusBtn) {
+        btns.forEach(function (b) {
+          var on = b.getAttribute('data-tier-btn') === key;
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          if (on && focusBtn) b.focus();
+        });
+        panes.forEach(function (p) { p.hidden = p.getAttribute('data-tier-pane') !== key; });
+        specs.forEach(function (s) { s.hidden = s.getAttribute('data-tier-spec') !== key; });
+      }
+      btns.forEach(function (b, idx) {
+        b.addEventListener('click', function () { selectTier(b.getAttribute('data-tier-btn'), false); });
+        b.addEventListener('keydown', function (e) {
+          var j = -1;
+          if (e.key === 'ArrowRight') j = (idx + 1) % btns.length;
+          else if (e.key === 'ArrowLeft') j = (idx - 1 + btns.length) % btns.length;
+          else if (e.key === 'Home') j = 0;
+          else if (e.key === 'End') j = btns.length - 1;
+          if (j >= 0) { e.preventDefault(); selectTier(btns[j].getAttribute('data-tier-btn'), true); }
+        });
+      });
+    });
+  }
+
   function boot() {
     initTheme();
     initNav();
     initLogoEgg();
     initDemos();
     initTabs();
+    initTierSwitch();
     initViewerLinks();
     initViewer();
   }

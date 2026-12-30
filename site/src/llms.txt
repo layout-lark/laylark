@@ -79,6 +79,7 @@
 {{spec-llms}}
 - [Built-in type stub]({{site}}spec/laylark_builtins.pyi): read-only declaration stub for LSP and agents
 - [Cases]({{site}}en/gallery.html): open-PDK and scenario cases with WebGL2/Canvas 2D viewer
+- [Benchmarks]({{site}}en/benchmarks.html): measured >1 GiB GDS generation, cell workflows, and multi-GiB GDS viewing
 - [Tools]({{site}}en/tools.html): Rust CLI, headless PNG/SVG render, and Desktop / Web Viewer
 - [For agents]({{site}}en/agents.html): closed-loop visual workflow, HTML guide, and error diagnostics
 - [Progress]({{site}}en/timeline.html): milestones and next steps

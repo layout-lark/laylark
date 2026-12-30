@@ -65,6 +65,7 @@ PAGES = [
     ("index", "index.html", "intro"),
     ("language", "language.html", "language"),
     ("gallery", "gallery.html", "gallery"),
+    ("benchmarks", "benchmarks.html", "benchmarks"),
     ("tools", "tools.html", "tools"),
     ("agents", "agents.html", "agents"),
     ("timeline", "timeline.html", None),
