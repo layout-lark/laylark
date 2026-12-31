@@ -1002,8 +1002,15 @@ mod tests {
     #[test]
     fn exec_timeout_and_stop_wakeup_return_clean_errors() {
         let bridge = Arc::new(AgentBridge::default());
+        let (fit_tx, fit_rx) = std::sync::mpsc::channel();
+        let fit_tx = Mutex::new(fit_tx);
         let status = bridge
-            .start_with_dispatcher(Arc::new(|_ev| Ok(())))
+            .start_with_dispatcher(Arc::new(move |ev| {
+                if ev.command == "fit" {
+                    let _ = fit_tx.lock().unwrap_or_else(|e| e.into_inner()).send(());
+                }
+                Ok(())
+            }))
             .expect("start bridge");
         let port = status.port.unwrap();
         let key = status.key.unwrap();
@@ -1032,7 +1039,9 @@ mod tests {
                 ),
             )
         });
-        thread::sleep(Duration::from_millis(80));
+        fit_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("fit request should enter pending queue before bridge stop");
         bridge.stop();
         let (code, reply) = req_thread.join().unwrap();
         assert_eq!(code, 503);

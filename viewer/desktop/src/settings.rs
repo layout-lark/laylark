@@ -920,11 +920,19 @@ pub fn remove_resource_root_at(
     id_or_path: &str,
 ) -> Result<ResourceLibrary, String> {
     let trimmed = id_or_path.trim();
+    let resolved = laylark_serve::resolve_grant(Path::new(trimmed))
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
     let _lock = lock_file(path)?;
     let mut values = read_file(path)?.unwrap_or_default();
     let mut lib = resource_library_from_values(&values);
-    lib.roots
-        .retain(|r| r.id != trimmed && !same_path(&r.path, trimmed));
+    lib.roots.retain(|r| {
+        r.id != trimmed
+            && !same_path(&r.path, trimmed)
+            && !resolved
+                .as_deref()
+                .is_some_and(|res| same_path(&r.path, res))
+    });
     values.insert(
         "resourceLibrary".into(),
         serde_json::to_value(&lib).map_err(|e| e.to_string())?,
@@ -964,11 +972,18 @@ pub fn add_search_path_at(path: &Path, dir_path: &str) -> Result<ResourceLibrary
 
 pub fn remove_search_path_at(path: &Path, dir_path: &str) -> Result<ResourceLibrary, String> {
     let trimmed = dir_path.trim();
+    let resolved = laylark_serve::resolve_grant(Path::new(trimmed))
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
     let _lock = lock_file(path)?;
     let mut values = read_file(path)?.unwrap_or_default();
     let mut lib = resource_library_from_values(&values);
-    lib.search_paths
-        .retain(|existing| !same_path(existing, trimmed));
+    lib.search_paths.retain(|existing| {
+        !same_path(existing, trimmed)
+            && !resolved
+                .as_deref()
+                .is_some_and(|res| same_path(existing, res))
+    });
     values.insert(
         "resourceLibrary".into(),
         serde_json::to_value(&lib).map_err(|e| e.to_string())?,
@@ -2039,12 +2054,31 @@ mod tests {
         let lib = add_search_path_at(&path, sp_dir.to_str().unwrap()).unwrap();
         assert_eq!(lib.search_paths.len(), 1);
 
-        // Removing by id or path works and preserves unrelated settings keys.
+        // Removing by id or path (including non-canonical forms like `..` / short paths / symlinks)
+        // works and preserves unrelated settings keys; stale deleted paths can still be removed.
         let first_id = lib.roots[0].id.clone();
         let lib = remove_resource_root_at(&path, &first_id).unwrap();
         assert_eq!(lib.roots.len(), 1);
-        let lib = remove_search_path_at(&path, sp_dir.to_str().unwrap()).unwrap();
+        let non_canon_sp = pdk_dir.join("..").join("netlists");
+        let lib = remove_search_path_at(&path, non_canon_sp.to_str().unwrap()).unwrap();
         assert!(lib.search_paths.is_empty());
+
+        // Stale (already-deleted) search path can still be removed by its stored string.
+        let stale_dir = dir.join("ephemeral_sp");
+        fs::create_dir_all(&stale_dir).unwrap();
+        let lib = add_search_path_at(&path, stale_dir.to_str().unwrap()).unwrap();
+        assert_eq!(lib.search_paths.len(), 1);
+        let stored_stale = lib.search_paths[0].clone();
+        fs::remove_dir_all(&stale_dir).unwrap();
+        let lib = remove_search_path_at(&path, &stored_stale).unwrap();
+        assert!(lib.search_paths.is_empty());
+
+        // Removing a root by non-canonical path also matches its canonicalized stored path.
+        let non_canon_lib = pdk_dir.join("..").join("demo_lib");
+        let lib = remove_resource_root_at(&path, non_canon_lib.to_str().unwrap()).unwrap();
+        assert!(lib.roots.is_empty());
+        let lib = add_resource_root_at(&path, lib_dir.to_str().unwrap(), None, vec![]).unwrap();
+        assert_eq!(lib.roots.len(), 1);
 
         let loaded = load_from(&path).unwrap();
         assert_eq!(loaded["uiTheme"], "dark");

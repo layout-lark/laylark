@@ -763,7 +763,7 @@ mod tests {
         fs::create_dir_all(&spill_dir).unwrap();
 
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+        std::os::unix::fs::symlink("real_dir", &link_dir).unwrap();
         #[cfg(windows)]
         {
             let setup = std::process::Command::new("powershell.exe")
