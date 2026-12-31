@@ -82,6 +82,7 @@ const options = {
   singleCell: "single_cell", evalConfig: "eval_config", gdsPaths: "gds_search_paths",
   mode: "mode", lenient: "lenient", resourceLimits: "resource_limits",
   checkTops: "check_tops", checkLevel: "check_level", cache: "cache", steps: "steps",
+  allowMissingNetlists: "allow_missing_netlists",
 };
 
 export function workspace(project) {

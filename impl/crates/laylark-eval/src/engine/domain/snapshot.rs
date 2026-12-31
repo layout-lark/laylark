@@ -220,6 +220,9 @@ impl Engine<'_, '_> {
                             // One relative I-11 key vector and one frozen view
                             // index per unique view, in argument graph order.
                             self.run.budget.reserve(32)?;
+                            if view.is_missing() {
+                                key_part(&mut self.run.budget, key, &view.identity()?)?;
+                            }
                             nets.try_reserve(1).map_err(|_| limit("memory"))?;
                             net_views.try_reserve(1).map_err(|_| limit("memory"))?;
                             nets.push(view.keys()?);

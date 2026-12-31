@@ -288,8 +288,8 @@ export const isGdsPath = (p) => typeof p === 'string' && /\.(?:gds|gdsii|gds2)$/
 
 export function project(files) {
   const paths=Object.keys(files ?? {});
-  const evalConfig=paths.find(p=>/(^|\/)eval-config\.json$/.test(p));
-  const entryFile=paths.find(p=>/(^|\/)main\.lyk$/.test(p))??paths.find(p=>p.endsWith('.lyk'));
+  const evalConfig=paths.find(p=>/(^|\/)eval-config\.json$/i.test(p));
+  const entryFile=paths.find(p=>/(^|\/)main\.lyk$/i.test(p))??paths.find(p=>/\.lyk$/i.test(p));
   if (evalConfig || entryFile) return {cache:true,files,...evalConfig?{evalConfig}:{entryFile}};
   const gdsFile=paths.find(isGdsPath);
   if (gdsFile) return {cache:false,files,gdsFile,readonly:true};
@@ -299,7 +299,7 @@ export function project(files) {
 const ABI_KEYS=new Set([
   'entryFile','entryRoot','entryName','entry','roots','loadOverrides','netlistMap',
   'singleCell','evalConfig','gdsPaths','mode','lenient','resourceLimits',
-  'checkTops','checkLevel','cache','steps','files'
+  'checkTops','checkLevel','cache','steps','files','allowMissingNetlists'
 ]);
 
 export function runtimeProject(input) {
@@ -313,25 +313,1317 @@ export function runtimeProject(input) {
 
 const decode=b=>typeof b==='string'?b:new TextDecoder('utf-8',{fatal:true}).decode(b);
 
+export function validMountSlot(slot) {
+  return typeof slot==='string' && slot.length>0 && slot!=='workspace' &&
+    !slot.startsWith('-') && /^[A-Za-z0-9_-]+$/.test(slot);
+}
+
+export function extractLoadRefs(text) {
+  if (typeof text!=='string') return [];
+  const out=[], seen=new Set();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const trimmed=rawLine.trimStart();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const re=/(?:^|[^A-Za-z0-9_])load\(\s*(['"])@([A-Za-z0-9_-]+)\/([^'"]*)\1/g;
+    let m;
+    while ((m=re.exec(trimmed))!==null) {
+      const slot=m[2], rel=m[3] ?? '';
+      const sig=slot+'/'+rel;
+      if (validMountSlot(slot) && !seen.has(sig)) {
+        seen.add(sig);
+        out.push({slot,rel});
+      }
+    }
+  }
+  return out;
+}
+
+export function extractLoadSlots(text) {
+  const out=[], seen=new Set();
+  for (const {slot} of extractLoadRefs(text)) {
+    if (!seen.has(slot)) {
+      seen.add(slot);
+      out.push(slot);
+    }
+  }
+  return out;
+}
+
+function parseEvalConfigOf(input) {
+  if (input?.evalConfig && input.files?.[input.evalConfig]) {
+    try { return JSON.parse(decode(input.files[input.evalConfig])); } catch {}
+  }
+  return null;
+}
+
+function allocVirtualPrefix(base, takenLower) {
+  for (let i = 0; ; i++) {
+    const cand = `${base}_${i}`;
+    const low = cand.toLowerCase();
+    if (!takenLower.has(low)) {
+      takenLower.add(low);
+      return cand;
+    }
+  }
+}
+
+function getSealedBaseline(input) {
+  if (input?._sealedBaseline) return input._sealedBaseline;
+  const manifestMounts = new Map();
+  const manifestNetlists = new Set();
+  const manifestRoots = new Set();
+  const sealedDirs = new Set();
+  const sealedTopLower = new Set();
+  const takenLower = new Set();
+  const cfg = parseEvalConfigOf(input);
+  if (cfg?.roots && typeof cfg.roots === 'object') {
+    for (const [id, row] of Object.entries(cfg.roots)) {
+      manifestRoots.add(id);
+      if (row?.mounts && typeof row.mounts === 'object') {
+        const set = new Set(Object.keys(row.mounts));
+        if (set.size) manifestMounts.set(id, set);
+      }
+    }
+  } else if (input?.roots && typeof input.roots === 'object') {
+    for (const id of Object.keys(input.roots)) manifestRoots.add(id);
+  }
+  const entryRoot = cfg?.single_cell?.root ?? cfg?.entry_root ?? input?.entryRoot ?? 'workspace';
+  manifestRoots.add(entryRoot);
+  if (cfg?.netlist_map && typeof cfg.netlist_map === 'object') {
+    for (const k of Object.keys(cfg.netlist_map)) manifestNetlists.add(k);
+  }
+  const manifestGdsSearchPaths = Array.isArray(cfg?.gds_search_paths)
+    ? cfg.gds_search_paths.map(String)
+    : Array.isArray(input?.gdsPaths)
+      ? input.gdsPaths.map(String)
+      : [];
+  for (const k of Object.keys(input?.files ?? {})) {
+    const slash = k.indexOf('/');
+    const top = slash > 0 ? k.slice(0, slash) : k;
+    if (top) {
+      takenLower.add(top.toLowerCase());
+      if (input?.envelope) {
+        if (slash > 0) sealedDirs.add(top);
+        sealedTopLower.add(top.toLowerCase());
+      }
+    }
+  }
+  const mountPrefix = allocVirtualPrefix('__viewer_mounts', takenLower);
+  const netlistPrefix = allocVirtualPrefix('__viewer_netlists', takenLower);
+  const gdsPrefix = allocVirtualPrefix('__viewer_gds', takenLower);
+  return {
+    manifestMounts,
+    manifestNetlists,
+    manifestRoots,
+    manifestGdsSearchPaths,
+    sealedDirs,
+    sealedTopLower,
+    mountPrefix,
+    netlistPrefix,
+    gdsPrefix
+  };
+}
+
+function getOwnedFiles(input) {
+  return new Set(input?._sessionOwnedFiles instanceof Set ? input._sessionOwnedFiles : []);
+}
+
+function normalizeRelParts(rel) {
+  if (typeof rel !== 'string' || !rel || rel.includes('\\') || rel.startsWith('/')) return null;
+  const parts = [];
+  for (const seg of rel.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..' || seg.toLowerCase() === '.git' || seg.includes(':')) return null;
+    parts.push(seg);
+  }
+  return parts;
+}
+
+function resolveWebEntryRootPrefix(input) {
+  const cfg = parseEvalConfigOf(input);
+  if (cfg?.roots && typeof cfg.roots === 'object') {
+    const entryRoot = cfg.single_cell?.root ?? cfg.entry_root;
+    const rawPath = cfg.roots?.[entryRoot]?.path;
+    if (typeof rawPath === 'string') {
+      const parts = input?.evalConfig ? input.evalConfig.split('/').slice(0, -1) : [];
+      for (const seg of rawPath.split('/')) {
+        if (seg === '..') parts.pop();
+        else if (seg && seg !== '.') parts.push(seg);
+      }
+      return parts.length ? parts.join('/') + '/' : '';
+    }
+  }
+  if (input?.roots && typeof input.roots === 'object') {
+    const entryRoot = input.entryRoot ?? 'workspace';
+    const rawPath = input.roots?.[entryRoot]?.path;
+    if (typeof rawPath === 'string') {
+      const parts = [];
+      for (const seg of rawPath.split('/')) {
+        if (seg === '..') parts.pop();
+        else if (seg && seg !== '.') parts.push(seg);
+      }
+      return parts.length ? parts.join('/') + '/' : '';
+    }
+  }
+  return '';
+}
+
+function joinWebRootAndRel(rootPrefix, subRoot, declaredPath) {
+  const fileParts = normalizeRelParts(declaredPath);
+  if (!fileParts || !fileParts.length) return null;
+  let subParts = [];
+  if (subRoot) {
+    subParts = normalizeRelParts(subRoot);
+    if (!subParts) return null;
+  }
+  const baseParts = rootPrefix ? rootPrefix.replace(/\/+$/, '').split('/').filter(Boolean) : [];
+  return [...baseParts, ...subParts, ...fileParts].join('/');
+}
+
+function findLocalWebNetlist(input, decl) {
+  if (!input || !decl?.default_path) return null;
+  const files = input.files ?? {};
+  const rootPrefix = resolveWebEntryRootPrefix(input);
+  const searchRoots = Array.isArray(decl.roots) && decl.roots.length ? decl.roots : [''];
+  for (const r of searchRoots) {
+    const candidate = joinWebRootAndRel(rootPrefix, r, decl.default_path);
+    if (candidate && Object.hasOwn(files, candidate)) return candidate;
+  }
+  return null;
+}
+
+function pruneOrphanedWebMounts(rootsObj, entryRoot, baseline, nextFiles, nextOwned, nextUserMounts, relPrefix) {
+  const reachable = new Set();
+  const stack = [];
+  if (rootsObj[entryRoot]) {
+    reachable.add(entryRoot);
+    stack.push(entryRoot);
+  }
+  for (const mId of baseline.manifestRoots) {
+    if (rootsObj[mId] && !reachable.has(mId)) {
+      reachable.add(mId);
+      stack.push(mId);
+    }
+  }
+  while (stack.length) {
+    const cur = stack.pop();
+    const mounts = rootsObj[cur]?.mounts;
+    if (mounts && typeof mounts === 'object') {
+      for (const target of Object.values(mounts)) {
+        if (typeof target === 'string' && rootsObj[target] && !reachable.has(target)) {
+          reachable.add(target);
+          stack.push(target);
+        }
+      }
+    }
+  }
+  const removedRoots = new Set();
+  const mountNeedle = `${baseline.mountPrefix}/`;
+  for (const [id, row] of Object.entries(rootsObj)) {
+    if (reachable.has(id) || baseline.manifestRoots.has(id)) continue;
+    const p = typeof row?.path === 'string' ? row.path : '';
+    const idx = p.indexOf(mountNeedle);
+    if (idx < 0) continue;
+    const virtualDir = p.slice(idx);
+    const virtualPrefix = virtualDir.endsWith('/') ? virtualDir : virtualDir + '/';
+    delete rootsObj[id];
+    removedRoots.add(id);
+    for (const k of Object.keys(nextFiles)) {
+      if (k.startsWith(virtualPrefix) && nextOwned.has(k)) {
+        delete nextFiles[k];
+        nextOwned.delete(k);
+      }
+    }
+  }
+  if (removedRoots.size) {
+    for (const key of Object.keys(nextUserMounts)) {
+      const colon = key.indexOf(':');
+      if (colon > 0 && removedRoots.has(key.slice(0, colon))) {
+        delete nextUserMounts[key];
+      }
+    }
+  }
+  void relPrefix;
+}
+
+function configuredMountsForInput(input) {
+  const map=new Map();
+  const addRoots=roots=>{
+    if (!roots || typeof roots!=='object') return;
+    for (const [id,row] of Object.entries(roots)) {
+      if (!row?.mounts || typeof row.mounts!=='object') continue;
+      if (!map.has(id)) map.set(id,new Set());
+      for (const slot of Object.keys(row.mounts)) map.get(id).add(slot);
+    }
+  };
+  const cfg=parseEvalConfigOf(input);
+  if (cfg) addRoots(cfg.roots);
+  else if (input?.roots) addRoots(input.roots);
+  return map;
+}
+
+export function extractMissingMounts(modules, diagnostics, input) {
+  const list=Array.isArray(modules)?modules:[];
+  const diags=Array.isArray(diagnostics)?diagnostics:[];
+  const cfg=parseEvalConfigOf(input);
+  const entryRoot=cfg?.single_cell?.root ?? cfg?.entry_root ?? input?.entryRoot ?? list[0]?.root ?? 'workspace';
+  const configured=configuredMountsForInput(input);
+  const isMounted=(root,slot)=>!!configured.get(root)?.has(slot);
+  const out=[], seen=new Set();
+
+  for (const d of diags) {
+    if (d?.code!=='E4-9' || typeof d?.message!=='string') continue;
+    const raw=d.message.startsWith('unmounted slot ')?d.message.slice('unmounted slot '.length).trim():d.message.trim();
+    const slot=(raw.match(/^[A-Za-z0-9_-]+/)??[''])[0];
+    if (!validMountSlot(slot)) continue;
+    const stackTop=Array.isArray(d?.context?.stack)?d.context.stack.at(-1)?.name:null;
+    const caller=d?.loc?.root ?? (typeof stackTop==='string' && stackTop.includes('/')?stackTop.split('/')[0]:null) ?? entryRoot;
+    if (isMounted(caller,slot)) continue;
+    const sig=caller+':'+slot;
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      out.push({root:caller,slot,key:caller===entryRoot?slot:sig,from_diagnostic:true});
+    }
+  }
+  for (const m of list) {
+    if (!m || typeof m.text!=='string' || !/\.lyk$/i.test(m.file ?? m.path ?? '')) continue;
+    const caller=m.root ?? entryRoot;
+    for (const slot of extractLoadSlots(m.text)) {
+      if (isMounted(caller,slot)) continue;
+      const sig=caller+':'+slot;
+      if (!seen.has(sig)) {
+        seen.add(sig);
+        out.push({root:caller,slot,key:caller===entryRoot?slot:sig,from_diagnostic:false});
+      }
+    }
+  }
+  return out;
+}
+
+export function applyWebMount(input, slotKey, mountFiles, label = '') {
+  if (!input || input.gdsFile || (input.readonly && !input.envelope)) {
+    throw Error('Mounting folders is not supported for this read-only workspace');
+  }
+  const colon = slotKey.indexOf(':');
+  const explicitCaller = colon > 0 ? slotKey.slice(0, colon) : null;
+  const slot = colon > 0 ? slotKey.slice(colon + 1) : slotKey;
+  if (!validMountSlot(slot)) throw Error(`Invalid mount slot: ${slotKey}`);
+
+  const baseline = getSealedBaseline(input);
+  const nextOwned = getOwnedFiles(input);
+  const safeKey = slotKey.replace(/[^A-Za-z0-9_-]/g, '_');
+  const dirPrefix = `${baseline.mountPrefix}/${safeKey}`;
+  const filePrefix = `${dirPrefix}/`;
+
+  const removing = !mountFiles;
+  if (input.evalConfig) {
+    const cfgRaw = input.files?.[input.evalConfig];
+    const cfg = JSON.parse(decode(cfgRaw));
+    if (!cfg || typeof cfg !== 'object' || !cfg.roots || typeof cfg.roots !== 'object') {
+      throw Error('Invalid eval-config.json roots');
+    }
+    const entryRoot = cfg.single_cell?.root ?? cfg.entry_root;
+    const caller = explicitCaller ?? entryRoot;
+    if (!caller || !cfg.roots[caller]) throw Error(`Unknown caller root: ${caller}`);
+    if (baseline.manifestMounts.get(caller)?.has(slot)) {
+      throw Error(`Cannot override manifest-bound slot '${caller}:${slot}'`);
+    }
+    const nextFiles = {};
+    for (const [k, v] of Object.entries(input.files ?? {})) {
+      if (k.startsWith(filePrefix) && nextOwned.has(k)) {
+        nextOwned.delete(k);
+        continue;
+      }
+      nextFiles[k] = v;
+    }
+    if (!removing) {
+      for (const [rel, bytes] of Object.entries(mountFiles)) {
+        const clean = rel.replace(/^\/+/, '');
+        if (!clean || clean.split('/').some((seg) => seg === '..' || seg.toLowerCase() === '.git')) continue;
+        const dest = filePrefix + clean;
+        const topLower = dest.split('/')[0].toLowerCase();
+        if (baseline.sealedTopLower.has(topLower)) {
+          throw Error(`Cannot mutate sealed directory '${dest.split('/')[0]}'`);
+        }
+        nextFiles[dest] = bytes;
+        nextOwned.add(dest);
+      }
+    }
+    const nextUserMounts = { ...(input.userMounts ?? {}) };
+    if (removing) delete nextUserMounts[slotKey];
+    else nextUserMounts[slotKey] = label || `@${slot}`;
+
+    const cfgDirParts = input.evalConfig.split('/').slice(0, -1);
+    const up = cfgDirParts.map(() => '..').join('/');
+    const relDir = up ? `${up}/${dirPrefix}` : dirPrefix;
+    const prevTarget = cfg.roots[caller].mounts?.[slot];
+    if (removing) {
+      if (cfg.roots[caller].mounts) {
+        delete cfg.roots[caller].mounts[slot];
+        if (!Object.keys(cfg.roots[caller].mounts).length) delete cfg.roots[caller].mounts;
+      }
+      pruneOrphanedWebMounts(cfg.roots, entryRoot, baseline, nextFiles, nextOwned, nextUserMounts, relDir);
+    } else {
+      let targetId = prevTarget && cfg.roots[prevTarget]?.path === relDir ? prevTarget : slot;
+      if (cfg.roots[targetId] && cfg.roots[targetId].path !== relDir) {
+        let n = 1;
+        while (cfg.roots[`mount_${slot}_${n}`]) n++;
+        targetId = `mount_${slot}_${n}`;
+      }
+      const existingMounts =
+        prevTarget === targetId && cfg.roots[targetId]?.mounts
+          ? structuredClone(cfg.roots[targetId].mounts)
+          : undefined;
+      cfg.roots[targetId] = existingMounts ? { path: relDir, mounts: existingMounts } : { path: relDir };
+      cfg.roots[caller].mounts = { ...(cfg.roots[caller].mounts ?? {}), [slot]: targetId };
+    }
+    nextFiles[input.evalConfig] = JSON.stringify(cfg, null, 2);
+    return {
+      ...input,
+      files: nextFiles,
+      userMounts: nextUserMounts,
+      _sealedBaseline: baseline,
+      _sessionOwnedFiles: nextOwned
+    };
+  }
+
+  const entryRoot = input.entryRoot ?? 'workspace';
+  const caller = explicitCaller ?? entryRoot;
+  if (baseline.manifestMounts.get(caller)?.has(slot)) {
+    throw Error(`Cannot override manifest-bound slot '${caller}:${slot}'`);
+  }
+  const nextFiles = {};
+  for (const [k, v] of Object.entries(input.files ?? {})) {
+    if (k.startsWith(filePrefix) && nextOwned.has(k)) {
+      nextOwned.delete(k);
+      continue;
+    }
+    nextFiles[k] = v;
+  }
+  if (!removing) {
+    for (const [rel, bytes] of Object.entries(mountFiles)) {
+      const clean = rel.replace(/^\/+/, '');
+      if (!clean || clean.split('/').some((seg) => seg === '..' || seg.toLowerCase() === '.git')) continue;
+      const dest = filePrefix + clean;
+      if (baseline.sealedTopLower.has(dest.split('/')[0].toLowerCase())) {
+        throw Error(`Cannot mutate sealed directory '${dest.split('/')[0]}'`);
+      }
+      nextFiles[dest] = bytes;
+      nextOwned.add(dest);
+    }
+  }
+  const nextUserMounts = { ...(input.userMounts ?? {}) };
+  if (removing) delete nextUserMounts[slotKey];
+  else nextUserMounts[slotKey] = label || `@${slot}`;
+
+  const nextRoots = structuredClone(input.roots ?? { [entryRoot]: { path: '.' } });
+  if (!nextRoots[caller]) throw Error(`Unknown caller root: ${caller}`);
+  const prevTarget = nextRoots[caller].mounts?.[slot];
+  if (removing) {
+    if (nextRoots[caller].mounts) {
+      delete nextRoots[caller].mounts[slot];
+      if (!Object.keys(nextRoots[caller].mounts).length) delete nextRoots[caller].mounts;
+    }
+    pruneOrphanedWebMounts(nextRoots, entryRoot, baseline, nextFiles, nextOwned, nextUserMounts, dirPrefix);
+    const hasExtra =
+      Object.keys(nextRoots).some((k) => k !== entryRoot) ||
+      Object.keys(nextRoots[entryRoot]?.mounts ?? {}).length > 0;
+    const out = {
+      ...input,
+      files: nextFiles,
+      userMounts: nextUserMounts,
+      _sealedBaseline: baseline,
+      _sessionOwnedFiles: nextOwned
+    };
+    if (hasExtra) {
+      out.roots = nextRoots;
+      out.entryRoot = entryRoot;
+    } else {
+      delete out.roots;
+      delete out.entryRoot;
+    }
+    return out;
+  }
+
+  let targetId = prevTarget && nextRoots[prevTarget]?.path === dirPrefix ? prevTarget : slot;
+  if (nextRoots[targetId] && nextRoots[targetId].path !== dirPrefix) {
+    let n = 1;
+    while (nextRoots[`mount_${slot}_${n}`]) n++;
+    targetId = `mount_${slot}_${n}`;
+  }
+  const existingMounts =
+    prevTarget === targetId && nextRoots[targetId]?.mounts
+      ? structuredClone(nextRoots[targetId].mounts)
+      : undefined;
+  nextRoots[targetId] = existingMounts ? { path: dirPrefix, mounts: existingMounts } : { path: dirPrefix };
+  nextRoots[caller].mounts = { ...(nextRoots[caller].mounts ?? {}), [slot]: targetId };
+  return {
+    ...input,
+    files: nextFiles,
+    roots: nextRoots,
+    entryRoot,
+    userMounts: nextUserMounts,
+    _sealedBaseline: baseline,
+    _sessionOwnedFiles: nextOwned
+  };
+}
+
+function parseQuotedAt(s, pos) {
+  let i = pos;
+  while (i < s.length && /\s/.test(s[i])) i++;
+  const q = s[i];
+  if (q !== '"' && q !== "'") return null;
+  i++;
+  let out = '';
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '\\' && i + 1 < s.length) {
+      out += s[i + 1];
+      i += 2;
+      continue;
+    }
+    if (ch === q) return { value: out, next: i + 1 };
+    out += ch;
+    i++;
+  }
+  return null;
+}
+
+function scanBalancedAt(s, pos, open, close) {
+  let i = pos;
+  while (i < s.length && /\s/.test(s[i])) i++;
+  if (s[i] !== open) return null;
+  const start = i + 1;
+  let depth = 1;
+  let q = null;
+  i++;
+  while (i < s.length && depth > 0) {
+    const ch = s[i];
+    if (q) {
+      if (ch === '\\' && i + 1 < s.length) {
+        i += 2;
+        continue;
+      }
+      if (ch === q) q = null;
+    } else if (ch === '"' || ch === "'") {
+      q = ch;
+    } else if (ch === open) {
+      depth++;
+    } else if (ch === close) {
+      depth--;
+      if (depth === 0) return { inner: s.slice(start, i), next: i + 1 };
+    }
+    i++;
+  }
+  return null;
+}
+
+function skipExprValueAt(s, pos) {
+  let i = pos;
+  while (i < s.length && /\s/.test(s[i])) i++;
+  const q = parseQuotedAt(s, i);
+  if (q) return q.next;
+  const blk =
+    scanBalancedAt(s, i, '{', '}') ??
+    scanBalancedAt(s, i, '[', ']') ??
+    scanBalancedAt(s, i, '(', ')');
+  if (blk) return blk.next;
+  while (i < s.length && !',}])'.includes(s[i])) i++;
+  return i;
+}
+
+function parseStringListAt(s, pos) {
+  const single = parseQuotedAt(s, pos);
+  if (single) return { values: [single.value], next: single.next };
+  const blk = scanBalancedAt(s, pos, '[', ']') ?? scanBalancedAt(s, pos, '(', ')');
+  if (!blk) return null;
+  const values = [];
+  let cur = 0;
+  while (cur < blk.inner.length) {
+    while (cur < blk.inner.length && /\s/.test(blk.inner[cur])) cur++;
+    if (cur >= blk.inner.length) break;
+    const item = parseQuotedAt(blk.inner, cur);
+    if (!item) break;
+    values.push(item.value);
+    cur = item.next;
+    while (cur < blk.inner.length && /\s/.test(blk.inner[cur])) cur++;
+    if (blk.inner[cur] === ',') cur++;
+    else break;
+  }
+  return { values, next: blk.next };
+}
+
+function parseNetlistDictInner(inner) {
+  const out = { default_path: '' };
+  let cur = 0;
+  while (cur < inner.length) {
+    while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+    if (cur >= inner.length) break;
+    const keyTok = parseQuotedAt(inner, cur);
+    if (!keyTok) break;
+    cur = keyTok.next;
+    while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+    if (inner[cur] !== ':') break;
+    cur++;
+    const k = keyTok.value;
+    if (k === 'path') {
+      const p = parseQuotedAt(inner, cur);
+      if (p) {
+        out.default_path = p.value;
+        cur = p.next;
+      } else {
+        cur = skipExprValueAt(inner, cur);
+      }
+    } else if (k === 'roots') {
+      const list = parseStringListAt(inner, cur);
+      if (list) {
+        if (list.values.length) out.roots = list.values;
+        cur = list.next;
+      } else {
+        cur = skipExprValueAt(inner, cur);
+      }
+    } else if (k === 'format' || k === 'section' || k === 'md5') {
+      const tok = parseQuotedAt(inner, cur);
+      if (tok) {
+        if (tok.value) out[k] = tok.value;
+        cur = tok.next;
+      } else {
+        cur = skipExprValueAt(inner, cur);
+      }
+    } else {
+      cur = skipExprValueAt(inner, cur);
+    }
+    while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+    if (inner[cur] === ',') cur++;
+    else break;
+  }
+  return out;
+}
+
+function activeWebEntryName(input) {
+  const cfg = parseEvalConfigOf(input);
+  if (cfg?.single_cell) return null;
+  const raw = cfg?.entry_name ?? input?.entryName ?? null;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+function stripLykComments(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      let q = null;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (q) {
+          if (ch === '\\') {
+            i++;
+            continue;
+          }
+          if (ch === q) q = null;
+        } else if (ch === '"' || ch === "'") q = ch;
+        else if (ch === '#') return line.slice(0, i);
+      }
+      return line;
+    })
+    .join('\n');
+}
+
+function extractNetlistsFromChunk(decoratorArgs, body) {
+  const out = [],
+    seen = new Set();
+  const validName = (n) => !!n && !/[\/\\\0]/.test(n) && n.trim() === n;
+  let i = 0;
+  let q = null;
+  while (i < decoratorArgs.length) {
+    const ch = decoratorArgs[i];
+    if (q) {
+      if (ch === '\\' && i + 1 < decoratorArgs.length) {
+        i += 2;
+        continue;
+      }
+      if (ch === q) q = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      q = ch;
+      i++;
+      continue;
+    }
+    if (decoratorArgs.startsWith('netlists', i)) {
+      const beforeOk = i === 0 || !/[A-Za-z0-9_]/.test(decoratorArgs[i - 1]);
+      let after = i + 8;
+      while (after < decoratorArgs.length && /\s/.test(decoratorArgs[after])) after++;
+      if (beforeOk && decoratorArgs[after] === '=') {
+        const dict = scanBalancedAt(decoratorArgs, after + 1, '{', '}');
+        if (dict) {
+          let cur = 0;
+          const inner = dict.inner;
+          while (cur < inner.length) {
+            while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+            if (cur >= inner.length) break;
+            const kTok = parseQuotedAt(inner, cur);
+            if (!kTok) break;
+            cur = kTok.next;
+            while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+            if (inner[cur] !== ':') break;
+            cur++;
+            const strVal = parseQuotedAt(inner, cur);
+            let entry = null;
+            if (strVal) {
+              entry = { name: kTok.value.trim(), default_path: strVal.value };
+              cur = strVal.next;
+            } else {
+              const objVal = scanBalancedAt(inner, cur, '{', '}');
+              if (!objVal) break;
+              entry = { name: kTok.value.trim(), ...parseNetlistDictInner(objVal.inner) };
+              cur = objVal.next;
+            }
+            if (entry && validName(entry.name) && !seen.has(entry.name)) {
+              seen.add(entry.name);
+              out.push(entry);
+            }
+            while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+            if (inner[cur] === ',') cur++;
+            else break;
+          }
+          i = dict.next;
+          continue;
+        }
+      }
+      i += 8;
+      continue;
+    }
+    i++;
+  }
+  const callRe = /(?:^|[^A-Za-z0-9_])netlist\(\s*(['"])([^'"\/\\\0]+)\1/g;
+  let m;
+  while ((m = callRe.exec(body)) !== null) {
+    const name = m[2].trim();
+    if (validName(name) && !seen.has(name)) {
+      seen.add(name);
+      out.push({ name, default_path: '' });
+    }
+  }
+  return out;
+}
+
+function isAtEntryPrefix(line) {
+  if (!line.startsWith('@entry')) return false;
+  const ch = line[6];
+  return ch === undefined || ch === '(' || ch === ' ' || ch === '\t';
+}
+
+function scanEntryNetlistGroups(cleaned) {
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] === '\n') {
+      lines.push([start, i]);
+      start = i + 1;
+    }
+  }
+  if (start < cleaned.length) lines.push([start, cleaned.length]);
+
+  const entries = [];
+  let li = 0;
+  while (li < lines.length) {
+    const [ls, le] = lines[li];
+    const line = cleaned.slice(ls, le);
+    if (line.startsWith(' ') || line.startsWith('\t') || !isAtEntryPrefix(line)) {
+      li++;
+      continue;
+    }
+    let pos = ls + 6;
+    while (pos < le && (cleaned[pos] === ' ' || cleaned[pos] === '\t')) pos++;
+    let decoratorArgs = '';
+    if (pos < le && cleaned[pos] === '(') {
+      const blk = scanBalancedAt(cleaned, pos, '(', ')');
+      if (!blk) {
+        li++;
+        continue;
+      }
+      decoratorArgs = blk.inner;
+      while (li < lines.length && lines[li][1] < blk.next) li++;
+      li++;
+    } else {
+      li++;
+    }
+
+    while (li < lines.length) {
+      const [ds, de] = lines[li];
+      const dl = cleaned.slice(ds, de);
+      if (!dl.trim()) {
+        li++;
+        continue;
+      }
+      if (!dl.startsWith(' ') && !dl.startsWith('\t') && dl.startsWith('@')) {
+        if (isAtEntryPrefix(dl)) break;
+        const pIdx = dl.indexOf('(');
+        if (pIdx >= 0) {
+          const sBlk = scanBalancedAt(cleaned, ds + pIdx, '(', ')');
+          if (sBlk) {
+            while (li < lines.length && lines[li][1] < sBlk.next) li++;
+            li++;
+            continue;
+          }
+        }
+        li++;
+        continue;
+      }
+      break;
+    }
+
+    if (li >= lines.length) break;
+    const [defS, defE] = lines[li];
+    const defLine = cleaned.slice(defS, defE);
+    if (defLine.startsWith(' ') || defLine.startsWith('\t')) continue;
+    const defMatch = defLine.match(/^def[ \t]+([A-Za-z0-9_]+)/);
+    if (!defMatch) continue;
+    const fnName = defMatch[1];
+    const bodyStart = defS;
+    li++;
+    while (li < lines.length) {
+      const [bs, be] = lines[li];
+      const bl = cleaned.slice(bs, be);
+      if (bl.trim() && !bl.startsWith(' ') && !bl.startsWith('\t')) break;
+      li++;
+    }
+    const bodyEnd = li < lines.length ? lines[li][0] : cleaned.length;
+    entries.push([fnName, extractNetlistsFromChunk(decoratorArgs, cleaned.slice(bodyStart, bodyEnd))]);
+  }
+  return entries;
+}
+
+function sameNetlistDecl(a, b) {
+  if (!a || !b) return false;
+  if (
+    (a.default_path ?? '') !== (b.default_path ?? '') ||
+    (a.format ?? null) !== (b.format ?? null) ||
+    (a.section ?? null) !== (b.section ?? null) ||
+    (a.md5 ?? null) !== (b.md5 ?? null)
+  ) {
+    return false;
+  }
+  const ar = Array.isArray(a.roots) ? a.roots : [];
+  const br = Array.isArray(b.roots) ? b.roots : [];
+  if (ar.length !== br.length) return false;
+  for (let i = 0; i < ar.length; i++) if (ar[i] !== br[i]) return false;
+  return true;
+}
+
+export function extractEntryNetlists(text, entryName = null) {
+  if (typeof text !== 'string') return [];
+  const cleaned = stripLykComments(text);
+  const entries = scanEntryNetlistGroups(cleaned);
+  const target = typeof entryName === 'string' && entryName.trim() ? entryName.trim() : null;
+
+  if (target) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i][0] === target) return entries[i][1];
+    }
+    return [];
+  }
+
+  if (!entries.length) return extractNetlistsFromChunk(cleaned, cleaned);
+  if (entries.length === 1) return entries[0][1];
+
+  const order = [];
+  const byName = new Map();
+  for (const [, decls] of entries) {
+    for (const decl of decls) {
+      if (!byName.has(decl.name)) {
+        order.push(decl.name);
+        byName.set(decl.name, decl);
+      } else {
+        const existing = byName.get(decl.name);
+        if (existing && !sameNetlistDecl(existing, decl)) {
+          byName.set(decl.name, null);
+        }
+      }
+    }
+  }
+  const out = [];
+  for (const name of order) {
+    const decl = byName.get(name);
+    if (decl) out.push(decl);
+  }
+  return out;
+}
+
+export function extractMissingNetlists(modules, diagnostics, input) {
+  const list = Array.isArray(modules) ? modules : [];
+  const diags = Array.isArray(diagnostics) ? diagnostics : [];
+  const hasE14 = diags.some((d) => d?.code === 'E14-1');
+  const mapped = new Set(Object.keys(input?.userNetlists ?? {}));
+  if (input?.netlistMap) for (const k of Object.keys(input.netlistMap)) mapped.add(k);
+  const cfg = parseEvalConfigOf(input);
+  if (cfg?.netlist_map && typeof cfg.netlist_map === 'object') {
+    for (const k of Object.keys(cfg.netlist_map)) mapped.add(k);
+  }
+  const entryRoot = cfg?.single_cell?.root ?? cfg?.entry_root ?? input?.entryRoot ?? list[0]?.root ?? 'workspace';
+  const entryFile = cfg?.single_cell?.file ?? cfg?.entry_file ?? input?.entryFile ?? list[0]?.file ?? '';
+  const entryMod =
+    list.find((m) => m?.path === input?.entryFile || (m?.root === entryRoot && m?.file === entryFile)) ?? list[0];
+  const out = [],
+    seen = new Set();
+  for (const d of diags) {
+    const ptr = d?.code === 'E14-1' ? d?.context?.json_pointer : null;
+    if (typeof ptr === 'string' && ptr.startsWith('/netlist_map/')) {
+      const name = ptr.slice('/netlist_map/'.length).split('/')[0];
+      if (name && !input?.userNetlists?.[name] && !seen.has(name)) {
+        seen.add(name);
+        out.push({ name, default_path: '', from_diagnostic: true });
+      }
+    }
+  }
+  if (entryMod && typeof entryMod.text === 'string') {
+    for (const item of extractEntryNetlists(entryMod.text, activeWebEntryName(input))) {
+      if (input?.userNetlists?.[item.name]) continue;
+      if (mapped.has(item.name) && !hasE14) continue;
+      const existsLocally = !!findLocalWebNetlist(input, item);
+      if (existsLocally && !hasE14) continue;
+      if (!seen.has(item.name)) {
+        seen.add(item.name);
+        out.push({ name: item.name, default_path: item.default_path, from_diagnostic: hasE14 });
+      } else {
+        const hit = out.find((x) => x.name === item.name);
+        if (hit && !hit.default_path) hit.default_path = item.default_path;
+      }
+    }
+  }
+  return out;
+}
+
+export function applyWebNetlist(input, name, fileName, bytes, source = 'manual', meta = null) {
+  if (!input || input.gdsFile || (input.readonly && !input.envelope)) {
+    throw Error('Mapping netlists is not supported for this read-only workspace');
+  }
+  if (!name || typeof name !== 'string' || /[\/\\\0]/.test(name)) {
+    throw Error(`Invalid netlist name: ${name}`);
+  }
+  const baseline = getSealedBaseline(input);
+  if (baseline.manifestNetlists.has(name)) {
+    throw Error(`Cannot override manifest-bound netlist '${name}'`);
+  }
+  const nextOwned = getOwnedFiles(input);
+  const safeName = name.replace(/[^A-Za-z0-9_-]/g, '_');
+  const dirPrefix = `${baseline.netlistPrefix}/${safeName}`;
+  const filePrefix = `${dirPrefix}/`;
+  const nextFiles = {};
+  for (const [k, v] of Object.entries(input.files ?? {})) {
+    if (k.startsWith(filePrefix) && nextOwned.has(k)) {
+      nextOwned.delete(k);
+      continue;
+    }
+    nextFiles[k] = v;
+  }
+  const removing = !bytes;
+  const cleanLeaf = removing ? '' : String(fileName || 'netlist.sp').split(/[\\/]/).pop() || 'netlist.sp';
+  if (!removing) {
+    const dest = filePrefix + cleanLeaf;
+    if (baseline.sealedTopLower.has(dest.split('/')[0].toLowerCase())) {
+      throw Error(`Cannot mutate sealed directory '${dest.split('/')[0]}'`);
+    }
+    nextFiles[dest] = bytes;
+    nextOwned.add(dest);
+  }
+
+  const nextUserNetlists = { ...(input.userNetlists ?? {}) };
+  const nextPathNetlists = { ...(input.pathNetlists ?? {}) };
+  if (removing) {
+    delete nextUserNetlists[name];
+    delete nextPathNetlists[name];
+  } else if (source === 'path') {
+    delete nextUserNetlists[name];
+    nextPathNetlists[name] = fileName || cleanLeaf;
+  } else {
+    delete nextPathNetlists[name];
+    nextUserNetlists[name] = fileName || cleanLeaf;
+  }
+
+  const buildEntry = (rootsArr) => {
+    const entry = { path: cleanLeaf, roots: rootsArr };
+    if (source === 'path' && meta && typeof meta === 'object') {
+      if (meta.format) entry.format = meta.format;
+      if (meta.section) entry.section = meta.section;
+      if (meta.md5) entry.md5 = meta.md5;
+    }
+    return entry;
+  };
+
+  if (input.evalConfig) {
+    const cfg = JSON.parse(decode(nextFiles[input.evalConfig]));
+    const cfgDirParts = input.evalConfig.split('/').slice(0, -1);
+    const up = cfgDirParts.map(() => '..').join('/');
+    const relDir = up ? `${up}/${dirPrefix}` : dirPrefix;
+    if (removing) {
+      if (cfg.netlist_map && typeof cfg.netlist_map === 'object') {
+        delete cfg.netlist_map[name];
+        if (!Object.keys(cfg.netlist_map).length) delete cfg.netlist_map;
+      }
+    } else {
+      cfg.netlist_map = { ...(cfg.netlist_map ?? {}), [name]: buildEntry([relDir]) };
+    }
+    nextFiles[input.evalConfig] = JSON.stringify(cfg, null, 2);
+    return {
+      ...input,
+      files: nextFiles,
+      userNetlists: nextUserNetlists,
+      pathNetlists: nextPathNetlists,
+      _sealedBaseline: baseline,
+      _sessionOwnedFiles: nextOwned
+    };
+  }
+
+  const nextNetlistMap = { ...(input.netlistMap ?? {}) };
+  if (removing) delete nextNetlistMap[name];
+  else nextNetlistMap[name] = buildEntry([dirPrefix]);
+  const out = {
+    ...input,
+    files: nextFiles,
+    userNetlists: nextUserNetlists,
+    pathNetlists: nextPathNetlists,
+    _sealedBaseline: baseline,
+    _sessionOwnedFiles: nextOwned
+  };
+  if (Object.keys(nextNetlistMap).length) out.netlistMap = nextNetlistMap;
+  else delete out.netlistMap;
+  return out;
+}
+
+export function applyWebGdsSearchPaths(input, searchPaths = []) {
+  if (!input || input.gdsFile || input.envelope || input.readonly) return input;
+  const baseline = getSealedBaseline(input);
+  const nextOwned = getOwnedFiles(input);
+  const gdsPrefixSlash = `${baseline.gdsPrefix}/`;
+  const nextFiles = {};
+  for (const [k, v] of Object.entries(input.files ?? {})) {
+    if (k.startsWith(gdsPrefixSlash) && nextOwned.has(k)) {
+      nextOwned.delete(k);
+      continue;
+    }
+    nextFiles[k] = v;
+  }
+  const appendedDirs = [];
+  const list = Array.isArray(searchPaths) ? searchPaths : [];
+  for (let i = 0; i < list.length; i++) {
+    const sp = list[i];
+    if (!sp?.files || typeof sp.files !== 'object') continue;
+    const rawId = typeof sp.id === 'string' && sp.id ? sp.id : `sp_${i + 1}`;
+    const safeId = rawId.replace(/[^A-Za-z0-9_-]/g, '_') || `sp_${i + 1}`;
+    const spDir = `${baseline.gdsPrefix}/${safeId}`;
+    let wroteAny = false;
+    for (const [rel, bytes] of Object.entries(sp.files)) {
+      const parts = normalizeRelParts(rel);
+      if (!parts || !parts.length) continue;
+      if (!isGdsPath(parts[parts.length - 1])) continue;
+      const dest = `${spDir}/${parts.join('/')}`;
+      if (baseline.sealedTopLower.has(dest.split('/')[0].toLowerCase())) continue;
+      nextFiles[dest] = bytes;
+      nextOwned.add(dest);
+      wroteAny = true;
+    }
+    if (wroteAny) appendedDirs.push(spDir);
+  }
+
+  if (input.evalConfig && nextFiles[input.evalConfig] !== undefined) {
+    const cfg = JSON.parse(decode(nextFiles[input.evalConfig]));
+    const cfgDirParts = input.evalConfig.split('/').slice(0, -1);
+    const up = cfgDirParts.map(() => '..').join('/');
+    const combined = [...baseline.manifestGdsSearchPaths];
+    for (const d of appendedDirs) {
+      const relDir = up ? `${up}/${d}` : d;
+      if (!combined.includes(relDir)) combined.push(relDir);
+    }
+    if (combined.length) cfg.gds_search_paths = combined;
+    else delete cfg.gds_search_paths;
+    nextFiles[input.evalConfig] = JSON.stringify(cfg, null, 2);
+    return {
+      ...input,
+      files: nextFiles,
+      _sealedBaseline: baseline,
+      _sessionOwnedFiles: nextOwned
+    };
+  }
+
+  const combined = [...baseline.manifestGdsSearchPaths];
+  for (const d of appendedDirs) {
+    if (!combined.includes(d)) combined.push(d);
+  }
+  const out = {
+    ...input,
+    files: nextFiles,
+    _sealedBaseline: baseline,
+    _sessionOwnedFiles: nextOwned
+  };
+  if (combined.length) out.gdsPaths = combined;
+  else delete out.gdsPaths;
+  return out;
+}
+
+export function resolveWebPathNetlists(input, entryText, webLibrary) {
+  const unique = new Map(),
+    ambiguous = new Map();
+  if (!input || !entryText || !Array.isArray(webLibrary?.searchPaths) || !webLibrary.searchPaths.length) {
+    return { unique, ambiguous };
+  }
+  const baseline = getSealedBaseline(input);
+  for (const decl of extractEntryNetlists(entryText, activeWebEntryName(input))) {
+    const { name, default_path } = decl;
+    if (!default_path) continue;
+    if (baseline.manifestNetlists.has(name) || input.userNetlists?.[name]) continue;
+    if (findLocalWebNetlist(input, decl)) continue;
+    const cleanParts = normalizeRelParts(default_path);
+    if (!cleanParts || !cleanParts.length) continue;
+    const cleanRel = cleanParts.join('/');
+    const meta =
+      decl.format || decl.section || decl.md5
+        ? {
+            ...(decl.format ? { format: decl.format } : {}),
+            ...(decl.section ? { section: decl.section } : {}),
+            ...(decl.md5 ? { md5: decl.md5 } : {})
+          }
+        : null;
+    const hits = [];
+    for (let i = 0; i < webLibrary.searchPaths.length; i++) {
+      const sp = webLibrary.searchPaths[i];
+      if (!sp?.files || typeof sp.files !== 'object') continue;
+      if (Object.hasOwn(sp.files, cleanRel)) {
+        const spId = sp.id || `sp_${i + 1}`;
+        hits.push({
+          id: spId,
+          spLabel: sp.label || spId,
+          rel: cleanRel,
+          label: `${sp.label || spId}/${cleanRel}`,
+          fileName: cleanRel.split('/').pop() || cleanRel,
+          bytes: sp.files[cleanRel],
+          meta
+        });
+      }
+    }
+    if (hits.length === 1) unique.set(name, hits[0]);
+    else if (hits.length >= 2) ambiguous.set(name, hits);
+  }
+  return { unique, ambiguous };
+}
+
+export function buildWebAssembly(input, modules, diagnostics, runtimeMissingNetlists = [], webLibrary = null) {
+  if (!input || input.gdsFile) return null;
+  const list=Array.isArray(modules)?modules:[];
+  const diags=Array.isArray(diagnostics)?diagnostics:[];
+  const baseline=getSealedBaseline(input);
+  const cfg=parseEvalConfigOf(input);
+  const kind=input.envelope ? 'envelope' : input.evalConfig ? 'config' : 'file';
+  const entryRoot=cfg?.single_cell?.root ?? cfg?.entry_root ?? input.entryRoot ?? list[0]?.root ?? 'workspace';
+  const entryFile=cfg?.single_cell?.file ?? cfg?.entry_file ?? input.entryFile ?? list[0]?.file ?? '';
+  const canPatch=!input.readonly || !!input.envelope;
+
+  const mounts=[];
+  const rootsObj=cfg?.roots ?? input.roots ?? {};
+  for (const [caller,row] of Object.entries(rootsObj)) {
+    if (!row?.mounts || typeof row.mounts!=='object') continue;
+    for (const [slot,target] of Object.entries(row.mounts)) {
+      const key=caller===entryRoot ? slot : `${caller}:${slot}`;
+      const isManifest=!!baseline.manifestMounts.get(caller)?.has(slot);
+      mounts.push({
+        root:caller,
+        slot,
+        key,
+        target_root:target,
+        path:isManifest ? (rootsObj[target]?.path ?? '') : (input.userMounts?.[key] ?? rootsObj[target]?.path ?? ''),
+        source:isManifest ? 'manifest' : 'manual'
+      });
+    }
+  }
+
+  const requestedBySlot=new Map();
+  for (const m of list) {
+    if (!m || typeof m.text!=='string' || !/\.lyk$/i.test(m.file ?? m.path ?? '')) continue;
+    const caller=m.root ?? entryRoot;
+    for (const {slot,rel} of extractLoadRefs(m.text)) {
+      const k=caller+':'+slot;
+      if (!requestedBySlot.has(k)) requestedBySlot.set(k,[]);
+      const arr=requestedBySlot.get(k);
+      if (rel && !arr.includes(rel)) arr.push(rel);
+    }
+  }
+
+  const libRoots=Array.isArray(webLibrary?.roots) ? webLibrary.roots : [];
+  const missingMounts=extractMissingMounts(list,diags,input).map(m=>{
+    const reqFiles=requestedBySlot.get(`${m.root}:${m.slot}`) ?? [];
+    const candidates=libRoots.map(r=>{
+      const matchedFiles=reqFiles.filter(rel=>r.files && Object.hasOwn(r.files,rel));
+      const slotHint=Array.isArray(r.slots) && r.slots.includes(m.slot);
+      return {
+        id:r.id,
+        label:r.label,
+        path:r.label,
+        matched:matchedFiles.length>0 || slotHint,
+        matched_files:matchedFiles
+      };
+    }).sort((a,b)=>b.matched_files.length-a.matched_files.length || Number(b.matched)-Number(a.matched));
+    return {...m,requested_files:reqFiles,candidates};
+  });
+
+  const entryMod =
+    list.find((m) => m?.path === input.entryFile || (m?.root === entryRoot && m?.file === entryFile)) ?? list[0];
+  const pathRes = resolveWebPathNetlists(input, entryMod?.text ?? '', webLibrary);
+  const rtMissingMap = new Map((runtimeMissingNetlists ?? []).map((m) => [m.name, m.declared_path ?? '']));
+  const declaredList = extractEntryNetlists(entryMod?.text ?? '', activeWebEntryName(input));
+  const order = [],
+    declaredMap = new Map(),
+    declaredObjMap = new Map();
+  const addNl = (n, p, decl = null) => {
+    if (!order.includes(n)) order.push(n);
+    if (p && !declaredMap.has(n)) declaredMap.set(n, p);
+    if (decl && !declaredObjMap.has(n)) declaredObjMap.set(n, decl);
+  };
+  for (const n of baseline.manifestNetlists) addNl(n, cfg?.netlist_map?.[n]?.path ?? '');
+  for (const decl of declaredList) addNl(decl.name, decl.default_path, decl);
+  for (const [n, p] of rtMissingMap) addNl(n, p);
+  for (const n of Object.keys(input.userNetlists ?? {})) addNl(n, '');
+
+  const hasE14 = diags.some((d) => d?.code === 'E14-1');
+  const netlists = [],
+    missingNetlists = [];
+  for (const name of order) {
+    const declared_path = declaredMap.get(name) ?? '';
+    const declObj = declaredObjMap.get(name) ?? { name, default_path: declared_path };
+    const runtimeMissing = rtMissingMap.has(name);
+    const ambig = (pathRes.ambiguous.get(name) ?? []).map((c) => ({
+      id: c.id,
+      label: c.label,
+      rel: c.rel
+    }));
+    if (baseline.manifestNetlists.has(name)) {
+      const src = runtimeMissing ? 'missing' : 'manifest';
+      const entryCfg = cfg?.netlist_map?.[name];
+      netlists.push({
+        name,
+        declared_path: declared_path || entryCfg?.path || '',
+        resolved_path: entryCfg?.path ?? declared_path,
+        source: src,
+        candidates: ambig
+      });
+      if (runtimeMissing) {
+        missingNetlists.push({
+          name,
+          declared_path: declared_path || entryCfg?.path || '',
+          candidates: ambig,
+          manifest_bound: true
+        });
+      }
+    } else if (input.userNetlists?.[name]) {
+      netlists.push({ name, declared_path, resolved_path: input.userNetlists[name], source: 'manual', candidates: [] });
+    } else if (input.pathNetlists?.[name]) {
+      netlists.push({ name, declared_path, resolved_path: input.pathNetlists[name], source: 'path', candidates: [] });
+    } else {
+      const localKey = !runtimeMissing && !hasE14 ? findLocalWebNetlist(input, declObj) : null;
+      if (localKey) {
+        netlists.push({ name, declared_path, resolved_path: localKey, source: 'workspace', candidates: [] });
+      } else {
+        netlists.push({ name, declared_path, resolved_path: null, source: 'missing', candidates: ambig });
+        missingNetlists.push({
+          name,
+          declared_path,
+          candidates: ambig,
+          from_diagnostic: runtimeMissing || hasE14,
+          manifest_bound: false
+        });
+      }
+    }
+  }
+
+  const gdsSearchPaths = [];
+  for (const p of baseline.manifestGdsSearchPaths) gdsSearchPaths.push({ path: String(p), source: 'manifest' });
+  if (!input.envelope && !input.readonly) {
+    for (const sp of webLibrary?.searchPaths ?? []) {
+      gdsSearchPaths.push({ path: sp.label || sp.id || '', source: 'library' });
+    }
+  }
+
+  return {
+    schema:'laylark.eval_config',
+    schema_version:'0.2',
+    kind,
+    can_patch_mounts:canPatch,
+    can_patch_netlists:canPatch,
+    can_export_config:!input.envelope && !input.readonly,
+    entry:{
+      root:entryRoot,
+      file:entryFile,
+      entry_name:cfg?.entry_name ?? input.entryName ?? null,
+      single_cell:cfg?.single_cell!=null
+    },
+    mounts,
+    missing_mounts:missingMounts,
+    netlists,
+    missing_netlists:missingNetlists,
+    gds_search_paths:gdsSearchPaths
+  };
+}
+
+export function exportWebEvalConfig(input) {
+  if (!input || input.gdsFile || input.envelope || input.readonly) {
+    throw Error('Exporting eval-config.json is only supported for local .lyk or eval-config.json workspaces');
+  }
+  const existing = parseEvalConfigOf(input);
+  const doc = existing
+    ? structuredClone(existing)
+    : {
+        schema: 'laylark.eval_config',
+        schema_version: '0.2',
+        entry_root: input.entryRoot ?? 'workspace',
+        entry_file: input.entryFile ?? 'main.lyk',
+        roots: structuredClone(input.roots ?? { [input.entryRoot ?? 'workspace']: { path: '.' } })
+      };
+  doc.schema = 'laylark.eval_config';
+  doc.schema_version = '0.2';
+  if (!existing && input.entryName) doc.entry_name = input.entryName;
+  if (!existing && input.netlistMap && Object.keys(input.netlistMap).length) {
+    doc.netlist_map = structuredClone(input.netlistMap);
+  }
+  if (!existing && Array.isArray(input.gdsPaths) && input.gdsPaths.length) {
+    doc.gds_search_paths = structuredClone(input.gdsPaths);
+  }
+  return JSON.stringify(doc, null, 2);
+}
+
+export function webEvalConfigUsesVirtualPaths(input, jsonText) {
+  if (typeof jsonText !== 'string' || !jsonText) return false;
+  const baseline = input?._sealedBaseline;
+  if (baseline) {
+    for (const prefix of [baseline.mountPrefix, baseline.netlistPrefix, baseline.gdsPrefix]) {
+      if (prefix && jsonText.includes(`${prefix}/`)) return true;
+    }
+  }
+  return /__viewer_(?:mounts|netlists|gds)_\d+\//.test(jsonText);
+}
+
 // Build draft permissions before load/record can fail. A nested grant wins
 // over a broader primary root. An ambiguous alias stays locked.
 export function drafts(input,includeText=true) {
   if (input?.gdsFile && !input.evalConfig && !input.entryFile) return {modules:[],roots:[],entry:-1};
   const {files,evalConfig}=input;
   const text=path=>includeText?decode(files[path]):undefined;
-  const paths=Object.keys(files).filter(p=>p.endsWith('.lyk') || p===evalConfig);
+  const paths=Object.keys(files).filter(p=>/\.lyk$/i.test(p) || p===evalConfig);
   const fallback=()=>paths.map(path=>({path,file:path,root:'workspace',
     readonly:!!evalConfig || !!input.readonly || !!input.envelope,text:text(path)}));
-  if (!evalConfig) return {modules:fallback(),roots:[],entry:paths.indexOf(input.entryFile)};
-  let config;
-  try { config=JSON.parse(decode(files[evalConfig])); } catch { config=null; }
-  if (!config?.roots) return {modules:fallback(),roots:[],entry:paths.indexOf(evalConfig)};
+  if (!evalConfig && !input.roots) return {modules:fallback(),roots:[],entry:paths.indexOf(input.entryFile)};
+  let config=null;
+  if (evalConfig) {
+    try { config=JSON.parse(decode(files[evalConfig])); } catch { config=null; }
+    if (!config?.roots) return {modules:fallback(),roots:[],entry:paths.indexOf(evalConfig)};
+  } else {
+    config={roots:input.roots,entry_root:input.entryRoot ?? 'workspace',entry_file:input.entryFile};
+  }
   const primary=config.entry_root??config.single_cell?.root;
   const entryFile=config.entry_file??config.single_cell?.file;
   const roots=[];
   for (const [id,grant] of Object.entries(config.roots)) {
     if (typeof grant?.path!=='string') continue;
-    const parts=evalConfig.split('/').slice(0,-1);
+    const parts=evalConfig?evalConfig.split('/').slice(0,-1):[];
     for (const part of grant.path.split('/')) {
       if (part==='..') parts.pop();
       else if (part && part!=='.') parts.push(part);
@@ -622,7 +1914,7 @@ export class Wasm extends Session {
     const locks=input.evalConfig && new Map(drafts(input,false).modules.map(m=>[m.path,m.readonly]));
     for (const m of load.modules)
       m.readonly=!!m.readonly || !!input.readonly || !!input.envelope || m.root!==primary || (!!locks && locks.get(m.path)!==false);
-    let recordInput=cleanInput;
+    let recordInput={...cleanInput,allowMissingNetlists:input.allowMissingNetlists ?? true};
     if (input.evalConfig) {
       try {
         const raw=input.files[input.evalConfig];
@@ -635,20 +1927,31 @@ export class Wasm extends Session {
       const chosen=input.entryName ?? (entries.length>1 ? (entries.includes('main')?'main':entries[0]) : entries[0]);
       if (chosen) {
         load.entry_name=chosen;
-        if (!input.entryName && entries.length>1) recordInput={...cleanInput,entryName:chosen};
+        if (!input.entryName && entries.length>1) recordInput={...recordInput,entryName:chosen};
       }
     }
     const info=await this.call('record',recordInput);
     this.update(await this.call('state'));
     this.info=info;
-    const result={load,status:{generation:this.stamp.revision}};
+    const missingNetlists=Array.isArray(info?.missing_netlists) && info.missing_netlists.length
+      ? info.missing_netlists
+      : null;
+    if (missingNetlists) load.missing_netlists=missingNetlists;
+    const status={generation:this.stamp.revision,...(missingNetlists?{missing_netlists:missingNetlists}:{})};
+    const result={load,status};
     for (const k of ['manifest','report','evidence','inventory']) {
       const b=await this.call('artifact',k);
       result[k]=JSON.parse(new TextDecoder().decode(b));
     }
     return result;
   }
-  gds() { return this.#foreground(()=>this.call('artifact','gds')); }
+  gds() {
+    if (Array.isArray(this.info?.missing_netlists) && this.info.missing_netlists.length) {
+      const names=this.info.missing_netlists.map(m=>m.name).join(', ');
+      return Promise.reject(Error(`Cannot export GDS while netlists are missing (${names}).`));
+    }
+    return this.#foreground(()=>this.call('artifact','gds'));
+  }
   async check(root,level) {
     return this.#foreground(async()=>{
       const bytes=root ? await this.call('checkWith',root,level) :

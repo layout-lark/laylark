@@ -53,11 +53,17 @@ pub struct DeliveryOptions {
     pub cache: bool,
     pub artifacts: ArtifactMask,
     pub skip_placements: bool,
+    pub allow_missing_netlists: bool,
 }
 
 impl Default for DeliveryOptions {
     fn default() -> Self {
-        Self { cache: false, artifacts: ArtifactMask::ALL, skip_placements: false }
+        Self {
+            cache: false,
+            artifacts: ArtifactMask::ALL,
+            skip_placements: false,
+            allow_missing_netlists: false,
+        }
     }
 }
 
@@ -69,6 +75,7 @@ pub struct GenerateOptions {
     pub gds_search_paths: Vec<VPath>,
     pub cache: bool,
     pub measurement_default: Option<(Num, String)>,
+    pub allow_missing_netlists: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -517,7 +524,9 @@ pub(crate) struct Job {
     pub(super) pages: Pages,
     pub(super) blobs: MemoryBlobStore,
     pub(super) roots: Vec<Submitted>,
+    pub(super) missing_binding_roots: BTreeSet<usize>,
     pub(super) nets: BTreeMap<String, Net>,
+    pub(crate) missing_netlists: Vec<crate::MissingNetlist>,
     pub(super) snapshots: BTreeMap<VPath, ExternalSnap>,
     pub(super) external: BTreeMap<Vec<u8>, CachedMount>,
     pub(super) entries: Vec<(usize, Id)>,
@@ -609,6 +618,7 @@ impl Job {
                     cache: o.cache,
                     gds_search_paths: o.gds_search_paths.clone(),
                     measurement_default: o.measurement_default.clone(),
+                    allow_missing_netlists: o.allow_missing_netlists,
                 })
                 .unwrap_or_default(),
             workspace,
@@ -652,7 +662,9 @@ impl Job {
             pages: Pages::new(spill.cloned().unwrap_or_else(crate::SpillConfig::disabled)),
             blobs: MemoryBlobStore::default(),
             roots: vec![],
+            missing_binding_roots: BTreeSet::new(),
             nets: BTreeMap::new(),
+            missing_netlists: Vec::new(),
             snapshots: BTreeMap::new(),
             external: BTreeMap::new(),
             entries: vec![],

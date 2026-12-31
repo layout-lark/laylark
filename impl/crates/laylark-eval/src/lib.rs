@@ -310,6 +310,7 @@ pub fn deliver_to_with_options(
 ) -> Result<ConfiguredDelivery> {
     let mut effective = options.clone();
     effective.cache = delivery.cache;
+    effective.allow_missing_netlists |= delivery.allow_missing_netlists;
     deliver_configured_mode(
         host,
         config,
@@ -334,6 +335,7 @@ pub fn deliver_spilled_to_with_options(
 ) -> Result<ConfiguredDelivery> {
     let mut effective = options.clone();
     effective.cache = delivery.cache;
+    effective.allow_missing_netlists |= delivery.allow_missing_netlists;
     deliver_configured_mode(
         host,
         config,
@@ -417,6 +419,13 @@ impl laylark_record::blob::ReadAt for SidecarSource<'_> {
     }
 }
 
+/// A declared logical netlist whose file was absent and tolerated in viewer preview mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MissingNetlist {
+    pub name: String,
+    pub declared_path: String,
+}
+
 /// A successful delivery and its bound laylark-record/1 stream. Keeping the
 /// recording alive retains the source, segment and provenance payloads for queries,
 /// either inline in RAM (`sidecar`) or backed by an RAII spilled temp file.
@@ -430,6 +439,7 @@ pub struct Recording {
     pub evidence: laylark_evidence::CheckEvidence,
     pub report: laylark_evidence::EvalReport,
     pub sidecar: Vec<u8>,
+    pub missing_netlists: Vec<MissingNetlist>,
 }
 
 /// Type alias highlighting the spill-capable recording returned by `record_spilled*`.
@@ -606,6 +616,8 @@ pub struct RecordingMeta {
     pub entry_target: Option<String>,
     /// Whether technology connectivity rules were defined (`evidence.connectivity_md5.is_some()`).
     pub has_connectivity: bool,
+    /// Declared logical netlists tolerated as missing under viewer preview mode.
+    pub missing_netlists: Vec<MissingNetlist>,
 }
 
 /// A lightweight recording produced with selective Appendix E artifact generation.
@@ -734,6 +746,7 @@ pub fn record_spilled_with_options(
 ) -> Result<SpilledRecording> {
     let mut effective = options.clone();
     effective.cache = delivery.cache;
+    effective.allow_missing_netlists |= delivery.allow_missing_netlists;
     let mut docs = engine::delivery::Documents {
         recording: true,
         artifacts: ArtifactMask::ALL,
@@ -757,6 +770,7 @@ pub fn record_spilled_light(
 ) -> Result<LightRecording> {
     let mut effective = options.clone();
     effective.cache = delivery.cache;
+    effective.allow_missing_netlists |= delivery.allow_missing_netlists;
     let mut docs = engine::delivery::Documents {
         recording: true,
         artifacts: delivery.artifacts,
@@ -850,6 +864,7 @@ fn run_record(
         engine::delivery::EncodedSidecar::Inline(bytes) => (bytes, None),
         engine::delivery::EncodedSidecar::Spilled(store) => (Vec::new(), Some(store)),
     };
+    let missing_netlists = docs.meta.take().map(|m| m.missing_netlists).unwrap_or_default();
     Ok(Recording {
         origins: std::mem::take(&mut docs.origins),
         generated,
@@ -859,6 +874,7 @@ fn run_record(
         evidence: docs.evidence.take().ok_or_else(missing)?,
         report: docs.report.take().ok_or_else(missing)?,
         sidecar,
+        missing_netlists,
     })
 }
 

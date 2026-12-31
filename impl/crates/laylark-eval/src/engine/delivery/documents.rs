@@ -137,12 +137,16 @@ fn write_placement(
     rows: &Rows,
     pr: &PlacementRef,
     include_parent: bool,
+    target_remap: Option<&BTreeMap<usize, usize>>,
 ) -> fmt::Result {
     let (cell, marks_opt) = &rows.cells[pr.parent_gen];
     let p = pr.slot.get(cell);
     let rec = p.reference();
     let pose = &rec.pose;
     let binding = marks_opt.as_deref().and_then(|m| m.bindings.get(&p.id()));
+    let target_gen = target_remap
+        .and_then(|map| map.get(&pr.target_gen).copied())
+        .unwrap_or(pr.target_gen);
     w.write_str("{\"aref\":")?;
     if let Some(a) = &rec.array {
         write!(w, "{{\"cols\":{},\"rows\":{}}}", a.cols, a.rows)?;
@@ -178,7 +182,7 @@ fn write_placement(
         w,
         ",\"place_seq\":{},\"target_gen_id\":\"gen:{}\",\"transform\":{{\"abs_angle\":{},\"abs_mag\":{},\"angle\":",
         p.id().place_seq,
-        pr.target_gen,
+        target_gen,
         if pose.abs_angle { "true" } else { "false" },
         if pose.abs_mag { "true" } else { "false" },
     )?;
@@ -245,14 +249,19 @@ fn write_master(w: &mut CanonicalWriter<'_, '_>, rows: &Rows, m: &MasterRow) -> 
         if i > 0 {
             w.write_char(',')?;
         }
-        write_placement(w, rows, &rows.placements[pi], true)?;
+        write_placement(w, rows, &rows.placements[pi], true, None)?;
     }
     w.write_str("],\"source_kind\":")?;
     laylark_evidence::write_json_string(w, m.source_kind)?;
     w.write_char('}')
 }
 
-fn write_check_row(w: &mut CanonicalWriter<'_, '_>, rows: &Rows, row: &CheckRow) -> fmt::Result {
+fn write_check_row(
+    w: &mut CanonicalWriter<'_, '_>,
+    rows: &Rows,
+    row: &CheckRow,
+    target_remap: Option<&BTreeMap<usize, usize>>,
+) -> fmt::Result {
     w.write_char('{')?;
     let mut first = true;
     let mut wrote_placements = false;
@@ -268,7 +277,7 @@ fn write_check_row(w: &mut CanonicalWriter<'_, '_>, rows: &Rows, row: &CheckRow)
                 if i > 0 {
                     w.write_char(',')?;
                 }
-                write_placement(w, rows, pr, false)?;
+                write_placement(w, rows, pr, false, target_remap)?;
             }
             w.write_char(']')?;
         }
@@ -289,7 +298,7 @@ fn write_check_row(w: &mut CanonicalWriter<'_, '_>, rows: &Rows, row: &CheckRow)
             if i > 0 {
                 w.write_char(',')?;
             }
-            write_placement(w, rows, pr, false)?;
+            write_placement(w, rows, pr, false, target_remap)?;
         }
         w.write_char(']')?;
     }
@@ -374,16 +383,31 @@ fn stream_evidence(
         w.write_str(",\"gds_md5\":")?;
         laylark_evidence::write_json_string(&mut w, gds_hex)?;
         w.write_str(",\"generations\":[")?;
+        let mut first_gen = true;
         for (i, row) in rows.checks.iter().enumerate() {
-            if i > 0 {
+            if !first_gen {
                 w.write_char(',')?;
             }
-            write_check_row(&mut w, rows, row)?;
+            first_gen = false;
+            let remap = rows
+                .evidence_pure_missing
+                .get(i)
+                .copied()
+                .unwrap_or(false)
+                .then_some(&rows.evidence_clone_of);
+            write_check_row(&mut w, rows, row, remap)?;
+        }
+        for row in &rows.evidence_extra_checks {
+            if !first_gen {
+                w.write_char(',')?;
+            }
+            first_gen = false;
+            write_check_row(&mut w, rows, row, Some(&rows.evidence_clone_of))?;
         }
         w.write_str("],\"lenient_netlist_rounding\":")?;
         laylark_evidence::write_value(rounding, &mut w)?;
         w.write_str(",\"logical_roots\":")?;
-        write_value_slice(&mut w, &rows.roots)?;
+        write_value_slice(&mut w, rows.evidence_roots.as_deref().unwrap_or(&rows.roots))?;
         w.write_str(",\"netlist_snapshots\":")?;
         write_value_slice(&mut w, snapshots)?;
         write!(
@@ -888,6 +912,7 @@ pub(crate) fn publish(
                     logical_roots: (0..run.job.roots.len()).map(|i| format!("root:{i}")).collect(),
                     entry_target: trace.entry.as_ref().map(|(n, _)| n.clone()),
                     has_connectivity,
+                    missing_netlists: run.job.missing_netlists.clone(),
                 });
             }
             docs.query = run.job.query.take();

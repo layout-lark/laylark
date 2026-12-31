@@ -19,7 +19,7 @@ mod session;
 mod snapshot;
 
 pub use check::{CheckInput, CheckLevel, OfflineChecker};
-pub use config::DesignOptions;
+pub use config::{DesignOptions, NetlistConstraint};
 pub use design::{Design, PreparedDesign, Response};
 pub use entropy::secret;
 pub use envelope::sha256::{sha256, sha256_hex};

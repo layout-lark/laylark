@@ -231,6 +231,19 @@ pub(super) fn describe(r: &Recording, config: &Config, limit: u64) -> Job<Vec<u8
         out.quoted(get("file")?)?;
         out.write_char('}')?;
     }
+    if !r.missing_netlists.is_empty() {
+        out.write_str(r#"],"missing_netlists":["#)?;
+        for (i, m) in r.missing_netlists.iter().enumerate() {
+            if i != 0 {
+                out.write_char(',')?;
+            }
+            out.write_str(r#"{"name":"#)?;
+            out.quoted(&m.name)?;
+            out.write_str(r#","declared_path":"#)?;
+            out.quoted(&m.declared_path)?;
+            out.write_char('}')?;
+        }
+    }
     out.warnings(&r.generated.evaluation.warnings, config, true)?;
     Ok(out.text.into_bytes())
 }
@@ -259,6 +272,16 @@ pub(super) fn artifact<'s>(snapshot: &'s Snapshot<'_>, j: &Json, limit: u64) -> 
             let SnapshotBody::Eval { source, record: r, .. } = &snapshot.body else {
                 return Err(Failure::Unsupported.into());
             };
+            if !r.missing_netlists.is_empty() {
+                let names: Vec<&str> = r.missing_netlists.iter().map(|m| m.name.as_str()).collect();
+                return Err(Problem::Diagnostic(Box::new(Diagnostic::error(
+                    laylark_diag::codes::E14_1,
+                    format!(
+                        "cannot export GDS while netlist(s) are missing: {}",
+                        names.join(", ")
+                    ),
+                ))));
+            }
             if !r.generated.gds.is_empty() || r.generated.gds_length == 0 {
                 return Ok(("gds", Cow::Borrowed(&r.generated.gds)));
             }

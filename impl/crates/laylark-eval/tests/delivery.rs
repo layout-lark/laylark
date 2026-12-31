@@ -975,6 +975,7 @@ fn artifact_mask_gds_only_and_evidence_only_preserve_exact_bytes() {
             cache: true,
             artifacts: laylark_eval::ArtifactMask::ALL,
             skip_placements: false,
+            allow_missing_netlists: false,
         },
         Some(&mut full_gds),
     )
@@ -994,6 +995,7 @@ fn artifact_mask_gds_only_and_evidence_only_preserve_exact_bytes() {
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         Some(&mut gds_only_buf),
     )
@@ -1015,6 +1017,7 @@ fn artifact_mask_gds_only_and_evidence_only_preserve_exact_bytes() {
             cache: true,
             artifacts: laylark_eval::ArtifactMask::EVIDENCE_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         Some(&mut ev_only_buf),
     )
@@ -1113,6 +1116,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: false,
+            allow_missing_netlists: false,
         },
         Some(&mut mem_gds),
     )
@@ -1139,6 +1143,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: false,
+            allow_missing_netlists: false,
         },
         Some(&mut abort_gds),
     )
@@ -1164,6 +1169,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: false,
+            allow_missing_netlists: false,
         },
         Some(&mut spilled_gds),
     )
@@ -1198,6 +1204,7 @@ fn artifact_mask_report_on_error_emits_valid_report() {
         cache: true,
         artifacts: laylark_eval::ArtifactMask::REPORT_ON_ERROR,
         skip_placements: false,
+        allow_missing_netlists: false,
     };
 
     // Typed entry on failure must produce a valid E.4 report (not EvalError::Internal).
@@ -1296,6 +1303,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         &mut gds_light,
     )
@@ -1314,6 +1322,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::ALL,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         &mut gds_full,
     )
@@ -1330,6 +1339,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::ALL,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         Some(&mut gds_rec),
     )
@@ -1381,6 +1391,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         &mut sink,
     )
@@ -1413,6 +1424,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         &mut sink,
     )
@@ -1440,6 +1452,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         &mut sink,
     )
@@ -1454,6 +1467,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::ALL,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         &mut sink,
     )
@@ -1520,7 +1534,12 @@ def main():
             &host,
             &cfg,
             &GenerateOptions { cache: true, ..Default::default() },
-            laylark_eval::DeliveryOptions { cache: true, artifacts, skip_placements: true },
+            laylark_eval::DeliveryOptions {
+                cache: true,
+                artifacts,
+                skip_placements: true,
+                allow_missing_netlists: false,
+            },
             &mut sink,
         )
         .unwrap();
@@ -1578,7 +1597,12 @@ def main():
             &host,
             &hit_cfg,
             &GenerateOptions { cache: true, ..Default::default() },
-            laylark_eval::DeliveryOptions { cache: true, artifacts, skip_placements: true },
+            laylark_eval::DeliveryOptions {
+                cache: true,
+                artifacts,
+                skip_placements: true,
+                allow_missing_netlists: false,
+            },
             &mut sink,
         )
         .unwrap();
@@ -1676,6 +1700,7 @@ def main():
                 cache: false,
                 artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
                 skip_placements: true,
+                allow_missing_netlists: false,
             },
             &mut sink,
         )

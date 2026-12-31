@@ -418,7 +418,7 @@ impl crate::QueryFeed for Data<'_> {
     }
 }
 pub(super) struct PreparedData {
-    snapshot: Snapshot,
+    pub(super) snapshot: Snapshot,
     content: Hash,
     verified: VerifiedInputs,
     skeleton: Hash,

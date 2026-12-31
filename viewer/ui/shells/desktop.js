@@ -138,6 +138,63 @@ export function sanitizeOpenedGds(list, isWindows = false) {
   return out;
 }
 
+export function sanitizeResourceLibrary(raw, isWindows = false) {
+  const roots = [];
+  const seenRoots = new Set();
+  const seenIds = new Set();
+  if (Array.isArray(raw?.roots)) {
+    for (const item of raw.roots) {
+      if (!item || typeof item !== 'object' || typeof item.path !== 'string') continue;
+      const p = item.path.trim();
+      if (!p) continue;
+      const key = normalizeDesktopPathKey(p, isWindows);
+      if (!key || seenRoots.has(key)) continue;
+      seenRoots.add(key);
+      const label =
+        typeof item.label === 'string' && item.label.trim().length > 0
+          ? item.label.trim()
+          : p.split(/[\\/]/).filter(Boolean).pop() || p;
+      const rawId = typeof item.id === 'string' ? item.id.trim() : '';
+      let id = rawId && /^[A-Za-z0-9_-]{1,64}$/.test(rawId) && !seenIds.has(rawId) ? rawId : '';
+      if (!id) {
+        const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'lib';
+        id = slug;
+        let n = 2;
+        while (seenIds.has(id)) id = slug + '_' + n++;
+      }
+      seenIds.add(id);
+      const slots = [];
+      if (Array.isArray(item.slots)) {
+        for (const s of item.slots) {
+          if (typeof s !== 'string') continue;
+          const clean = s.trim().replace(/^@/, '');
+          if (clean && clean !== 'workspace' && /^[A-Za-z0-9_-]{1,64}$/.test(clean) && !slots.includes(clean)) {
+            slots.push(clean);
+            if (slots.length >= 16) break;
+          }
+        }
+      }
+      roots.push({ id, label, path: p, slots });
+      if (roots.length >= 64) break;
+    }
+  }
+  const searchPaths = [];
+  const seenPaths = new Set();
+  if (Array.isArray(raw?.searchPaths)) {
+    for (const item of raw.searchPaths) {
+      if (typeof item !== 'string') continue;
+      const p = item.trim();
+      if (!p) continue;
+      const key = normalizeDesktopPathKey(p, isWindows);
+      if (!key || seenPaths.has(key)) continue;
+      seenPaths.add(key);
+      searchPaths.push(p);
+      if (searchPaths.length >= 64) break;
+    }
+  }
+  return { roots, searchPaths };
+}
+
 export class Desktop extends Session {
   #invoke;
   #listen;
@@ -155,6 +212,7 @@ export class Desktop extends Session {
     this.info = null;
     this.recent = [];
     this.openedGds = [];
+    this.resourceLibrary = { roots: [], searchPaths: [] };
     this.performance = null;
     this.settings = {};
   }
@@ -243,6 +301,7 @@ export class Desktop extends Session {
     this.settings = loaded?.values && typeof loaded.values === 'object' ? loaded.values : {};
     this.recent = sanitizeRecentFiles(this.settings.recentFiles, this.isWindows);
     this.openedGds = sanitizeOpenedGds(this.settings.openedGds, this.isWindows);
+    this.resourceLibrary = sanitizeResourceLibrary(this.settings.resourceLibrary, this.isWindows);
     this.performance = this.settings.performance ?? null;
     return { info, settings: this.settings, initialTarget };
   }
@@ -322,6 +381,7 @@ export class Desktop extends Session {
     if (reqEpoch === this.#epoch && reloaded?.values) {
       this.recent = sanitizeRecentFiles(reloaded.values.recentFiles, this.isWindows);
       this.openedGds = sanitizeOpenedGds(reloaded.values.openedGds, this.isWindows);
+      this.resourceLibrary = sanitizeResourceLibrary(reloaded.values.resourceLibrary, this.isWindows);
       if (reloaded.values.performance) this.performance = reloaded.values.performance;
     }
     return summary;
@@ -680,6 +740,24 @@ export class Desktop extends Session {
     return { ...s, epoch: reqEpoch, generation: reqEpoch + ':' + s.generation };
   }
 
+  async assembly(patch) {
+    const reqEpoch = this.#epoch;
+    const s = await this.#call('assembly', patch ?? {});
+    return { ...s, epoch: reqEpoch, generation: reqEpoch + ':' + s.generation };
+  }
+
+  exportAssembly() {
+    return this.#call('assembly/export');
+  }
+
+  async exportEvalConfig() {
+    try {
+      return await this.#invoke('export_eval_config');
+    } catch (e) {
+      throw decodeError('export_eval_config', e);
+    }
+  }
+
   replay(i) {
     return this.#call('replay_interval', { ...i, node: String(i.node) });
   }
@@ -710,6 +788,14 @@ export class Desktop extends Session {
     if (status.invalidation && this.stamp) this.update({ ...status.invalidation, view: this.stamp.view });
     result.load = await this.#call('load');
     if (reqEpoch !== this.#epoch) throw Error('Recording changed during load');
+    if (result.load?.no_recording) {
+      const end = await this.status();
+      if (reqEpoch !== this.#epoch || end.generation !== status.generation) {
+        throw Error('Recording changed during load');
+      }
+      result.noRecording = true;
+      return result;
+    }
     if (result.load?.has_inventory && result.load?.deferred_artifacts && result.load?.meta) {
       Object.assign(result, this.#deferredStubsFromMeta(result.load.meta));
       result.deferredArtifacts = true;
@@ -764,6 +850,86 @@ export class Desktop extends Session {
 
   pickOpenFolder() {
     return this.#invoke('pick_open_folder');
+  }
+
+  pickMountFolder(slot) {
+    return this.#invoke('pick_mount_folder', { slot: String(slot ?? '') });
+  }
+
+  pickNetlistFile(name, defaultPath = '') {
+    return this.#invoke('pick_netlist_file', {
+      name: String(name ?? ''),
+      defaultPath: defaultPath ? String(defaultPath) : null
+    });
+  }
+
+  pickResourceRootFolder() {
+    return this.#invoke('pick_resource_root_folder');
+  }
+
+  pickSearchPathFolder() {
+    return this.#invoke('pick_search_path_folder');
+  }
+
+  async getResourceLibrary() {
+    const lib = await this.#invoke('get_resource_library');
+    this.resourceLibrary = sanitizeResourceLibrary(lib, this.isWindows);
+    this.settings.resourceLibrary = this.resourceLibrary;
+    return this.resourceLibrary;
+  }
+
+  async saveResourceLibrary(library) {
+    let saved;
+    try {
+      saved = await this.#invoke('save_resource_library', { library });
+    } catch (e) {
+      throw decodeError('save_resource_library', e);
+    }
+    this.resourceLibrary = sanitizeResourceLibrary(saved, this.isWindows);
+    this.settings.resourceLibrary = this.resourceLibrary;
+    return this.resourceLibrary;
+  }
+
+  async addResourceRoot(path, label = null, slots = []) {
+    let saved;
+    try {
+      saved = await this.#invoke('add_resource_root', {
+        path: String(path ?? ''),
+        label: label ? String(label) : null,
+        slots: Array.isArray(slots) ? slots : []
+      });
+    } catch (e) {
+      throw decodeError('add_resource_root', e);
+    }
+    this.resourceLibrary = sanitizeResourceLibrary(saved, this.isWindows);
+    this.settings.resourceLibrary = this.resourceLibrary;
+    return this.resourceLibrary;
+  }
+
+  async removeResourceRoot(idOrPath) {
+    const saved = await this.#invoke('remove_resource_root', { idOrPath: String(idOrPath ?? '') });
+    this.resourceLibrary = sanitizeResourceLibrary(saved, this.isWindows);
+    this.settings.resourceLibrary = this.resourceLibrary;
+    return this.resourceLibrary;
+  }
+
+  async addSearchPath(path) {
+    let saved;
+    try {
+      saved = await this.#invoke('add_search_path', { path: String(path ?? '') });
+    } catch (e) {
+      throw decodeError('add_search_path', e);
+    }
+    this.resourceLibrary = sanitizeResourceLibrary(saved, this.isWindows);
+    this.settings.resourceLibrary = this.resourceLibrary;
+    return this.resourceLibrary;
+  }
+
+  async removeSearchPath(path) {
+    const saved = await this.#invoke('remove_search_path', { path: String(path ?? '') });
+    this.resourceLibrary = sanitizeResourceLibrary(saved, this.isWindows);
+    this.settings.resourceLibrary = this.resourceLibrary;
+    return this.resourceLibrary;
   }
 
   pickOpenManifest() {

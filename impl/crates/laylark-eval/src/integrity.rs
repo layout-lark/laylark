@@ -72,6 +72,9 @@ pub(crate) fn policy(
         if opts.lenient {
             write!(out, " lenient")?;
         }
+        if opts.allow_missing_netlists {
+            write!(out, " allow_missing_netlists")?;
+        }
         if let Some(binding) = opts.single_cell.as_ref().and_then(|s| s.netlist_binding.as_ref()) {
             write!(
                 out,

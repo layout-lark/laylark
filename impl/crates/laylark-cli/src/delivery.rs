@@ -285,6 +285,7 @@ pub(crate) fn evaluate(
         cache: if a.verify_cache { false } else { use_cache },
         artifacts: first_artifacts,
         skip_placements: true,
+        allow_missing_netlists: false,
     };
     let need_stream = layout.is_some() || a.record.is_some() || a.verify_cache || a.check;
     let mut gds_stream = if need_stream {
@@ -339,6 +340,7 @@ pub(crate) fn evaluate(
                 cache: opts.cache,
                 artifacts: final_artifacts,
                 skip_placements: true,
+                allow_missing_netlists: false,
             };
             let rec = laylark_eval::record_spilled_light(
                 &inputs,
@@ -372,6 +374,7 @@ pub(crate) fn evaluate(
                 cache: true,
                 artifacts: final_artifacts,
                 skip_placements: true,
+                allow_missing_netlists: false,
             };
             if spill_cfg.is_enabled() {
                 laylark_eval::deliver_spilled_to_with_options(

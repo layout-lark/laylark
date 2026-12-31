@@ -1292,6 +1292,7 @@ fn record_spilled_with_options_skip_placements_replays_and_respects_cache() {
             cache: true,
             artifacts: laylark_eval::ArtifactMask::ALL,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         Some(&mut sink),
     )
@@ -1423,6 +1424,7 @@ def main():
         cache: true,
         artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
         skip_placements: true,
+        allow_missing_netlists: false,
     };
 
     // 1. Typed record_spilled_light with GDS_ONLY.
@@ -1519,6 +1521,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::ALL,
             skip_placements: false,
+            allow_missing_netlists: false,
         },
         None,
     )
@@ -1581,6 +1584,7 @@ def main():
         cache: true,
         artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
         skip_placements: true,
+        allow_missing_netlists: false,
     };
 
     let mut light_gds = Vec::new();
@@ -1683,6 +1687,7 @@ def main():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         Some(&mut light_gds),
     )
@@ -1821,6 +1826,7 @@ def unit():
             cache: true,
             artifacts: laylark_eval::ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: false,
         },
         Some(&mut gds),
     )

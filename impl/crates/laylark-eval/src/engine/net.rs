@@ -16,8 +16,14 @@ pub(super) struct NetInput {
     pub(super) roots: Option<Vec<String>>,
 }
 #[derive(Clone)]
+pub(super) enum NetSource {
+    Opened(Arc<nl::Opened>),
+    Missing { declared_path: String, digest: laylark_evidence::Md5Digest },
+}
+
+#[derive(Clone)]
 pub(crate) struct Net {
-    opened: Arc<nl::Opened>,
+    source: NetSource,
     name: String,
     alias: Option<Arc<str>>,
     dialect: Option<Dialect>,
@@ -93,6 +99,34 @@ fn member<'a>(v: &nl::View<'a>, name: &str) -> Option<&'a nl::Member> {
     })
 }
 impl Net {
+    pub(super) fn is_missing(&self) -> bool {
+        matches!(self.source, NetSource::Missing { .. })
+    }
+    fn missing_error(&self, what: &str) -> EvalError {
+        let declared = match &self.source {
+            NetSource::Missing { declared_path, .. } => declared_path.as_str(),
+            NetSource::Opened(_) => "",
+        };
+        error(
+            codes::E14_1,
+            format!(
+                "missing netlist '{}' ({}): layout reads netlist data ({}); provide the netlist file",
+                self.name, declared, what
+            ),
+        )
+    }
+    fn opened_or_missing(&self, what: &str) -> Result<&nl::Opened> {
+        match &self.source {
+            NetSource::Opened(opened) => Ok(opened.as_ref()),
+            NetSource::Missing { .. } => Err(self.missing_error(what)),
+        }
+    }
+    fn digest_bytes(&self) -> [u8; 16] {
+        match &self.source {
+            NetSource::Opened(opened) => opened.h_nl.bytes(),
+            NetSource::Missing { digest, .. } => digest.bytes(),
+        }
+    }
     fn delivery_name(&self) -> &str {
         self.alias.as_deref().unwrap_or(&self.name)
     }
@@ -139,7 +173,8 @@ impl Net {
                 path.push_str(&format!("[{i}]"))
             }
         }
-        self.opened
+        let opened = self.opened_or_missing(field)?;
+        opened
             .read(&format!("{path}.{}", display_name(field)), |nl| {
                 let v = self.view(nl)?;
                 Ok((v.loc().clone(), read(nl, &v)?))
@@ -150,9 +185,17 @@ impl Net {
     // logical name has one immutable opening in this job. Keep the original
     // lookup spelling too, since the sidecar records it verbatim.
     pub(super) fn same_provenance(&self, other: &Self) -> bool {
+        let same_source = match (&self.source, &other.source) {
+            (NetSource::Opened(a), NetSource::Opened(b)) => a.h_nl == b.h_nl,
+            (
+                NetSource::Missing { declared_path: a, digest: da },
+                NetSource::Missing { declared_path: b, digest: db },
+            ) => a == b && da == db,
+            _ => false,
+        };
         self.name == other.name
             && self.alias == other.alias
-            && self.opened.h_nl == other.opened.h_nl
+            && same_source
             && self.dialect == other.dialect
             && self.sub == other.sub
             && self.path == other.path
@@ -161,7 +204,10 @@ impl Net {
             && self.collection == other.collection
     }
     pub(super) fn keys(&self) -> Result<Keys> {
-        self.opened
+        let NetSource::Opened(opened) = &self.source else {
+            return Ok(Vec::new());
+        };
+        opened
             .cache_keys(|nl| {
                 let view = self.view(nl)?;
                 if let Some(group) = &self.group {
@@ -216,6 +262,9 @@ impl Net {
         })
     }
     pub(super) fn subckt(&self) -> Result<String> {
+        if self.is_missing() {
+            return self.sub.clone().ok_or_else(invalid);
+        }
         self.read("subckt", |_, v| Ok(v.definition().ok_or_else(|| absent(v))?.name.clone()))
     }
     pub(super) fn has_target(&self, name: &str, device: bool) -> Result<bool> {
@@ -295,7 +344,7 @@ impl Net {
         );
         Ok(obj([
             ("input", text(self.delivery_name())),
-            ("h_nl", text(hex(&self.opened.h_nl.bytes())?)),
+            ("h_nl", text(hex(&self.digest_bytes())?)),
             ("reader", self.dialect.map_or(V::Null, |d| text(format!("{d:?}")))),
             ("sub", self.sub.as_ref().map_or(V::Null, text)),
             ("path", arr(path)),
@@ -306,7 +355,34 @@ impl Net {
     }
     pub(super) fn identity(&self) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
-        super::domain::part(&mut bytes, &self.opened.h_nl.bytes())?;
+        match &self.source {
+            NetSource::Missing { declared_path, digest } => {
+                super::domain::part(&mut bytes, b"missing")?;
+                super::domain::part(&mut bytes, &digest.bytes())?;
+                super::domain::part(&mut bytes, declared_path.as_bytes())?;
+                let sub = self.sub.as_deref().unwrap_or("");
+                for name in [self.name.as_str(), sub, self.kind()] {
+                    super::domain::part(&mut bytes, name.as_bytes())?;
+                }
+                if let Some(group) = &self.group {
+                    super::domain::part(&mut bytes, group.as_bytes())?;
+                }
+                if let Some(col) = self.collection {
+                    super::domain::part(&mut bytes, col.as_bytes())?;
+                }
+                for (n, i) in &self.path {
+                    super::domain::part(&mut bytes, n.as_bytes())?;
+                    super::domain::part(
+                        &mut bytes,
+                        i.as_ref().map(ToString::to_string).unwrap_or_default().as_bytes(),
+                    )?;
+                }
+                return Ok(bytes);
+            }
+            NetSource::Opened(opened) => {
+                super::domain::part(&mut bytes, &opened.h_nl.bytes())?;
+            }
+        }
         let path = self.binding_path()?;
         let sub = path.first().map_or("", |(name, _)| name.as_str());
         for name in [self.name.as_str(), sub, self.kind()] {
@@ -383,10 +459,46 @@ impl Engine<'_, '_> {
         let grants = grants::Grants::new(host, nets)?;
         let mut snapshots = nl::Snapshots::new(&grants);
         let workspace = directory(host, &self.run.job.workspace).ok_or_else(input_error)?;
+        let record_missing = |engine: &mut Self,
+                              name: &String,
+                              alias: Option<Arc<str>>,
+                              declared_path: &str|
+         -> Result<()> {
+            let mut state = laylark_evidence::Md5State::new().map_err(|_| limit("memory"))?;
+            state.update(b"missing_netlist\0").map_err(|_| limit("memory"))?;
+            state.update(name.as_bytes()).map_err(|_| limit("memory"))?;
+            state.update(b"\0").map_err(|_| limit("memory"))?;
+            state.update(declared_path.as_bytes()).map_err(|_| limit("memory"))?;
+            let digest = state.finish().map_err(|_| limit("memory"))?;
+            Arc::make_mut(&mut engine.run.dependencies)
+                .netlists
+                .insert(name.clone(), digest.bytes());
+            engine.run.job.missing_netlists.push(crate::MissingNetlist {
+                name: name.clone(),
+                declared_path: declared_path.to_owned(),
+            });
+            engine.run.job.nets.insert(
+                name.clone(),
+                Net {
+                    source: NetSource::Missing { declared_path: declared_path.to_owned(), digest },
+                    name: name.clone(),
+                    alias,
+                    dialect: None,
+                    sub: None,
+                    path: vec![],
+                    group: None,
+                    device: false,
+                    collection: None,
+                    binding: false,
+                },
+            );
+            Ok(())
+        };
         for (logical, (name, decl)) in nets.iter().enumerate() {
             let alias = aliases.get(name.as_str()).map(|s| Arc::<str>::from(s.as_str()));
             let delivery_name = alias.as_deref().unwrap_or(name);
             let mut roots = vec![];
+            let mut missing_source_root = false;
             let replacement;
             let spec = if let Some(item) = map.get(name) {
                 roots = if let Some(dirs) = &item.roots {
@@ -411,17 +523,34 @@ impl Engine<'_, '_> {
                             return Err(input_error());
                         }
                         let path = workspace.resolve(dir).map_err(|_| input_error())?;
-                        let real = directory(host, &path)
-                            .filter(|p| p.starts_with(&workspace))
-                            .ok_or_else(input_error)?;
-                        roots.push(real);
+                        if let Some(real) =
+                            directory(host, &path).filter(|p| p.starts_with(&workspace))
+                        {
+                            roots.push(real);
+                        } else if self.run.job.options.allow_missing_netlists
+                            && !path.touches_git()
+                            && path.starts_with(&workspace)
+                            && host.stat(&path).ok().flatten().is_none()
+                        {
+                            missing_source_root = true;
+                        } else {
+                            return Err(input_error());
+                        }
                     }
                 } else {
                     roots.push(workspace.clone());
                 }
                 decl
             };
-            if roots.is_empty() || !relative(&spec.path) {
+            if !relative(&spec.path) {
+                return Err(input_error());
+            }
+            if roots.is_empty() {
+                if missing_source_root && self.run.job.options.allow_missing_netlists {
+                    let _ = dialect(spec.format.as_deref())?;
+                    record_missing(self, name, alias, &spec.path)?;
+                    continue;
+                }
                 return Err(input_error());
             }
             let roots = grants.mount(logical, roots)?;
@@ -441,6 +570,14 @@ impl Engine<'_, '_> {
                 Ok(opened) => opened,
                 Err(nl::OpenError::Host(e)) => return Err(EvalError::Host(e)),
                 Err(nl::OpenError::Diagnostic(mut d)) => {
+                    if self.run.job.options.allow_missing_netlists
+                        && d.code == laylark_diag::Code::Error(codes::E14_1)
+                        && d.message == "netlist file not found"
+                        && matches!(d.loc, Some(Loc::Config { .. }))
+                    {
+                        record_missing(self, name, alias, &spec.path)?;
+                        continue;
+                    }
                     // Sanitize before inventory and top-level diagnostics diverge.
                     redact_diagnostic(&mut d, Some(&grants));
                     let diagnostic = obj([
@@ -473,7 +610,7 @@ impl Engine<'_, '_> {
                 name.clone(),
                 Net {
                     dialect: opened.dialect,
-                    opened: Arc::new(opened),
+                    source: NetSource::Opened(Arc::new(opened)),
                     name: name.clone(),
                     alias,
                     sub: None,
@@ -488,9 +625,10 @@ impl Engine<'_, '_> {
         Ok(())
     }
     fn net_number(&mut self, n: &Net, param: Option<&str>) -> Result<Num> {
+        let opened = n.opened_or_missing(param.unwrap_or("count"))?;
         let mut events = Vec::new();
         let result =
-            n.opened.read_with_events(param.unwrap_or("count"), &mut events, |nl, events| {
+            opened.read_with_events(param.unwrap_or("count"), &mut events, |nl, events| {
                 let v = n.view(nl)?;
                 let num = match param {
                     Some(key) => v.param_with_events(key, events)?,
@@ -500,8 +638,7 @@ impl Engine<'_, '_> {
             });
         // Commit observations before propagating a later deferred error.
         for event in events {
-            let file = n
-                .opened
+            let file = opened
                 .manifest()
                 .iter()
                 .find(|f| f.path == event.file)
@@ -535,7 +672,9 @@ impl Engine<'_, '_> {
                     return self.alloc(Data::Num(value));
                 }
                 Some("subckts") => {
-                    n.read(&k, |nl, _| nl.subckt(&k).map(|_| ()))?;
+                    if !n.is_missing() {
+                        n.read(&k, |nl, _| nl.subckt(&k).map(|_| ()))?;
+                    }
                     next.sub = Some(k)
                 }
                 Some(c) => {
@@ -573,6 +712,9 @@ impl Engine<'_, '_> {
     }
     pub(super) fn net_method(&mut self, net: &Net, n: &str, args: &[Id]) -> Result<Id> {
         if let ("get", [k]) = (n, args) {
+            if net.is_missing() && net.collection == Some("subckts") {
+                return self.net_read(net, *k);
+            }
             return if net.has(self.string(*k)?)? {
                 self.net_read(net, *k)
             } else {
@@ -616,9 +758,11 @@ impl Engine<'_, '_> {
                     })?,
                 );
             }
-            ("subckt", "subckt") => Data::Str(
-                view.read(n, |_, v| Ok(v.definition().ok_or_else(|| absent(v))?.name.clone()))?,
-            ),
+            ("subckt", "subckt") => Data::Str(if view.is_missing() {
+                view.sub.clone().ok_or_else(invalid)?
+            } else {
+                view.read(n, |_, v| Ok(v.definition().ok_or_else(|| absent(v))?.name.clone()))?
+            }),
             ("subckt" | "device", "count") => Data::Int(self.net_number(view, None)?),
             ("device", "port_nets") => {
                 return self.string_tuple(view.read(n, |_, v| {
@@ -655,6 +799,9 @@ impl Engine<'_, '_> {
                     .map(|x| self.alloc(Data::Int(x)))
                     .collect::<Result<Vec<_>>>()?,
             ),
+            ("subckt", "devices" | "instances") if view.is_missing() => {
+                return Err(view.missing_error(n));
+            }
             ("netlist", "subckts")
             | ("netlist" | "device" | "subckt", "params")
             | ("subckt", "devices" | "instances") => {
@@ -740,6 +887,7 @@ impl Engine<'_, '_> {
         if let Some(active) = self.run.job.active.last() {
             active.retained_net_reference.set(true);
         }
+        let opened = n.opened_or_missing("netlist reference")?;
         let path = n.binding_path()?;
         let (root, steps) = path.split_first().ok_or_else(invalid)?;
         let mut name = root.0.clone();
@@ -752,12 +900,12 @@ impl Engine<'_, '_> {
         }
         Ok(obj([
             ("netlist", text(n.delivery_name())),
-            ("hnl", text(hex(&n.opened.h_nl.bytes())?)),
+            ("hnl", text(hex(&opened.h_nl.bytes())?)),
             ("kind", text(n.kind())),
             ("path", text(name)),
             ("subckt", if n.device { V::Null } else { text(n.subckt()?) }),
             ("root_subckt", text(&root.0)),
-            ("dialect", text(n.opened.dialects().next().ok_or_else(invalid)?.as_str())),
+            ("dialect", text(opened.dialects().next().ok_or_else(invalid)?.as_str())),
             (
                 "steps",
                 arr(steps.iter().map(|(s, i)| arr([text(s), i.as_ref().map_or(V::Null, int)]))),

@@ -21,10 +21,16 @@ const CAP: u64 = 256 << 20;
 mod capture;
 mod modules;
 pub(crate) use capture::Capture;
-use capture::Frozen;
+use capture::{Frozen, HybridCapture, HybridFrozen};
 
 #[derive(Debug)]
 pub struct EvaluationFailure(pub laylark_eval::EvalError, pub(crate) Option<String>);
+impl EvaluationFailure {
+    /// Pre-rendered diagnostic JSON bound to the evaluation's logical mount roots.
+    pub fn diagnostic_json(&self) -> Option<&str> {
+        self.1.as_deref()
+    }
+}
 impl std::fmt::Display for EvaluationFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.0 {
@@ -75,6 +81,7 @@ pub(crate) struct SnapshotMeta {
     pub(crate) effective_grid_um: Option<Json>,
     pub(crate) bound_tech_impl: Option<Json>,
     pub(crate) source_inputs: Option<Json>,
+    pub(crate) missing_netlists: Vec<laylark_eval::MissingNetlist>,
 }
 
 fn evidence_value_to_json(value: &laylark_evidence::Value) -> Json {
@@ -106,7 +113,22 @@ impl SnapshotMeta {
             effective_grid_um: None,
             bound_tech_impl: None,
             source_inputs: None,
+            missing_netlists: meta.missing_netlists.clone(),
         }
+    }
+
+    pub(crate) fn missing_netlists_json(&self) -> Json {
+        Json::Array(
+            self.missing_netlists
+                .iter()
+                .map(|m| {
+                    Json::Object(BTreeMap::from([
+                        ("name".into(), Json::String(m.name.clone())),
+                        ("declared_path".into(), Json::String(m.declared_path.clone())),
+                    ]))
+                })
+                .collect(),
+        )
     }
 
     pub(crate) fn load_meta_json(&self) -> Json {
@@ -130,6 +152,9 @@ impl SnapshotMeta {
             fields.insert("source_inputs".into(), inputs.clone());
         }
         fields.insert("has_connectivity".into(), Json::Bool(self.has_connectivity));
+        if !self.missing_netlists.is_empty() {
+            fields.insert("missing_netlists".into(), self.missing_netlists_json());
+        }
         Json::Object(fields)
     }
 }
@@ -161,7 +186,7 @@ pub(crate) struct ArtifactsRef<'a> {
 
 pub(crate) struct Snapshot {
     host: Frozen,
-    memory: Option<laylark_host::MemHost>,
+    envelope: Option<HybridFrozen>,
     pub(crate) cfg: Config,
     pub(crate) policy: Policy,
     pub(crate) entry_path: Option<VPath>,
@@ -359,6 +384,7 @@ impl Snapshot {
                     cache: true,
                     artifacts: ArtifactMask::ALL,
                     skip_placements: true,
+                    allow_missing_netlists: self.opts.allow_missing_netlists,
                 };
                 let delivery = laylark_eval::deliver_config_spilled_to_with_options(
                     host,
@@ -385,6 +411,7 @@ impl Snapshot {
                     cache: true,
                     artifacts: ArtifactMask::ALL,
                     skip_placements: true,
+                    allow_missing_netlists: self.opts.allow_missing_netlists,
                 };
                 let delivery = laylark_eval::deliver_config_spilled_to_with_options(
                     host,
@@ -404,6 +431,7 @@ impl Snapshot {
                     cache: self.opts.cache,
                     artifacts: ArtifactMask::ALL,
                     skip_placements: true,
+                    allow_missing_netlists: self.opts.allow_missing_netlists,
                 };
                 let delivery = laylark_eval::deliver_spilled_to_with_options(
                     host,
@@ -468,24 +496,62 @@ impl Snapshot {
         (!self.readonly()).then(|| native(&self.roots, root))
     }
     pub(crate) fn resource(&self, path: &VPath) -> io::Result<Vec<u8>> {
-        let host: &dyn Host = if let Some(memory) = &self.memory { memory } else { &self.fs };
-        let real = host.canonical(path).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?;
         let root = self
             .cfg
             .roots
             .values()
             .find(|r| path.starts_with(&r.host_root))
             .ok_or(io::ErrorKind::PermissionDenied)?;
+        if let Some(env) = &self.envelope {
+            if path.root().0 < env.sealed_count() {
+                let host: &dyn Host = env.sealed();
+                let real = host.canonical(path).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?;
+                if !real.starts_with(&root.host_root) || real.touches_git() {
+                    return Err(io::ErrorKind::PermissionDenied.into());
+                }
+                return Ok(
+                    host.read(&real).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?.to_vec()
+                );
+            }
+            let shifted_root = path
+                .root()
+                .0
+                .checked_sub(env.sealed_count())
+                .ok_or(io::ErrorKind::PermissionDenied)?;
+            let local_path =
+                VPath::new(RootId(shifted_root), path.rel()).map_err(|_| io::ErrorKind::InvalidInput)?;
+            let local_root = VPath::new(
+                RootId(
+                    root.host_root
+                        .root()
+                        .0
+                        .checked_sub(env.sealed_count())
+                        .ok_or(io::ErrorKind::PermissionDenied)?,
+                ),
+                root.host_root.rel(),
+            )
+            .map_err(|_| io::ErrorKind::InvalidInput)?;
+            let real =
+                self.fs.canonical(&local_path).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?;
+            if !real.starts_with(&local_root) || real.touches_git() {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            return Ok(
+                self.fs.read(&real).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?.to_vec()
+            );
+        }
+        let host: &dyn Host = &self.fs;
+        let real = host.canonical(path).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?;
         if !real.starts_with(&root.host_root) || real.touches_git() {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(host.read(&real).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?.to_vec())
     }
     pub(crate) fn readonly(&self) -> bool {
-        self.memory.is_some()
+        self.envelope.is_some()
     }
     pub(crate) fn host(&self) -> &dyn Host {
-        if let Some(h) = &self.memory { h } else { &self.host }
+        if let Some(h) = &self.envelope { h } else { &self.host }
     }
     fn source_paths_from_meta(
         meta_sources: &[(String, String)],
@@ -501,6 +567,8 @@ impl Snapshot {
     }
     pub(crate) fn workspace_cancellable(
         w: crate::envelope::Workspace,
+        options: &crate::DesignOptions,
+        assets: Option<&Path>,
         spill: laylark_eval::SpillConfig,
         cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> io::Result<Self> {
@@ -512,39 +580,63 @@ impl Snapshot {
             }
         };
         cancelled()?;
+        let (Setup { cfg, opts, policy, .. }, config_str, paths, external_grants) =
+            Setup::workspace_patched(&w, options, assets)?;
+        cancelled()?;
         let mut sink = io::sink();
         let delivery_opts = DeliveryOptions {
             cache: true,
             artifacts: ArtifactMask::GDS_ONLY,
             skip_placements: true,
+            allow_missing_netlists: options.allow_missing_netlists,
         };
-        let recording = laylark_eval::record_config_spilled_light(
-            &w.host,
-            w.config.as_bytes(),
-            &|s| w.resolve(s),
-            spill.clone(),
-            delivery_opts,
-            Some(&mut sink),
-        )
-        .map_err(|e| evaluation(e, &Default::default()))?;
-        cancelled()?;
-        let Setup { cfg, opts, policy, .. } = Setup::workspace(&w)?;
+        let (recording, envelope_host, fs, ext_roots) = if external_grants.is_empty() {
+            let rec = laylark_eval::record_config_spilled_light(
+                &w.host,
+                config_str.as_bytes(),
+                &|s| paths.get(s).cloned(),
+                spill.clone(),
+                delivery_opts,
+                Some(&mut sink),
+            )
+            .map_err(|e| evaluation(e, &cfg))?;
+            (rec, HybridFrozen::sealed_only(w.host), FsHost::new(), Vec::new())
+        } else {
+            let mut ext_fs = FsHost::new();
+            let mut ext_dirs = Vec::with_capacity(external_grants.len());
+            for (kind, dir) in external_grants {
+                ext_fs.add_root(kind, &dir).map_err(io_error)?;
+                ext_dirs.push(dir);
+            }
+            let hybrid = HybridCapture::new(w.host, ext_fs, ext_dirs)?;
+            let rec = laylark_eval::record_config_spilled_light(
+                &hybrid,
+                config_str.as_bytes(),
+                &|s| paths.get(s).cloned(),
+                spill.clone(),
+                delivery_opts,
+                Some(&mut sink),
+            )
+            .map_err(|e| evaluation(e, &cfg))?;
+            let (frozen_env, fs, roots) = hybrid.finish()?;
+            (rec, frozen_env, fs, roots)
+        };
         cancelled()?;
         let entry_path = cfg.entry_path();
         let digest = if let Some(p) = &entry_path {
-            Hash::of(&w.host.read(p).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?)
+            Hash::of(&envelope_host.read(p).map_err(io_error)?.ok_or(io::ErrorKind::NotFound)?)
         } else {
-            Hash::of(w.config.as_bytes())
+            Hash::of(config_str.as_bytes())
         };
         let meta = SnapshotMeta::from_light(&recording);
         let sources = Self::source_paths_from_meta(&meta.sources, &cfg)?;
         let frozen_config = Some(FrozenConfig::Envelope {
-            bytes: Blob::from(w.config.into_bytes()),
-            paths: w.paths,
+            bytes: Blob::from(config_str.into_bytes()),
+            paths,
         });
         Ok(Self {
             host: Frozen::default(),
-            memory: Some(w.host),
+            envelope: Some(envelope_host),
             cfg,
             opts,
             spill,
@@ -562,8 +654,8 @@ impl Snapshot {
             frozen_config,
             logical_entry: None,
             entry: None,
-            roots: Vec::new(),
-            fs: FsHost::new(),
+            roots: ext_roots,
+            fs,
             watched: Default::default(),
         })
     }
@@ -581,7 +673,13 @@ impl Snapshot {
         let planned = setup.document.as_ref().map_or(&[][..], |doc| doc.roots.as_slice());
         let capture = Capture::new(fs, roots, planned);
         let recording = if let Some(doc) = setup.document.as_ref() {
-            let rec = doc.record_light(&capture, assets, &setup.cfg, &spill)?;
+            let rec = doc.record_light(
+                &capture,
+                assets,
+                &setup.cfg,
+                &spill,
+                setup.opts.allow_missing_netlists,
+            )?;
             setup.decode()?;
             rec
         } else {
@@ -591,6 +689,7 @@ impl Snapshot {
                 cache: setup.opts.cache,
                 artifacts: ArtifactMask::GDS_ONLY,
                 skip_placements: true,
+                allow_missing_netlists: setup.opts.allow_missing_netlists,
             };
             laylark_eval::record_spilled_light(
                 &capture,
@@ -650,7 +749,7 @@ impl Snapshot {
             config_digest,
             frozen_config,
             logical_entry: Some(logical_entry),
-            memory: None,
+            envelope: None,
             roots,
             entry,
             fs,

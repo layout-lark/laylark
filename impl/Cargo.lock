@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-check"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-evidence",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-cli"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-check",
  "laylark-compare",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-compare"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-evidence",
  "laylark-gds",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-conformance"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-check",
  "laylark-compare",
@@ -203,18 +203,18 @@ dependencies = [
 
 [[package]]
 name = "laylark-diag"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-testkit",
 ]
 
 [[package]]
 name = "laylark-edit"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "laylark-eval"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-evidence",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-evidence"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-num",
  "laylark-testkit",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-fmt"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-syntax",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-gds"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-num",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-geom"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-num",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-host"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-testkit",
@@ -276,14 +276,14 @@ dependencies = [
 
 [[package]]
 name = "laylark-host-fs"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-host",
 ]
 
 [[package]]
 name = "laylark-import"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-compare",
  "laylark-diag",
@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-layout"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-gds",
@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-lsp"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-eval",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-netlist"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-evidence",
@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-num"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "dashu-int",
  "dashu-ratio",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-raster"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-gds",
  "laylark-num",
@@ -355,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-record"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "blake3",
  "laylark-diag",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-render"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-eval",
  "laylark-raster",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-serve"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "blake3",
  "laylark-eval",
@@ -396,7 +396,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-syntax"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-diag",
  "laylark-num",
@@ -406,11 +406,11 @@ dependencies = [
 
 [[package]]
 name = "laylark-testkit"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "laylark-view"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-gds",
  "laylark-geom",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "laylark-wasm"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "laylark-check",
  "laylark-diag",
@@ -525,4 +525,4 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.3"
+version = "0.2.4"

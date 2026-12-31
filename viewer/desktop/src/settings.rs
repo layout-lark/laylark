@@ -14,6 +14,9 @@ use tauri::{AppHandle, Manager, State};
 
 const MAX_RECENT: usize = 10;
 const MAX_OPENED_GDS: usize = 32;
+const MAX_RESOURCE_ROOTS: usize = 64;
+const MAX_SEARCH_PATHS: usize = 64;
+const MAX_ROOT_SLOTS: usize = 16;
 
 pub const MIN_MEMORY_LIMIT_MB: u64 = 256;
 pub const MAX_MEMORY_LIMIT_MB: u64 = 32_768;
@@ -173,6 +176,25 @@ impl PerformanceSettings {
             .clamp(MIN_DISK_CACHE_MAX_MB, MAX_DISK_CACHE_MAX_MB);
         self
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisteredRoot {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceLibrary {
+    #[serde(default)]
+    pub roots: Vec<RegisteredRoot>,
+    #[serde(default)]
+    pub search_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -372,7 +394,7 @@ pub fn normalize_path_key(raw: &str) -> String {
     normalize_path_key_for(raw, cfg!(windows))
 }
 
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     normalize_path_key(a) == normalize_path_key(b)
 }
 
@@ -683,6 +705,278 @@ pub fn performance_from_values(values: &Values) -> PerformanceSettings {
         .unwrap_or_default()
 }
 
+fn sanitize_slot_hint(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_start_matches('@');
+    if !trimmed.is_empty()
+        && trimmed != "workspace"
+        && !trimmed.starts_with('-')
+        && trimmed.len() <= 64
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        Some(trimmed.to_owned())
+    } else {
+        None
+    }
+}
+
+fn slugify_root_id(label: &str, existing: &[RegisteredRoot]) -> String {
+    let mut base = String::new();
+    for ch in label.chars() {
+        if ch.is_ascii_alphanumeric() {
+            base.push(ch.to_ascii_lowercase());
+        } else if matches!(ch, '_' | '-' | ' ' | '.') && !base.ends_with('_') && !base.is_empty() {
+            base.push('_');
+        }
+        if base.len() >= 32 {
+            break;
+        }
+    }
+    let base = base.trim_matches('_');
+    let base = if base.is_empty() { "lib" } else { base };
+    if !existing.iter().any(|r| r.id == base) {
+        return base.to_owned();
+    }
+    let mut n = 2u32;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if !existing.iter().any(|r| r.id == candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+pub fn sanitize_resource_library_value(value: &Value) -> ResourceLibrary {
+    let Some(map) = value.as_object() else {
+        return ResourceLibrary::default();
+    };
+    let mut roots: Vec<RegisteredRoot> = Vec::new();
+    if let Some(items) = map.get("roots").and_then(Value::as_array) {
+        for item in items {
+            let Some(obj) = item.as_object() else {
+                continue;
+            };
+            let Some(path) = obj
+                .get("path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            if roots.iter().any(|r| same_path(&r.path, path)) {
+                continue;
+            }
+            let label = obj
+                .get("label")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| infer_display_name(path));
+            let raw_id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| {
+                    !s.is_empty()
+                        && s.len() <= 64
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                });
+            let id = match raw_id {
+                Some(id) if !roots.iter().any(|r| r.id == id) => id.to_owned(),
+                _ => slugify_root_id(&label, &roots),
+            };
+            let mut slots: Vec<String> = Vec::new();
+            if let Some(raw_slots) = obj.get("slots").and_then(Value::as_array) {
+                for s in raw_slots {
+                    if let Some(clean) = s.as_str().and_then(sanitize_slot_hint)
+                        && !slots.contains(&clean)
+                    {
+                        slots.push(clean);
+                        if slots.len() >= MAX_ROOT_SLOTS {
+                            break;
+                        }
+                    }
+                }
+            }
+            roots.push(RegisteredRoot {
+                id,
+                label,
+                path: path.to_owned(),
+                slots,
+            });
+            if roots.len() >= MAX_RESOURCE_ROOTS {
+                break;
+            }
+        }
+    }
+    let mut search_paths: Vec<String> = Vec::new();
+    if let Some(items) = map.get("searchPaths").and_then(Value::as_array) {
+        for item in items {
+            let Some(path) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            if search_paths.iter().any(|existing| same_path(existing, path)) {
+                continue;
+            }
+            search_paths.push(path.to_owned());
+            if search_paths.len() >= MAX_SEARCH_PATHS {
+                break;
+            }
+        }
+    }
+    ResourceLibrary { roots, search_paths }
+}
+
+pub fn resource_library_from_values(values: &Values) -> ResourceLibrary {
+    values
+        .get("resourceLibrary")
+        .map(sanitize_resource_library_value)
+        .unwrap_or_default()
+}
+
+pub fn save_resource_library_at(
+    path: &Path,
+    library: ResourceLibrary,
+) -> Result<ResourceLibrary, String> {
+    let clean = sanitize_resource_library_value(
+        &serde_json::to_value(&library).map_err(|e| e.to_string())?,
+    );
+    let val = serde_json::to_value(&clean).map_err(|e| e.to_string())?;
+    let _ = update_at(path, "resourceLibrary".into(), val)?;
+    Ok(clean)
+}
+
+pub fn add_resource_root_at(
+    path: &Path,
+    root_path: &str,
+    label: Option<&str>,
+    slots: Vec<String>,
+) -> Result<ResourceLibrary, String> {
+    let trimmed = root_path.trim();
+    if trimmed.is_empty() {
+        return Err("Resource root path cannot be empty.".into());
+    }
+    let resolved = laylark_serve::resolve_grant(Path::new(trimmed))
+        .map_err(|e| format!("Invalid resource root directory {trimmed}: {e}"))?;
+    let resolved_str = resolved.to_string_lossy().into_owned();
+    let _lock = lock_file(path)?;
+    let mut values = read_file(path)?.unwrap_or_default();
+    let mut lib = resource_library_from_values(&values);
+    let clean_label = label
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| infer_display_name(&resolved_str));
+    let mut clean_slots: Vec<String> = Vec::new();
+    for s in slots {
+        if let Some(c) = sanitize_slot_hint(&s)
+            && !clean_slots.contains(&c)
+            && clean_slots.len() < MAX_ROOT_SLOTS
+        {
+            clean_slots.push(c);
+        }
+    }
+    if let Some(existing) = lib
+        .roots
+        .iter_mut()
+        .find(|r| same_path(&r.path, &resolved_str))
+    {
+        existing.path = resolved_str;
+        if label.is_some_and(|l| !l.trim().is_empty()) {
+            existing.label = clean_label;
+        }
+        for s in clean_slots {
+            if !existing.slots.contains(&s) && existing.slots.len() < MAX_ROOT_SLOTS {
+                existing.slots.push(s);
+            }
+        }
+    } else {
+        let id = slugify_root_id(&clean_label, &lib.roots);
+        lib.roots.push(RegisteredRoot {
+            id,
+            label: clean_label,
+            path: resolved_str,
+            slots: clean_slots,
+        });
+        if lib.roots.len() > MAX_RESOURCE_ROOTS {
+            lib.roots.truncate(MAX_RESOURCE_ROOTS);
+        }
+    }
+    values.insert(
+        "resourceLibrary".into(),
+        serde_json::to_value(&lib).map_err(|e| e.to_string())?,
+    );
+    write_atomic(path, &values)?;
+    Ok(lib)
+}
+
+pub fn remove_resource_root_at(
+    path: &Path,
+    id_or_path: &str,
+) -> Result<ResourceLibrary, String> {
+    let trimmed = id_or_path.trim();
+    let _lock = lock_file(path)?;
+    let mut values = read_file(path)?.unwrap_or_default();
+    let mut lib = resource_library_from_values(&values);
+    lib.roots
+        .retain(|r| r.id != trimmed && !same_path(&r.path, trimmed));
+    values.insert(
+        "resourceLibrary".into(),
+        serde_json::to_value(&lib).map_err(|e| e.to_string())?,
+    );
+    write_atomic(path, &values)?;
+    Ok(lib)
+}
+
+pub fn add_search_path_at(path: &Path, dir_path: &str) -> Result<ResourceLibrary, String> {
+    let trimmed = dir_path.trim();
+    if trimmed.is_empty() {
+        return Err("Search path cannot be empty.".into());
+    }
+    let resolved = laylark_serve::resolve_grant(Path::new(trimmed))
+        .map_err(|e| format!("Invalid search directory {trimmed}: {e}"))?;
+    let resolved_str = resolved.to_string_lossy().into_owned();
+    let _lock = lock_file(path)?;
+    let mut values = read_file(path)?.unwrap_or_default();
+    let mut lib = resource_library_from_values(&values);
+    if !lib
+        .search_paths
+        .iter()
+        .any(|existing| same_path(existing, &resolved_str))
+    {
+        lib.search_paths.push(resolved_str);
+        if lib.search_paths.len() > MAX_SEARCH_PATHS {
+            lib.search_paths.truncate(MAX_SEARCH_PATHS);
+        }
+    }
+    values.insert(
+        "resourceLibrary".into(),
+        serde_json::to_value(&lib).map_err(|e| e.to_string())?,
+    );
+    write_atomic(path, &values)?;
+    Ok(lib)
+}
+
+pub fn remove_search_path_at(path: &Path, dir_path: &str) -> Result<ResourceLibrary, String> {
+    let trimmed = dir_path.trim();
+    let _lock = lock_file(path)?;
+    let mut values = read_file(path)?.unwrap_or_default();
+    let mut lib = resource_library_from_values(&values);
+    lib.search_paths
+        .retain(|existing| !same_path(existing, trimmed));
+    values.insert(
+        "resourceLibrary".into(),
+        serde_json::to_value(&lib).map_err(|e| e.to_string())?,
+    );
+    write_atomic(path, &values)?;
+    Ok(lib)
+}
+
 pub fn sanitized_values(values: &Values) -> Values {
     let mut copy = values.clone();
     if let Some(raw) = values.get("recentFiles") {
@@ -702,6 +996,10 @@ pub fn sanitized_values(values: &Values) -> Values {
         if let Ok(val) = serde_json::to_value(&clean) {
             copy.insert("performance".into(), val);
         }
+    }
+    let clean_lib = resource_library_from_values(values);
+    if let Ok(val) = serde_json::to_value(&clean_lib) {
+        copy.insert("resourceLibrary".into(), val);
     }
     copy
 }
@@ -950,6 +1248,81 @@ impl Settings {
         *guard = Some((path, next));
         Ok(clean)
     }
+
+    pub fn resource_library(&self, app: &AppHandle) -> ResourceLibrary {
+        match self.ensure_loaded(app) {
+            Ok((_, values)) => resource_library_from_values(&values),
+            Err(_) => ResourceLibrary::default(),
+        }
+    }
+
+    fn cache_resource_library(&self, lib: &ResourceLibrary) -> Result<(), String> {
+        let mut guard = self.0.lock().map_err(|e| e.to_string())?;
+        if let Some((_, values)) = guard.as_mut() {
+            values.insert(
+                "resourceLibrary".into(),
+                serde_json::to_value(lib).map_err(|e| e.to_string())?,
+            );
+        }
+        Ok(())
+    }
+
+    pub fn save_resource_library(
+        &self,
+        app: &AppHandle,
+        library: ResourceLibrary,
+    ) -> Result<ResourceLibrary, String> {
+        let (path, _) = self.ensure_loaded(app)?;
+        let saved = save_resource_library_at(&path, library)?;
+        self.cache_resource_library(&saved)?;
+        Ok(saved)
+    }
+
+    pub fn add_resource_root(
+        &self,
+        app: &AppHandle,
+        root_path: &str,
+        label: Option<&str>,
+        slots: Vec<String>,
+    ) -> Result<ResourceLibrary, String> {
+        let (path, _) = self.ensure_loaded(app)?;
+        let saved = add_resource_root_at(&path, root_path, label, slots)?;
+        self.cache_resource_library(&saved)?;
+        Ok(saved)
+    }
+
+    pub fn remove_resource_root(
+        &self,
+        app: &AppHandle,
+        id_or_path: &str,
+    ) -> Result<ResourceLibrary, String> {
+        let (path, _) = self.ensure_loaded(app)?;
+        let saved = remove_resource_root_at(&path, id_or_path)?;
+        self.cache_resource_library(&saved)?;
+        Ok(saved)
+    }
+
+    pub fn add_search_path(
+        &self,
+        app: &AppHandle,
+        dir_path: &str,
+    ) -> Result<ResourceLibrary, String> {
+        let (path, _) = self.ensure_loaded(app)?;
+        let saved = add_search_path_at(&path, dir_path)?;
+        self.cache_resource_library(&saved)?;
+        Ok(saved)
+    }
+
+    pub fn remove_search_path(
+        &self,
+        app: &AppHandle,
+        dir_path: &str,
+    ) -> Result<ResourceLibrary, String> {
+        let (path, _) = self.ensure_loaded(app)?;
+        let saved = remove_search_path_at(&path, dir_path)?;
+        self.cache_resource_library(&saved)?;
+        Ok(saved)
+    }
 }
 
 #[tauri::command]
@@ -963,6 +1336,7 @@ pub const ALLOWED_KEYS: &[&str] = &[
     "recentFiles",
     "openedGds",
     "performance",
+    "resourceLibrary",
     "uiTheme",
     "canvasTheme",
     "language",
@@ -1001,6 +1375,10 @@ pub fn save_setting(
         "performance" => {
             let clean = sanitize_performance_value(&value);
             validate_cache_dir(clean.disk_cache_dir.as_deref())?;
+            serde_json::to_value(clean).map_err(|e| e.to_string())?
+        }
+        "resourceLibrary" => {
+            let clean = sanitize_resource_library_value(&value);
             serde_json::to_value(clean).map_err(|e| e.to_string())?
         }
         _ => value,
@@ -1062,6 +1440,76 @@ pub fn save_performance_settings(
 ) -> Result<PerformanceSettings, String> {
     let saved = state.save_performance(&app, settings)?;
     core.set_performance(saved.clone());
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn get_resource_library(
+    app: AppHandle,
+    state: State<'_, Settings>,
+) -> Result<ResourceLibrary, String> {
+    Ok(state.resource_library(&app))
+}
+
+#[tauri::command]
+pub fn save_resource_library(
+    app: AppHandle,
+    state: State<'_, Settings>,
+    core: State<'_, crate::core_thread::Core>,
+    library: ResourceLibrary,
+) -> Result<ResourceLibrary, String> {
+    let saved = state.save_resource_library(&app, library)?;
+    core.set_resource_library(saved.clone());
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn add_resource_root(
+    app: AppHandle,
+    state: State<'_, Settings>,
+    core: State<'_, crate::core_thread::Core>,
+    path: String,
+    label: Option<String>,
+    slots: Option<Vec<String>>,
+) -> Result<ResourceLibrary, String> {
+    let saved = state.add_resource_root(&app, &path, label.as_deref(), slots.unwrap_or_default())?;
+    core.set_resource_library(saved.clone());
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn remove_resource_root(
+    app: AppHandle,
+    state: State<'_, Settings>,
+    core: State<'_, crate::core_thread::Core>,
+    id_or_path: String,
+) -> Result<ResourceLibrary, String> {
+    let saved = state.remove_resource_root(&app, &id_or_path)?;
+    core.set_resource_library(saved.clone());
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn add_search_path(
+    app: AppHandle,
+    state: State<'_, Settings>,
+    core: State<'_, crate::core_thread::Core>,
+    path: String,
+) -> Result<ResourceLibrary, String> {
+    let saved = state.add_search_path(&app, &path)?;
+    core.set_resource_library(saved.clone());
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn remove_search_path(
+    app: AppHandle,
+    state: State<'_, Settings>,
+    core: State<'_, crate::core_thread::Core>,
+    path: String,
+) -> Result<ResourceLibrary, String> {
+    let saved = state.remove_search_path(&app, &path)?;
+    core.set_resource_library(saved.clone());
     Ok(saved)
 }
 
@@ -1541,6 +1989,66 @@ mod tests {
         validate_cache_dir(Some(good_sub.to_str().unwrap())).expect("writable nested cache dir ok");
         assert!(good_sub.is_dir());
         validate_cache_dir(None).expect("None (default) always valid");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resource_library_persistence_dedup_and_backward_compat() {
+        let (dir, path) = temp_settings_path("resource-library");
+        // Missing field in legacy settings.json defaults cleanly to empty library.
+        update_at(&path, "uiTheme".into(), Value::String("dark".into())).unwrap();
+        let legacy = load_from(&path).unwrap();
+        assert_eq!(resource_library_from_values(&legacy), ResourceLibrary::default());
+
+        let pdk_dir = dir.join("mock_pdk");
+        let lib_dir = dir.join("demo_lib");
+        let sp_dir = dir.join("netlists");
+        fs::create_dir_all(&pdk_dir).unwrap();
+        fs::create_dir_all(&lib_dir).unwrap();
+        fs::create_dir_all(&sp_dir).unwrap();
+
+        let lib = add_resource_root_at(
+            &path,
+            pdk_dir.to_str().unwrap(),
+            Some("Mock PDK"),
+            vec!["@pdk".into(), "pdk".into(), "invalid/slot".into()],
+        )
+        .unwrap();
+        assert_eq!(lib.roots.len(), 1);
+        assert_eq!(lib.roots[0].label, "Mock PDK");
+        assert_eq!(lib.roots[0].slots, vec!["pdk"]);
+
+        // Re-adding same path deduplicates and merges slot hints.
+        let lib = add_resource_root_at(
+            &path,
+            pdk_dir.to_str().unwrap(),
+            None,
+            vec!["stdcell".into()],
+        )
+        .unwrap();
+        assert_eq!(lib.roots.len(), 1);
+        assert_eq!(lib.roots[0].slots, vec!["pdk", "stdcell"]);
+
+        let lib = add_resource_root_at(&path, lib_dir.to_str().unwrap(), None, vec![]).unwrap();
+        assert_eq!(lib.roots.len(), 2);
+
+        let lib = add_search_path_at(&path, sp_dir.to_str().unwrap()).unwrap();
+        assert_eq!(lib.search_paths.len(), 1);
+        // Duplicate search path is ignored.
+        let lib = add_search_path_at(&path, sp_dir.to_str().unwrap()).unwrap();
+        assert_eq!(lib.search_paths.len(), 1);
+
+        // Removing by id or path works and preserves unrelated settings keys.
+        let first_id = lib.roots[0].id.clone();
+        let lib = remove_resource_root_at(&path, &first_id).unwrap();
+        assert_eq!(lib.roots.len(), 1);
+        let lib = remove_search_path_at(&path, sp_dir.to_str().unwrap()).unwrap();
+        assert!(lib.search_paths.is_empty());
+
+        let loaded = load_from(&path).unwrap();
+        assert_eq!(loaded["uiTheme"], "dark");
+        assert_eq!(resource_library_from_values(&loaded).roots.len(), 1);
 
         let _ = fs::remove_dir_all(&dir);
     }

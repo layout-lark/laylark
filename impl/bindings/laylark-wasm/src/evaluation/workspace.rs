@@ -104,8 +104,14 @@ impl<'a> Source<'a> {
             let Json::Bool(value) = v else { return Err(Failure::Invalid.into()) };
             source.options.cache = *value;
         }
+        if let Some(v) = fields.get("allow_missing_netlists") {
+            let Json::Bool(value) = v else { return Err(Failure::Invalid.into()) };
+            source.options.allow_missing_netlists = *value;
+        }
         let recording = op(j)? == "record";
-        let envelope = |k: &str| matches!(k, "op" | "revision" | "files" | "cache" | "steps");
+        let envelope = |k: &str| {
+            matches!(k, "op" | "revision" | "files" | "cache" | "steps" | "allow_missing_netlists")
+        };
         if let Some(doc) = fields.get("eval_config") {
             if fields.keys().any(|k| !envelope(k) && k != "eval_config") {
                 return Err(Failure::Invalid.into());

@@ -18,7 +18,12 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::settings::PerformanceSettings;
+use crate::assembly::{
+    AssemblyPatch, ManifestAssembly, PathResolution, SessionAssembly, build_assembly_json,
+    export_eval_config_json, resolve_path_netlists, valid_library_gds_paths,
+};
+use crate::settings::{PerformanceSettings, ResourceLibrary};
+use crate::source_only::{EnvelopeSessionCtx, extract_envelope_entry_info};
 
 use laylark_raster::engine::{Engine, Event, Plan, Progress, Publication};
 use laylark_raster::{Budget, Error, Result as RasterResult};
@@ -425,6 +430,7 @@ type BoxedFetcher = Arc<dyn RemoteFetcher + Send + Sync>;
 struct SharedControl {
     memory_limit_bytes: AtomicU64,
     perf: Mutex<PerformanceSettings>,
+    resource_library: Mutex<ResourceLibrary>,
     default_cache_dir: Mutex<Option<PathBuf>>,
     cancelled_render_token: AtomicU64,
     active_render_cancel: Mutex<Option<(u64, Arc<AtomicBool>)>>,
@@ -442,6 +448,7 @@ impl SharedControl {
         Self {
             memory_limit_bytes: AtomicU64::new(memory_limit),
             perf: Mutex::new(PerformanceSettings::default()),
+            resource_library: Mutex::new(ResourceLibrary::default()),
             default_cache_dir: Mutex::new(None),
             cancelled_render_token: AtomicU64::new(0),
             active_render_cancel: Mutex::new(None),
@@ -453,6 +460,13 @@ impl SharedControl {
             pending_envelope: Mutex::new(None),
             clipboard_temp_dirs: Mutex::new(Vec::new()),
         }
+    }
+
+    fn current_resource_library(&self) -> ResourceLibrary {
+        self.resource_library
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     fn write_clipboard_lyk(&self, text: &str, open_id: u64) -> Result<(PathBuf, PathBuf), CoreError> {
@@ -656,6 +670,10 @@ enum TargetKind {
     Config {
         file: PathBuf,
     },
+    MultiLykFolder {
+        folder: PathBuf,
+        files: Vec<PathBuf>,
+    },
     Envelope {
         bytes: Vec<u8>,
     },
@@ -822,13 +840,18 @@ fn resolve_target(input: &Path) -> Result<ResolvedTarget, CoreError> {
         }
 
         if lyk_files.len() > 1 {
-            return Err(CoreError::simple(
-                400,
-                format!(
-                    "Folder {} contains multiple .lyk files and no eval-config.json or main.lyk. Open the target .lyk file directly.",
-                    abs.display()
-                ),
-            ));
+            let first = lyk_files[0].clone();
+            return Ok(ResolvedTarget {
+                kind: TargetKind::MultiLykFolder {
+                    folder: abs.clone(),
+                    files: lyk_files,
+                },
+                opened_path: abs.clone(),
+                resolved_path: first,
+                folder: abs,
+                display_name: folder_name,
+                kind_label: "folder",
+            });
         }
 
         return Err(CoreError::simple(
@@ -917,15 +940,21 @@ fn resolve_target(input: &Path) -> Result<ResolvedTarget, CoreError> {
     }
 }
 
-fn format_open_error(err: io::Error) -> CoreError {
+pub(crate) fn format_open_error(err: io::Error) -> CoreError {
     if err.kind() == io::ErrorKind::Interrupted {
         return cancelled_open_error();
     }
     match err.downcast::<EvaluationFailure>() {
         Ok(failure) => match &failure.0 {
             laylark_eval::EvalError::Diagnostic(diag) => {
-                let json = laylark_diag::render::to_json(diag, &laylark_diag::render::PlainSources);
-                let parsed = serde_json::from_str::<serde_json::Value>(&json).ok();
+                let parsed = failure
+                    .diagnostic_json()
+                    .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
+                    .or_else(|| {
+                        let json =
+                            laylark_diag::render::to_json(diag, &laylark_diag::render::PlainSources);
+                        serde_json::from_str::<serde_json::Value>(&json).ok()
+                    });
                 let msg = format!("{} · {}", diag.code, diag.message);
                 CoreError {
                     status: 422,
@@ -945,6 +974,7 @@ fn format_open_error(err: io::Error) -> CoreError {
 enum ActiveDesign<'a> {
     Laylark(Box<Design<'a>>),
     Gds(Box<GdsDesign<'a>>),
+    SourceOnly(Box<crate::source_only::SourceOnlyDesign>),
 }
 
 impl Scene for ActiveDesign<'_> {
@@ -952,6 +982,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.query_input(),
             Self::Gds(d) => d.query_input(),
+            Self::SourceOnly(_) => None,
         }
     }
 
@@ -959,6 +990,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.readonly_gds(),
             Self::Gds(d) => d.readonly_gds(),
+            Self::SourceOnly(_) => false,
         }
     }
 
@@ -966,6 +998,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.query_sidecar(),
             Self::Gds(d) => d.query_sidecar(),
+            Self::SourceOnly(_) => None,
         }
     }
 
@@ -973,6 +1006,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.query_source(),
             Self::Gds(d) => d.query_source(),
+            Self::SourceOnly(_) => None,
         }
     }
 
@@ -980,6 +1014,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.poll(),
             Self::Gds(d) => d.poll(),
+            Self::SourceOnly(_) => false,
         }
     }
 
@@ -987,6 +1022,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.verified_inputs(),
             Self::Gds(d) => d.verified_inputs(),
+            Self::SourceOnly(_) => VerifiedInputs::default(),
         }
     }
 
@@ -998,6 +1034,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.refresh(force, publish),
             Self::Gds(d) => d.refresh(force, publish),
+            Self::SourceOnly(_) => Ok(false),
         }
     }
 
@@ -1009,6 +1046,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.select_entry(body, publish),
             Self::Gds(d) => d.select_entry(body, publish),
+            Self::SourceOnly(_) => Err(EntryError::Rejected(409)),
         }
     }
 
@@ -1016,6 +1054,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.status(latest),
             Self::Gds(d) => d.status(latest),
+            Self::SourceOnly(d) => Ok(Response::Json(d.status_json())),
         }
     }
 
@@ -1023,6 +1062,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.affects(files),
             Self::Gds(d) => d.affects(files),
+            Self::SourceOnly(_) => Ok(true),
         }
     }
 
@@ -1030,6 +1070,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.invalidate(),
             Self::Gds(d) => d.invalidate(),
+            Self::SourceOnly(_) => Ok(()),
         }
     }
 
@@ -1037,6 +1078,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.request(path, body),
             Self::Gds(d) => d.request(path, body),
+            Self::SourceOnly(d) => d.handle_request(path, body),
         }
     }
 
@@ -1044,6 +1086,7 @@ impl Scene for ActiveDesign<'_> {
         match self {
             Self::Laylark(d) => d.prepare(begin, view),
             Self::Gds(d) => d.prepare(begin, view),
+            Self::SourceOnly(_) => Err(Error::Stale),
         }
     }
 }
@@ -1063,12 +1106,23 @@ impl Drop for RenderTask {
     }
 }
 
+struct PreparedAssemblyMeta {
+    manifest: ManifestAssembly,
+    assembly: SessionAssembly,
+    path_res: PathResolution,
+    envelope_ctx: Option<EnvelopeSessionCtx>,
+}
+
 struct ActiveSession<'a> {
     // Drop the worker before releasing any of the snapshot's leases.
     task: Option<RenderTask>,
     rgba: Arc<laylark_serve::RgbaEngines>,
     target: ResolvedTarget,
     entry_name: Option<String>,
+    manifest: Option<ManifestAssembly>,
+    assembly: SessionAssembly,
+    path_res: PathResolution,
+    envelope_ctx: Option<EnvelopeSessionCtx>,
     budget: &'a Budget<'a>,
     design: ActiveDesign<'a>,
     engine: Option<Engine<'a>>,
@@ -1079,11 +1133,47 @@ struct ActiveSession<'a> {
 enum PreparedCandidate {
     Laylark(Box<PreparedDesign>),
     Gds(Box<PreparedGds>),
+    SourceOnly(Box<crate::source_only::SourceOnlyDesign>),
 }
 
 enum PreparedStep {
-    Ready(PreparedCandidate, Option<String>),
+    Ready(PreparedCandidate, Option<String>, Option<PreparedAssemblyMeta>),
     ApprovalRequired(serde_json::Value),
+}
+
+fn read_entry_text_for_manifest(
+    target: &ResolvedTarget,
+    manifest: &ManifestAssembly,
+) -> Option<String> {
+    match &target.kind {
+        TargetKind::File {
+            entry,
+            workspace_root,
+        } => {
+            if let Some(ws) = workspace_root.as_deref()
+                && let Ok(rel) = entry.strip_prefix(ws)
+                && let Some(rel_str) = rel.to_str()
+            {
+                let norm = rel_str.replace(std::path::MAIN_SEPARATOR, "/");
+                let safe = crate::source_only::resolve_relative_safe(ws, &norm)?;
+                return crate::source_only::read_regular_utf8_file(&safe)
+                    .ok()
+                    .map(|(text, _, _)| text);
+            }
+            crate::source_only::read_regular_utf8_file(entry)
+                .ok()
+                .map(|(text, _, _)| text)
+        }
+        TargetKind::Config { .. } => {
+            let root_dir = manifest.entry_root_disk_dir()?;
+            let safe = crate::source_only::resolve_relative_safe(&root_dir, &manifest.entry_file)?;
+            crate::source_only::read_regular_utf8_file(&safe)
+                .ok()
+                .map(|(text, _, _)| text)
+        }
+        TargetKind::Envelope { bytes } => extract_envelope_entry_info(bytes).0,
+        _ => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1097,36 +1187,159 @@ fn prepare_candidate(
     memory_limit: u64,
     shared: &Arc<SharedControl>,
 ) -> Result<PreparedStep, CoreError> {
+    let library = shared.current_resource_library();
     match &target.kind {
         TargetKind::File {
             entry,
             workspace_root,
         } => {
             shared.clear_pending_envelope();
+            let clipboard = target.kind_label == "clipboard";
+            let manifest = ManifestAssembly::for_file(
+                entry,
+                workspace_root.as_deref(),
+                entry_name.clone(),
+                clipboard,
+            );
+            let session_asm = SessionAssembly::default();
+            let entry_text = read_entry_text_for_manifest(target, &manifest);
+            let path_res = resolve_path_netlists(
+                &manifest,
+                &session_asm,
+                &library,
+                entry_text.as_deref(),
+                None,
+                entry_name.as_deref(),
+            );
+            let extra_gds_search_paths = valid_library_gds_paths(&manifest, &library);
             let options = DesignOptions {
                 entry_name: entry_name.clone(),
                 workspace_root: workspace_root.clone(),
+                netlist_map: path_res.unique_netlists.clone(),
+                netlist_constraints: path_res.unique_constraints.clone(),
+                extra_gds_search_paths,
+                allow_missing_netlists: true,
                 checker: Some(laylark_serve::offline_checker!(laylark_check)),
                 ..DesignOptions::default()
             };
-            let d = PreparedDesign::open(entry.clone(), options).map_err(format_open_error)?;
-            Ok(PreparedStep::Ready(
-                PreparedCandidate::Laylark(Box::new(d)),
-                entry_name,
-            ))
+            match PreparedDesign::open(entry.clone(), options) {
+                Ok(d) => Ok(PreparedStep::Ready(
+                    PreparedCandidate::Laylark(Box::new(d)),
+                    entry_name,
+                    Some(PreparedAssemblyMeta {
+                        manifest,
+                        assembly: session_asm,
+                        path_res,
+                        envelope_ctx: None,
+                    }),
+                )),
+                Err(err) => {
+                    let core_err = format_open_error(err);
+                    if core_err.status == 499 {
+                        return Err(core_err);
+                    }
+                    let src = crate::source_only::SourceOnlyDesign::from_file(
+                        entry.clone(),
+                        workspace_root.clone(),
+                        entry_name.clone(),
+                        clipboard,
+                        manifest.clone(),
+                        session_asm.clone(),
+                        library,
+                        core_err,
+                    )?;
+                    let meta = PreparedAssemblyMeta {
+                        manifest: src.manifest.clone(),
+                        assembly: src.assembly.clone(),
+                        path_res: src.path_res.clone(),
+                        envelope_ctx: None,
+                    };
+                    Ok(PreparedStep::Ready(
+                        PreparedCandidate::SourceOnly(Box::new(src)),
+                        entry_name,
+                        Some(meta),
+                    ))
+                }
+            }
         }
         TargetKind::Config { file } => {
             shared.clear_pending_envelope();
+            let manifest = ManifestAssembly::from_config_file(file, entry_name.clone());
+            let session_asm = SessionAssembly::default();
+            let entry_text = read_entry_text_for_manifest(target, &manifest);
+            let path_res = resolve_path_netlists(
+                &manifest,
+                &session_asm,
+                &library,
+                entry_text.as_deref(),
+                None,
+                entry_name.as_deref(),
+            );
+            let extra_gds_search_paths = valid_library_gds_paths(&manifest, &library);
             let options = DesignOptions {
                 entry_name: entry_name.clone(),
+                netlist_map: path_res.unique_netlists.clone(),
+                netlist_constraints: path_res.unique_constraints.clone(),
+                extra_gds_search_paths,
+                allow_missing_netlists: true,
                 checker: Some(laylark_serve::offline_checker!(laylark_check)),
                 ..DesignOptions::default()
             };
-            let d =
-                PreparedDesign::open_config(file.clone(), options).map_err(format_open_error)?;
+            match PreparedDesign::open_config(file.clone(), options) {
+                Ok(d) => Ok(PreparedStep::Ready(
+                    PreparedCandidate::Laylark(Box::new(d)),
+                    entry_name,
+                    Some(PreparedAssemblyMeta {
+                        manifest,
+                        assembly: session_asm,
+                        path_res,
+                        envelope_ctx: None,
+                    }),
+                )),
+                Err(err) => {
+                    let core_err = format_open_error(err);
+                    if core_err.status == 499 {
+                        return Err(core_err);
+                    }
+                    let src = crate::source_only::SourceOnlyDesign::from_config(
+                        file.clone(),
+                        entry_name.clone(),
+                        manifest.clone(),
+                        session_asm.clone(),
+                        library,
+                        core_err,
+                    )?;
+                    let meta = PreparedAssemblyMeta {
+                        manifest: src.manifest.clone(),
+                        assembly: src.assembly.clone(),
+                        path_res: src.path_res.clone(),
+                        envelope_ctx: None,
+                    };
+                    Ok(PreparedStep::Ready(
+                        PreparedCandidate::SourceOnly(Box::new(src)),
+                        entry_name,
+                        Some(meta),
+                    ))
+                }
+            }
+        }
+        TargetKind::MultiLykFolder { folder, files } => {
+            shared.clear_pending_envelope();
+            let src = crate::source_only::SourceOnlyDesign::from_multi_lyk_folder(
+                folder.clone(),
+                files,
+                library,
+            )?;
+            let meta = PreparedAssemblyMeta {
+                manifest: src.manifest.clone(),
+                assembly: src.assembly.clone(),
+                path_res: src.path_res.clone(),
+                envelope_ctx: None,
+            };
             Ok(PreparedStep::Ready(
-                PreparedCandidate::Laylark(Box::new(d)),
-                entry_name,
+                PreparedCandidate::SourceOnly(Box::new(src)),
+                None,
+                Some(meta),
             ))
         }
         TargetKind::Envelope { bytes } => {
@@ -1140,8 +1353,21 @@ fn prepare_candidate(
 
             let env = WorkspaceEnvelope::parse(&effective_bytes).map_err(format_open_error)?;
             let inspection = env.inspect();
+            let manifest = ManifestAssembly::from_envelope_bytes(&effective_bytes);
+            let session_asm = SessionAssembly::default();
+            let (env_entry_text, env_entry_files) = extract_envelope_entry_info(&effective_bytes);
+            let path_res = resolve_path_netlists(
+                &manifest,
+                &session_asm,
+                &library,
+                env_entry_text.as_deref(),
+                Some(&env_entry_files),
+                manifest.entry_name.as_deref(),
+            );
             let design_options = DesignOptions {
-                entry_name: entry_name.clone(),
+                netlist_map: path_res.unique_netlists.clone(),
+                netlist_constraints: path_res.unique_constraints.clone(),
+                allow_missing_netlists: true,
                 checker: Some(laylark_serve::offline_checker!(laylark_check)),
                 ..DesignOptions::default()
             };
@@ -1152,18 +1378,56 @@ fn prepare_candidate(
                     allow_remote: false,
                     ..EnvelopeOptions::default()
                 };
-                let d = PreparedDesign::open_envelope_with_fetcher_cancel(
+                let ctx = EnvelopeSessionCtx {
+                    bytes: effective_bytes.clone(),
+                    env_opts: env_opts.clone(),
+                    approved_origins: BTreeSet::new(),
+                    entry_files: env_entry_files,
+                };
+                match PreparedDesign::open_envelope_with_fetcher_cancel(
                     &effective_bytes,
                     design_options,
                     env_opts,
                     &OfflineFetcher,
                     cancel_ref,
-                )
-                .map_err(format_open_error)?;
-                return Ok(PreparedStep::Ready(
-                    PreparedCandidate::Laylark(Box::new(d)),
-                    None,
-                ));
+                ) {
+                    Ok(d) => {
+                        return Ok(PreparedStep::Ready(
+                            PreparedCandidate::Laylark(Box::new(d)),
+                            None,
+                            Some(PreparedAssemblyMeta {
+                                manifest,
+                                assembly: session_asm,
+                                path_res,
+                                envelope_ctx: Some(ctx),
+                            }),
+                        ));
+                    }
+                    Err(err) => {
+                        let core_err = format_open_error(err);
+                        if core_err.status == 422 {
+                            let src = crate::source_only::SourceOnlyDesign::from_envelope(
+                                ctx.clone(),
+                                manifest.clone(),
+                                session_asm.clone(),
+                                library,
+                                core_err,
+                            )?;
+                            let meta = PreparedAssemblyMeta {
+                                manifest: src.manifest.clone(),
+                                assembly: src.assembly.clone(),
+                                path_res: src.path_res.clone(),
+                                envelope_ctx: Some(ctx),
+                            };
+                            return Ok(PreparedStep::Ready(
+                                PreparedCandidate::SourceOnly(Box::new(src)),
+                                None,
+                                Some(meta),
+                            ));
+                        }
+                        return Err(core_err);
+                    }
+                }
             }
 
             let Some(appr) = approval else {
@@ -1210,6 +1474,12 @@ fn prepare_candidate(
                 allowed_origins: approved_set.iter().cloned().collect(),
                 max_remote_bytes: 8 << 20,
             };
+            let ctx = EnvelopeSessionCtx {
+                bytes: effective_bytes.clone(),
+                env_opts: env_opts.clone(),
+                approved_origins: approved_set.clone(),
+                entry_files: env_entry_files,
+            };
             #[cfg(test)]
             let prepared = if let Some(custom) = fetcher_override {
                 PreparedDesign::open_envelope_with_fetcher_cancel(
@@ -1240,11 +1510,42 @@ fn prepare_candidate(
                     cancel_ref,
                 )
             };
-            let d = prepared.map_err(format_open_error)?;
-            Ok(PreparedStep::Ready(
-                PreparedCandidate::Laylark(Box::new(d)),
-                None,
-            ))
+            match prepared {
+                Ok(d) => Ok(PreparedStep::Ready(
+                    PreparedCandidate::Laylark(Box::new(d)),
+                    None,
+                    Some(PreparedAssemblyMeta {
+                        manifest,
+                        assembly: session_asm,
+                        path_res,
+                        envelope_ctx: Some(ctx),
+                    }),
+                )),
+                Err(err) => {
+                    let core_err = format_open_error(err);
+                    if core_err.status == 422 {
+                        let src = crate::source_only::SourceOnlyDesign::from_envelope(
+                            ctx.clone(),
+                            manifest.clone(),
+                            session_asm.clone(),
+                            library,
+                            core_err,
+                        )?;
+                        let meta = PreparedAssemblyMeta {
+                            manifest: src.manifest.clone(),
+                            assembly: src.assembly.clone(),
+                            path_res: src.path_res.clone(),
+                            envelope_ctx: Some(ctx),
+                        };
+                        return Ok(PreparedStep::Ready(
+                            PreparedCandidate::SourceOnly(Box::new(src)),
+                            None,
+                            Some(meta),
+                        ));
+                    }
+                    Err(core_err)
+                }
+            }
         }
         TargetKind::Gds { file } => {
             shared.clear_pending_envelope();
@@ -1306,6 +1607,7 @@ fn prepare_candidate(
             Ok(PreparedStep::Ready(
                 PreparedCandidate::Gds(Box::new(d)),
                 None,
+                None,
             ))
         }
     }
@@ -1317,6 +1619,7 @@ impl<'a> ActiveSession<'a> {
         target: ResolvedTarget,
         entry_name: Option<String>,
         candidate: PreparedCandidate,
+        assembly_meta: Option<PreparedAssemblyMeta>,
     ) -> Result<Self, CoreError> {
         let design = match candidate {
             PreparedCandidate::Laylark(d) => {
@@ -1325,10 +1628,19 @@ impl<'a> ActiveSession<'a> {
             PreparedCandidate::Gds(d) => ActiveDesign::Gds(Box::new(
                 GdsDesign::from_prepared(budget, *d).map_err(format_open_error)?,
             )),
+            PreparedCandidate::SourceOnly(d) => ActiveDesign::SourceOnly(d),
+        };
+        let (manifest, assembly, path_res, envelope_ctx) = match assembly_meta {
+            Some(m) => (Some(m.manifest), m.assembly, m.path_res, m.envelope_ctx),
+            None => (None, SessionAssembly::default(), PathResolution::default(), None),
         };
         Ok(Self {
             target,
             entry_name,
+            manifest,
+            assembly,
+            path_res,
+            envelope_ctx,
             budget,
             design,
             engine: None,
@@ -1396,6 +1708,12 @@ impl<'a> ActiveSession<'a> {
         let owner_used = match &self.design {
             ActiveDesign::Gds(gds) => owner_used.saturating_sub(gds.tile_cache_bytes()),
             ActiveDesign::Laylark(_) => owner_used,
+            ActiveDesign::SourceOnly(_) => {
+                return Err(CoreError::simple(
+                    409,
+                    "No layout recording is available while viewing source only.",
+                ));
+            }
         };
         let available_memory = self.budget.usage().limit.saturating_sub(owner_used);
 
@@ -1442,6 +1760,10 @@ impl<'a> ActiveSession<'a> {
                     dispatch(LayerEvent::Finished(r))
                 })
                 .map_err(|e| CoreError::simple(500, format!("Parallel render failed: {e}"))),
+            ActiveDesign::SourceOnly(_) => Err(CoreError::simple(
+                409,
+                "No layout recording is available while viewing source only.",
+            )),
         };
         if let Some(msg) = send_err {
             return Err(CoreError::simple(
@@ -1488,7 +1810,41 @@ impl<'a> ActiveSession<'a> {
         }
     }
 
-    fn refresh(&mut self, force: bool) -> RasterResult<bool> {
+    fn build_live_assembly_json(
+        &self,
+        runtime_missing: &[laylark_eval::MissingNetlist],
+        library: &ResourceLibrary,
+    ) -> Option<serde_json::Value> {
+        let manifest = self.manifest.as_ref()?;
+        Some(build_assembly_json(
+            manifest,
+            &self.assembly,
+            library,
+            &self.path_res,
+            &[],
+            &[],
+            runtime_missing,
+            self.entry_name.as_deref(),
+        ))
+    }
+
+    fn effective_netlist_maps(
+        assembly: &SessionAssembly,
+        path_res: &PathResolution,
+    ) -> (
+        std::collections::BTreeMap<String, PathBuf>,
+        std::collections::BTreeMap<String, laylark_serve::NetlistConstraint>,
+    ) {
+        let mut netlists = path_res.unique_netlists.clone();
+        let mut constraints = path_res.unique_constraints.clone();
+        for (k, v) in &assembly.manual_netlists {
+            netlists.insert(k.clone(), v.clone());
+            constraints.remove(k);
+        }
+        (netlists, constraints)
+    }
+
+    fn refresh(&mut self, force: bool, shared: &SharedControl) -> RasterResult<bool> {
         if !force
             && self
                 .task
@@ -1499,19 +1855,400 @@ impl<'a> ActiveSession<'a> {
             return Ok(false);
         }
         self.task = None;
-        self.design.refresh(
+        let library = shared.current_resource_library();
+        if let ActiveDesign::SourceOnly(src) = &mut self.design {
+            return match src.refresh_with_library(force, &library) {
+                crate::source_only::PromoteOutcome::Unchanged => Ok(false),
+                crate::source_only::PromoteOutcome::StillSourceOnly => {
+                    self.manifest = Some(src.manifest.clone());
+                    self.assembly = src.assembly.clone();
+                    self.path_res = src.path_res.clone();
+                    Ok(true)
+                }
+                crate::source_only::PromoteOutcome::Promoted(prepared, effective_entry) => {
+                    self.manifest = Some(src.manifest.clone());
+                    self.assembly = src.assembly.clone();
+                    self.path_res = src.path_res.clone();
+                    self.design = ActiveDesign::Laylark(Box::new(Design::from_prepared(
+                        self.budget,
+                        *prepared,
+                    )));
+                    if effective_entry.is_some() {
+                        self.entry_name = effective_entry;
+                    }
+                    self.rgba = Default::default();
+                    Self::publisher(&mut self.engine, &mut self.latest)(
+                        &[],
+                        self.design.verified_inputs(),
+                    )?;
+                    Ok(true)
+                }
+            };
+        }
+        if let ActiveDesign::Laylark(design) = &mut self.design {
+            let next_manifest = match &self.target.kind {
+                TargetKind::Config { file } => {
+                    Some(ManifestAssembly::from_config_file(file, self.entry_name.clone()))
+                }
+                _ => self.manifest.clone(),
+            };
+            if let Some(manifest) = next_manifest {
+                let entry_text = read_entry_text_for_manifest(&self.target, &manifest);
+                let env_files = self.envelope_ctx.as_ref().map(|c| &c.entry_files);
+                let next_path_res = resolve_path_netlists(
+                    &manifest,
+                    &self.assembly,
+                    &library,
+                    entry_text.as_deref(),
+                    env_files,
+                    self.entry_name.as_deref(),
+                );
+                let (effective_netlists, effective_constraints) =
+                    Self::effective_netlist_maps(&self.assembly, &next_path_res);
+                let extra_gds_search_paths = valid_library_gds_paths(&manifest, &library);
+                let workspace_root = match &self.target.kind {
+                    TargetKind::File { workspace_root, .. } => workspace_root.clone(),
+                    _ => None,
+                };
+                let next_options = DesignOptions {
+                    entry_name: self.entry_name.clone(),
+                    workspace_root,
+                    mounts: self.assembly.manual_mounts.clone(),
+                    netlist_map: effective_netlists,
+                    netlist_constraints: effective_constraints,
+                    extra_gds_search_paths,
+                    allow_missing_netlists: true,
+                    checker: Some(laylark_serve::offline_checker!(laylark_check)),
+                    ..DesignOptions::default()
+                };
+                let changed = design.refresh_with_options(
+                    force,
+                    next_options,
+                    &mut Self::publisher(&mut self.engine, &mut self.latest),
+                )?;
+                if changed {
+                    self.manifest = Some(manifest);
+                    self.path_res = next_path_res;
+                }
+                return Ok(changed);
+            }
+        }
+        let changed = self.design.refresh(
             force,
             &mut Self::publisher(&mut self.engine, &mut self.latest),
-        )
+        )?;
+        Ok(changed)
     }
 
-    fn select_entry(&mut self, body: &[u8]) -> Result<(), EntryError> {
+    fn select_entry(&mut self, body: &[u8], shared: &SharedControl) -> Result<(), EntryError> {
         self.task = None;
         self.rgba = Default::default();
+        let library = shared.current_resource_library();
+        if let ActiveDesign::SourceOnly(src) = &mut self.design {
+            let (prepared, effective_entry) = src.try_select_entry(body, &library)?;
+            self.manifest = Some(src.manifest.clone());
+            self.assembly = src.assembly.clone();
+            self.path_res = src.path_res.clone();
+            self.design = ActiveDesign::Laylark(Box::new(Design::from_prepared(
+                self.budget,
+                *prepared,
+            )));
+            self.entry_name = effective_entry;
+            Self::publisher(&mut self.engine, &mut self.latest)(
+                &[],
+                self.design.verified_inputs(),
+            )
+            .map_err(|_| EntryError::Rejected(503))?;
+            return Ok(());
+        }
+        if let ActiveDesign::Laylark(design) = &mut self.design {
+            if let Some(manifest) = self.manifest.clone()
+                && let Ok(Json::Object(fields)) = std::str::from_utf8(body)
+                    .map_err(|_| ())
+                    .and_then(|s| Json::parse(s).map_err(|_| ()))
+                && fields.len() == 1
+                && let Some(entry_val) = fields.get("entry_name")
+            {
+                let requested = match entry_val {
+                    Json::Null => None,
+                    Json::String(name) if !name.is_empty() => Some(name.clone()),
+                    _ => return Err(EntryError::Rejected(400)),
+                };
+                let entry_text = read_entry_text_for_manifest(&self.target, &manifest);
+                let env_files = self.envelope_ctx.as_ref().map(|c| &c.entry_files);
+                let next_path_res = resolve_path_netlists(
+                    &manifest,
+                    &self.assembly,
+                    &library,
+                    entry_text.as_deref(),
+                    env_files,
+                    requested.as_deref(),
+                );
+                let (effective_netlists, effective_constraints) =
+                    Self::effective_netlist_maps(&self.assembly, &next_path_res);
+                design.select_entry_with_netlists(
+                    body,
+                    effective_netlists,
+                    effective_constraints,
+                    &mut Self::publisher(&mut self.engine, &mut self.latest),
+                )?;
+                self.path_res = next_path_res;
+                self.entry_name = requested;
+                return Ok(());
+            }
+        }
         self.design.select_entry(
             body,
             &mut Self::publisher(&mut self.engine, &mut self.latest),
         )
+    }
+
+    fn apply_assembly(
+        &mut self,
+        body: &[u8],
+        shared: &SharedControl,
+    ) -> Result<CoreReply, CoreError> {
+        let patch = AssemblyPatch::parse(body)?;
+        let library = shared.current_resource_library();
+
+        self.task = None;
+        self.rgba = Default::default();
+
+        if let ActiveDesign::SourceOnly(src) = &mut self.design {
+            let outcome = src.apply_assembly(&patch, &library)?;
+            self.manifest = Some(src.manifest.clone());
+            self.assembly = src.assembly.clone();
+            self.path_res = src.path_res.clone();
+            if let crate::source_only::PromoteOutcome::Promoted(prepared, effective_entry) = outcome
+            {
+                self.design = ActiveDesign::Laylark(Box::new(Design::from_prepared(
+                    self.budget,
+                    *prepared,
+                )));
+                if effective_entry.is_some() {
+                    self.entry_name = effective_entry;
+                }
+                Self::publisher(&mut self.engine, &mut self.latest)(
+                    &[],
+                    self.design.verified_inputs(),
+                )
+                .map_err(|e| CoreError::simple(503, format!("Invalidation failed: {e:?}")))?;
+            }
+            return self.status_reply(shared);
+        }
+
+        if !matches!(self.design, ActiveDesign::Laylark(_)) {
+            return Err(CoreError::simple(
+                403,
+                "Assembly editing is not supported for read-only external GDS designs.",
+            ));
+        }
+        let Some(manifest) = self.manifest.clone() else {
+            return Err(CoreError::http("assembly", 403));
+        };
+        let next_assembly = self.assembly.apply_patch(&manifest, &patch)?;
+        let entry_text = read_entry_text_for_manifest(&self.target, &manifest);
+        let env_files = self.envelope_ctx.as_ref().map(|c| &c.entry_files);
+        let next_path_res = resolve_path_netlists(
+            &manifest,
+            &next_assembly,
+            &library,
+            entry_text.as_deref(),
+            env_files,
+            self.entry_name.as_deref(),
+        );
+        let (effective_netlists, effective_constraints) =
+            Self::effective_netlist_maps(&next_assembly, &next_path_res);
+        let extra_gds_search_paths = valid_library_gds_paths(&manifest, &library);
+
+        let attempt = match &self.target.kind {
+            TargetKind::File {
+                entry,
+                workspace_root,
+            } => {
+                let options = DesignOptions {
+                    entry_name: self.entry_name.clone(),
+                    workspace_root: workspace_root.clone(),
+                    mounts: next_assembly.manual_mounts.clone(),
+                    netlist_map: effective_netlists,
+                    netlist_constraints: effective_constraints,
+                    extra_gds_search_paths,
+                    allow_missing_netlists: true,
+                    checker: Some(laylark_serve::offline_checker!(laylark_check)),
+                    ..DesignOptions::default()
+                };
+                PreparedDesign::open(entry.clone(), options)
+            }
+            TargetKind::Config { file } => {
+                let options = DesignOptions {
+                    entry_name: self.entry_name.clone(),
+                    mounts: next_assembly.manual_mounts.clone(),
+                    netlist_map: effective_netlists,
+                    netlist_constraints: effective_constraints,
+                    extra_gds_search_paths,
+                    allow_missing_netlists: true,
+                    checker: Some(laylark_serve::offline_checker!(laylark_check)),
+                    ..DesignOptions::default()
+                };
+                PreparedDesign::open_config(file.clone(), options)
+            }
+            TargetKind::Envelope { .. } => {
+                let Some(ctx) = self.envelope_ctx.as_ref() else {
+                    return Err(CoreError::http("assembly", 403));
+                };
+                let options = DesignOptions {
+                    mounts: next_assembly.manual_mounts.clone(),
+                    netlist_map: effective_netlists,
+                    netlist_constraints: effective_constraints,
+                    allow_missing_netlists: true,
+                    checker: Some(laylark_serve::offline_checker!(laylark_check)),
+                    ..DesignOptions::default()
+                };
+                if ctx.env_opts.allow_remote {
+                    let fetcher = ApprovedHttpsFetcher::new(ctx.approved_origins.clone());
+                    PreparedDesign::open_envelope_with_fetcher_cancel(
+                        &ctx.bytes,
+                        options,
+                        ctx.env_opts.clone(),
+                        &fetcher,
+                        None,
+                    )
+                } else {
+                    PreparedDesign::open_envelope_with_fetcher_cancel(
+                        &ctx.bytes,
+                        options,
+                        ctx.env_opts.clone(),
+                        &OfflineFetcher,
+                        None,
+                    )
+                }
+            }
+            _ => return Err(CoreError::http("assembly", 403)),
+        };
+
+        match attempt {
+            Ok(prepared) => {
+                self.assembly = next_assembly;
+                self.path_res = next_path_res;
+                if let ActiveDesign::Laylark(design) = &mut self.design {
+                    design
+                        .replace_with_prepared(
+                            prepared,
+                            &mut Self::publisher(&mut self.engine, &mut self.latest),
+                        )
+                        .map_err(|e| CoreError::simple(503, format!("Invalidation failed: {e:?}")))?;
+                } else {
+                    self.design = ActiveDesign::Laylark(Box::new(Design::from_prepared(
+                        self.budget,
+                        prepared,
+                    )));
+                    Self::publisher(&mut self.engine, &mut self.latest)(
+                        &[],
+                        self.design.verified_inputs(),
+                    )
+                    .map_err(|e| CoreError::simple(503, format!("Invalidation failed: {e:?}")))?;
+                }
+                self.status_reply(shared)
+            }
+            Err(err) => {
+                let core_err = format_open_error(err);
+                if core_err.status == 400 && matches!(self.target.kind, TargetKind::Envelope { .. })
+                {
+                    return Err(core_err);
+                }
+                let fallback = match &self.target.kind {
+                    TargetKind::File {
+                        entry,
+                        workspace_root,
+                    } => crate::source_only::SourceOnlyDesign::from_file(
+                        entry.clone(),
+                        workspace_root.clone(),
+                        self.entry_name.clone(),
+                        self.target.kind_label == "clipboard",
+                        manifest,
+                        next_assembly.clone(),
+                        library,
+                        core_err,
+                    )?,
+                    TargetKind::Config { file } => {
+                        crate::source_only::SourceOnlyDesign::from_config(
+                            file.clone(),
+                            self.entry_name.clone(),
+                            manifest,
+                            next_assembly.clone(),
+                            library,
+                            core_err,
+                        )?
+                    }
+                    TargetKind::Envelope { .. } => {
+                        let Some(ctx) = self.envelope_ctx.clone() else {
+                            return Err(core_err);
+                        };
+                        crate::source_only::SourceOnlyDesign::from_envelope(
+                            ctx,
+                            manifest,
+                            next_assembly.clone(),
+                            library,
+                            core_err,
+                        )?
+                    }
+                    _ => return Err(core_err),
+                };
+                self.assembly = next_assembly;
+                self.path_res = fallback.path_res.clone();
+                self.design = ActiveDesign::SourceOnly(Box::new(fallback));
+                self.status_reply(shared)
+            }
+        }
+    }
+
+    fn export_eval_config(
+        &self,
+        shared: &SharedControl,
+        dest_dir: Option<&Path>,
+    ) -> Result<(String, PathBuf), CoreError> {
+        let library = shared.current_resource_library();
+        let (manifest, assembly, path_res, entry_name) = match &self.design {
+            ActiveDesign::SourceOnly(src) => (
+                &src.manifest,
+                &src.assembly,
+                &src.path_res,
+                src.entry_name.as_deref(),
+            ),
+            ActiveDesign::Laylark(_) => {
+                let Some(manifest) = self.manifest.as_ref() else {
+                    return Err(CoreError::simple(
+                        409,
+                        "Exporting eval-config.json is not available for this session.",
+                    ));
+                };
+                (
+                    manifest,
+                    &self.assembly,
+                    &self.path_res,
+                    self.entry_name.as_deref(),
+                )
+            }
+            ActiveDesign::Gds(_) => {
+                return Err(CoreError::simple(
+                    409,
+                    "Exporting eval-config.json is not supported for external GDS files.",
+                ));
+            }
+        };
+        let content = export_eval_config_json(
+            manifest,
+            assembly,
+            &library,
+            path_res,
+            entry_name,
+            dest_dir,
+        )?;
+        let default_dir = manifest
+            .base_dir
+            .clone()
+            .unwrap_or_else(|| self.target.folder.clone());
+        Ok((content, default_dir))
     }
 
     fn handle_request(
@@ -1535,14 +2272,25 @@ impl<'a> ActiveSession<'a> {
                 });
         }
         if normalized == "refresh" {
-            let _ = self.refresh(true);
-            return self.status_reply();
+            let _ = self.refresh(true, shared);
+            return self.status_reply(shared);
         }
         if normalized == "status" && body.is_empty() {
-            return self.status_reply();
+            return self.status_reply(shared);
+        }
+        if normalized == "assembly" {
+            return self.apply_assembly(body, shared);
+        }
+        if normalized == "assembly/export" && body.is_empty() {
+            let (content, _) = self.export_eval_config(shared, None)?;
+            let reply = serde_json::json!({
+                "filename": "eval-config.json",
+                "content": content,
+            });
+            return Ok(CoreReply::Json(reply.to_string()));
         }
         if normalized == "entry" {
-            match self.select_entry(body) {
+            match self.select_entry(body, shared) {
                 Ok(()) => {
                     if let Ok(Json::Object(fields)) = std::str::from_utf8(body)
                         .map_err(|_| ())
@@ -1553,7 +2301,7 @@ impl<'a> ActiveSession<'a> {
                             _ => None,
                         };
                     }
-                    return self.status_reply();
+                    return self.status_reply(shared);
                 }
                 Err(EntryError::Rejected(code)) => return Err(CoreError::http("entry", code)),
                 Err(EntryError::Evaluation(diagnostic)) => {
@@ -1577,6 +2325,13 @@ impl<'a> ActiveSession<'a> {
             return Err(CoreError::http("save", 403));
         }
 
+        if normalized == "load" && body.is_empty() {
+            if let ActiveDesign::SourceOnly(src) = &self.design {
+                let library = shared.current_resource_library();
+                return Ok(CoreReply::Json(src.load_json_with_library(&library)));
+            }
+        }
+
         let route = format!("/{normalized}");
         let response = self
             .design
@@ -1584,17 +2339,39 @@ impl<'a> ActiveSession<'a> {
             .map_err(|status| CoreError::http(normalized, status))?;
         Ok(match response {
             Response::Json(text) => {
-                if self.target.kind_label == "clipboard" && normalized == "load" {
+                if normalized == "load" && matches!(self.design, ActiveDesign::Laylark(_)) {
                     let mut val: serde_json::Value = serde_json::from_str(&text)
                         .map_err(|e| CoreError::simple(500, format!("Invalid load JSON: {e}")))?;
+                    let library = shared.current_resource_library();
+                    let runtime_missing = match &self.design {
+                        ActiveDesign::Laylark(d) => d.missing_netlists(),
+                        _ => &[],
+                    };
+                    let asm_json = self.build_live_assembly_json(runtime_missing, &library);
                     if let Some(obj) = val.as_object_mut() {
-                        obj.insert("readonly_clipboard".into(), serde_json::Value::Bool(true));
-                        if let Some(mods) = obj.get_mut("modules").and_then(|v| v.as_array_mut()) {
-                            for m in mods {
-                                if let Some(m_obj) = m.as_object_mut() {
-                                    m_obj.insert("readonly".into(), serde_json::Value::Bool(true));
+                        if self.target.kind_label == "clipboard" {
+                            obj.insert("readonly_clipboard".into(), serde_json::Value::Bool(true));
+                            if let Some(mods) = obj.get_mut("modules").and_then(|v| v.as_array_mut())
+                            {
+                                for m in mods {
+                                    if let Some(m_obj) = m.as_object_mut() {
+                                        m_obj.insert("readonly".into(), serde_json::Value::Bool(true));
+                                    }
                                 }
                             }
+                        }
+                        if let Some(asm) = asm_json {
+                            if let Some(missing) = asm
+                                .get("missing_netlists")
+                                .and_then(serde_json::Value::as_array)
+                                .filter(|a| !a.is_empty())
+                            {
+                                obj.insert(
+                                    "missing_netlists".into(),
+                                    serde_json::Value::Array(missing.clone()),
+                                );
+                            }
+                            obj.insert("assembly".into(), asm);
                         }
                     }
                     CoreReply::Json(val.to_string())
@@ -1606,18 +2383,47 @@ impl<'a> ActiveSession<'a> {
         })
     }
 
-    fn status_reply(&mut self) -> Result<CoreReply, CoreError> {
+    fn status_reply(&mut self, shared: &SharedControl) -> Result<CoreReply, CoreError> {
+        let library = shared.current_resource_library();
+        if let ActiveDesign::SourceOnly(src) = &self.design {
+            return Ok(CoreReply::Json(src.status_json_with_library(&library)));
+        }
         let response = self
             .design
             .status(self.latest.as_deref())
             .map_err(|status| CoreError::http("status", status))?;
-        Ok(match response {
-            Response::Json(text) => CoreReply::Json(text),
-            Response::Data(bytes) => CoreReply::Binary(bytes.into_owned()),
-        })
+        match response {
+            Response::Json(text) => {
+                if let ActiveDesign::Laylark(d) = &self.design {
+                    let runtime_missing = d.missing_netlists().to_vec();
+                    if let Some(asm) = self.build_live_assembly_json(&runtime_missing, &library) {
+                        let mut val: serde_json::Value = serde_json::from_str(&text)
+                            .map_err(|e| {
+                                CoreError::simple(500, format!("Invalid status JSON: {e}"))
+                            })?;
+                        if let Some(obj) = val.as_object_mut() {
+                            if let Some(missing) = asm
+                                .get("missing_netlists")
+                                .and_then(serde_json::Value::as_array)
+                                .filter(|a| !a.is_empty())
+                            {
+                                obj.insert(
+                                    "missing_netlists".into(),
+                                    serde_json::Value::Array(missing.clone()),
+                                );
+                            }
+                            obj.insert("assembly".into(), asm);
+                        }
+                        return Ok(CoreReply::Json(val.to_string()));
+                    }
+                }
+                Ok(CoreReply::Json(text))
+            }
+            Response::Data(bytes) => Ok(CoreReply::Binary(bytes.into_owned())),
+        }
     }
 
-    fn export_gds(&mut self) -> Result<ExportPayload, CoreError> {
+    fn export_gds(&mut self, shared: &SharedControl) -> Result<ExportPayload, CoreError> {
         if matches!(self.design, ActiveDesign::Gds(_)) {
             return Err(CoreError::simple(
                 409,
@@ -1625,8 +2431,30 @@ impl<'a> ActiveSession<'a> {
             ));
         }
         // Ensure we have the freshest disk status before validating export eligibility.
-        let _ = self.refresh(false);
-        let status_json = match self.status_reply()? {
+        let _ = self.refresh(false, shared);
+        if matches!(self.design, ActiveDesign::SourceOnly(_)) {
+            return Err(CoreError::simple(
+                409,
+                "Cannot export GDS while the design failed evaluation and has no layout recording.",
+            ));
+        }
+        if let ActiveDesign::Laylark(d) = &self.design
+            && !d.missing_netlists().is_empty()
+        {
+            let names: Vec<&str> = d
+                .missing_netlists()
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect();
+            return Err(CoreError::simple(
+                409,
+                format!(
+                    "Cannot export GDS while netlists are missing ({}). Provide all required netlists first.",
+                    names.join(", ")
+                ),
+            ));
+        }
+        let status_json = match self.status_reply(shared)? {
             CoreReply::Json(s) => s,
             CoreReply::Binary(_) => return Err(CoreError::simple(500, "Invalid status response")),
         };
@@ -1758,7 +2586,7 @@ impl<'a> ActiveSession<'a> {
                 .session()
                 .should_invalidate(&json, |rows| self.design.affects(rows))?;
             if hit {
-                if !self.refresh(true)? {
+                if !self.refresh(true, shared)? {
                     return Err(Error::Stale);
                 }
                 let reply = self.latest.clone().ok_or(Error::Stale)?;
@@ -2052,6 +2880,10 @@ enum Cmd {
     ExportGds {
         reply: Sender<Result<ExportPayload, CoreError>>,
     },
+    ExportEvalConfig {
+        dest_dir: Option<PathBuf>,
+        reply: Sender<Result<(String, PathBuf), CoreError>>,
+    },
     MemoryStats {
         reply: Sender<MemoryStats>,
     },
@@ -2131,6 +2963,12 @@ impl Core {
     pub fn set_default_cache_dir(&self, dir: Option<PathBuf>) {
         if let Ok(mut guard) = self.shared.default_cache_dir.lock() {
             *guard = dir;
+        }
+    }
+
+    pub fn set_resource_library(&self, library: ResourceLibrary) {
+        if let Ok(mut guard) = self.shared.resource_library.lock() {
+            *guard = library;
         }
     }
 
@@ -2516,6 +3354,18 @@ impl Core {
             .map_err(|_| CoreError::simple(503, "Core thread stopped"))?
     }
 
+    pub fn export_eval_config(
+        &self,
+        dest_dir: Option<PathBuf>,
+    ) -> Result<(String, PathBuf), CoreError> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(Cmd::ExportEvalConfig { dest_dir, reply })
+            .map_err(|_| CoreError::simple(503, "Core thread stopped"))?;
+        rx.recv()
+            .map_err(|_| CoreError::simple(503, "Core thread stopped"))?
+    }
+
     pub fn memory_stats(&self) -> Result<MemoryStats, CoreError> {
         let (reply, rx) = mpsc::channel();
         self.tx
@@ -2550,6 +3400,7 @@ struct PendingCommit {
     target: ResolvedTarget,
     entry_name: Option<String>,
     candidate: PreparedCandidate,
+    assembly_meta: Option<PreparedAssemblyMeta>,
     memory_limit: u64,
     reply: Sender<Result<OpenOutcome, CoreError>>,
 }
@@ -2620,13 +3471,20 @@ fn owner_loop(rx: Receiver<Cmd>, shared: Arc<SharedControl>) {
             target,
             entry_name,
             candidate,
+            assembly_meta,
             memory_limit: _,
             reply,
         }) = pending.take()
         {
             let total_bytes = target_file_bytes(&target);
             let is_gds = matches!(target.kind, TargetKind::Gds { .. });
-            match ActiveSession::from_prepared(&budget, target.clone(), entry_name, candidate) {
+            match ActiveSession::from_prepared(
+                &budget,
+                target.clone(),
+                entry_name,
+                candidate,
+                assembly_meta,
+            ) {
                 Ok(session) => {
                     let keep_dir = (session.target.kind_label == "clipboard")
                         .then_some(session.target.folder.as_path());
@@ -2691,7 +3549,7 @@ fn run_cycle<'a>(
                 Ok(cmd) => cmd,
                 Err(RecvTimeoutError::Timeout) => {
                     if let Some(session) = active.as_mut() {
-                        let _ = catch_unwind(AssertUnwindSafe(|| session.refresh(false)));
+                        let _ = catch_unwind(AssertUnwindSafe(|| session.refresh(false, shared)));
                     }
                     last_poll = Instant::now();
                     continue;
@@ -2707,7 +3565,7 @@ fn run_cycle<'a>(
 
         if active.is_some() && last_poll.elapsed() >= POLL_INTERVAL {
             if let Some(session) = active.as_mut() {
-                let _ = catch_unwind(AssertUnwindSafe(|| session.refresh(false)));
+                let _ = catch_unwind(AssertUnwindSafe(|| session.refresh(false, shared)));
             }
             last_poll = Instant::now();
         }
@@ -2868,13 +3726,14 @@ fn run_cycle<'a>(
                             inspection,
                         }));
                     }
-                    Ok(Ok(PreparedStep::Ready(candidate, effective_entry))) => {
+                    Ok(Ok(PreparedStep::Ready(candidate, effective_entry, assembly_meta))) => {
                         if active.is_some() || budget.usage().limit != target_limit {
                             return NextCycle::CommitPrepared(Box::new(PendingCommit {
                                 open_id,
                                 target: resolved,
                                 entry_name: effective_entry,
                                 candidate,
+                                assembly_meta,
                                 memory_limit: target_limit,
                                 reply,
                             }));
@@ -2884,6 +3743,7 @@ fn run_cycle<'a>(
                             resolved.clone(),
                             effective_entry,
                             candidate,
+                            assembly_meta,
                         ) {
                             Ok(session) => {
                                 let keep_dir = (session.target.kind_label == "clipboard")
@@ -3009,6 +3869,12 @@ fn run_cycle<'a>(
                             .rgba_snapshot()
                             .map_err(|e| CoreError::simple(500, format!("{e:?}")))?,
                         ActiveDesign::Gds(d) => d.rgba_snapshot(),
+                        ActiveDesign::SourceOnly(_) => {
+                            return Err(CoreError::simple(
+                                409,
+                                "No layout recording is available while viewing source only.",
+                            ));
+                        }
                     };
                     let memory =
                         shared.rgba_memory(session.budget.managed_bytes(), mailbox.bytes());
@@ -3053,6 +3919,10 @@ fn run_cycle<'a>(
                             .text_snapshot()
                             .map_err(|e| CoreError::simple(500, format!("{e:?}"))),
                         ActiveDesign::Gds(d) => Ok(d.text_snapshot()),
+                        ActiveDesign::SourceOnly(_) => Err(CoreError::simple(
+                            409,
+                            "No layout recording is available while viewing source only.",
+                        )),
                     }
                 }))
                 .unwrap_or_else(|_| Err(CoreError::simple(500, "Text snapshot failed")));
@@ -3092,7 +3962,7 @@ fn run_cycle<'a>(
             Cmd::ExportGds { reply } => {
                 let result = match active.as_mut() {
                     Some(session) => {
-                        match catch_unwind(AssertUnwindSafe(|| session.export_gds())) {
+                        match catch_unwind(AssertUnwindSafe(|| session.export_gds(shared))) {
                             Ok(res) => res,
                             Err(_) => Err(CoreError::simple(
                                 500,
@@ -3100,6 +3970,21 @@ fn run_cycle<'a>(
                             )),
                         }
                     }
+                    None => Err(CoreError::simple(404, "No design is currently open.")),
+                };
+                let _ = reply.send(result);
+            }
+            Cmd::ExportEvalConfig { dest_dir, reply } => {
+                let result = match active.as_ref() {
+                    Some(session) => match catch_unwind(AssertUnwindSafe(|| {
+                        session.export_eval_config(shared, dest_dir.as_deref())
+                    })) {
+                        Ok(res) => res,
+                        Err(_) => Err(CoreError::simple(
+                            500,
+                            "The core failed while exporting eval-config.json.",
+                        )),
+                    },
                     None => Err(CoreError::simple(404, "No design is currently open.")),
                 };
                 let _ = reply.send(result);
@@ -3112,7 +3997,9 @@ fn run_cycle<'a>(
                     Some(ActiveDesign::Laylark(d)) => {
                         (d.page_cache_bytes(), perf.page_cache_bytes().min(limit))
                     }
-                    None => (0, perf.page_cache_bytes().min(limit)),
+                    Some(ActiveDesign::SourceOnly(_)) | None => {
+                        (0, perf.page_cache_bytes().min(limit))
+                    }
                 };
                 let tile_cache_bytes = match active.as_ref().map(|s| &s.design) {
                     Some(ActiveDesign::Gds(gds)) => gds.tile_cache_bytes(),
@@ -3680,6 +4567,7 @@ def main():
         let dir = temp_dir("failed-open");
         let good_lyk = dir.join("good.lyk");
         let bad_lyk = dir.join("bad.lyk");
+        let binary_lyk = dir.join("binary.lyk");
         let bad_json = dir.join("broken.json");
         let bad_schema = dir.join("bad-schema.json");
 
@@ -3705,23 +4593,34 @@ def main():
             "from __future__ import laylark_0_2\ndef broken(:\n",
         )
         .unwrap();
+        std::fs::write(&binary_lyk, [0xffu8, 0xfe, 0x00, 0x80]).unwrap();
         std::fs::write(&bad_json, "{not valid json").unwrap();
         std::fs::write(&bad_schema, r#"{"schema":"wrong","schema_version":"0.2"}"#).unwrap();
 
         let core = Core::new();
         assert_eq!(core.current().unwrap(), None);
 
-        // Starting from empty: invalid JSON & invalid .lyk leave core empty cleanly.
+        // Starting from empty: invalid JSON & non-UTF-8 .lyk leave core empty cleanly.
         let e1 = core.open(bad_json.clone(), None).unwrap_err();
         assert_eq!(e1.status, 400);
         assert!(!e1.active_cleared);
         assert!(e1.restored.is_none());
         assert_eq!(core.current().unwrap(), None);
 
-        let e2 = core.open(bad_lyk.clone(), None).unwrap_err();
+        let e2 = core.open(binary_lyk.clone(), None).unwrap_err();
         assert_eq!(e2.status, 422);
         assert!(!e2.active_cleared);
         assert!(e2.restored.is_none());
+        assert_eq!(core.current().unwrap(), None);
+
+        // Valid UTF-8 .lyk with syntax errors opens in source-only mode so code & diagnostics load.
+        let bad_opened = core.open(bad_lyk.clone(), None).expect("broken .lyk opens in source-only mode");
+        assert_eq!(bad_opened.display_name, "bad.lyk");
+        let bad_status = json_req(&core, "status", &Value::Null);
+        assert_eq!(bad_status["no_recording"], true);
+        assert_eq!(bad_status["stale"], true);
+        assert!(!bad_status["diagnostics"].as_array().unwrap().is_empty());
+        core.close().unwrap();
         assert_eq!(core.current().unwrap(), None);
 
         // Open a valid design first.
@@ -3750,8 +4649,8 @@ def main():
             stats_before.generation_id
         );
 
-        // Invalid .lyk leaves prior design untouched on the same budget and fully usable.
-        let e5 = core.open(bad_lyk.clone(), None).unwrap_err();
+        // Non-UTF-8 binary .lyk leaves prior design untouched on the same budget and fully usable.
+        let e5 = core.open(binary_lyk.clone(), None).unwrap_err();
         assert_eq!(e5.status, 422);
         assert!(!e5.active_cleared);
         assert!(e5.restored.is_none());
@@ -3768,7 +4667,7 @@ def main():
         // Even if the active file is deleted/renamed on disk while a failing open runs,
         // transactional prepare never drops the live session.
         std::fs::remove_file(&good_lyk).unwrap();
-        let e6 = core.open(bad_lyk.clone(), None).unwrap_err();
+        let e6 = core.open(binary_lyk.clone(), None).unwrap_err();
         assert_eq!(e6.status, 422);
         assert!(!e6.active_cleared);
         assert!(e6.restored.is_none());
@@ -5474,28 +6373,51 @@ def main():
             .unwrap_err();
         assert_eq!(save_err.status, 403);
 
-        // Failed clipboard .lyk immediately removes its candidate temp dir while keeping active design.
-        let bad_lyk = core
+        // Broken clipboard .lyk opens in read-only source-only mode and replaces old temp dir cleanly.
+        let bad_clip = match core
             .open_clipboard_with_approval(
                 "lyk".into(),
                 "from __future__ import laylark_0_2\nbroken !!!\n".into(),
                 None,
             )
-            .unwrap_err();
-        assert_eq!(bad_lyk.status, 422);
-        assert_eq!(core.current().unwrap().as_ref(), Some(&opened));
+            .unwrap()
+        {
+            OpenOutcome::Opened(summary) => summary,
+            OpenOutcome::ApprovalRequired { .. } => panic!("clipboard .lyk must not ask approval"),
+        };
+        assert_eq!(bad_clip.display_name, "clipboard.lyk");
+        let bad_temp_folder = PathBuf::from(&bad_clip.folder);
+        assert!(bad_temp_folder.is_dir());
+        assert!(
+            !temp_folder.exists(),
+            "old clipboard temp dir must be cleaned up after switching to source-only clipboard"
+        );
         assert_eq!(
             core.shared.clipboard_temp_dirs.lock().unwrap().as_slice(),
-            &[temp_folder.clone()],
-            "failed clipboard temp dir must be cleaned up immediately"
+            &[bad_temp_folder.clone()],
         );
+        let bad_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(bad_load["no_recording"], true);
+        assert_eq!(bad_load["readonly_clipboard"], true);
+        assert_eq!(bad_load["modules"][0]["readonly"], true);
+        let bad_save_err = core
+            .request(
+                "save".into(),
+                serde_json::to_vec(&serde_json::json!({
+                    "base": "0".repeat(64),
+                    "text": lyk_src
+                }))
+                .unwrap(),
+            )
+            .unwrap_err();
+        assert_eq!(bad_save_err.status, 403);
 
         // Reject non-envelope JSON cleanly with 400 while preserving active clipboard design.
         let bad_json = core
             .open_clipboard_with_approval("json".into(), r#"{"hello":"world"}"#.into(), None)
             .unwrap_err();
         assert_eq!(bad_json.status, 400);
-        assert_eq!(core.current().unwrap().as_ref(), Some(&opened));
+        assert_eq!(core.current().unwrap().as_ref(), Some(&bad_clip));
 
         // Inline workspace envelope opens in-memory without touching disk and cleans up old temp dir.
         let eval_cfg = serde_json::json!({
@@ -5534,10 +6456,1336 @@ def main():
         assert_eq!(opened_env.display_name, "clipboard.json");
         assert_eq!(opened_env.kind, "envelope");
         assert!(
-            !temp_folder.exists(),
+            !bad_temp_folder.exists(),
             "old clipboard temp folder should be cleaned up on switching design"
         );
 
         core.close().unwrap();
+    }
+
+    #[test]
+    fn source_only_fallback_loads_broken_lyk_config_folder_and_promotes_on_fix() {
+        let dir = temp_dir("source-only-fallback");
+        let broken_lyk = dir.join("broken.lyk");
+        let broken_src = "from __future__ import laylark_0_2\nM1 = layer(1, 0)\ndef oops(:\n";
+        let fixed_src = concat!(
+            "from __future__ import laylark_0_2\n",
+            "M1 = layer(1, 0)\n",
+            "class T(BaseTech):\n",
+            "    dbu = nm\n",
+            "    grid = nm\n",
+            "@cell(name=\"ok\", tech=T)\n",
+            "def ok():\n",
+            "    place(box((0, 0), (4, 4)), layer=M1)\n",
+            "@entry(tech=T, dbu=nm, grid=nm)\n",
+            "def main():\n",
+            "    place(ok())\n",
+        );
+        std::fs::write(&broken_lyk, broken_src).unwrap();
+
+        let core = Core::new();
+        let opened = core.open(broken_lyk.clone(), None).expect("open broken.lyk");
+        assert_eq!(opened.display_name, "broken.lyk");
+        let (rev0, _) = open_session(&core);
+        assert!(!rev0.is_empty());
+
+        let status = json_req(&core, "status", &Value::Null);
+        assert_eq!(status["no_recording"], true);
+        assert_eq!(status["stale"], true);
+        assert_eq!(status["generation"], "source:1");
+        let diags = status["diagnostics"].as_array().unwrap();
+        assert!(!diags.is_empty());
+        assert_eq!(diags[0]["loc"]["root"], "workspace");
+        assert_eq!(diags[0]["loc"]["file"], "workspace/broken.lyk");
+
+        let load = json_req(&core, "load", &Value::Null);
+        assert_eq!(load["no_recording"], true);
+        assert_eq!(load["modules"][0]["root"], "workspace");
+        assert_eq!(load["modules"][0]["file"], "broken.lyk");
+        assert_eq!(load["modules"][0]["readonly"], false);
+
+        let file = json_req(
+            &core,
+            "file",
+            &serde_json::json!({ "root": "workspace", "file": "broken.lyk" }),
+        );
+        assert_eq!(file["text"], broken_src);
+        assert_eq!(file["readonly"], false);
+
+        // Layout-only routes cleanly return 409 in source-only mode.
+        assert_eq!(core.export_gds().unwrap_err().status, 409);
+        assert_eq!(core.request("manifest".into(), Vec::new()).unwrap_err().status, 409);
+
+        // Optimistic save conflict check works in source-only mode.
+        let wrong_save = core
+            .request(
+                "save".into(),
+                serde_json::to_vec(&serde_json::json!({
+                    "base": "0".repeat(64),
+                    "text": fixed_src
+                }))
+                .unwrap(),
+            )
+            .unwrap_err();
+        assert_eq!(wrong_save.status, 409);
+
+        // Saving a valid fix and refreshing transparently promotes to a full Design recording.
+        let base_hex = status["base"].as_str().unwrap().to_string();
+        let saved = json_req(
+            &core,
+            "save",
+            &serde_json::json!({ "base": base_hex, "text": fixed_src }),
+        );
+        assert!(saved["saved"].as_str().is_some());
+
+        let promoted_status = json_req(&core, "refresh", &Value::Null);
+        assert!(promoted_status.get("no_recording").is_none());
+        assert_eq!(promoted_status["stale"], false);
+        assert_eq!(promoted_status["generation"], "1");
+        let manifest = json_req(&core, "manifest", &Value::Null);
+        assert!(!manifest["logical_roots"].as_array().unwrap().is_empty());
+        assert!(core.export_gds().is_ok());
+
+        // Multi-@entry file without `main` loads exports and promotes on selecting an @entry.
+        let multi_entry = dir.join("multi_entry.lyk");
+        let multi_src = concat!(
+            "from __future__ import laylark_0_2\n",
+            "M1 = layer(1, 0)\n",
+            "class T(BaseTech):\n",
+            "    dbu = nm\n",
+            "    grid = nm\n",
+            "@cell(name=\"c\", tech=T)\n",
+            "def c():\n",
+            "    place(box((0, 0), (2, 2)), layer=M1)\n",
+            "@entry(tech=T, dbu=nm, grid=nm)\n",
+            "def alpha():\n",
+            "    place(c())\n",
+            "@entry(tech=T, dbu=nm, grid=nm)\n",
+            "def beta():\n",
+            "    place(c())\n",
+        );
+        std::fs::write(&multi_entry, multi_src).unwrap();
+        core.open(multi_entry, None).expect("open multi-entry without main");
+        let multi_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(multi_load["no_recording"], true);
+        assert_eq!(multi_load["entry_name"], "");
+        let names: Vec<&str> = multi_load["modules"][0]["exports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["name"].as_str())
+            .collect();
+        assert_eq!(names, vec!["alpha", "beta"]);
+
+        let switched = json_req(&core, "entry", &serde_json::json!({ "entry_name": "alpha" }));
+        assert!(switched.get("no_recording").is_none());
+        assert_eq!(switched["stale"], false);
+        let switched_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(switched_load["entry_name"], "alpha");
+
+        // Config workspace with error in imported helper loads entry + helper + eval-config.json and promotes on fix.
+        let ws = dir.join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        let helper = ws.join("helper.lyk");
+        let ws_main = ws.join("top.lyk");
+        let ws_cfg = ws.join("eval-config.json");
+        std::fs::write(&helper, "from __future__ import laylark_0_2\ndef broken_helper(:\n").unwrap();
+        std::fs::write(
+            &ws_main,
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "load(\"helper.lyk\", \"T\", \"box_cell\")\n",
+                "@entry(tech=T, dbu=nm, grid=nm)\n",
+                "def main():\n",
+                "    place(box_cell())\n",
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            &ws_cfg,
+            serde_json::json!({
+                "schema": "laylark.eval_config",
+                "schema_version": "0.2",
+                "roots": { "app": { "path": "." } },
+                "entry_root": "app",
+                "entry_file": "top.lyk",
+                "entry_name": "main"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        core.open(ws_cfg, None).expect("open broken eval-config workspace");
+        let ws_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(ws_load["no_recording"], true);
+        let ws_files: Vec<(&str, &str)> = ws_load["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| (m["root"].as_str().unwrap(), m["file"].as_str().unwrap()))
+            .collect();
+        assert!(ws_files.contains(&("app", "top.lyk")));
+        assert!(ws_files.contains(&("app", "helper.lyk")));
+        assert!(ws_files.contains(&("config", "eval-config.json")));
+
+        std::fs::write(
+            &helper,
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "M1 = layer(1, 0)\n",
+                "class T(BaseTech):\n",
+                "    dbu = nm\n",
+                "    grid = nm\n",
+                "@cell(name=\"box_cell\", tech=T)\n",
+                "def box_cell():\n",
+                "    place(box((0, 0), (2, 2)), layer=M1)\n",
+            ),
+        )
+        .unwrap();
+        let ws_promoted = json_req(&core, "refresh", &Value::Null);
+        assert!(ws_promoted.get("no_recording").is_none());
+        assert_eq!(ws_promoted["stale"], false);
+
+        // Multi-.lyk folder without main.lyk / eval-config.json opens all .lyk files read-only.
+        let multi_dir = dir.join("multi_folder");
+        std::fs::create_dir_all(&multi_dir).unwrap();
+        std::fs::write(multi_dir.join("a.lyk"), "from __future__ import laylark_0_2\n").unwrap();
+        std::fs::write(multi_dir.join("b.lyk"), "from __future__ import laylark_0_2\n").unwrap();
+        core.open(multi_dir, None).expect("open multi-.lyk folder");
+        let mf_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(mf_load["no_recording"], true);
+        let mf_names: Vec<&str> = mf_load["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["file"].as_str().unwrap())
+            .collect();
+        assert_eq!(mf_names, vec!["a.lyk", "b.lyk"]);
+        assert_eq!(mf_load["modules"][0]["readonly"], true);
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unified_assembly_mounts_missing_netlist_tolerance_and_gds_export_guard() {
+        let dir = temp_dir("unified-assembly");
+        let pdk_dir = dir.join("mock_pdk");
+        let cells_dir = dir.join("demo_cells");
+        std::fs::create_dir_all(pdk_dir.join("native")).unwrap();
+        std::fs::create_dir_all(&cells_dir).unwrap();
+
+        std::fs::write(
+            pdk_dir.join("native/tech.lyk"),
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "M1 = layer(1, 0)\n",
+                "class Tech(BaseTech):\n",
+                "    dbu = nm\n",
+                "    grid = nm\n",
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            cells_dir.join("unit.lyk"),
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "M1 = layer(1, 0)\n",
+                "@cell(name=\"unit_box\", tech=BaseTech)\n",
+                "def unit_box():\n",
+                "    place(box((0, 0), (4, 4)), layer=M1)\n",
+            ),
+        )
+        .unwrap();
+
+        let main_lyk = dir.join("main.lyk");
+        let main_src = concat!(
+            "from __future__ import laylark_0_2\n",
+            "load(\"@pdk/native/tech.lyk\", \"Tech\")\n",
+            "load(\"@cells/unit.lyk\", \"unit_box\")\n",
+            "@entry(tech=Tech, dbu=nm, grid=nm)\n",
+            "def main():\n",
+            "    place(unit_box())\n",
+        );
+        std::fs::write(&main_lyk, main_src).unwrap();
+
+        let core = Core::new();
+        // Register mock_pdk in the Resource Library — MUST NOT auto-mount @pdk!
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![crate::settings::RegisteredRoot {
+                id: "mock_pdk".into(),
+                label: "Mock PDK".into(),
+                path: pdk_dir.to_string_lossy().into_owned(),
+                slots: vec!["pdk".into()],
+            }],
+            search_paths: vec![],
+        });
+
+        core.open(main_lyk.clone(), None)
+            .expect("open main.lyk with unmounted slots");
+        let (rev0, _) = open_session(&core);
+        assert!(!rev0.is_empty());
+
+        // Opens in source-only mode (never auto-mounts @pdk) and highlights mock_pdk as a matched candidate.
+        let load0 = json_req(&core, "load", &Value::Null);
+        assert_eq!(load0["no_recording"], true);
+        assert_eq!(load0["assembly"]["can_patch_mounts"], true);
+        let missing0: Vec<(&str, bool)> = load0["assembly"]["missing_mounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["slot"].as_str().unwrap(),
+                    m["from_diagnostic"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(missing0, vec![("pdk", true), ("cells", false)]);
+        let pdk_cands = load0["assembly"]["missing_mounts"][0]["candidates"]
+            .as_array()
+            .unwrap();
+        assert_eq!(pdk_cands.len(), 1);
+        assert_eq!(pdk_cands[0]["id"], "mock_pdk");
+        assert_eq!(pdk_cands[0]["matched"], true);
+        assert_eq!(pdk_cands[0]["matched_files"][0], "native/tech.lyk");
+
+        // Manual mount of @pdk resolves @pdk and now reports only @cells as E4-9 missing.
+        let s1 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "mounts": { "pdk": pdk_dir.to_string_lossy() } }),
+        );
+        assert_eq!(s1["no_recording"], true);
+        assert_eq!(s1["assembly"]["mounts"][0]["slot"], "pdk");
+        assert_eq!(s1["assembly"]["mounts"][0]["source"], "manual");
+        let missing1: Vec<(&str, bool)> = s1["assembly"]["missing_mounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["slot"].as_str().unwrap(),
+                    m["from_diagnostic"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(missing1, vec![("cells", true)]);
+
+        // Mounting @cells satisfies all slots and transparently promotes to a full Design recording.
+        let s2 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "mounts": { "cells": cells_dir.to_string_lossy() } }),
+        );
+        assert!(s2.get("no_recording").is_none());
+        assert_eq!(s2["stale"], false);
+        let load2 = json_req(&core, "load", &Value::Null);
+        assert_eq!(load2["assembly"]["can_patch_mounts"], true);
+        assert_eq!(load2["assembly"]["mounts"].as_array().unwrap().len(), 2);
+        assert!(core.export_gds().is_ok());
+
+        // Saving an edit to main.lyk and refreshing preserves the manual mounts.
+        let base_hex = s2["base"].as_str().unwrap().to_string();
+        let updated_src = format!("{main_src}# comment\n");
+        json_req(
+            &core,
+            "save",
+            &serde_json::json!({ "base": base_hex, "text": updated_src }),
+        );
+        let s3 = json_req(&core, "refresh", &Value::Null);
+        assert!(s3.get("no_recording").is_none());
+        assert_eq!(s3["stale"], false);
+
+        // Unmounting @pdk transitions cleanly back to source-only mode while keeping @cells mounted.
+        let s4 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "mounts": { "pdk": Value::Null } }),
+        );
+        assert_eq!(s4["no_recording"], true);
+        assert_eq!(s4["assembly"]["mounts"].as_array().unwrap().len(), 1);
+        assert_eq!(s4["assembly"]["mounts"][0]["slot"], "cells");
+        assert_eq!(s4["assembly"]["missing_mounts"][0]["slot"], "pdk");
+
+        // Binding-only layout missing netlist (`sch`: `ota.sp`) renders full geometry immediately
+        // once `@pdk` is mounted, reports `missing_netlists`, refuses `export_gds` with 409,
+        // and unlocks `export_gds` once `sch` is mapped.
+        let nl_dir = dir.join("ckt_obj");
+        std::fs::create_dir_all(&nl_dir).unwrap();
+        let ota_sp = nl_dir.join("ota.sp");
+        std::fs::write(
+            &ota_sp,
+            concat!(
+                "* synthetic test netlist\n",
+                ".subckt ota inp out vdd vss\n",
+                "R1 inp out 1k\n",
+                ".ends ota\n",
+            ),
+        )
+        .unwrap();
+        let nl_lyk = dir.join("nl_top.lyk");
+        std::fs::write(
+            &nl_lyk,
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "load(\"@pdk/native/tech.lyk\", \"Tech\")\n",
+                "M1 = layer(1, 0)\n",
+                "@cell(name=\"ota\", tech=Tech)\n",
+                "def ota():\n",
+                "    place(box((0, 0), (4, 4)), layer=M1)\n",
+                "@entry(tech=Tech, dbu=nm, grid=nm, netlists={\"sch\": \"ota.sp\"})\n",
+                "def main():\n",
+                "    s = netlist(\"sch\").subckts[\"ota\"]\n",
+                "    place(ota(), subckt=s)\n",
+            ),
+        )
+        .unwrap();
+
+        core.open(nl_lyk, None).expect("open nl_top.lyk");
+        let nl_load0 = json_req(&core, "load", &Value::Null);
+        assert_eq!(nl_load0["no_recording"], true);
+        assert_eq!(nl_load0["assembly"]["missing_mounts"][0]["slot"], "pdk");
+        assert_eq!(nl_load0["assembly"]["missing_netlists"][0]["name"], "sch");
+        assert_eq!(
+            nl_load0["assembly"]["missing_netlists"][0]["declared_path"],
+            "ota.sp"
+        );
+
+        // Mount @pdk: renders immediately in missing-netlist tolerant mode!
+        let nl_s1 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "mounts": { "pdk": pdk_dir.to_string_lossy() } }),
+        );
+        assert!(nl_s1.get("no_recording").is_none());
+        assert_eq!(nl_s1["stale"], false);
+        assert_eq!(nl_s1["missing_netlists"][0]["name"], "sch");
+        assert_eq!(nl_s1["assembly"]["netlists"][0]["source"], "missing");
+        // Export GDS MUST be refused with 409 while netlists are missing.
+        let gds_err = core.export_gds().unwrap_err();
+        assert_eq!(gds_err.status, 409);
+
+        // Map `sch` to ota.sp: clears missing_netlists and unlocks export_gds!
+        let nl_s2 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "netlist_map": { "sch": ota_sp.to_string_lossy() } }),
+        );
+        assert!(nl_s2.get("no_recording").is_none());
+        assert!(nl_s2.get("missing_netlists").is_none());
+        assert_eq!(nl_s2["assembly"]["netlists"][0]["source"], "manual");
+        assert!(core.export_gds().is_ok());
+
+        // Unmapping `sch` returns cleanly to non-blocking tolerant geometry preview (409 on export).
+        let nl_s3 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "netlist_map": { "sch": Value::Null } }),
+        );
+        assert!(nl_s3.get("no_recording").is_none());
+        assert_eq!(nl_s3["missing_netlists"][0]["name"], "sch");
+        assert_eq!(core.export_gds().unwrap_err().status, 409);
+
+        // Parameter-driven layout reading `.params[...]` stays SourceOnly with E14-1 until mapped.
+        let param_lyk = dir.join("param_top.lyk");
+        std::fs::write(
+            &param_lyk,
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "M1 = layer(1, 0)\n",
+                "class LocalT(BaseTech):\n",
+                "    dbu = nm\n",
+                "    grid = nm\n",
+                "@cell(name=\"ota\", tech=LocalT)\n",
+                "def ota(w):\n",
+                "    place(box((0, 0), (w, 4)), layer=M1)\n",
+                "@entry(tech=LocalT, dbu=nm, grid=nm, netlists={\"sch\": \"ota.sp\"})\n",
+                "def main():\n",
+                "    s = netlist(\"sch\").subckts[\"ota\"]\n",
+                "    d = s.devices[\"R1\"]\n",
+                "    _ = d.params[\"r\"]\n",
+                "    place(ota(10), subckt=s)\n",
+            ),
+        )
+        .unwrap();
+        core.open(param_lyk, None).expect("open param_top.lyk");
+        let p_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(p_load["no_recording"], true);
+        assert_eq!(p_load["assembly"]["missing_netlists"][0]["name"], "sch");
+        let p_promoted = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "netlist_map": { "sch": ota_sp.to_string_lossy() } }),
+        );
+        assert!(p_promoted.get("no_recording").is_none());
+        assert!(core.export_gds().is_ok());
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resource_library_path_netlist_resolution_and_disambiguation() {
+        let dir = temp_dir("path-netlists");
+        let sp1 = dir.join("sp1");
+        let sp2 = dir.join("sp2");
+        std::fs::create_dir_all(&sp1).unwrap();
+        std::fs::create_dir_all(&sp2).unwrap();
+
+        let lyk = dir.join("design.lyk");
+        std::fs::write(
+            &lyk,
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "M1 = layer(1, 0)\n",
+                "class T(BaseTech):\n",
+                "    dbu = nm\n",
+                "    grid = nm\n",
+                "@cell(name=\"ota\", tech=T)\n",
+                "def ota():\n",
+                "    place(box((0, 0), (4, 4)), layer=M1)\n",
+                "@entry(tech=T, dbu=nm, grid=nm, netlists={\"sch\": \"ota.sp\"})\n",
+                "def main():\n",
+                "    place(ota(), subckt=netlist(\"sch\").subckts[\"ota\"])\n",
+            ),
+        )
+        .unwrap();
+
+        let core = Core::new();
+        // 0 hits in PATH -> renders in tolerant mode with missing_netlists & empty candidates.
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![],
+            search_paths: vec![sp1.to_string_lossy().into_owned()],
+        });
+        core.open(lyk.clone(), None).unwrap();
+        let s0 = json_req(&core, "status", &Value::Null);
+        assert!(s0.get("no_recording").is_none());
+        assert_eq!(s0["missing_netlists"][0]["name"], "sch");
+        assert_eq!(
+            s0["missing_netlists"][0]["candidates"].as_array().unwrap().len(),
+            0
+        );
+
+        // 1 unique hit in PATH -> refresh_library resolves with source "path" and unlocks export_gds!
+        let nl1 = sp1.join("ota.sp");
+        std::fs::write(&nl1, ".subckt ota a b\nR1 a b 1k\n.ends ota\n").unwrap();
+        let s1 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "refresh_library": true }),
+        );
+        assert!(s1.get("missing_netlists").is_none());
+        assert_eq!(s1["assembly"]["netlists"][0]["source"], "path");
+        assert!(core.export_gds().is_ok());
+
+        // 2 distinct physical files in PATH -> NEVER silently guesses; stays missing with 2 candidates.
+        let nl2 = sp2.join("ota.sp");
+        std::fs::write(&nl2, ".subckt ota a b\nR1 a b 2k\n.ends ota\n").unwrap();
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![],
+            search_paths: vec![
+                sp1.to_string_lossy().into_owned(),
+                sp2.to_string_lossy().into_owned(),
+            ],
+        });
+        let s2 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "refresh_library": true }),
+        );
+        assert_eq!(s2["missing_netlists"][0]["name"], "sch");
+        assert_eq!(
+            s2["missing_netlists"][0]["candidates"].as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(core.export_gds().unwrap_err().status, 409);
+
+        // User disambiguates by manually picking candidate 2 -> resolves with source "manual".
+        let s3 = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "netlist_map": { "sch": nl2.to_string_lossy() } }),
+        );
+        assert!(s3.get("missing_netlists").is_none());
+        assert_eq!(s3["assembly"]["netlists"][0]["source"], "manual");
+        assert!(core.export_gds().is_ok());
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn toa_partial_eval_config_and_envelope_unbound_slot_patching_and_export() {
+        let dir = temp_dir("toa-partial");
+        let pdk_dir = dir.join("mock_pdk");
+        std::fs::create_dir_all(pdk_dir.join("native")).unwrap();
+        std::fs::write(
+            pdk_dir.join("native/tech.lyk"),
+            concat!(
+                "from __future__ import laylark_0_2\n",
+                "M1 = layer(1, 0)\n",
+                "class Tech(BaseTech):\n",
+                "    dbu = nm\n",
+                "    grid = nm\n",
+            ),
+        )
+        .unwrap();
+
+        let alt_nl = dir.join("other.sp");
+        std::fs::write(&alt_nl, ".subckt ota a b\n.ends\n").unwrap();
+
+        // 1. TOA partial eval-config.json: `./netlists/nl-0001` manifest-bound, missing `@pdk`.
+        let toa_ws = dir.join("toa_ws");
+        std::fs::create_dir_all(toa_ws.join("netlists/nl-0001")).unwrap();
+        std::fs::write(
+            toa_ws.join("netlists/nl-0001/ota.sp"),
+            ".subckt ota a b\nR1 a b 1k\n.ends ota\n",
+        )
+        .unwrap();
+        let top_src = concat!(
+            "from __future__ import laylark_0_2\n",
+            "load(\"@pdk/native/tech.lyk\", \"Tech\")\n",
+            "M1 = layer(1, 0)\n",
+            "@cell(name=\"ota\", tech=Tech)\n",
+            "def ota():\n",
+            "    place(box((0, 0), (4, 4)), layer=M1)\n",
+            "@entry(tech=Tech, dbu=nm, grid=nm, netlists={\"sch\": \"ota.sp\"})\n",
+            "def main():\n",
+            "    place(ota(), subckt=netlist(\"sch\").subckts[\"ota\"])\n",
+        );
+        std::fs::write(toa_ws.join("top.lyk"), top_src).unwrap();
+        let cfg_path = toa_ws.join("eval-config.json");
+        std::fs::write(
+            &cfg_path,
+            serde_json::json!({
+                "schema": "laylark.eval_config",
+                "schema_version": "0.2",
+                "roots": { "app": { "path": "." } },
+                "netlist_map": {
+                    "sch": { "path": "ota.sp", "roots": ["./netlists/nl-0001"] }
+                },
+                "entry_root": "app",
+                "entry_file": "top.lyk",
+                "entry_name": "main"
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let core = Core::new();
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![crate::settings::RegisteredRoot {
+                id: "mock_pdk".into(),
+                label: "Mock PDK".into(),
+                path: pdk_dir.to_string_lossy().into_owned(),
+                slots: vec!["pdk".into()],
+            }],
+            search_paths: vec![],
+        });
+
+        core.open(cfg_path, None).expect("open TOA partial eval-config");
+        let cfg_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(cfg_load["no_recording"], true);
+        assert_eq!(cfg_load["assembly"]["missing_mounts"][0]["slot"], "pdk");
+        assert_eq!(
+            cfg_load["assembly"]["missing_mounts"][0]["candidates"][0]["matched"],
+            true
+        );
+        assert_eq!(cfg_load["assembly"]["netlists"][0]["source"], "manifest");
+
+        // Reject overriding manifest-bound netlist `sch` with HTTP 400.
+        let override_err = core
+            .request(
+                "assembly".into(),
+                serde_json::json!({ "netlist_map": { "sch": alt_nl.to_string_lossy() } })
+                    .to_string()
+                    .into_bytes(),
+            )
+            .unwrap_err();
+        assert_eq!(override_err.status, 400);
+
+        // Manually bind unbound `@pdk` -> promotes cleanly!
+        let cfg_s = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "mounts": { "pdk": pdk_dir.to_string_lossy() } }),
+        );
+        assert!(cfg_s.get("no_recording").is_none());
+        assert_eq!(cfg_s["stale"], false);
+        assert!(cfg_s.get("missing_netlists").is_none());
+        assert!(core.export_gds().is_ok());
+
+        // Export `eval-config.json` and verify it reopens directly without any manual patching!
+        let exported_dir = dir.join("exported_cfg");
+        std::fs::create_dir_all(&exported_dir).unwrap();
+        let (exported_json, _) = core
+            .export_eval_config(Some(exported_dir.clone()))
+            .expect("export eval-config.json");
+        let exported_file = exported_dir.join("eval-config.json");
+        std::fs::write(&exported_file, &exported_json).unwrap();
+        let api_export = json_req(&core, "assembly/export", &Value::Null);
+        assert_eq!(api_export["filename"], "eval-config.json");
+        assert!(api_export["content"].as_str().unwrap().contains("\"pdk\""));
+
+        core.open(exported_file, None)
+            .expect("reopen exported eval-config.json");
+        let reopen_status = json_req(&core, "status", &Value::Null);
+        assert!(reopen_status.get("no_recording").is_none());
+        assert_eq!(reopen_status["stale"], false);
+        assert!(core.export_gds().is_ok());
+
+        // 2. TOA partial workspace-envelope.json: sealed `d0001` + `d0002` netlist, missing `@pdk`.
+        let inner_cfg = serde_json::json!({
+            "schema": "laylark.eval_config",
+            "schema_version": "0.2",
+            "roots": { "app": { "path": "d0001" } },
+            "netlist_map": {
+                "sch": { "path": "ota.sp", "roots": ["d0002"] }
+            },
+            "entry_root": "app",
+            "entry_file": "top.lyk",
+            "entry_name": "main"
+        })
+        .to_string();
+        let nl_text = ".subckt ota a b\nR1 a b 1k\n.ends ota\n";
+        let env_path = dir.join("toa-partial-envelope.json");
+        std::fs::write(
+            &env_path,
+            serde_json::json!({
+                "schema": "laylark.workspace_envelope",
+                "schema_version": "0.1",
+                "eval_config": inner_cfg,
+                "directories": {
+                    "d0001": {
+                        "files": {
+                            "top.lyk": {
+                                "text": top_src,
+                                "size": top_src.len(),
+                                "sha256": sha256_hex(top_src.as_bytes()),
+                            }
+                        }
+                    },
+                    "d0002": {
+                        "files": {
+                            "ota.sp": {
+                                "text": nl_text,
+                                "size": nl_text.len(),
+                                "sha256": sha256_hex(nl_text.as_bytes()),
+                            }
+                        }
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        core.open(env_path, None)
+            .expect("open TOA partial workspace envelope");
+        let env_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(env_load["no_recording"], true);
+        assert_eq!(env_load["assembly"]["kind"], "envelope");
+        assert_eq!(env_load["assembly"]["can_patch_mounts"], true);
+        assert_eq!(env_load["assembly"]["missing_mounts"][0]["slot"], "pdk");
+
+        // Overriding sealed manifest-bound netlist `sch` MUST be rejected with 400!
+        let env_nl_err = core
+            .request(
+                "assembly".into(),
+                serde_json::json!({ "netlist_map": { "sch": alt_nl.to_string_lossy() } })
+                    .to_string()
+                    .into_bytes(),
+            )
+            .unwrap_err();
+        assert_eq!(env_nl_err.status, 400);
+
+        // Manually patching unbound `@pdk` promotes the envelope cleanly to a live Design!
+        let env_promoted = json_req(
+            &core,
+            "assembly",
+            &serde_json::json!({ "mounts": { "pdk": pdk_dir.to_string_lossy() } }),
+        );
+        assert!(env_promoted.get("no_recording").is_none());
+        assert_eq!(env_promoted["stale"], false);
+        assert!(env_promoted.get("missing_netlists").is_none());
+        assert!(core.export_gds().is_ok());
+
+        // Attempting to override manifest-bound `sch` on the live promoted envelope still rejects 400!
+        let live_err = core
+            .request(
+                "assembly".into(),
+                serde_json::json!({ "netlist_map": { "sch": alt_nl.to_string_lossy() } })
+                    .to_string()
+                    .into_bytes(),
+            )
+            .unwrap_err();
+        assert_eq!(live_err.status, 400);
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_path_respects_declared_local_roots_and_preserves_metadata_constraints() {
+        let dir = std::env::temp_dir().join(format!(
+            "laylark-desktop-path-meta-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ws = dir.join("ws");
+        let local_nl = ws.join("local_nl");
+        let path_dir = dir.join("path_nl");
+        std::fs::create_dir_all(&local_nl).unwrap();
+        std::fs::create_dir_all(&path_dir).unwrap();
+
+        // 1. Local declared `roots: ["local_nl"]` MUST win over a conflicting file in PATH.
+        let local_sp = ".subckt ota in out\nm1 out in 0 0 nmos w=2u l=1u\n.ends\n";
+        let path_sp = ".subckt ota in out\nm1 out in 0 0 nmos w=8u l=1u\n.ends\n";
+        std::fs::write(local_nl.join("ota.sp"), local_sp).unwrap();
+        std::fs::write(path_dir.join("ota.sp"), path_sp).unwrap();
+
+        let local_main = ws.join("local_main.lyk");
+        std::fs::write(
+            &local_main,
+            r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="top", tech=T)
+def top(w):
+    place(box((0, 0), (w, 1 * um)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": {"path": "ota.sp", "roots": ["local_nl"], "format": "spice"}})
+def main():
+    s = netlist("sch").subckts["ota"]
+    w = s.devices["m1"].params["w"]
+    if w != 2 * um:
+        fail("PATH wrongly overrode local declared root netlist")
+    place(top(w), subckt=s)
+"#,
+        )
+        .unwrap();
+
+        let core = Core::new();
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![],
+            search_paths: vec![path_dir.to_string_lossy().into_owned()],
+        });
+        core.open(local_main, None)
+            .expect("open with local declared roots");
+        let load = json_req(&core, "load", &Value::Null);
+        assert!(load.get("no_recording").is_none());
+        assert_eq!(load["assembly"]["netlists"][0]["source"], "workspace");
+        let ev_str = json_req(&core, "evidence", &Value::Null).to_string();
+        assert!(ev_str.contains("local_nl/ota.sp") || ev_str.contains("ota.sp"));
+
+        // 2. When absent locally, PATH auto-resolution MUST preserve declared format/md5 constraints.
+        let path_only_sp = ".subckt ota in out\nM1 out in 0 0 nmos w=4u l=1u\n.ends\n";
+        std::fs::write(path_dir.join("only_path.sp"), path_only_sp).unwrap();
+
+        // Wrong MD5 must fail E14-1 (proving md5 constraint was NOT dropped!).
+        let bad_md5_main = ws.join("bad_md5.lyk");
+        std::fs::write(
+            &bad_md5_main,
+            r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="top", tech=T)
+def top():
+    place(box((0, 0), (2, 2)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": {"path": "only_path.sp", "format": "spice", "md5": "00000000000000000000000000000000"}})
+def main():
+    place(top(), subckt=netlist("sch").subckts["ota"])
+"#,
+        )
+        .unwrap();
+        core.open(bad_md5_main, None)
+            .expect("bad md5 opens into source-only with E14-1");
+        let bad_load = json_req(&core, "load", &Value::Null);
+        assert_eq!(
+            bad_load["no_recording"], true,
+            "PATH resolution must preserve md5 constraint and reject mismatch"
+        );
+
+        // Uppercase M1 queried as lowercase m1 requires format="spice" (otherwise CDL disagrees with E14-7).
+        let spice_fmt_main = ws.join("spice_fmt.lyk");
+        std::fs::write(
+            &spice_fmt_main,
+            r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="top", tech=T)
+def top(w):
+    place(box((0, 0), (w, 1 * um)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": {"path": "only_path.sp", "format": "spice"}})
+def main():
+    s = netlist("sch").subckts["ota"]
+    w = s.devices["m1"].params["w"]
+    place(top(w), subckt=s)
+"#,
+        )
+        .unwrap();
+        core.open(spice_fmt_main, None)
+            .expect("PATH resolution preserves format='spice'");
+        let ok_load = json_req(&core, "load", &Value::Null);
+        assert!(ok_load.get("no_recording").is_none());
+        assert_eq!(ok_load["assembly"]["netlists"][0]["source"], "path");
+        let exported = json_req(&core, "assembly/export", &Value::Null);
+        let cfg_val: Value = serde_json::from_str(exported["content"].as_str().unwrap()).unwrap();
+        assert_eq!(cfg_val["netlist_map"]["sch"]["format"], "spice");
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_hot_reload_syncs_evaluator_status_and_export_after_netlist_change() {
+        let dir = std::env::temp_dir().join(format!(
+            "laylark-desktop-hot-reload-nl-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ws = dir.join("ws");
+        let path_dir = dir.join("path_nl");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&path_dir).unwrap();
+
+        std::fs::write(
+            path_dir.join("a.sp"),
+            ".subckt ota in out\nm1 out in 0 0 nmos w=2u l=1u\n.ends\n",
+        )
+        .unwrap();
+        std::fs::write(
+            path_dir.join("b.sp"),
+            ".subckt ota in out\nm1 out in 0 0 nmos w=6u l=1u\n.ends\n",
+        )
+        .unwrap();
+
+        let make_src = |nl: &str| {
+            format!(
+                r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="top", tech=T)
+def top(w):
+    place(box((0, 0), (w, 1 * um)), layer=M1)
+@entry(tech=T, dbu=nm, grid=nm, netlists={{"sch": "{nl}"}})
+def main():
+    s = netlist("sch").subckts["ota"]
+    w = s.devices["m1"].params["w"]
+    place(top(w), subckt=s)
+"#
+            )
+        };
+        let main_path = ws.join("main.lyk");
+        std::fs::write(&main_path, make_src("a.sp")).unwrap();
+
+        let core = Core::new();
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![],
+            search_paths: vec![path_dir.to_string_lossy().into_owned()],
+        });
+        core.open(main_path.clone(), None).expect("open with a.sp");
+
+        let ev_a = json_req(&core, "evidence", &Value::Null);
+        assert!(ev_a["source_inputs"]["netlists"][0]["main_path"] == "a.sp");
+        let st_a = json_req(&core, "status", &Value::Null);
+        assert!(
+            st_a["assembly"]["netlists"][0]["resolved_path"]
+                .as_str()
+                .unwrap()
+                .ends_with("a.sp")
+        );
+        let exp_a = json_req(&core, "assembly/export", &Value::Null);
+        assert!(exp_a["content"].as_str().unwrap().contains("\"a.sp\""));
+
+        // Edit entry file from a.sp -> b.sp and trigger refresh.
+        std::fs::write(&main_path, make_src("b.sp")).unwrap();
+        let st_b = json_req(&core, "refresh", &Value::Null);
+        assert_eq!(st_b["stale"], false);
+        assert!(
+            st_b["assembly"]["netlists"][0]["resolved_path"]
+                .as_str()
+                .unwrap()
+                .ends_with("b.sp"),
+            "status panel must report b.sp: {st_b}"
+        );
+        let ev_b = json_req(&core, "evidence", &Value::Null);
+        assert_eq!(
+            ev_b["source_inputs"]["netlists"][0]["main_path"], "b.sp",
+            "evaluator must evaluate b.sp, not stale a.sp: {ev_b}"
+        );
+        let exp_b = json_req(&core, "assembly/export", &Value::Null);
+        assert!(
+            exp_b["content"].as_str().unwrap().contains("\"b.sp\""),
+            "exported eval-config.json must contain b.sp"
+        );
+        assert!(
+            !exp_b["content"].as_str().unwrap().contains("\"a.sp\""),
+            "exported eval-config.json must not retain stale a.sp"
+        );
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_source_only_and_entry_prescan_reject_intermediate_dir_link() {
+        let dir = std::env::temp_dir().join(format!(
+            "laylark-desktop-dirlink-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ws = dir.join("ws");
+        let outside = dir.join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(
+            outside.join("secret.lyk"),
+            "from __future__ import laylark_0_2\n# SECRET_OUTSIDE_CONTENT\n",
+        )
+        .unwrap();
+
+        let link_dir = ws.join("sub_link");
+        #[cfg(windows)]
+        let linked = std::process::Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                &link_dir.to_string_lossy(),
+                &outside.to_string_lossy(),
+            ])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &link_dir).is_ok();
+        assert!(linked, "expected test fixture directory junction/symlink creation to succeed");
+
+        // 1. resolve_relative_safe rejects intermediate directory junction/symlink.
+        assert!(
+            crate::source_only::resolve_relative_safe(&ws, "sub_link/secret.lyk").is_none(),
+            "intermediate directory link must be rejected"
+        );
+
+        // 2. Entry prescan and SourceOnlyDesign::from_config must NOT read through sub_link.
+        let cfg_path = ws.join("eval-config.json");
+        std::fs::write(
+            &cfg_path,
+            serde_json::json!({
+                "schema": "laylark.eval_config",
+                "schema_version": "0.2",
+                "roots": { "app": { "path": "." } },
+                "entry_root": "app",
+                "entry_file": "sub_link/secret.lyk"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let manifest = ManifestAssembly::from_config_file(&cfg_path, None);
+        let target = ResolvedTarget {
+            opened_path: cfg_path.clone(),
+            resolved_path: cfg_path.clone(),
+            folder: ws.clone(),
+            display_name: "eval-config.json".into(),
+            kind_label: "config".into(),
+            kind: TargetKind::Config {
+                file: cfg_path.clone(),
+            },
+        };
+        assert!(
+            read_entry_text_for_manifest(&target, &manifest).is_none(),
+            "entry prescan must not read through intermediate dir link"
+        );
+        let src = crate::source_only::SourceOnlyDesign::from_config(
+            cfg_path,
+            None,
+            manifest,
+            SessionAssembly::default(),
+            crate::settings::ResourceLibrary::default(),
+            CoreError::simple(400, "test"),
+        )
+        .expect("fallback to config text");
+        assert!(
+            !src.modules
+                .iter()
+                .any(|m| m.text.contains("SECRET_OUTSIDE_CONTENT")),
+            "SourceOnlyDesign must never load file across intermediate directory link"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_multi_entry_netlist_scoping_and_entry_switch_recomputes_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "laylark-desktop-multi-entry-nl-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ws = dir.join("ws");
+        let ws_local = ws.join("local");
+        let path_dir = dir.join("path_nl");
+        std::fs::create_dir_all(&ws_local).unwrap();
+        std::fs::create_dir_all(&path_dir).unwrap();
+
+        std::fs::write(
+            path_dir.join("a.sp"),
+            ".subckt ota in out\nm1 out in 0 0 nmos w=2u l=1u\n.ends\n",
+        )
+        .unwrap();
+        std::fs::write(
+            path_dir.join("b.sp"),
+            ".subckt ota in out\nm1 out in 0 0 nmos w=9u l=1u\n.ends\n",
+        )
+        .unwrap();
+        std::fs::write(
+            ws_local.join("b.sp"),
+            ".subckt ota in out\nm1 out in 0 0 nmos w=6u l=1u\n.ends\n",
+        )
+        .unwrap();
+
+        let src = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(name="top", tech=T)
+def top(w):
+    place(box((0, 0), (w, 1 * um)), layer=M1)
+
+@entry(
+    tech=T,
+    dbu=nm,
+    grid=nm,
+    netlists={"sch": "a.sp"},
+)
+def entry_one():
+    s = netlist("sch").subckts["ota"]
+    w = s.devices["m1"].params["w"]
+    place(top(w), subckt=s)
+
+@entry(
+    tech=T,
+    dbu=nm,
+    grid=nm,
+    netlists={"sch": {"path": "b.sp", "roots": ["local"], "format": "spice"}},
+)
+def entry_two():
+    s = netlist("sch").subckts["ota"]
+    w = s.devices["m1"].params["w"]
+    place(top(w), subckt=s)
+"#;
+
+        // 1. Scanner scopes cleanly per entry and omits conflicting `sch` when unspecified.
+        let d1 = crate::source_only::extract_entry_netlists_for(src, Some("entry_one"));
+        assert_eq!(d1.len(), 1);
+        assert_eq!(d1[0].name, "sch");
+        assert_eq!(d1[0].path, "a.sp");
+        assert!(d1[0].roots.is_empty());
+
+        let d2 = crate::source_only::extract_entry_netlists_for(src, Some("entry_two"));
+        assert_eq!(d2.len(), 1);
+        assert_eq!(d2[0].name, "sch");
+        assert_eq!(d2[0].path, "b.sp");
+        assert_eq!(d2[0].roots, vec!["local"]);
+        assert_eq!(d2[0].format.as_deref(), Some("spice"));
+
+        let d_none = crate::source_only::extract_entry_netlists_for(src, None);
+        assert!(
+            d_none.is_empty(),
+            "conflicting `sch` across multiple entries must not be guessed when entry_name is unspecified: {d_none:?}"
+        );
+
+        let main_path = ws.join("main.lyk");
+        std::fs::write(&main_path, src).unwrap();
+
+        let core = Core::new();
+        core.set_resource_library(crate::settings::ResourceLibrary {
+            roots: vec![],
+            search_paths: vec![path_dir.to_string_lossy().into_owned()],
+        });
+
+        // 2. Open with unspecified entry_name -> lands in SourceOnly without guessing a.sp from PATH;
+        // selecting entry_two promotes using local/b.sp.
+        core.open(main_path.clone(), None).expect("open multi-entry source-only");
+        let st_src = json_req(&core, "status", &Value::Null);
+        assert_eq!(st_src["no_recording"], true);
+        assert!(
+            st_src["assembly"]["netlists"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|n| n["source"] != "path"),
+            "unspecified multi-entry must not auto-guess conflicting netlist from PATH: {st_src}"
+        );
+
+        let st_e2 = json_req(&core, "entry", &serde_json::json!({ "entry_name": "entry_two" }));
+        assert_ne!(st_e2["no_recording"], true, "entry_two must promote to live Design: {st_e2}");
+        assert_eq!(st_e2["assembly"]["netlists"][0]["source"], "workspace");
+        let ev_e2 = json_req(&core, "evidence", &Value::Null);
+        assert_eq!(
+            ev_e2["source_inputs"]["netlists"][0]["main_path"], "b.sp",
+            "entry_two must use workspace local/b.sp, not PATH a.sp: {ev_e2}"
+        );
+        assert!(
+            ev_e2["netlist_snapshots"][0]["files"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("w=6u"),
+            "entry_two must evaluate workspace local/b.sp (w=6u), not PATH b.sp (w=9u): {ev_e2}"
+        );
+        let exp_e2 = json_req(&core, "assembly/export", &Value::Null);
+        assert!(
+            !exp_e2["content"].as_str().unwrap().contains("\"a.sp\""),
+            "entry_two export must not inject entry_one's a.sp"
+        );
+
+        // 3. Switch live Design from entry_two -> entry_one -> resolves a.sp from PATH everywhere.
+        let st_e1 = json_req(&core, "entry", &serde_json::json!({ "entry_name": "entry_one" }));
+        assert_eq!(st_e1["assembly"]["netlists"][0]["source"], "path");
+        assert!(
+            st_e1["assembly"]["netlists"][0]["resolved_path"]
+                .as_str()
+                .unwrap()
+                .ends_with("a.sp"),
+            "entry_one status must report PATH a.sp: {st_e1}"
+        );
+        let ev_e1 = json_req(&core, "evidence", &Value::Null);
+        assert_eq!(
+            ev_e1["source_inputs"]["netlists"][0]["main_path"], "a.sp",
+            "entry_one evaluator must use PATH a.sp: {ev_e1}"
+        );
+        assert!(
+            ev_e1["netlist_snapshots"][0]["files"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("w=2u"),
+            "entry_one must evaluate PATH a.sp (w=2u): {ev_e1}"
+        );
+        let exp_e1 = json_req(&core, "assembly/export", &Value::Null);
+        assert!(exp_e1["content"].as_str().unwrap().contains("\"a.sp\""));
+
+        // 4. Switch back entry_one -> entry_two -> returns to workspace local/b.sp cleanly.
+        let st_e2_again =
+            json_req(&core, "entry", &serde_json::json!({ "entry_name": "entry_two" }));
+        assert_eq!(st_e2_again["assembly"]["netlists"][0]["source"], "workspace");
+        let ev_e2_again = json_req(&core, "evidence", &Value::Null);
+        assert_eq!(ev_e2_again["source_inputs"]["netlists"][0]["main_path"], "b.sp");
+        assert!(
+            ev_e2_again["netlist_snapshots"][0]["files"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("w=6u"),
+            "switching back to entry_two must restore workspace local/b.sp (w=6u): {ev_e2_again}"
+        );
+        let exp_e2_again = json_req(&core, "assembly/export", &Value::Null);
+        assert!(!exp_e2_again["content"].as_str().unwrap().contains("\"a.sp\""));
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_missing_netlist_eval_config_snapshot_sequence_renders_gds_while_blocking_export() {
+        let dir = std::env::temp_dir().join(format!(
+            "laylark-desktop-missing-nl-snapshot-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout_dir = dir.join("layout");
+        let pdk_dir = dir.join("mock_pdk");
+        std::fs::create_dir_all(&layout_dir).unwrap();
+        std::fs::create_dir_all(&pdk_dir).unwrap();
+
+        std::fs::write(
+            pdk_dir.join("tech.lyk"),
+            r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class MockTech(BaseTech):
+    dbu = nm
+    grid = nm
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            layout_dir.join("main.lyk"),
+            r#"from __future__ import laylark_0_2
+load("@pdk/tech.lyk", "MockTech", "M1")
+
+@cell(name="ota_top", tech=MockTech)
+def ota_top():
+    place(box((0, 0), (4, 2)), layer=M1)
+    device("m1", "mos", region=box((0, 0), (4, 2)), netlist_dev="m1")
+
+@entry(tech=MockTech, dbu=nm, grid=nm, netlists={"sch": "ota.sp"})
+def main():
+    sch = netlist("sch").subckts["ota"]
+    place(ota_top(), subckt=sch, devmap={"m1": "m1"})
+"#,
+        )
+        .unwrap();
+
+        let cfg_path = dir.join("eval-config.json");
+        std::fs::write(
+            &cfg_path,
+            serde_json::json!({
+                "schema": "laylark.eval_config",
+                "schema_version": "0.2",
+                "roots": {
+                    "app": { "path": "./layout", "mounts": { "pdk": "pdk" } },
+                    "pdk": { "path": "./mock_pdk" }
+                },
+                "entry_root": "app",
+                "entry_file": "main.lyk"
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let core = Core::new();
+        core.open(cfg_path, None)
+            .expect("open eval-config.json with missing netlist");
+
+        // Follow the exact `desktop.js` `snapshot()` request sequence for non-inventory designs:
+        // status -> load -> manifest -> report -> evidence -> record -> gds.
+        let status = json_req(&core, "status", &Value::Null);
+        assert_eq!(status["stale"], false);
+        assert_eq!(status["missing_netlists"][0]["name"], "sch");
+        assert_eq!(status["missing_netlists"][0]["declared_path"], "ota.sp");
+
+        let load = json_req(&core, "load", &Value::Null);
+        assert_eq!(load["missing_netlists"][0]["name"], "sch");
+
+        let manifest = json_req(&core, "manifest", &Value::Null);
+        assert!(manifest.is_object());
+
+        let report = json_req(&core, "report", &Value::Null);
+        assert!(report.is_object());
+
+        let evidence = json_req(&core, "evidence", &Value::Null);
+        assert_eq!(evidence["netlist_snapshots"].as_array().unwrap().len(), 0);
+
+        let record_bytes = bin_req(&core, "record", &Value::Null);
+        assert!(!record_bytes.is_empty(), "/record must succeed for desktop snapshot()");
+
+        let gds_bytes = bin_req(&core, "gds", &Value::Null);
+        assert!(!gds_bytes.is_empty(), "/gds rendering stream must return 200 for desktop snapshot()");
+
+        // True user-facing export must still be blocked with HTTP 409.
+        let export_err = core
+            .export_gds()
+            .expect_err("export_gds must still block with 409 while netlists are missing");
+        assert_eq!(export_err.status, 409);
+
+        core.close().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

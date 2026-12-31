@@ -21,7 +21,7 @@ body.starting > header, body.starting > main, body.starting > footer { visibilit
 <link id="viewer-style" rel="preload" as="style" href="/assets/workbench.css">
 </head>
 <body class="starting">
-<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer</strong><small id="startup-version">0.2.3</small><small id="startup-status"></small></div>
+<div id="startup" class="startup" role="status" aria-label="Loading Laylark Viewer"><strong>Laylark Viewer</strong><small id="startup-version">0.2.4</small><small id="startup-status"></small></div>
 <header>
 <button id="fileMenu" type="button"><span data-zh="文件">File</span></button>
 <button id="editMenu" type="button"><span data-zh="编辑">Edit</span></button>
@@ -40,6 +40,8 @@ body.starting > header, body.starting > main, body.starting > footer { visibilit
 <input id="files" type="file" accept=".lyk,.gds,.gdsii,.gds2,.json" multiple hidden><input id="dir" type="file" webkitdirectory multiple hidden><input id="manifestFile" type="file" accept=".json,application/json" hidden>
 <div id="tree">
 <div class="group"><h4><span data-zh="当前设计">Workspace</span></h4><div id="entryLibRow" class="entry-lib" hidden><span class="entry-tag">@entry</span><select id="entryLibSelect" aria-label="Active entry"></select></div><div id="workspace"></div><p id="policy"></p></div>
+<div class="group" id="assemblyGroup" hidden><div class="group-head"><button id="assemblyGroupToggle" class="group-toggle" type="button" aria-expanded="true" aria-controls="assemblyPanel"><span class="asm-chev" aria-hidden="true"></span><span class="group-toggle-title" data-zh="当前装配">Current assembly</span><span id="assemblyGroupCount" class="asm-count" hidden></span></button><button id="exportEvalConfigBtn" class="lib-head-btn" type="button" hidden><span data-zh="导出 eval-config.json…">Export eval-config.json…</span></button></div><div id="assemblyPanel"></div></div>
+<div class="group" id="resourceLibraryGroup"><div class="group-head"><button id="resourceLibraryGroupToggle" class="group-toggle" type="button" aria-expanded="true" aria-controls="resourceLibraryPanel"><span class="asm-chev" aria-hidden="true"></span><span class="group-toggle-title" data-zh="资源库与搜索路径">Resource library &amp; PATH</span><span id="resourceLibraryGroupCount" class="asm-count" hidden></span></button></div><div id="resourceLibraryPanel"></div></div>
 <div class="group"><h4><span data-zh="已挂载库">Mounted libraries</span> · RO</h4><div id="libraries"></div><p id="digest"></p></div>
 <div class="group"><h4><span data-zh="工艺预设与样式">Tech presets &amp; styles</span></h4><code id="preset"></code><p id="styleName"></p><button id="toStyles" type="button" data-icon="layers"><span data-zh="选择显示样式">Choose display style</span></button></div>
 <div class="group"><div class="group-head"><h4><span data-zh="外部只读输入">External inputs</span> · RO</h4><button id="addGdsBtn" class="lib-head-btn" type="button" hidden data-icon="plus"><span data-zh="添加 GDS…">Add GDS…</span></button></div><div id="external"></div><p><span data-zh="网表、GDS 与物化配置只读。">Netlists, GDS and materialized config are read-only.</span></p></div>
@@ -71,7 +73,7 @@ body.starting > header, body.starting > main, body.starting > footer { visibilit
 <button id="canvasBg" type="button" data-icon="moon" data-tip="画布背景|Canvas background"></button>
 <button id="marks" type="button" data-icon="alert" data-tip="断言标记|Findings"></button>
 <button id="minimal-full" type="button" data-icon="side" data-tip="完整查看器 · M|Full Viewer · M"></button>
-</div><div id="openProgressCard" class="open-progress-card" role="status" aria-live="polite" hidden></div><span id="banner" hidden></span><span class="render-progress-anchor"><span id="renderProgress" class="render-progress" role="status" aria-live="polite" hidden>
+</div><div id="openProgressCard" class="open-progress-card" role="status" aria-live="polite" hidden></div><div id="missingNetlistBanner" class="missing-netlist-banner" role="alert" hidden></div><span id="banner" hidden></span><span class="render-progress-anchor"><span id="renderProgress" class="render-progress" role="status" aria-live="polite" hidden>
   <span class="render-progress-fill coarse" aria-hidden="true"></span>
   <span class="render-progress-fill fine" aria-hidden="true"></span>
   <span class="render-progress-label"></span>

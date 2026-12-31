@@ -688,7 +688,7 @@ export function commands({
           { id: 'open-menu', label: t('打开', 'Open'), items: openSubmenuItems() },
           { id: 'reload', label: t('重新加载', 'Reload'), shortcut: 'F5', action: () => reloadDesign?.({ forceRefresh: true }) },
           '-',
-          { id: 'export-gds', label: t('导出 GDS…', 'Export GDS…'), disabled: !renderer.scene || !!renderer.scene.readonlyGds, action: () => desktopActions?.exportGds?.() },
+          { id: 'export-gds', label: t('导出 GDS…', 'Export GDS…'), disabled: !renderer.scene || !!renderer.scene.readonlyGds || !!desktopActions?.hasMissingNetlists?.(), action: () => desktopActions?.exportGds?.() },
           { id: 'load-styles', label: t('导入图层样式…', 'Import Layer Styles…'), action: toggle('styles') },
           { id: 'run-summary', label: t('查看运行摘要…', 'Run Summary…'), action: openSummary },
           '-',

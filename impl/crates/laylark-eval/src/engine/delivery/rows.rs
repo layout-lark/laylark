@@ -361,11 +361,38 @@ pub(super) struct Rows {
     pub roots: Vec<V>,
     pub generations: Vec<V>,
     pub checks: Vec<CheckRow>,
+    pub evidence_extra_checks: Vec<CheckRow>,
+    pub evidence_clone_of: BTreeMap<usize, usize>,
+    pub evidence_pure_missing: Vec<bool>,
+    pub evidence_roots: Option<Vec<V>>,
     pub hcell: Vec<V>,
     pub provenance: Vec<V>,
     pub unexecuted: Vec<V>,
     pub trials: Vec<V>,
     pub ids: BTreeMap<u64, String>,
+}
+
+fn strip_relative_netlist_refs(devices: &mut V, assertions: &mut V) {
+    if let V::Array(list) = devices {
+        for dev in list {
+            if let V::Object(o) = dev
+                && let Some(V::Array(refs)) = o.get_mut("netlist_dev")
+            {
+                refs.retain(|r| r.as_str().is_none());
+            }
+        }
+    }
+    if let V::Array(list) = assertions {
+        for a in list {
+            if let V::Object(o) = a
+                && let Some(V::Object(p)) = o.get_mut("params")
+                && let Some(target) = p.get_mut("target_netlist_dev")
+                && target.as_str().is_some()
+            {
+                *target = V::Null;
+            }
+        }
+    }
 }
 fn external(trace: &Trace, id: u64, cell: &l::FrozenCell) -> Result<V> {
     let Some(e) = cell.external() else { return Ok(V::Null) };
@@ -421,6 +448,59 @@ impl Rows {
             order.push((id, c));
         }
         rows.gen_count = order.len();
+        let mut missing_reachable = vec![false; order.len()];
+        let mut bound_reachable = vec![false; order.len()];
+        let mut pure_missing = vec![false; order.len()];
+        let mut shared_missing = vec![false; order.len()];
+        if !job.missing_binding_roots.is_empty() {
+            let mark_reachable = |roots_iter: Vec<usize>, flags: &mut [bool]| {
+                let mut stack = Vec::new();
+                for root_idx in roots_iter {
+                    if let Some((id, c, _)) = job.roots.get(root_idx)
+                        && let Some(&gi) = ids.get(&(*id, c.name_bytes().to_vec()))
+                        && !flags[gi]
+                    {
+                        flags[gi] = true;
+                        stack.push(gi);
+                    }
+                }
+                while let Some(gi) = stack.pop() {
+                    let (id, c) = &order[gi];
+                    for p in c.instances() {
+                        let target_id = trace.target(*id, p);
+                        if let Some(&child_gi) =
+                            ids.get(&(target_id, p.target().name_bytes().to_vec()))
+                            && !flags[child_gi]
+                        {
+                            flags[child_gi] = true;
+                            stack.push(child_gi);
+                        }
+                    }
+                }
+            };
+            mark_reachable(
+                job.missing_binding_roots.iter().copied().collect(),
+                &mut missing_reachable,
+            );
+            let intact_roots: Vec<usize> = job
+                .roots
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, (_, _, b))| b.is_some().then_some(idx))
+                .collect();
+            if !intact_roots.is_empty() {
+                mark_reachable(intact_roots, &mut bound_reachable);
+            }
+            for gi in 0..order.len() {
+                if missing_reachable[gi] {
+                    if bound_reachable[gi] {
+                        shared_missing[gi] = true;
+                    } else {
+                        pure_missing[gi] = true;
+                    }
+                }
+            }
+        }
         let need_any_doc = need_manifest || need_evidence || need_report;
         let need_placements = need_manifest || need_evidence;
         let mut groups = BTreeMap::<Vec<u8>, Vec<usize>>::new();
@@ -568,6 +648,11 @@ impl Rows {
                     missed.push(row.clone());
                 }
                 let missed = V::Array(missed);
+                let mut assertions = copy_rows(&mut run.budget, &m.assertions)?;
+                let mut devices = copy_rows(&mut run.budget, &m.devices)?;
+                if pure_missing[gen_idx] {
+                    strip_relative_netlist_refs(&mut devices, &mut assertions);
+                }
                 let mut fields = geometry_rows(&mut job.geom, c, m)?;
                 fields.extend(object([
                     ("final_strname", V::logical_bytes(name)),
@@ -575,10 +660,10 @@ impl Rows {
                     ("external", V::Bool(c.external().is_some())),
                     ("cell_source", src),
                     ("check_flatten", V::Bool(c.info().check_flatten)),
-                    ("assertions", copy_rows(&mut run.budget, &m.assertions)?),
+                    ("assertions", assertions),
                     ("unexecuted_assertions", missed),
                     ("waivers", copy_rows(&mut run.budget, &m.waivers)?),
-                    ("devices", copy_rows(&mut run.budget, &m.devices)?),
+                    ("devices", devices),
                 ]));
                 if need_evidence || need_report {
                     fields.insert("gen_id".into(), text(label));
@@ -587,6 +672,62 @@ impl Rows {
                 }
                 rows.checks.push(CheckRow { fields, placements: placement_start..placement_end });
             }
+        }
+        if need_evidence && shared_missing.iter().any(|&b| b) {
+            for (gi, &is_shared) in shared_missing.iter().enumerate() {
+                if !is_shared {
+                    continue;
+                }
+                let clone_gi = rows.checks.len() + rows.evidence_extra_checks.len();
+                let clone_label = format!("gen:{clone_gi}");
+                rows.evidence_clone_of.insert(gi, clone_gi);
+
+                let orig = &rows.checks[gi];
+                let mut cloned_fields = orig.fields.clone();
+                cloned_fields.insert("gen_id".into(), text(&clone_label));
+                let mut devs = cloned_fields.remove("devices").unwrap_or_else(|| arr([]));
+                let mut asserts = cloned_fields.remove("assertions").unwrap_or_else(|| arr([]));
+                strip_relative_netlist_refs(&mut devs, &mut asserts);
+                cloned_fields.insert("devices".into(), devs);
+                cloned_fields.insert("assertions".into(), asserts);
+
+                if let Some(ext) = cloned_fields.get("external_source")
+                    && *ext != V::Null
+                {
+                    rows.provenance.push(with(ext, "gen_id", text(&clone_label)));
+                }
+                if let Some(V::Array(unexec)) = cloned_fields.get("unexecuted_assertions")
+                    && !unexec.is_empty()
+                {
+                    let cell_src = cloned_fields.get("cell_source").cloned().unwrap_or(V::Null);
+                    for row in unexec {
+                        rows.unexecuted.try_reserve(1).map_err(|_| limit("memory"))?;
+                        rows.unexecuted.push(with(
+                            &with(row, "gen_id", text(&clone_label)),
+                            "cell_source",
+                            cell_src.clone(),
+                        ));
+                    }
+                }
+                rows.evidence_extra_checks.push(CheckRow {
+                    fields: cloned_fields,
+                    placements: orig.placements.clone(),
+                });
+            }
+            rows.evidence_pure_missing = pure_missing;
+            let mut root_overrides = None;
+            for &root_idx in &job.missing_binding_roots {
+                if let Some((id, c, _)) = job.roots.get(root_idx)
+                    && let Some(&gi) = ids.get(&(*id, c.name_bytes().to_vec()))
+                    && let Some(&clone_gi) = rows.evidence_clone_of.get(&gi)
+                {
+                    let list = root_overrides.get_or_insert_with(|| rows.roots.clone());
+                    if let Some(root_val) = list.get_mut(root_idx) {
+                        *root_val = with(root_val, "gen_id", text(format!("gen:{clone_gi}")));
+                    }
+                }
+            }
+            rows.evidence_roots = root_overrides;
         }
         rows.master_count = distinct_names.len();
         if need_manifest {

@@ -1023,3 +1023,38 @@ for (const factory of [createRuntime, createWorkerRuntime]) {
     } finally { await r.close(); }
   });
 }
+
+test("allowMissingNetlists tolerates missing netlists in viewer preview while guarding GDS export and preserving strict default", async t => {
+  const nlSource = `from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+@cell(name="ota", tech=T)
+def ota():
+    place(box((0, 0), (4, 4)), layer=M1)
+    assert_width(M1, 2)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": "ota.sp"})
+def main():
+    place(ota(), subckt=netlist("sch").subckts["ota"])
+`;
+  const r = await createRuntime(module);
+  t.after(() => r.close());
+  // Default (strict) rejects missing netlist with E14-1.
+  assert.throws(
+    () => r.record({ entryFile: "main.lyk", files: { "main.lyk": nlSource } }),
+    e => e.code === "E14-1"
+  );
+  // Viewer-mode tolerance renders geometry, reports missing_netlists, runs check(), and refuses GDS export.
+  const info = r.record({
+    entryFile: "main.lyk",
+    files: { "main.lyk": nlSource },
+    allowMissingNetlists: true,
+  });
+  assert.deepEqual(info.missing_netlists, [{ name: "sch", declared_path: "ota.sp" }]);
+  assert.throws(() => r.artifact("gds"), e => e.code === "E14-1");
+  const report = json(r.check());
+  assert.equal(report.completed, true);
+  assert.equal(report.tops[0].summary.state_counts.violation, 0);
+  assert.equal(report.tops[0].summary.state_counts.satisfied, 1);
+});

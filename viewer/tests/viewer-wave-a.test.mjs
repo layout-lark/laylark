@@ -53,6 +53,8 @@ test('render progress distinguishes both preview passes from single-pass renderi
     assert.equal(formatRenderProgress(coarse,multiPass,visibleHD,zh),chinese);
     assert.equal(formatRenderProgress(coarse,multiPass,visibleHD,en),english);
   }
+  assert.equal(formatRenderProgress(false,false,false,zh,false),'渲染中…');
+  assert.equal(formatRenderProgress(false,false,false,en,false),'Rendering…');
 });
 
 test('two progress fills advance independently and reset on completion or cancellation',t=>{

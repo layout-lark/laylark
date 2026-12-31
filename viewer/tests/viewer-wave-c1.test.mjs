@@ -136,6 +136,15 @@ test('presentation-only changes reuse vectors, visibility changes fetch missing 
   assert.equal(mode(all),'coverage');
   const job = parallelLayerJob(1,[2,0],{coarse:false},false,1,[],true);
   assert.ok(job.wholeScope && job.preferVectors && !job.bitmap);
+
+  // Web/embed complete structure-local vectors set vectorReusable without vectorScopeComplete.
+  const webScene = {...fixture(),vectorScope:key,vectorScopeComplete:false,vectorReusable:true,
+    slots:[{status:'ready'},{status:'missing'}]};
+  for (const change of [{cx:99},{s:3.5},{width:800}])
+    assert.ok(canReuseVectors(webScene,{...key,...change},shown));
+  for (const change of [{root:2},{maxDepth:0},{generation:2},{mode:1}])
+    assert.ok(!canReuseVectors(webScene,{...key,...change},shown));
+  assert.ok(!canReuseVectors(webScene,key,all));
 });
 
 test('explicit vectors load deferred placements once, with a bounded instance count', async () => {

@@ -43,9 +43,22 @@ export function diagnosticLocation(modules, loc) {
   if (!loc?.file) return;
   const keyed = modules.find((m) => logical(m) === loc.file);
   const relative = modules.find((m) => m.root === loc.root && m.file === loc.file);
+  const plainFile = /^\d+:/.test(loc.file) ? loc.file.replace(/^\d+:/, '') : null;
+  const byPlain = plainFile
+    ? modules.find((m) => m.file === plainFile || m.path === plainFile)
+    : null;
+  const byUniqueFile =
+    typeof loc.root !== 'string'
+      ? (() => {
+          const hits = modules.filter((m) => m.file === loc.file);
+          return hits.length === 1 ? hits[0] : null;
+        })()
+      : null;
   const m =
     (keyed && keyed.root === loc.root ? keyed : (relative ?? keyed)) ??
-    (typeof loc.root !== 'string' && modules.find((m) => m.path === loc.file));
+    (typeof loc.root !== 'string' && modules.find((m) => m.path === loc.file)) ??
+    byPlain ??
+    byUniqueFile;
   if (m) return { ...loc, root: m.root, file: m.file };
 }
 
@@ -97,6 +110,7 @@ export function explorer(change, docks, native, initialDark = true, createView =
 
   const views = new Map();
   const libRows = new Map();
+  const collapsedSections = new Set();
   const fileListeners = [];
   const readOnlyComp = new Compartment();
   const languageComp = new Compartment();
@@ -342,6 +356,9 @@ export function explorer(change, docks, native, initialDark = true, createView =
   let activeGdsRef = null;
   let openedGdsWindows = false;
   let openedGdsHandlers = {};
+  let assemblyState = null;
+  let resourceLibraryState = { roots: [], searchPaths: [] };
+  let assemblyHandlers = {};
 
   function sameGdsPath(a, b) {
     return sameDesktopPathKey(a, b, openedGdsWindows);
@@ -444,11 +461,452 @@ export function explorer(change, docks, native, initialDark = true, createView =
     }
   }
 
+  function sourceBadgeLabel(src) {
+    switch (src) {
+      case 'manifest':
+        return t('清单', 'Manifest');
+      case 'manual':
+        return t('手动', 'Manual');
+      case 'path':
+        return 'PATH';
+      case 'workspace':
+        return t('工作区', 'Workspace');
+      case 'library':
+        return 'PATH';
+      case 'missing':
+        return t('缺失', 'Missing');
+      default:
+        return String(src || '');
+    }
+  }
+
+  function syncCollapsibleGroup(groupKey, groupEl, toggleBtn, countEl, panelEl, countText, rerender) {
+    const collapsed = collapsedSections.has(groupKey);
+    if (panelEl) panelEl.hidden = collapsed;
+    groupEl?.classList?.toggle?.('collapsed', collapsed);
+    if (countEl) {
+      countEl.textContent = countText;
+      countEl.hidden = !countText;
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute?.('aria-expanded', String(!collapsed));
+      const chev = toggleBtn.querySelector?.('.asm-chev');
+      if (chev) chev.replaceChildren(icon(collapsed ? 'right' : 'down'));
+      toggleBtn.onclick = () => {
+        if (collapsedSections.has(groupKey)) collapsedSections.delete(groupKey);
+        else collapsedSections.add(groupKey);
+        rerender();
+      };
+    }
+  }
+
+  function createCollapsibleSubhead(sectionKey, label, count, actionEl, rerender) {
+    const collapsed = collapsedSections.has(sectionKey);
+    const head = node('div', '', 'asm-subhead');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'asm-subhead-toggle';
+    if (toggle.dataset) toggle.dataset.sectionKey = sectionKey;
+    toggle.setAttribute?.('aria-expanded', String(!collapsed));
+    const chev = node('span', '', 'asm-chev');
+    chev.setAttribute?.('aria-hidden', 'true');
+    chev.append(icon(collapsed ? 'right' : 'down'));
+    const titleSpan = node('span', label, 'asm-subhead-title');
+    toggle.append(chev, titleSpan);
+    if (typeof count === 'number') {
+      toggle.append(node('span', `(${count})`, 'asm-count'));
+    }
+    toggle.onclick = () => {
+      if (collapsedSections.has(sectionKey)) collapsedSections.delete(sectionKey);
+      else collapsedSections.add(sectionKey);
+      rerender();
+    };
+    head.append(toggle);
+    if (actionEl) head.append(actionEl);
+    return { head, collapsed };
+  }
+
+  function renderAssemblySection() {
+    const groupEl = el('assemblyGroup');
+    const panelEl = el('assemblyPanel');
+    const toggleBtn = el('assemblyGroupToggle');
+    const countEl = el('assemblyGroupCount');
+    const exportBtn = el('exportEvalConfigBtn');
+    if (!groupEl || !panelEl) return;
+    panelEl.replaceChildren();
+    if (!assemblyState) {
+      groupEl.hidden = true;
+      if (exportBtn) {
+        exportBtn.hidden = true;
+        exportBtn.onclick = null;
+      }
+      if (toggleBtn) toggleBtn.onclick = null;
+      return;
+    }
+    groupEl.hidden = false;
+    if (exportBtn) {
+      const canExport = !!assemblyState.can_export_config && typeof assemblyHandlers.onExportEvalConfig === 'function';
+      exportBtn.hidden = !canExport;
+      exportBtn.onclick = canExport ? () => assemblyHandlers.onExportEvalConfig?.() : null;
+    }
+
+    const mounts = Array.isArray(assemblyState.mounts) ? assemblyState.mounts : [];
+    const missingMounts = Array.isArray(assemblyState.missing_mounts) ? assemblyState.missing_mounts : [];
+    const netlists = Array.isArray(assemblyState.netlists) ? assemblyState.netlists : [];
+    const gdsPaths = Array.isArray(assemblyState.gds_search_paths) ? assemblyState.gds_search_paths : [];
+    const totalCount = mounts.length + missingMounts.length + netlists.length + gdsPaths.length;
+    syncCollapsibleGroup(
+      'group:assembly',
+      groupEl,
+      toggleBtn,
+      countEl,
+      panelEl,
+      totalCount > 0 ? `(${totalCount})` : '',
+      renderAssemblySection
+    );
+
+    const entryInfo = assemblyState.entry;
+    if (entryInfo && (entryInfo.file || entryInfo.root)) {
+      const sec = node('div', '', 'asm-section');
+      const row = node('div', '', 'asm-row');
+      const top = node('div', '', 'asm-row-top');
+      const label = [entryInfo.root, entryInfo.file].filter(Boolean).join('/');
+      top.append(node('code', label || assemblyState.kind));
+      if (entryInfo.entry_name) {
+        top.append(node('span', '@' + entryInfo.entry_name, 'asm-badge manifest'));
+      }
+      row.append(top);
+      sec.append(row);
+      panelEl.append(sec);
+    }
+
+    if (mounts.length || missingMounts.length) {
+      const sec = node('div', '', 'asm-section');
+      const { head, collapsed } = createCollapsibleSubhead(
+        'asm:mounts',
+        t('槽位挂载 (@slot)', 'Slot mounts (@slot)'),
+        mounts.length + missingMounts.length,
+        null,
+        renderAssemblySection
+      );
+      sec.append(head);
+      const list = node('div', '', 'asm-list');
+      list.hidden = collapsed;
+      for (const m of mounts) {
+        const row = node('div', '', 'asm-row');
+        const top = node('div', '', 'asm-row-top');
+        const slotLabel = m.key && m.key.includes(':') ? m.key.replace(':', ' · @') : '@' + (m.slot || m.key);
+        top.append(
+          node('code', slotLabel),
+          node('em'),
+          node('span', sourceBadgeLabel(m.source), 'asm-badge ' + (m.source || ''))
+        );
+        row.append(top);
+        if (m.path) {
+          const pathLine = node('div', String(m.path), 'asm-row-path');
+          pathLine.title = String(m.path);
+          row.append(pathLine);
+        }
+        if (m.source === 'manual' && assemblyState.can_patch_mounts) {
+          const acts = node('div', '', 'asm-row-actions');
+          button(acts, t('更改…', 'Change…'), () => assemblyHandlers.onPickMount?.(m.key));
+          button(acts, t('移除', 'Remove'), () => assemblyHandlers.onRemoveMount?.(m.key));
+          row.append(acts);
+        }
+        list.append(row);
+      }
+      for (const m of missingMounts) {
+        const row = node('div', '', 'asm-row missing');
+        const top = node('div', '', 'asm-row-top');
+        const slotLabel = m.key && m.key.includes(':') ? m.key.replace(':', ' · @') : '@' + (m.slot || m.key);
+        top.append(
+          node('code', slotLabel),
+          node('em'),
+          node('span', sourceBadgeLabel('missing'), 'asm-badge missing')
+        );
+        row.append(top);
+        if (assemblyState.can_patch_mounts) {
+          const acts = node('div', '', 'asm-row-actions');
+          for (const cand of m.candidates ?? []) {
+            const cBtn = button(
+              acts,
+              (cand.matched ? '✓ ' : '') + (cand.label || cand.path),
+              () => assemblyHandlers.onMountCandidate?.(m.key, cand),
+              cand.path || cand.label
+            );
+            if (cand.matched) cBtn.className = 'primary';
+          }
+          button(acts, t('浏览目录…', 'Browse…'), () => assemblyHandlers.onPickMount?.(m.key));
+          row.append(acts);
+        }
+        list.append(row);
+      }
+      sec.append(list);
+      panelEl.append(sec);
+    }
+
+    if (netlists.length) {
+      const sec = node('div', '', 'asm-section');
+      const { head, collapsed } = createCollapsibleSubhead(
+        'asm:netlists',
+        t('逻辑网表 (netlists)', 'Logical netlists'),
+        netlists.length,
+        null,
+        renderAssemblySection
+      );
+      sec.append(head);
+      const list = node('div', '', 'asm-list');
+      list.hidden = collapsed;
+      for (const nl of netlists) {
+        const isMissing = nl.source === 'missing';
+        const row = node('div', '', 'asm-row' + (isMissing ? ' missing' : ''));
+        const top = node('div', '', 'asm-row-top');
+        const title = nl.declared_path ? `${nl.name} (${nl.declared_path})` : nl.name;
+        top.append(
+          node('code', title),
+          node('em'),
+          node('span', sourceBadgeLabel(nl.source), 'asm-badge ' + (nl.source || ''))
+        );
+        row.append(top);
+        if (nl.resolved_path) {
+          const pathLine = node('div', String(nl.resolved_path), 'asm-row-path');
+          pathLine.title = String(nl.resolved_path);
+          row.append(pathLine);
+        }
+        if (assemblyState.can_patch_netlists && nl.source !== 'manifest') {
+          const acts = node('div', '', 'asm-row-actions');
+          if (isMissing && Array.isArray(nl.candidates) && nl.candidates.length >= 2) {
+            const labelCounts = new Map();
+            for (const cand of nl.candidates) {
+              const raw = typeof cand === 'string' ? cand : cand?.label || cand?.id || '';
+              const shortName = String(raw).split(/[\\/]/).slice(-2).join('/');
+              labelCounts.set(shortName, (labelCounts.get(shortName) ?? 0) + 1);
+            }
+            const seenCounts = new Map();
+            for (const cand of nl.candidates) {
+              const raw = typeof cand === 'string' ? cand : cand?.label || cand?.id || '';
+              const shortName = String(raw).split(/[\\/]/).slice(-2).join('/');
+              const idx = (seenCounts.get(shortName) ?? 0) + 1;
+              seenCounts.set(shortName, idx);
+              const btnLabel = (labelCounts.get(shortName) ?? 0) > 1 ? `${shortName} (#${idx})` : shortName;
+              const titleText = typeof cand === 'string' ? cand : cand?.id ? `${raw} (${cand.id})` : raw;
+              button(
+                acts,
+                btnLabel,
+                () => assemblyHandlers.onPickNetlistCandidate?.(nl.name, cand),
+                titleText
+              );
+            }
+          }
+          if (isMissing || nl.source === 'manual' || nl.source === 'path' || nl.source === 'workspace') {
+            button(
+              acts,
+              isMissing ? t('选择网表…', 'Choose…') : t('覆盖…', 'Override…'),
+              () => assemblyHandlers.onPickNetlist?.(nl.name, nl.declared_path || '')
+            );
+          }
+          if (nl.source === 'manual') {
+            button(acts, t('移除', 'Remove'), () => assemblyHandlers.onRemoveNetlist?.(nl.name));
+          }
+          if (acts.childNodes.length) row.append(acts);
+        }
+        list.append(row);
+      }
+      sec.append(list);
+      panelEl.append(sec);
+    }
+
+    if (gdsPaths.length) {
+      const sec = node('div', '', 'asm-section');
+      const { head, collapsed } = createCollapsibleSubhead(
+        'asm:gdsPaths',
+        t('GDS 搜索路径', 'GDS search paths'),
+        gdsPaths.length,
+        null,
+        renderAssemblySection
+      );
+      sec.append(head);
+      const list = node('div', '', 'asm-list');
+      list.hidden = collapsed;
+      for (const item of gdsPaths) {
+        const row = node('div', '', 'asm-row');
+        const top = node('div', '', 'asm-row-top');
+        const pathSpan = node('div', String(item.path || ''), 'asm-row-path');
+        pathSpan.title = String(item.path || '');
+        top.append(pathSpan, node('span', sourceBadgeLabel(item.source), 'asm-badge ' + (item.source || '')));
+        row.append(top);
+        list.append(row);
+      }
+      sec.append(list);
+      panelEl.append(sec);
+    }
+  }
+
+  function renderResourceLibrarySection() {
+    const groupEl = el('resourceLibraryGroup');
+    const panelEl = el('resourceLibraryPanel');
+    const toggleBtn = el('resourceLibraryGroupToggle');
+    const countEl = el('resourceLibraryGroupCount');
+    if (!groupEl || !panelEl) return;
+    if (assemblyHandlers.hideResourceLibrary) {
+      groupEl.hidden = true;
+      panelEl.replaceChildren();
+      if (toggleBtn) toggleBtn.onclick = null;
+      return;
+    }
+    groupEl.hidden = false;
+    panelEl.replaceChildren();
+
+    const roots = Array.isArray(resourceLibraryState?.roots) ? resourceLibraryState.roots : [];
+    const searchPaths = Array.isArray(resourceLibraryState?.searchPaths) ? resourceLibraryState.searchPaths : [];
+    const libTotal = roots.length + searchPaths.length;
+    syncCollapsibleGroup(
+      'group:resourceLibrary',
+      groupEl,
+      toggleBtn,
+      countEl,
+      panelEl,
+      libTotal > 0 ? `(${libTotal})` : '',
+      renderResourceLibrarySection
+    );
+
+    const rootsSec = node('div', '', 'reslib-section');
+    let addRootBtn = null;
+    if (typeof assemblyHandlers.onAddResourceRoot === 'function') {
+      addRootBtn = document.createElement('button');
+      addRootBtn.type = 'button';
+      addRootBtn.className = 'lib-mount-btn';
+      addRootBtn.textContent = t('+ 添加…', '+ Add…');
+      addRootBtn.onclick = () => assemblyHandlers.onAddResourceRoot?.();
+    }
+    const { head: rootsHead, collapsed: rootsCollapsed } = createCollapsibleSubhead(
+      'reslib:roots',
+      t('已登记资源根 (PDK / 库)', 'Registered roots (PDK / Libs)'),
+      roots.length,
+      addRootBtn,
+      renderResourceLibrarySection
+    );
+    rootsSec.append(rootsHead);
+    if (!roots.length) {
+      const hint = node(
+        'p',
+        t(
+          '登记常用 PDK / 单元库根目录；打开缺少 @slot 的工程时可一键手动选用（不自动绑定）。',
+          'Register PDK / library directories for one-click manual selection on unbound @slots (never auto-bound).'
+        ),
+        'mut'
+      );
+      hint.hidden = rootsCollapsed;
+      rootsSec.append(hint);
+    } else {
+      const list = node('div', '', 'asm-list reslib-list');
+      list.hidden = rootsCollapsed;
+      for (const root of roots) {
+        const row = node('div', '', 'asm-row');
+        const top = node('div', '', 'asm-row-top');
+        top.append(node('code', root.label || root.id || root.path));
+        if (Array.isArray(root.slots)) {
+          for (const s of root.slots) {
+            top.append(node('span', '@' + s, 'asm-badge manifest'));
+          }
+        }
+        top.append(node('em'));
+        if (typeof assemblyHandlers.onRemoveResourceRoot === 'function') {
+          const rm = button(top, '', () => assemblyHandlers.onRemoveResourceRoot?.(root.id || root.path));
+          rm.className = 'lib-remove';
+          rm.append(icon('close'));
+          tip(rm, t('移除资源根', 'Remove root'));
+        }
+        row.append(top);
+        const pathLine = node('div', String(root.path || root.label || ''), 'asm-row-path');
+        pathLine.title = String(root.path || root.label || '');
+        row.append(pathLine);
+        list.append(row);
+      }
+      rootsSec.append(list);
+    }
+    panelEl.append(rootsSec);
+
+    const pathSec = node('div', '', 'reslib-section');
+    let addPathBtn = null;
+    if (typeof assemblyHandlers.onAddSearchPath === 'function') {
+      addPathBtn = document.createElement('button');
+      addPathBtn.type = 'button';
+      addPathBtn.className = 'lib-mount-btn';
+      addPathBtn.textContent = t('+ 添加…', '+ Add…');
+      addPathBtn.onclick = () => assemblyHandlers.onAddSearchPath?.();
+    }
+    const { head: pathHead, collapsed: pathCollapsed } = createCollapsibleSubhead(
+      'reslib:searchPaths',
+      t('搜索路径 (PATH)', 'Search paths (PATH)'),
+      searchPaths.length,
+      addPathBtn,
+      renderResourceLibrarySection
+    );
+    pathSec.append(pathHead);
+    if (!searchPaths.length) {
+      const hint = node(
+        'p',
+        t(
+          '用于追加外部 GDS 搜索路径并按相对路径检索未映射网表（仅唯一命中时解析）。',
+          'Appended to external GDS search paths and consulted for unmapped netlists (unique match only).'
+        ),
+        'mut'
+      );
+      hint.hidden = pathCollapsed;
+      pathSec.append(hint);
+    } else {
+      const list = node('div', '', 'asm-list reslib-list');
+      list.hidden = pathCollapsed;
+      const labelCounts = new Map();
+      for (const item of searchPaths) {
+        const display = typeof item === 'string' ? item : item.label || item.path || '';
+        labelCounts.set(display, (labelCounts.get(display) ?? 0) + 1);
+      }
+      const seenCounts = new Map();
+      for (const item of searchPaths) {
+        const rawDisplay = typeof item === 'string' ? item : item.label || item.path || '';
+        const idx = (seenCounts.get(rawDisplay) ?? 0) + 1;
+        seenCounts.set(rawDisplay, idx);
+        const display = (labelCounts.get(rawDisplay) ?? 0) > 1 ? `${rawDisplay} (#${idx})` : rawDisplay;
+        const removeKey = typeof item === 'string' ? item : item.id || item.label || item.path || '';
+        const row = node('div', '', 'asm-row');
+        const top = node('div', '', 'asm-row-top');
+        const pathLine = node('div', display, 'asm-row-path');
+        pathLine.title = typeof item === 'string' ? item : item.id ? `${rawDisplay} (${item.id})` : rawDisplay;
+        top.append(pathLine);
+        if (typeof assemblyHandlers.onRemoveSearchPath === 'function') {
+          const rm = button(top, '', () => assemblyHandlers.onRemoveSearchPath?.(removeKey));
+          rm.className = 'lib-remove';
+          rm.append(icon('close'));
+          tip(rm, t('移除搜索路径', 'Remove search path'));
+        }
+        row.append(top);
+        list.append(row);
+      }
+      pathSec.append(list);
+    }
+    panelEl.append(pathSec);
+  }
+
+  function setAssemblyState(assembly = null, resourceLibrary = { roots: [], searchPaths: [] }, handlers = {}) {
+    assemblyState = assembly && typeof assembly === 'object' ? assembly : null;
+    resourceLibraryState =
+      resourceLibrary && typeof resourceLibrary === 'object'
+        ? resourceLibrary
+        : { roots: [], searchPaths: [] };
+    assemblyHandlers = handlers ?? {};
+    renderAssemblySection();
+    renderResourceLibrarySection();
+  }
+
   function setOpenedGds(list, activeRef = null, handlers = {}) {
     openedGdsList = Array.isArray(list) ? list.slice() : [];
     activeGdsRef = activeRef ?? null;
     openedGdsWindows = !!handlers?.isWindows;
     openedGdsHandlers = handlers ?? {};
+    renderAssemblySection();
+    renderResourceLibrarySection();
     renderExternalSection();
   }
 
@@ -511,6 +969,8 @@ export function explorer(change, docks, native, initialDark = true, createView =
         el('tabs').add(new Option(prefix + '/' + m.file, key));
       }
     }
+    renderAssemblySection();
+    renderResourceLibrarySection();
     renderExternalSection();
     const readonlyGdsOnly = modules.length === 0 && (inputs.external_gds?.length ?? 0) > 0;
     el('policy').textContent = readonlyGdsOnly
@@ -648,6 +1108,7 @@ export function explorer(change, docks, native, initialDark = true, createView =
     setTheme,
     setFindStatus,
     setOpenedGds,
+    setAssemblyState,
     onFileChange: (fn) => fileListeners.push(fn),
     setEditing,
     setLocked,

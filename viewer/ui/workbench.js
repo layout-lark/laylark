@@ -101,7 +101,8 @@ export function parallelLayerJob(layerIndex, layer, pass, requestedBitmap, prefe
   };
 }
 
-export function formatRenderProgress(coarse, multiPass, visibleHD, t) {
+export function formatRenderProgress(coarse, multiPass, visibleHD, t, bitmap = true) {
+  if (!bitmap) return t('渲染中…', 'Rendering…');
   if (coarse) return t('粗略预览…', 'Coarse preview…');
   if (visibleHD) return t('预绘周边…', 'Caching surround…');
   return multiPass ? t('高清精绘…', 'Refining…') : t('高清渲染…', 'Rendering…');
@@ -236,7 +237,9 @@ export async function start(session, native, channel, options = {}) {
     entryList = [],
     nativeHasEntryField = true,
     baselineText = new Map(),
-    workerDrafts = null;
+    workerDrafts = null,
+    wasmMountHelpers = null,
+    lastDraftModules = [];
   let selectionGen = 0,
     workspace = 0;
   const currentRecording = () => scene && scene.recordingId === session.recordingId;
@@ -1029,7 +1032,7 @@ export async function start(session, native, channel, options = {}) {
     // Pure coverage never writes structure-local geometry.
     return { ...baseScene, simplified:false, rgbaMode:false, centerDone:false, rgbaSummary:null, tiles: [], tileLayers: [], regions: null, slots: null, geometryKey: null,
       incomplete:false, deferred:null, streamingCoarse:false, backdrop:null, completedTiles:null, partialGroups:null, replaced:null, renderedRects:null,
-      vectorScopeComplete: false, vectorScope: null, vectorRefs: null, structs: baseScene.inventoryStructs };
+      vectorScopeComplete: false, vectorReusable: false, vectorScope: null, vectorRefs: null, structs: baseScene.inventoryStructs };
   }
 
   let pending = null, wakeDraw = null, activeDraw = null, presented = null, sessionGrid = null;
@@ -1468,8 +1471,9 @@ export async function start(session, native, channel, options = {}) {
       draw(cloneSceneShell(scene),version,id,true).catch(handleError);
       return;
     }
+    const hasReusableVectors = !!(scene.vectorScopeComplete || scene.vectorReusable);
     const reusable = canReuseVectors(scene, key, isLayerShown);
-    if (!reusable && scene.vectorScopeComplete && sameVectorScope(scene.vectorScope, key)) {
+    if (!reusable && hasReusableVectors && sameVectorScope(scene.vectorScope, key)) {
       // A visibility edit may have landed during the gesture debounce.
       Object.assign(scene.frameKey, key);
       reconcileLayers();
@@ -1477,7 +1481,7 @@ export async function start(session, native, channel, options = {}) {
     }
     if (reusable || canReuseCoverage()) {
       // In-place navigation changes the active occurrence, not the displayed roots.
-      if (scene.vectorScopeComplete) Object.assign(scene.frameKey, key);
+      if (hasReusableVectors) Object.assign(scene.frameKey, key);
       completed(id, liveView());
       reconcileLayers();
       publishStatus();
@@ -1548,6 +1552,7 @@ export async function start(session, native, channel, options = {}) {
     const isReduceError = (err) => /\b(?:Reduce|Capacity)\b/i.test(err?.message ?? '') || err?.status === 503;
     const isBitmapRejected = (err) =>
       isCoverageUnavailable(err) || /\b(?:Unsupported|Unavailable)\b/i.test(err?.message ?? '');
+    if (subset && requestedBitmap !== !!scene?.coverage) subset = null;
     const same = scene?.layers === next.layers && sameScope(scene.frameKey,key);
     const active = subset ?? next.layers.map((_,li)=>li).filter(shown);
     const previous = same && (!atomic || scene.coverage === requestedBitmap) && scene.tileView;
@@ -1633,10 +1638,12 @@ export async function start(session, native, channel, options = {}) {
       const preserve = renderer.scene?.layers === target.layers && !!renderer.res;
       const sets = buffer.snapshotSets();
       target.completeVectors=new Set(completeVectors);
-      target.vectorScopeComplete = whole && !coarse && !target.coverage &&
+      const allShownVectorsReady = !coarse && !target.coverage && !target.simplified &&
         target.slots.every((slot, li) => ['ready','ready-empty'].includes(slot.status) ||
           (slot.status === 'missing' && !shown(li)));
-      target.vectorScope = target.vectorScopeComplete ? stats.key : null;
+      target.vectorScopeComplete = whole && allShownVectorsReady;
+      target.vectorReusable = target.vectorScopeComplete || (!native && allShownVectorsReady);
+      target.vectorScope = target.vectorScopeComplete ? stats.key : (target.vectorReusable ? key : null);
       const previous = subset ? scene : null;
       if (!previous?.hasVectorContent && sets.some(set => set.blocks.length && set.begin.target !== 'tiles')) {
         target.structs = target.inventoryStructs.map(s => s && { ...s, layers: [], texts: [], _byLayer: null });
@@ -1744,7 +1751,7 @@ export async function start(session, native, channel, options = {}) {
       const done = outer ? progress.outerDone : progress.centerDone;
       const total = outer ? progress.outerTotal : progress.centerTotal;
       const multi = passes.length > 1;
-      setRenderProgress(formatRenderProgress(coarse,multi,outer,t),done,total,coarse,multi);
+      setRenderProgress(formatRenderProgress(coarse,multi,outer,t,requestedBitmap),done,total,coarse,multi);
     };
     const progressTimer = setTimeout(() => {
       showProgress = true;
@@ -2210,6 +2217,36 @@ export async function start(session, native, channel, options = {}) {
 
   async function refresh(rev, opts = {}) {
     const targetInput = opts.input ?? input;
+    if (!native && targetInput && !targetInput.gdsFile && (opts.preloadDrafts || opts.freshOpen)) {
+      if (opts.input) {
+        clearTimeout(editTimer);
+        input = targetInput;
+        if (panelMode) {
+          palettes.clear();
+          styles = targetInput.styles ?? [];
+          for (const file of styles) palettes.set(file.name, [file]);
+        }
+        if (opts.snapshotBaseline) {
+          snapshotBaseline(targetInput.files);
+          dirty = false;
+        }
+      }
+      if (opts.preloadDrafts && workerDrafts) {
+        const initial = workerDrafts(targetInput);
+        if (channel) {
+          for (const m of initial.modules) m.readonly = true;
+        }
+        lastDraftModules = initial.modules;
+        editor.load(initial.modules, initial.roots, initial.entry);
+        entry = initial.modules.find((m) => m.readonly === false) ?? null;
+        const mainDraft = initial.modules[initial.entry] ?? initial.modules[0];
+        if (mainDraft) el('project').textContent = logical(mainDraft);
+      }
+      if (opts.freshOpen) {
+        clearCanvasForSourceOnly();
+        clearEntrySelectors();
+      }
+    }
     let evalTimer = null;
     let showedEvalCue = false;
     if (!desktop) {
@@ -2226,6 +2263,70 @@ export async function start(session, native, channel, options = {}) {
     } finally {
       clearTimeout(evalTimer);
       if (showedEvalCue && !pending) setRenderProgress('');
+    }
+    if (snap.noRecording) {
+      const modules = snap.load.modules ?? [];
+      for (const m of modules) {
+        if (native) {
+          Object.assign(m, await session.file(m));
+          if (
+            m.readonly === false &&
+            savedEntry &&
+            savedEntry.key === logical(m) &&
+            savedEntry.base === snap.status.base &&
+            snap.status.base !== snap.status.recorded_base
+          ) {
+            m.text = savedEntry.text;
+          }
+        }
+      }
+      if (rev !== version) return;
+      clearCanvasForSourceOnly();
+      const entryIdx = Number.isInteger(snap.load.entry) ? snap.load.entry : 0;
+      lastDraftModules = modules;
+      editor.load(modules, [], entryIdx, {});
+      if (desktop) syncOpenedGds();
+      const main = modules[entryIdx] ?? modules[0];
+      el('project').textContent = main ? logical(main) : (session.opened?.displayName ?? '');
+      syncEntrySelectors(snap, main);
+      entry = modules.find((m) => m.readonly === false) ?? null;
+      base = snap.status.base ?? null;
+      dirty = false;
+      recordings.handled = snap.status.generation;
+      const diags = snap.status.diagnostics?.length
+        ? snap.status.diagnostics
+        : [{ message: t('求值失败 · 仅加载源码', 'Evaluation failed · source loaded only') }];
+      lastDiagnostics = diags;
+      editor.diagnostics(diags);
+      const firstDiag = diags[0];
+      const msg =
+        (firstDiag && [firstDiag.code, firstDiag.message].filter(Boolean).join(' · ')) ||
+        t('求值失败 · 仅加载源码', 'Evaluation failed · source loaded only');
+      stale = '';
+      displayFailure = msg;
+      notice = '';
+      banner(msg);
+      el('state').textContent = t('仅源码 · 未生成版图', 'Source only · No layout');
+      activeAssembly = snap.load.assembly ?? snap.status.assembly ?? null;
+      activeMissingNetlists = Array.isArray(activeAssembly?.missing_netlists)
+        ? activeAssembly.missing_netlists
+        : Array.isArray(snap.load.missing_netlists)
+          ? snap.load.missing_netlists
+          : [];
+      sourceOnlyState = {
+        assembly: activeAssembly,
+        message: msg
+      };
+      syncAssemblyUi();
+      renderSourceOnlyCard();
+      renderMissingNetlistBanner();
+      if (!channel && el('p2') && !el('p2').hidden && !docks.visible(2)) {
+        docks.activate(2);
+      }
+      cmd.syncGridDialog();
+      syncDesktopChrome?.();
+      publishStatus();
+      return;
     }
     const next = inventory(snap),
       modules = snap.load.modules;
@@ -2419,6 +2520,43 @@ export async function start(session, native, channel, options = {}) {
       if (stale) checks.setStale(true);
       dirty = false;
       displayFailure = '';
+      sourceOnlyState = null;
+      if (desktop) {
+        activeAssembly = snap.load?.assembly ?? snap.status?.assembly ?? null;
+        activeMissingNetlists = Array.isArray(activeAssembly?.missing_netlists)
+          ? activeAssembly.missing_netlists
+          : Array.isArray(snap.status?.missing_netlists)
+            ? snap.status.missing_netlists
+            : Array.isArray(snap.load?.missing_netlists)
+              ? snap.load.missing_netlists
+              : [];
+      } else if (!native && wasmMountHelpers) {
+        const rtMissing = Array.isArray(snap.status?.missing_netlists)
+          ? snap.status.missing_netlists
+          : Array.isArray(snap.load?.missing_netlists)
+            ? snap.load.missing_netlists
+            : [];
+        activeAssembly = wasmMountHelpers.buildWebAssembly(
+          targetInput,
+          modules,
+          lastDiagnostics,
+          rtMissing,
+          webResourceLibrary
+        );
+        activeMissingNetlists = Array.isArray(activeAssembly?.missing_netlists)
+          ? activeAssembly.missing_netlists
+          : rtMissing;
+      } else {
+        activeAssembly = null;
+        activeMissingNetlists = Array.isArray(snap.status?.missing_netlists)
+          ? snap.status.missing_netlists
+          : Array.isArray(snap.load?.missing_netlists)
+            ? snap.load.missing_netlists
+            : [];
+      }
+      syncAssemblyUi();
+      renderSourceOnlyCard();
+      renderMissingNetlistBanner();
       if (snap.deferredArtifacts && typeof session.hydrateArtifacts === 'function') {
         summaryRecords = null;
         if (!stale && !scene.readonlyGds) {
@@ -2452,7 +2590,7 @@ export async function start(session, native, channel, options = {}) {
       await refresh(rev, callOpts);
       if (rev !== version) return;
       callOpts.onSuccess?.();
-      return { ok: !stale, error: stale || null, diagnostics: lastDiagnostics };
+      return { ok: !stale && !displayFailure, error: stale || displayFailure || null, diagnostics: lastDiagnostics };
     } catch (e) {
       if (rev !== version) return;
       opts.onFailure?.(e);
@@ -2471,12 +2609,31 @@ export async function start(session, native, channel, options = {}) {
       }
       const currentDiagnostics = e.diagnostics?.length ? e.diagnostics : [d ?? { message: msg }];
       displayFailure = msg;
-      stale = 'Stale · ' + displayFailure;
-      banner(isMemLimit ? msg : stale, isMemLimit ? 'memory-limit' : '');
+      const sourceOnly = !native && !scene && !!editor.active;
+      stale = sourceOnly ? '' : 'Stale · ' + displayFailure;
+      banner(isMemLimit || sourceOnly ? msg : stale, isMemLimit ? 'memory-limit' : '');
       editor.diagnostics(currentDiagnostics);
       el('state').textContent = isMemLimit
         ? t('超出浏览器内存上限 · 请改用桌面端', 'Web memory limit exceeded · Use Laylark Desktop')
-        : 'Recording unavailable';
+        : sourceOnly
+          ? t('仅源码 · 未生成版图', 'Source only · No layout')
+          : 'Recording unavailable';
+      if (sourceOnly && !channel && el('p2') && !el('p2').hidden && !docks.visible(2)) {
+        docks.activate(2);
+      }
+      if (sourceOnly) {
+        activeAssembly = wasmMountHelpers
+          ? wasmMountHelpers.buildWebAssembly(input, lastDraftModules, currentDiagnostics, [], webResourceLibrary)
+          : null;
+        activeMissingNetlists = Array.isArray(activeAssembly?.missing_netlists) ? activeAssembly.missing_netlists : [];
+        sourceOnlyState = {
+          assembly: activeAssembly,
+          message: msg
+        };
+        syncAssemblyUi();
+        renderSourceOnlyCard();
+        renderMissingNetlistBanner();
+      }
       channel?.emit('error', displayFailure);
       publishStatus();
       return { ok: false, error: msg, diagnostics: currentDiagnostics };
@@ -2497,8 +2654,9 @@ export async function start(session, native, channel, options = {}) {
     try {
       const result = await scheduler.exclusive(() => replace(rev, async opts => {
         const { project } = await import('./shells/wasm.js');
-        opts.input = data.entryFile || data.evalConfig || data.gdsFile ? data : { ...project(data.files), ...data };
-      }, { fitView: true, resetLayers: true, snapshotBaseline: true }));
+        const rawInput = data.entryFile || data.evalConfig || data.gdsFile ? data : { ...project(data.files), ...data };
+        opts.input = applyWebPathResolutionToInput(rawInput);
+      }, { fitView: true, resetLayers: true, snapshotBaseline: true, preloadDrafts: true, freshOpen: true }));
       if (rev !== version || !result) throw Error('Load superseded');
       if (result.ok) await awaitPresented();
       return result;
@@ -2621,7 +2779,7 @@ export async function start(session, native, channel, options = {}) {
     entryList = singleCell ? [] : (main?.exports ?? []).filter((ex) => ex.kind === 'entry').map((ex) => ex.name);
     const chosen = singleCell
       ? ''
-      : (hasEntryField ? snap.load.entry_name : null) ??
+      : (hasEntryField && snap.load.entry_name ? snap.load.entry_name : null) ??
         snap.evidence?.entry_name ??
         (!native ? input?.entryName ?? configEntryName() : null) ??
         (entryList.length === 1
@@ -2732,6 +2890,10 @@ export async function start(session, native, channel, options = {}) {
         }
       } else if (input) {
         nextInput = { ...input, entryName: nextName };
+      }
+      nextInput = applyWebPathResolutionToInput(nextInput);
+      if (nextInput?.evalConfig && nextInput.files?.[nextInput.evalConfig] !== undefined) {
+        nextConfigText = decode(nextInput.files[nextInput.evalConfig]);
       }
       for (const id of ['entrySelect', 'entryLibSelect']) if (el(id)) el(id).value = nextName;
       lockEditor();
@@ -2958,6 +3120,13 @@ export async function start(session, native, channel, options = {}) {
   window.addEventListener('blur', cancel);
 
   let desktopWelcome = null;
+  let sourceOnlyOverlay = null;
+  let sourceOnlyState = null;
+  let activeAssembly = null;
+  let activeMissingNetlists = [];
+  let rememberPickedRoot = true;
+  let webResourceLibrary = { roots: [], searchPaths: [] };
+  let nextWebSearchPathSeq = 1;
   let webWelcomeDismissed = false;
   let webActions = null;
   let lastDesktopMenuSig = '';
@@ -2968,6 +3137,8 @@ export async function start(session, native, channel, options = {}) {
   function showOpenProgress(ev) {
     if (!desktop) return;
     openProgressState = ev;
+    renderSourceOnlyCard();
+    renderMissingNetlistBanner();
     const card = el('openProgressCard');
     if (!card) return;
     const info = formatOpenProgress(ev, t);
@@ -3013,10 +3184,67 @@ export async function start(session, native, channel, options = {}) {
       card.hidden = true;
       card.replaceChildren();
     }
+    renderSourceOnlyCard();
+    renderMissingNetlistBanner();
   }
 
   function sameDesktopPath(a, b) {
     return sameDesktopPathKey(a, b, !!session.isWindows);
+  }
+
+  function clearCanvasForSourceOnly() {
+    cancelPending();
+    clearRgbaTexts();
+    selectionGen++;
+    cancel?.();
+    cancelSearch?.(true);
+    clearCues?.();
+    ui.menu.close();
+    channel?.emit('selection', null);
+    scene = null;
+    if (el('exportStyles')) el('exportStyles').disabled = true;
+    lastScope = null;
+    trail = [];
+    drillStack = [];
+    renderer.root = null;
+    renderer.submission = null;
+    renderer.context = null;
+    renderer.drilled = false;
+    renderer.clear();
+    syncTextSampledCue(false);
+    minimal?.crumbs([], false, false);
+    layerPicker?.closePopup();
+    layerPicker?.setActive(false);
+    layers.reset();
+    assertionReport = null;
+    checks.clear('');
+    if (el('check')) el('check').disabled = true;
+    ruler.setActive(false);
+    ruler.clearAll();
+    ruler.syncUi();
+    displayFilter.syncUi();
+    cmd?.syncCompactAssertions?.();
+    el('preset').textContent = '';
+    el('preset').title = '';
+    el('digest').textContent = '';
+    el('digest').title = '';
+    el('actual').textContent = '';
+    el('actual').title = '';
+    el('incomplete').hidden = true;
+    el('incomplete').textContent = '';
+    el('crumb').replaceChildren();
+    el('layers').replaceChildren();
+    el('hits').replaceChildren();
+    el('actions').replaceChildren();
+    inspectCards();
+    hierarchy(null);
+    summaryRecords = null;
+    artifactsHydrator.reset();
+    sourceOnlyState = null;
+    activeMissingNetlists = [];
+    renderSourceOnlyCard();
+    renderMissingNetlistBanner();
+    syncSummaryModal();
   }
 
   function resetToWelcomeState() {
@@ -3066,7 +3294,791 @@ export async function start(session, native, channel, options = {}) {
     hierarchy(null);
     summaryRecords = null;
     artifactsHydrator.reset();
+    sourceOnlyState = null;
+    activeAssembly = null;
+    activeMissingNetlists = [];
+    lastDraftModules = [];
+    syncAssemblyUi();
+    renderSourceOnlyCard();
+    renderMissingNetlistBanner();
     syncSummaryModal();
+  }
+
+  function currentResourceLibrary() {
+    return desktop ? (session.resourceLibrary ?? { roots: [], searchPaths: [] }) : webResourceLibrary;
+  }
+
+  function pickWebNetlistFile() {
+    return new Promise((resolve) => {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.accept = '.sp,.spi,.cir,.scs,.cdl,.net,.ckt,.subckt,.inc,.txt,*/*';
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+      picker.onchange = async () => {
+        const f = picker.files?.[0];
+        if (!f) return done(null);
+        try {
+          done({ fileName: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+        } catch (err) {
+          handleError(err);
+          done(null);
+        }
+      };
+      picker.oncancel = () => done(null);
+      picker.click();
+    });
+  }
+
+  function pickWebMountFolder() {
+    return new Promise((resolve) => {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.multiple = true;
+      picker.webkitdirectory = true;
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+      picker.onchange = async () => {
+        const list = picker.files ? [...picker.files] : [];
+        if (!list.length) return done(null);
+        try {
+          const folderName = (list[0].webkitRelativePath || '').split('/')[0] || '';
+          const files = {};
+          for (const f of list) {
+            const relFull = f.webkitRelativePath || f.name;
+            const slash = relFull.indexOf('/');
+            const rel = slash >= 0 ? relFull.slice(slash + 1) : relFull;
+            if (!rel || rel.split('/').some((seg) => seg === '.git' || seg === '..')) continue;
+            files[rel] = new Uint8Array(await f.arrayBuffer());
+          }
+          done({ files, label: folderName || t('已选目录', 'Selected folder') });
+        } catch (err) {
+          handleError(err);
+          done(null);
+        }
+      };
+      picker.oncancel = () => done(null);
+      picker.click();
+    });
+  }
+
+  function applyWebPathResolutionToInput(baseInput) {
+    if (!baseInput || !wasmMountHelpers || baseInput.gdsFile) return baseInput;
+    let next = baseInput;
+    if (typeof wasmMountHelpers.applyWebGdsSearchPaths === 'function') {
+      next = wasmMountHelpers.applyWebGdsSearchPaths(next, webResourceLibrary.searchPaths);
+    }
+    for (const name of Object.keys(next.pathNetlists ?? {})) {
+      if (!next.userNetlists?.[name]) {
+        try {
+          next = wasmMountHelpers.applyWebNetlist(next, name, null, null, 'path');
+        } catch {}
+      }
+    }
+    const dr = workerDrafts ? workerDrafts(next) : null;
+    const entryMod = dr?.modules?.[dr.entry] ?? dr?.modules?.[0];
+    if (!entryMod?.text) return next;
+    const res = wasmMountHelpers.resolveWebPathNetlists(next, entryMod.text, webResourceLibrary);
+    for (const [name, hit] of res.unique) {
+      try {
+        next = wasmMountHelpers.applyWebNetlist(next, name, hit.label, hit.bytes, 'path', hit.meta ?? null);
+      } catch {}
+    }
+    return next;
+  }
+
+  function guardDesktopUnsaved(message) {
+    if (!desktop || !dirty) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      confirmUnsaved(() => resolve(true), {
+        message:
+          message ||
+          t(
+            '更新装配将重新加载当前设计，当前源文件有未保存的更改。要在继续之前保存吗？',
+            'Updating assembly will reload the design from disk, and the current source file has unsaved edits. Save before continuing?'
+          ),
+        onAbort: () => resolve(false)
+      });
+    });
+  }
+
+  async function applyDesktopAssemblyPatch(patch, { skipUnsavedGuard = false } = {}) {
+    if (!desktop || channel) return;
+    if (!skipUnsavedGuard && !(await guardDesktopUnsaved())) return;
+    lockEditor();
+    try {
+      await run(async () => {
+        try {
+          await session.assembly(patch);
+        } catch (err) {
+          modal(err?.message || String(err));
+          return;
+        }
+        layerPicker?.closePopup();
+        layers.reset();
+        recordings.handled = undefined;
+        await replace(++version, null, { fitView: true });
+        syncDesktopChrome();
+      });
+    } finally {
+      unlockEditor();
+    }
+  }
+
+  async function reloadWebAfterAssemblyChange() {
+    if (workerDrafts && input) {
+      const initial = workerDrafts(input);
+      lastDraftModules = initial.modules;
+      editor.load(initial.modules, initial.roots, initial.entry);
+      entry = initial.modules.find((m) => m.readonly === false) ?? null;
+    }
+    await reload({ fitView: true });
+  }
+
+  async function applyMountChange(slotKey, pickedValue) {
+    if (!slotKey || channel) return;
+    if (desktop) {
+      await applyDesktopAssemblyPatch({ mounts: { [slotKey]: pickedValue ?? null } });
+      return;
+    }
+    if (!native && wasmMountHelpers && input) {
+      try {
+        input = wasmMountHelpers.applyWebMount(
+          input,
+          slotKey,
+          pickedValue ? pickedValue.files : null,
+          pickedValue ? pickedValue.label : ''
+        );
+      } catch (err) {
+        modal(err?.message || String(err));
+        return;
+      }
+      await reloadWebAfterAssemblyChange();
+    }
+  }
+
+  async function applyNetlistChange(name, pickedValue) {
+    if (!name || channel) return;
+    if (desktop) {
+      await applyDesktopAssemblyPatch({ netlist_map: { [name]: pickedValue ?? null } });
+      return;
+    }
+    if (!native && wasmMountHelpers && input) {
+      try {
+        input = wasmMountHelpers.applyWebNetlist(
+          input,
+          name,
+          pickedValue ? pickedValue.fileName : null,
+          pickedValue ? pickedValue.bytes : null,
+          'manual'
+        );
+      } catch (err) {
+        modal(err?.message || String(err));
+        return;
+      }
+      await reloadWebAfterAssemblyChange();
+    }
+  }
+
+  async function pickAndApplyMount(slotKey, { remember = false } = {}) {
+    if (!slotKey || channel) return;
+    const slotLabel = slotKey.includes(':') ? slotKey.slice(slotKey.indexOf(':') + 1) : slotKey;
+    if (desktop) {
+      if (!(await guardDesktopUnsaved())) return;
+      const dir = await session.pickMountFolder?.(slotLabel);
+      if (!dir) return;
+      if (remember) {
+        await session.addResourceRoot?.(dir, null, [slotLabel]).catch(() => {});
+      }
+      await applyMountChange(slotKey, dir);
+    } else if (!native) {
+      const picked = await pickWebMountFolder();
+      if (!picked) return;
+      if (remember) {
+        registerWebRoot(picked.label, picked.files, [slotLabel]);
+      }
+      await applyMountChange(slotKey, picked);
+    }
+  }
+
+  async function mountCandidateRoot(slotKey, cand) {
+    if (!slotKey || !cand || channel) return;
+    if (desktop) {
+      await applyMountChange(slotKey, cand.path);
+    } else if (!native) {
+      const root = webResourceLibrary.roots.find((r) => r.id === cand.id || r.label === cand.label);
+      if (!root) return;
+      await applyMountChange(slotKey, { files: root.files, label: root.label });
+    }
+  }
+
+  async function pickAndApplyNetlist(name, defaultPath = '') {
+    if (!name || channel) return;
+    if (desktop) {
+      if (!(await guardDesktopUnsaved())) return;
+      const filePath = await session.pickNetlistFile?.(name, defaultPath);
+      if (!filePath) return;
+      await applyNetlistChange(name, filePath);
+    } else if (!native) {
+      const picked = await pickWebNetlistFile();
+      if (!picked) return;
+      await applyNetlistChange(name, picked);
+    }
+  }
+
+  async function pickNetlistCandidate(name, cand) {
+    if (!name || !cand || channel) return;
+    if (desktop) {
+      const candPath = typeof cand === 'string' ? cand : cand.path || cand.label;
+      if (!candPath) return;
+      await applyNetlistChange(name, candPath);
+    } else if (!native) {
+      let sp = null;
+      let rel = '';
+      if (typeof cand === 'object' && cand.id) {
+        sp = webResourceLibrary.searchPaths.find((s) => s.id === cand.id);
+        rel = cand.rel || '';
+      } else {
+        const candStr = String(cand);
+        const slash = candStr.indexOf('/');
+        const spLabel = slash > 0 ? candStr.slice(0, slash) : '';
+        rel = slash > 0 ? candStr.slice(slash + 1) : candStr;
+        sp = webResourceLibrary.searchPaths.find((s) => s.id === spLabel || s.label === spLabel);
+      }
+      const bytes = sp?.files?.[rel];
+      if (!bytes) return;
+      await applyNetlistChange(name, { fileName: rel.split('/').pop() || rel, bytes });
+    }
+  }
+
+  function registerWebRoot(label, files, slots = []) {
+    const cleanLabel = label || t('资源库', 'Library');
+    const existing = webResourceLibrary.roots.find((r) => r.label === cleanLabel);
+    if (existing) {
+      existing.files = files;
+      for (const s of slots) if (s && !existing.slots.includes(s)) existing.slots.push(s);
+    } else {
+      const id = 'web_root_' + (webResourceLibrary.roots.length + 1) + '_' + Date.now();
+      webResourceLibrary.roots.push({ id, label: cleanLabel, path: cleanLabel, slots: [...slots], files });
+    }
+  }
+
+  async function refreshActiveAssemblyAfterLibraryChange({ skipUnsavedGuard = false } = {}) {
+    if (desktop) {
+      syncAssemblyUi();
+      if (session.opened && !scene?.readonlyGds && session.opened.kind !== 'gds') {
+        await applyDesktopAssemblyPatch({ refresh_library: true }, { skipUnsavedGuard });
+      } else {
+        renderSourceOnlyCard();
+        renderMissingNetlistBanner();
+      }
+      return;
+    }
+    if (!native && input && !input.gdsFile) {
+      input = applyWebPathResolutionToInput(input);
+      await reloadWebAfterAssemblyChange();
+    } else {
+      if (activeAssembly && wasmMountHelpers && input) {
+        activeAssembly = wasmMountHelpers.buildWebAssembly(
+          input,
+          lastDraftModules,
+          lastDiagnostics,
+          activeMissingNetlists,
+          webResourceLibrary
+        );
+      }
+      syncAssemblyUi();
+      renderSourceOnlyCard();
+      renderMissingNetlistBanner();
+    }
+  }
+
+  async function addResourceRootFlow() {
+    if (channel) return;
+    if (desktop) {
+      const hasEditableProject = !!(session.opened && !scene?.readonlyGds && session.opened.kind !== 'gds');
+      if (hasEditableProject && !(await guardDesktopUnsaved())) return;
+      const dir = await session.pickResourceRootFolder?.();
+      if (!dir) return;
+      try {
+        await session.addResourceRoot(dir);
+      } catch (err) {
+        modal(err?.message || String(err));
+        return;
+      }
+      await refreshActiveAssemblyAfterLibraryChange({ skipUnsavedGuard: true });
+    } else if (!native) {
+      const picked = await pickWebMountFolder();
+      if (!picked) return;
+      registerWebRoot(picked.label, picked.files, []);
+      await refreshActiveAssemblyAfterLibraryChange();
+    }
+  }
+
+  async function removeResourceRootFlow(idOrPath) {
+    if (!idOrPath || channel) return;
+    if (desktop) {
+      const hasEditableProject = !!(session.opened && !scene?.readonlyGds && session.opened.kind !== 'gds');
+      if (hasEditableProject && !(await guardDesktopUnsaved())) return;
+      try {
+        await session.removeResourceRoot(idOrPath);
+      } catch (err) {
+        modal(err?.message || String(err));
+        return;
+      }
+      await refreshActiveAssemblyAfterLibraryChange({ skipUnsavedGuard: true });
+    } else if (!native) {
+      webResourceLibrary.roots = webResourceLibrary.roots.filter((r) => r.id !== idOrPath && r.label !== idOrPath);
+      await refreshActiveAssemblyAfterLibraryChange();
+    }
+  }
+
+  async function addSearchPathFlow() {
+    if (channel) return;
+    if (desktop) {
+      const hasEditableProject = !!(session.opened && !scene?.readonlyGds && session.opened.kind !== 'gds');
+      if (hasEditableProject && !(await guardDesktopUnsaved())) return;
+      const dir = await session.pickSearchPathFolder?.();
+      if (!dir) return;
+      try {
+        await session.addSearchPath(dir);
+      } catch (err) {
+        modal(err?.message || String(err));
+        return;
+      }
+      await refreshActiveAssemblyAfterLibraryChange({ skipUnsavedGuard: true });
+    } else if (!native) {
+      const picked = await pickWebMountFolder();
+      if (!picked) return;
+      webResourceLibrary.searchPaths.push({
+        id: 'sp_' + nextWebSearchPathSeq++,
+        label: picked.label,
+        files: picked.files
+      });
+      await refreshActiveAssemblyAfterLibraryChange();
+    }
+  }
+
+  async function removeSearchPathFlow(pathOrId) {
+    if (!pathOrId || channel) return;
+    if (desktop) {
+      const hasEditableProject = !!(session.opened && !scene?.readonlyGds && session.opened.kind !== 'gds');
+      if (hasEditableProject && !(await guardDesktopUnsaved())) return;
+      try {
+        await session.removeSearchPath(pathOrId);
+      } catch (err) {
+        modal(err?.message || String(err));
+        return;
+      }
+      await refreshActiveAssemblyAfterLibraryChange({ skipUnsavedGuard: true });
+    } else if (!native) {
+      webResourceLibrary.searchPaths = webResourceLibrary.searchPaths.filter((s) => s.id !== pathOrId);
+      await refreshActiveAssemblyAfterLibraryChange();
+    }
+  }
+
+  async function exportEvalConfigFlow() {
+    if (channel) return;
+    if (desktop) {
+      try {
+        const saved = await session.exportEvalConfig();
+        if (saved) el('state').textContent = t('已导出 eval-config.json：', 'Exported eval-config.json: ') + saved;
+      } catch (err) {
+        modal(err?.message || String(err));
+      }
+      return;
+    }
+    if (!native && wasmMountHelpers && input) {
+      try {
+        const text = wasmMountHelpers.exportWebEvalConfig(input);
+        const usesVirtual = !!wasmMountHelpers.webEvalConfigUsesVirtualPaths?.(input, text);
+        const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'eval-config.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        el('state').textContent = usesVirtual
+          ? t(
+              '已下载 eval-config.json（含浏览器虚拟路径；移回 CLI 使用时请替换为本机路径，或改用桌面版直接导出本机路径配置）',
+              'Downloaded eval-config.json (contains browser virtual paths; replace with local paths for CLI use, or use Desktop Viewer to export native paths)'
+            )
+          : t('已下载 eval-config.json', 'Downloaded eval-config.json');
+      } catch (err) {
+        modal(err?.message || String(err));
+      }
+    }
+  }
+
+  function syncAssemblyUi() {
+    editor.setAssemblyState?.(activeAssembly, currentResourceLibrary(), {
+      hideResourceLibrary: !!channel,
+      onMountCandidate: (slotKey, cand) => {
+        void mountCandidateRoot(slotKey, cand);
+      },
+      onPickMount: (slotKey) => {
+        void pickAndApplyMount(slotKey, { remember: rememberPickedRoot });
+      },
+      onRemoveMount: (slotKey) => {
+        void applyMountChange(slotKey, null);
+      },
+      onPickNetlist: (name, defaultPath) => {
+        void pickAndApplyNetlist(name, defaultPath);
+      },
+      onPickNetlistCandidate: (name, candPath) => {
+        void pickNetlistCandidate(name, candPath);
+      },
+      onRemoveNetlist: (name) => {
+        void applyNetlistChange(name, null);
+      },
+      onAddResourceRoot: () => {
+        void addResourceRootFlow();
+      },
+      onRemoveResourceRoot: (idOrPath) => {
+        void removeResourceRootFlow(idOrPath);
+      },
+      onAddSearchPath: () => {
+        void addSearchPathFlow();
+      },
+      onRemoveSearchPath: (pathOrId) => {
+        void removeSearchPathFlow(pathOrId);
+      },
+      onExportEvalConfig: () => {
+        void exportEvalConfigFlow();
+      }
+    });
+  }
+
+  function renderMissingNetlistBanner() {
+    const bar = el('missingNetlistBanner');
+    if (!bar) return;
+    const hide =
+      !scene ||
+      !!sourceOnlyState ||
+      !!openProgressState ||
+      !!channel ||
+      !Array.isArray(activeMissingNetlists) ||
+      activeMissingNetlists.length === 0;
+    bar.hidden = hide;
+    if (hide) {
+      bar.replaceChildren();
+      return;
+    }
+    bar.replaceChildren();
+    const summaryList = activeMissingNetlists
+      .map((m) => (m.declared_path ? `${m.name} (${m.declared_path})` : m.name))
+      .join(', ');
+    const head = node('div', '', 'missing-netlist-head');
+    head.append(
+      node('strong', t('⚠ 缺少网表 ', '⚠ Missing netlist ') + summaryList + '：'),
+      node(
+        'span',
+        t(
+          '当前仅预览几何，网表参数断言与导出已停用。',
+          'Geometry preview only; netlist parameter assertions and GDS export are disabled.'
+        )
+      )
+    );
+    bar.append(head);
+
+    const canPatch = activeAssembly ? !!activeAssembly.can_patch_netlists : !native;
+    const acts = node('div', '', 'missing-netlist-actions');
+    for (const item of activeMissingNetlists) {
+      if (!canPatch || item.manifest_bound) continue;
+      if (Array.isArray(item.candidates) && item.candidates.length >= 2) {
+        acts.append(node('small', t(`${item.name} 候选：`, `${item.name} candidates:`)));
+        const labelCounts = new Map();
+        for (const cand of item.candidates) {
+          const raw = typeof cand === 'string' ? cand : cand?.label || cand?.id || '';
+          const shortName = String(raw).split(/[\\/]/).slice(-2).join('/');
+          labelCounts.set(shortName, (labelCounts.get(shortName) ?? 0) + 1);
+        }
+        const seenCounts = new Map();
+        for (const cand of item.candidates) {
+          const raw = typeof cand === 'string' ? cand : cand?.label || cand?.id || '';
+          const shortName = String(raw).split(/[\\/]/).slice(-2).join('/');
+          const idx = (seenCounts.get(shortName) ?? 0) + 1;
+          seenCounts.set(shortName, idx);
+          const btnLabel = (labelCounts.get(shortName) ?? 0) > 1 ? `${shortName} (#${idx})` : shortName;
+          const titleText = typeof cand === 'string' ? cand : cand?.id ? `${raw} (${cand.id})` : raw;
+          const cBtn = button(
+            acts,
+            btnLabel,
+            () => {
+              void pickNetlistCandidate(item.name, cand);
+            },
+            titleText
+          );
+          cBtn.className = 'primary';
+        }
+      }
+      const chooseBtn = button(acts, t(`选择 ${item.name} 网表…`, `Choose ${item.name} Netlist…`), () => {
+        void pickAndApplyNetlist(item.name, item.declared_path || '');
+      });
+      if (!Array.isArray(item.candidates) || item.candidates.length < 2) chooseBtn.className = 'primary';
+    }
+    button(acts, t('添加搜索路径…', 'Add Search Path…'), () => {
+      void addSearchPathFlow();
+    });
+    bar.append(acts);
+  }
+
+  function renderSourceOnlyCard() {
+    if (!sourceOnlyOverlay) {
+      sourceOnlyOverlay = node('div', '', 'source-only-overlay');
+      sourceOnlyOverlay.id = 'sourceOnlyCard';
+      sourceOnlyOverlay.hidden = true;
+      el('stage')?.append(sourceOnlyOverlay);
+    }
+    const hide = !sourceOnlyState || !!scene || (desktop && !session.opened) || !!openProgressState;
+    sourceOnlyOverlay.hidden = hide;
+    if (hide) return;
+
+    sourceOnlyOverlay.replaceChildren();
+    const card = node('div', '', 'source-only-card');
+    const asm = sourceOnlyState.assembly ?? activeAssembly;
+    const missing = Array.isArray(asm?.missing_mounts) ? asm.missing_mounts : [];
+    const missingNets = Array.isArray(asm?.missing_netlists) ? asm.missing_netlists : [];
+    const manualMounts = Array.isArray(asm?.mounts) ? asm.mounts.filter((m) => m.source === 'manual') : [];
+    const manualNetlists = Array.isArray(asm?.netlists) ? asm.netlists.filter((n) => n.source === 'manual') : [];
+    const canPickMounts = !!asm?.can_patch_mounts && !channel;
+    const canPickNetlists = !!asm?.can_patch_netlists && !channel;
+
+    if (missing.length > 0 || missingNets.length > 0) {
+      const titleText =
+        missing.length > 0 && missingNets.length > 0
+          ? t('缺少挂载目录与网表文件', 'Missing Mounts & Netlists')
+          : missing.length > 0
+            ? t('缺少挂载槽位目录', 'Missing Mount Directories')
+            : t('缺少网表文件', 'Missing Netlist Files');
+      card.append(
+        node('h3', titleText),
+        node(
+          'p',
+          canPickMounts || canPickNetlists
+            ? t(
+                '源码已加载到左侧编辑器。请从已登记资源库一键手动选择或浏览本地路径（@slot 不会自动静默绑定），选定后将自动重新求值并渲染版图。',
+                'Source is loaded in the editor. Select a registered root or browse a local path (@slots are never auto-bound) to evaluate and render the layout.'
+              )
+            : t(
+                '源码已加载，但当前只读会话缺少以下外部依赖，无法渲染版图。',
+                'Source is loaded, but this read-only session is missing required external inputs.'
+              ),
+          'mut'
+        )
+      );
+
+      const list = node('div', '', 'source-only-mounts');
+      missing.forEach((item, idx) => {
+        const slot = item.slot || item.key;
+        const key = item.key || slot;
+        const row = node('div', '', 'source-only-mount-row' + (item.from_diagnostic ? ' required' : ''));
+        const top = node('div', '', 'source-only-mount-top');
+        const meta = node('div', '', 'source-only-mount-meta');
+        const label =
+          item.root && item.root !== 'workspace' && key.includes(':') ? `${item.root} · @${slot}` : `@${slot}`;
+        meta.append(
+          node('code', label),
+          node(
+            'small',
+            item.from_diagnostic
+              ? t('当前求值缺少此槽位（E4-9）', 'Required by current evaluation (E4-9)')
+              : t('源码 load() 引用了此槽位', 'Referenced by load() in source'),
+            'mut'
+          )
+        );
+        top.append(meta);
+        if (canPickMounts) {
+          const actions = node('div', '', 'source-only-mount-actions');
+          const pickBtn = button(actions, t('浏览新目录…', 'Browse Folder…'), () => {
+            void pickAndApplyMount(key, { remember: rememberPickedRoot });
+          });
+          const hasMatchedCand = Array.isArray(item.candidates) && item.candidates.some((c) => c.matched);
+          if ((idx === 0 || item.from_diagnostic) && !hasMatchedCand) pickBtn.className = 'primary';
+          pickBtn.prepend(icon('folder'));
+          top.append(actions);
+        }
+        row.append(top);
+        if (canPickMounts && Array.isArray(item.candidates) && item.candidates.length > 0) {
+          const candsWrap = node('div', '', 'source-only-candidates');
+          for (const cand of item.candidates) {
+            const matchHint =
+              Array.isArray(cand.matched_files) && cand.matched_files.length
+                ? ` (${cand.matched_files[0]})`
+                : '';
+            const cBtn = button(
+              candsWrap,
+              (cand.matched ? '✓ ' : '') + (cand.label || cand.path) + matchHint,
+              () => {
+                void mountCandidateRoot(key, cand);
+              },
+              cand.path || cand.label
+            );
+            cBtn.className = 'source-only-cand-btn' + (cand.matched ? ' matched primary' : '');
+          }
+          row.append(candsWrap);
+        }
+        list.append(row);
+      });
+
+      if (missing.length > 0 && canPickMounts) {
+        const rememberLabel = node('label', '', 'source-only-remember');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = rememberPickedRoot;
+        cb.onchange = () => {
+          rememberPickedRoot = cb.checked;
+        };
+        rememberLabel.append(
+          cb,
+          node('span', t('浏览新目录时记住到资源库', 'Remember newly browsed folder in Resource Library'))
+        );
+        list.append(rememberLabel);
+      }
+
+      missingNets.forEach((item, idx) => {
+        const netName = item.name;
+        const defPath = item.declared_path || item.default_path || '';
+        const row = node('div', '', 'source-only-mount-row' + (item.from_diagnostic ? ' required' : ''));
+        const top = node('div', '', 'source-only-mount-top');
+        const meta = node('div', '', 'source-only-mount-meta');
+        meta.append(
+          node('code', t('网表 ', 'netlist ') + netName + (defPath ? ` (${defPath})` : '')),
+          node(
+            'small',
+            item.from_diagnostic
+              ? t('当前求值需要读取此网表内容（E14-1）', 'Evaluation reads netlist contents (E14-1)')
+              : t('@entry 声明需要此网表文件', 'Declared by @entry netlists'),
+            'mut'
+          )
+        );
+        top.append(meta);
+        if (canPickNetlists && !item.manifest_bound) {
+          const actions = node('div', '', 'source-only-mount-actions');
+          const pickBtn = button(actions, t(`选择 ${netName} 网表…`, `Choose ${netName} Netlist…`), () => {
+            void pickAndApplyNetlist(netName, defPath);
+          });
+          if ((missing.length === 0 && idx === 0) || item.from_diagnostic) pickBtn.className = 'primary';
+          pickBtn.prepend(icon('file'));
+          button(actions, t('添加搜索路径…', 'Add PATH…'), () => {
+            void addSearchPathFlow();
+          });
+          top.append(actions);
+        }
+        row.append(top);
+        if (canPickNetlists && !item.manifest_bound && Array.isArray(item.candidates) && item.candidates.length >= 2) {
+          const candsWrap = node('div', '', 'source-only-candidates');
+          const labelCounts = new Map();
+          for (const cand of item.candidates) {
+            const raw = typeof cand === 'string' ? cand : cand?.label || cand?.id || '';
+            const shortName = String(raw).split(/[\\/]/).slice(-2).join('/');
+            labelCounts.set(shortName, (labelCounts.get(shortName) ?? 0) + 1);
+          }
+          const seenCounts = new Map();
+          for (const cand of item.candidates) {
+            const raw = typeof cand === 'string' ? cand : cand?.label || cand?.id || '';
+            const shortName = String(raw).split(/[\\/]/).slice(-2).join('/');
+            const cIdx = (seenCounts.get(shortName) ?? 0) + 1;
+            seenCounts.set(shortName, cIdx);
+            const btnLabel = (labelCounts.get(shortName) ?? 0) > 1 ? `${shortName} (#${cIdx})` : shortName;
+            const titleText = typeof cand === 'string' ? cand : cand?.id ? `${raw} (${cand.id})` : raw;
+            const cBtn = button(
+              candsWrap,
+              btnLabel,
+              () => {
+                void pickNetlistCandidate(netName, cand);
+              },
+              titleText
+            );
+            cBtn.className = 'source-only-cand-btn matched';
+          }
+          row.append(candsWrap);
+        }
+        list.append(row);
+      });
+      card.append(list);
+    } else {
+      card.append(
+        node('h3', t('仅源码模式 · 未生成版图', 'Source-Only · No Layout Rendered')),
+        node(
+          'p',
+          t(
+            '源码与诊断信息已加载到左侧「源码与问题」面板，修复并保存后将自动渲染版图。',
+            'Source code and diagnostics are loaded in the Source & Problems panel. Fix and save to render the layout.'
+          ),
+          'mut'
+        )
+      );
+      if (entryList.length > 1 && !activeEntry && !channel) {
+        const entryRow = node('div', '', 'source-only-entries');
+        for (const name of entryList) {
+          const b = button(entryRow, `@entry ${name}`, () => switchEntry(name));
+          b.className = 'primary';
+        }
+        card.append(entryRow);
+      }
+    }
+
+    if (manualMounts.length > 0 || manualNetlists.length > 0) {
+      const mountedBox = node('div', '', 'source-only-mounts');
+      for (const m of manualMounts) {
+        const row = node('div', '', 'source-only-mount-row');
+        const top = node('div', '', 'source-only-mount-top');
+        const meta = node('div', '', 'source-only-mount-meta');
+        const label = m.key && m.key.includes(':') ? m.key.replace(':', ' · @') : '@' + (m.slot || m.key);
+        meta.append(node('code', label), node('small', String(m.path || ''), 'mut'));
+        meta.title = String(m.path || '');
+        top.append(meta);
+        if (canPickMounts) {
+          const actions = node('div', '', 'source-only-mount-actions');
+          button(actions, t('更改', 'Change'), () => {
+            void pickAndApplyMount(m.key, { remember: rememberPickedRoot });
+          });
+          button(actions, t('移除', 'Remove'), () => {
+            void applyMountChange(m.key, null);
+          });
+          top.append(actions);
+        }
+        row.append(top);
+        mountedBox.append(row);
+      }
+      for (const n of manualNetlists) {
+        const row = node('div', '', 'source-only-mount-row');
+        const top = node('div', '', 'source-only-mount-top');
+        const meta = node('div', '', 'source-only-mount-meta');
+        meta.append(node('code', t('网表 ', 'netlist ') + n.name), node('small', String(n.resolved_path || ''), 'mut'));
+        meta.title = String(n.resolved_path || '');
+        top.append(meta);
+        if (canPickNetlists) {
+          const actions = node('div', '', 'source-only-mount-actions');
+          button(actions, t('更改', 'Change'), () => {
+            void pickAndApplyNetlist(n.name, n.declared_path || '');
+          });
+          button(actions, t('移除', 'Remove'), () => {
+            void applyNetlistChange(n.name, null);
+          });
+          top.append(actions);
+        }
+        row.append(top);
+        mountedBox.append(row);
+      }
+      card.append(mountedBox);
+    }
+
+    if (sourceOnlyState.message) {
+      card.append(node('p', sourceOnlyState.message, 'source-only-diag'));
+    }
+
+    sourceOnlyOverlay.append(card);
   }
 
   async function closeDesktopToWelcome() {
@@ -3271,15 +4283,15 @@ export async function start(session, native, channel, options = {}) {
     const readonlyGds = !!scene?.readonlyGds || session.opened?.kind === 'gds';
     const readonlyEnvelope = !!scene?.envelope || session.opened?.kind === 'envelope';
     const readonlyClipboard = !!scene?.readonlyClipboard || session.opened?.kind === 'clipboard';
-    const editable = hasDesign && !readonlyGds && !readonlyEnvelope && !readonlyClipboard;
-    session.setMenuEnabled('export-gds', hasDesign && !readonlyGds && !!scene && !stale);
+    const editable = hasDesign && !readonlyGds && !readonlyEnvelope && !readonlyClipboard && (!!scene || !!entry);
+    session.setMenuEnabled('export-gds', hasDesign && !readonlyGds && !!scene && !stale && activeMissingNetlists.length === 0);
     session.setMenuEnabled('edit-source', editable);
     session.setMenuEnabled('apply-edit', editable);
     session.setMenuEnabled('save-file', editable && !el('save').disabled);
     session.setMenuEnabled('discard-changes', editable && dirty);
     session.setMenuEnabled('find-source', hasDesign && !readonlyGds);
     session.setMenuEnabled('goto-line', hasDesign && !readonlyGds);
-    session.setMenuEnabled('find-layout', hasDesign && !readonlyGds);
+    session.setMenuEnabled('find-layout', hasDesign && !readonlyGds && !!scene);
     session.setMenuEnabled('reload', hasDesign && !readonlyEnvelope);
     session.setMenuEnabled(
       'run-summary',
@@ -3319,6 +4331,8 @@ export async function start(session, native, channel, options = {}) {
     document.title = title;
     syncDesktopMenu(false);
     renderWelcome();
+    renderSourceOnlyCard();
+    renderMissingNetlistBanner();
   }
 
   function confirmUnsaved(onProceed, opts = {}) {
@@ -3719,6 +4733,16 @@ export async function start(session, native, channel, options = {}) {
       );
       return;
     }
+    if (activeMissingNetlists.length > 0) {
+      const names = activeMissingNetlists.map((m) => m.name).join(', ');
+      modal(
+        t(
+          `当前设计缺少网表（${names}），处于只读几何预览模式，已停用 GDS 导出。请先提供全部缺失网表。`,
+          `Cannot export GDS while netlists are missing (${names}). Provide all required netlists first.`
+        )
+      );
+      return;
+    }
     try {
       const saved = await session.exportGds();
       if (saved) el('state').textContent = t('已导出 GDS：', 'Exported GDS: ') + saved;
@@ -3825,7 +4849,8 @@ export async function start(session, native, channel, options = {}) {
           openFile: desktopOpenFile,
           openFolder: desktopOpenFolder,
           clearRecent: desktopClearRecent,
-          exportGds: desktopExportGds
+          exportGds: desktopExportGds,
+          hasMissingNetlists: () => activeMissingNetlists.length > 0
         }
       : null,
     openActions: desktop
@@ -3882,6 +4907,9 @@ export async function start(session, native, channel, options = {}) {
       } else if (!native && !channel && !panelMode) {
         renderWelcome();
       }
+      syncAssemblyUi();
+      renderSourceOnlyCard();
+      renderMissingNetlistBanner();
       if (scene) {
         style();
         crumbs();
@@ -3971,11 +4999,18 @@ export async function start(session, native, channel, options = {}) {
     dirty = text !== entry.text;
     syncDesktopChrome();
     if (!dirty && scene && base === scene.recordedBase && !stale) checks.setStale(false);
-    else if (!dirty) {
+    else if (!dirty && scene) {
       stale = 'Stale · waiting for recording';
       banner(stale);
     }
-    el('state').textContent = t('已保存 · 等待录制', 'Saved · waiting for recording');
+    el('state').textContent = scene
+      ? t('已保存 · 等待录制', 'Saved · waiting for recording')
+      : t('已保存 · 正在重新求值…', 'Saved · re-evaluating…');
+    if (desktop && !dirty && !scene) {
+      setTimeout(() => {
+        if (!dirty && !scene && session.opened) reload({ forceRefresh: true });
+      }, 0);
+    }
     return !dirty;
   }
 
@@ -4301,6 +5336,7 @@ export async function start(session, native, channel, options = {}) {
         el('addGdsBtn').onclick = () => desktopAddGdsFiles();
       }
       syncOpenedGds();
+      syncAssemblyUi();
       await syncDesktopMenu(true);
       syncDesktopChrome();
       await session.onEvent('open-progress', (ev) => {
@@ -4392,7 +5428,14 @@ export async function start(session, native, channel, options = {}) {
             if (stopped || scheduler.hasHighPriority || (desktop && !session.opened)) return;
             const s = await session.status();
             if (desktop && (s.epoch !== session.epoch || !session.opened)) return;
-            if (s.stale || (dirty && recordings.changed(s))) {
+            if (s.no_recording) {
+              if (recordings.changed(s) && !dirty) reload();
+              else if (dirty && recordings.changed(s)) {
+                stale = 'Stale · disk changed, unsaved edits retained';
+                banner(stale);
+                syncDesktopChrome();
+              }
+            } else if (s.stale || (dirty && recordings.changed(s))) {
               stale =
                 'Stale · ' +
                 (s.stale ? 'evaluation failed, showing last good recording' : 'disk changed, unsaved edits retained');
@@ -4423,24 +5466,52 @@ export async function start(session, native, channel, options = {}) {
     };
     setTimeout(poll, desktop ? 800 : 1200);
   } else {
-    const { project, drafts } = await import('./shells/wasm.js');
+    const {
+      project,
+      drafts,
+      extractMissingMounts,
+      applyWebMount,
+      extractMissingNetlists,
+      applyWebNetlist,
+      applyWebGdsSearchPaths,
+      resolveWebPathNetlists,
+      buildWebAssembly,
+      exportWebEvalConfig,
+      webEvalConfigUsesVirtualPaths
+    } = await import('./shells/wasm.js');
     workerDrafts = drafts;
+    wasmMountHelpers = {
+      extractMissingMounts,
+      applyWebMount,
+      extractMissingNetlists,
+      applyWebNetlist,
+      applyWebGdsSearchPaths,
+      resolveWebPathNetlists,
+      buildWebAssembly,
+      exportWebEvalConfig,
+      webEvalConfigUsesVirtualPaths
+    };
+    syncAssemblyUi();
     if (channel) {
       channel.listen(({ type, data }) =>
         run(async () => {
           if (type === 'load') {
             workspace++;
-            return replace(++version, () => {
-              const files = typeof data?.source === 'string' ? { 'main.lyk': data.source } : data?.files;
-              if (
-                !files ||
-                Array.isArray(files) ||
-                typeof files !== 'object' ||
-                !Object.values(files).every((v) => typeof v === 'string')
-              )
-                throw Error('Expected UTF-8 files');
-              input = project(files);
-            });
+            return replace(
+              ++version,
+              (callOpts) => {
+                const files = typeof data?.source === 'string' ? { 'main.lyk': data.source } : data?.files;
+                if (
+                  !files ||
+                  Array.isArray(files) ||
+                  typeof files !== 'object' ||
+                  !Object.values(files).every((v) => typeof v === 'string')
+                )
+                  throw Error('Expected UTF-8 files');
+                callOpts.input = project(files);
+              },
+              { fitView: true, resetLayers: true, preloadDrafts: true, freshOpen: true }
+            );
           }
           if (type === 'load_envelope') {
             workspace++;
@@ -4455,7 +5526,7 @@ export async function start(session, native, channel, options = {}) {
                 if (rev !== version) return;
                 callOpts.input = materialized;
               },
-              { fitView: true, resetLayers: true }
+              { fitView: true, resetLayers: true, preloadDrafts: true, freshOpen: true }
             );
           }
           if (!scene) throw Error('Load a workspace first');
@@ -4573,9 +5644,9 @@ export async function start(session, native, channel, options = {}) {
               allowedOrigins: inspection.remoteOrigins
             });
             if (rev !== version || seq !== webOpenSeq) return;
-            callOpts.input = materialized;
+            callOpts.input = applyWebPathResolutionToInput(materialized);
           },
-          { fitView: true, resetLayers: true, snapshotBaseline: true }
+          { fitView: true, resetLayers: true, snapshotBaseline: true, preloadDrafts: true, freshOpen: true }
         );
       });
     }
@@ -4748,7 +5819,7 @@ export async function start(session, native, channel, options = {}) {
           [classified.name]: classified.kind === 'gds' ? classified.bytes : classified.text
         });
         cancelPending();
-        await replace(++version, null, { fitView: true });
+        await replace(++version, null, { fitView: true, freshOpen: true });
       });
     }
 
@@ -4757,12 +5828,16 @@ export async function start(session, native, channel, options = {}) {
       renderWelcome();
       clearTimeout(editTimer);
       clearEntrySelectors();
-      input = project(files);
+      input = applyWebPathResolutionToInput(project(files));
       snapshotBaseline(input.files);
       dirty = false;
       // Allow the first failed load to be repaired before a module list exists.
       const initial = drafts(input);
+      lastDraftModules = initial.modules;
       editor.load(initial.modules, initial.roots, initial.entry);
+      entry = initial.modules.find((m) => m.readonly === false) ?? null;
+      const mainDraft = initial.modules[initial.entry] ?? initial.modules[0];
+      if (mainDraft) el('project').textContent = logical(mainDraft);
     }
 
     function open(files) {
@@ -4782,7 +5857,7 @@ export async function start(session, native, channel, options = {}) {
         } catch {}
       }
       prepareWorkspace(files);
-      return reload({ fitView: true });
+      return reload({ fitView: true, freshOpen: true });
     }
 
     webActions = {

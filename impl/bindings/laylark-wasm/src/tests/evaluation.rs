@@ -1380,3 +1380,263 @@ fn standalone_gds_external_blob_renders_after_retry_and_clears_on_invalidate() {
     assert_eq!(request::field(&stats_after, "pinned").ok(), Some(&Json::String("0".into())));
     assert_eq!(ll_session_drop(id), 0);
 }
+
+#[test]
+fn missing_netlist_tolerance_check_consistency_and_gds_export_guard() {
+    let source = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+    connectivity = connectivity([M1])
+@cell(name="ota_top", tech=T)
+def ota_top():
+    place(box((0, 0), (4, 2)), layer=M1)
+    place(box((2, 0), (6, 2)), layer=M1)
+    place(box((14, 0), (20, 2)), layer=M1)
+    place(pin("in", layer=M1, shape=box((0, 0), (1, 1)), label_pos=(0, 0)))
+    place(pin("out", layer=M1, shape=box((14, 0), (15, 1)), label_pos=(14, 0)))
+    device("m1", "mos", region=box((0, 0), (6, 2)), netlist_dev="M1")
+    assert_connected("in")
+    assert_isolated()
+    assert_symmetric(sel.self(M1), ("x", 10))
+    assert_count(sel.self(M1), 2)
+    assert_width(M1, 2)
+    assert_space(M1, 2)
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": "ota.sp"})
+def main():
+    sch = netlist("sch").subckts["ota"]
+    place(ota_top(), subckt=sch, netmap={"in": "IN", "out": "OUT"}, devmap={"m1": "M1"})
+"#;
+    let id = ll_session_new(0);
+    assert_eq!(send(id, OPEN.as_bytes(), None), 0);
+
+    // 1. Default strict mode fails with E14-1 diagnostic.
+    assert_eq!(start(id, "record", source, 1), 0);
+    let strict_diag = String::from_utf8(read(id, "diagnostic")).unwrap();
+    assert!(strict_diag.contains("E14-1"), "{strict_diag}");
+
+    // 2. Viewer tolerant mode succeeds and reports missing_netlists in describe().
+    assert_eq!(start_with(id, "record", source, 1, r#","allow_missing_netlists":true"#), 0);
+    let desc = String::from_utf8(read(id, "record")).unwrap();
+    assert!(
+        desc.contains(r#""missing_netlists":[{"name":"sch","declared_path":"ota.sp"}]"#),
+        "expected missing_netlists in describe(): {desc}"
+    );
+
+    // 3. artifact("gds") refuses export while missing_netlists is non-empty.
+    assert_eq!(
+        send(id, br#"{"op":"artifact","kind":"gds","revision":"2"}"#, None),
+        0
+    );
+    let gds_diag = String::from_utf8(read(id, "diagnostic")).unwrap();
+    assert!(gds_diag.contains("E14-1") && gds_diag.contains("cannot export GDS"), "{gds_diag}");
+
+    // 4. laylark-check runs cleanly on non-netlist assertions with zero invalid_evidence!
+    let report_bytes = get(id, r#"{"op":"check","revision":"2"}"#, "check");
+    let report = String::from_utf8(report_bytes).unwrap();
+    assert!(!report.contains("invalid_evidence"), "unexpected invalid_evidence: {report}");
+    assert!(
+        report.contains(r#""completed":true"#)
+            && report.contains(r#""satisfied":6"#)
+            && report.contains(r#""violation":0"#),
+        "expected all 6 non-netlist assertions satisfied with 0 violations: {report}"
+    );
+
+    // 5. Verified replay works with matching policy and rejects toggling off.
+    assert_eq!(send(id, br#"{"op":"replay","revision":"2"}"#, None), 0);
+    let replay_desc = String::from_utf8(read(id, "replay")).unwrap();
+    assert!(replay_desc.contains(r#""missing_netlists":[{"name":"sch","declared_path":"ota.sp"}]"#));
+
+    assert_eq!(
+        send(id, br#"{"op":"replay","revision":"2","allow_missing_netlists":false}"#, None),
+        5
+    );
+    assert_eq!(ll_session_drop(id), 0);
+}
+
+#[test]
+fn missing_aux_netlist_does_not_corrupt_intact_netlist_param_match_selector() {
+    let source = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(name="sch_top", tech=T)
+def sch_top():
+    place(box((0, 0), (4, 2)), layer=M1)
+    device("M1", "mos", region=box((0, 0), (4, 2)), params={"w": 2 * um}, netlist_dev="m1")
+    assert_param_match("M1", "w", target_netlist_dev="m2", name="wrong_sel")
+    assert_param_match("M1", "w", target_netlist_dev="m1", name="right_sel")
+
+@cell(name="aux_top", tech=T)
+def aux_top():
+    place(box((0, 0), (4, 2)), layer=M1)
+    device("D1", "mos", region=box((0, 0), (4, 2)), params={"w": 2 * um}, netlist_dev="m1")
+    assert_param_match("D1", "w", target_netlist_dev="m1", name="aux_pm")
+    assert_width(M1, 2, name="aux_w")
+
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": "sch.sp", "aux": "missing_aux.sp"})
+def main():
+    sch = netlist("sch").subckts["top"]
+    aux = netlist("aux").subckts["aux"]
+    place(sch_top(), subckt=sch, devmap={"M1": sch.devices["m1"]})
+    place(aux_top(), subckt=aux, devmap={"D1": "m1"})
+"#;
+    let sch_sp = ".subckt top d g s b\nm1 d g s b nmos w=2u l=1u\nm2 d g s b nmos w=4u l=1u\n.ends\n";
+    let id = ll_session_new(0);
+    assert_eq!(send(id, OPEN.as_bytes(), None), 0);
+
+    let req = format!(
+        r#"{{"op":"record","entry_file":"main.lyk","allow_missing_netlists":true,"files":[{{"path":"main.lyk","length":{}}},{{"path":"sch.sp","length":{}}}],"revision":"1"}}"#,
+        source.len(),
+        sch_sp.len()
+    );
+    let body = format!("{source}{sch_sp}");
+    assert_eq!(submit(id, &req, &body), 0);
+    let desc = String::from_utf8(read(id, "record")).unwrap();
+    assert!(
+        desc.contains(r#""missing_netlists":[{"name":"aux","declared_path":"missing_aux.sp"}]"#),
+        "{desc}"
+    );
+
+    let report_bytes = get(id, r#"{"op":"check","revision":"2"}"#, "check");
+    let report = String::from_utf8(report_bytes).unwrap();
+    assert!(!report.contains("invalid_evidence"), "unexpected invalid_evidence: {report}");
+    let parsed = Json::parse(&report).unwrap();
+    let Json::Array(tops) = request::field(&parsed, "tops").unwrap() else {
+        panic!("expected tops array: {report}");
+    };
+    let mut states = std::collections::BTreeMap::<String, String>::new();
+    for top in tops {
+        if let Ok(Json::Array(instances)) = request::field(top, "instances") {
+            for r in instances {
+                let name = request::field(r, "name")
+                    .ok()
+                    .and_then(|v| if let Json::String(s) = v { Some(s.clone()) } else { None });
+                let status = request::field(r, "status")
+                    .ok()
+                    .and_then(|v| if let Json::String(s) = v { Some(s.clone()) } else { None });
+                if let (Some(n), Some(st)) = (name, status) {
+                    states.insert(n, st);
+                }
+            }
+        }
+    }
+    assert_eq!(
+        states.get("wrong_sel").map(String::as_str),
+        Some("unchecked"),
+        "intact netlist unmatched target_netlist_dev='m2' must NOT become satisfied: {states:?}\n{report}"
+    );
+    assert_eq!(
+        states.get("right_sel").map(String::as_str),
+        Some("satisfied"),
+        "intact netlist matched target_netlist_dev='m1' must stay satisfied: {states:?}\n{report}"
+    );
+    assert_eq!(
+        states.get("aux_w").map(String::as_str),
+        Some("satisfied"),
+        "non-netlist assertion under missing aux root must stay satisfied: {states:?}\n{report}"
+    );
+    assert_eq!(
+        states.get("aux_pm").map(String::as_str),
+        Some("unchecked"),
+        "param_match under missing aux root must be unchecked: {states:?}\n{report}"
+    );
+
+    assert_eq!(ll_session_drop(id), 0);
+}
+
+#[test]
+fn shared_subcell_under_intact_and_missing_roots_checks_cleanly_in_laylark_check() {
+    let source = r#"from __future__ import laylark_0_2
+M1 = layer(1, 0)
+class T(BaseTech):
+    dbu = nm
+    grid = nm
+
+@cell(name="shared_child", tech=T)
+def shared_child():
+    place(box((0, 0), (4, 2)), layer=M1)
+    device("M1", "mos", region=box((0, 0), (4, 2)), params={"w": 2 * um}, netlist_dev="m1")
+    assert_param_match("M1", "w", target_netlist_dev="m2", name="wrong_sel")
+    assert_param_match("M1", "w", target_netlist_dev="m1", name="right_sel")
+    assert_width(M1, 2, name="child_w")
+
+@cell(name="good_top", tech=T)
+def good_top():
+    place(shared_child())
+
+@cell(name="bad_top", tech=T)
+def bad_top():
+    place(shared_child())
+
+@entry(tech=T, dbu=nm, grid=nm, netlists={"sch": "sch.sp", "aux": "missing_aux.sp"})
+def main():
+    sch = netlist("sch").subckts["top"]
+    aux = netlist("aux").subckts["aux"]
+    place(good_top(), subckt=sch, devmap={"M1": sch.devices["m1"]})
+    place(bad_top(), subckt=aux, devmap={"M1": "m1"})
+"#;
+    let sch_sp = ".subckt top d g s b\nm1 d g s b nmos w=2u l=1u\nm2 d g s b nmos w=4u l=1u\n.ends\n";
+    let id = ll_session_new(0);
+    assert_eq!(send(id, OPEN.as_bytes(), None), 0);
+
+    let req = format!(
+        r#"{{"op":"record","entry_file":"main.lyk","allow_missing_netlists":true,"files":[{{"path":"main.lyk","length":{}}},{{"path":"sch.sp","length":{}}}],"revision":"1"}}"#,
+        source.len(),
+        sch_sp.len()
+    );
+    let body = format!("{source}{sch_sp}");
+    assert_eq!(submit(id, &req, &body), 0);
+    let _ = read(id, "record");
+
+    // Full check traverses into shared_child under both good_top (root:0) and bad_top (root:1).
+    let report_bytes = get(id, r#"{"op":"check","level":"full","revision":"2"}"#, "check");
+    let report = String::from_utf8(report_bytes).unwrap();
+    assert!(!report.contains("invalid_evidence"), "unexpected invalid_evidence: {report}");
+    let parsed = Json::parse(&report).unwrap();
+    let Json::Array(tops) = request::field(&parsed, "tops").unwrap() else {
+        panic!("expected tops array: {report}");
+    };
+    assert_eq!(tops.len(), 2, "expected 2 tops: {report}");
+
+    let collect_states = |top: &Json| {
+        let mut out = std::collections::BTreeMap::<String, String>::new();
+        if let Ok(Json::Array(instances)) = request::field(top, "instances") {
+            for r in instances {
+                let name = request::field(r, "name")
+                    .ok()
+                    .and_then(|v| if let Json::String(s) = v { Some(s.clone()) } else { None });
+                let status = request::field(r, "status")
+                    .ok()
+                    .and_then(|v| if let Json::String(s) = v { Some(s.clone()) } else { None });
+                if let (Some(n), Some(st)) = (name, status) {
+                    out.insert(n, st);
+                }
+            }
+        }
+        out
+    };
+
+    let good_states = collect_states(&tops[0]);
+    assert_eq!(
+        good_states.get("wrong_sel").map(String::as_str),
+        Some("unchecked"),
+        "shared_child under intact good_top must keep wrong_sel='m2' as unchecked: {good_states:?}\n{report}"
+    );
+    assert_eq!(
+        good_states.get("right_sel").map(String::as_str),
+        Some("satisfied"),
+        "shared_child under intact good_top must satisfy right_sel='m1': {good_states:?}\n{report}"
+    );
+    assert_eq!(good_states.get("child_w").map(String::as_str), Some("satisfied"));
+
+    let bad_states = collect_states(&tops[1]);
+    assert_eq!(bad_states.get("wrong_sel").map(String::as_str), Some("unchecked"));
+    assert_eq!(bad_states.get("right_sel").map(String::as_str), Some("unchecked"));
+    assert_eq!(bad_states.get("child_w").map(String::as_str), Some("satisfied"));
+
+    assert_eq!(ll_session_drop(id), 0);
+}

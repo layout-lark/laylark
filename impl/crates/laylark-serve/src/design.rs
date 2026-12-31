@@ -89,19 +89,31 @@ impl PreparedDesign {
         if options.entry_name.is_some()
             || options.workspace_root.is_some()
             || !options.gds_search_paths.is_empty()
+            || !options.extra_gds_search_paths.is_empty()
             || options.limits.is_some()
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "workspace envelope does not accept configuration overrides",
+                "workspace envelope only allows patching unbound slot mounts and missing netlist mappings",
             ));
         }
         let w =
             envelope::freeze_cancellable(&env, &envelope_opts, fetcher, assets.as_deref(), cancel)?;
         let spill = options.spill.clone().unwrap_or_else(laylark_eval::SpillConfig::from_env);
         options.spill = Some(spill.clone());
-        let data = pages::PreparedData::new(Snapshot::workspace_cancellable(w, spill, cancel)?)?;
+        let data = pages::PreparedData::new(Snapshot::workspace_cancellable(
+            w,
+            &options,
+            assets.as_deref(),
+            spill,
+            cancel,
+        )?)?;
         Ok(Self { assets, options, data })
+    }
+
+    /// Logical netlists tolerated as missing during viewer-mode preview evaluation.
+    pub fn missing_netlists(&self) -> &[laylark_eval::MissingNetlist] {
+        &self.data.snapshot.meta.missing_netlists
     }
 
     pub fn open(entry: PathBuf, options: DesignOptions) -> io::Result<Self> {
@@ -152,6 +164,10 @@ impl<'a> Design<'a> {
     /// Native workspace path, when this is a local evaluation.
     pub fn workspace_root(&self) -> Option<PathBuf> {
         self.data.snapshot.workspace_root()
+    }
+    /// Logical netlists tolerated as missing during viewer-mode preview evaluation.
+    pub fn missing_netlists(&self) -> &[laylark_eval::MissingNetlist] {
+        &self.data.snapshot.meta.missing_netlists
     }
     /// Read a technology resource through the same mount as its declaring module.
     pub fn resource(&self, path: &laylark_host::VPath) -> io::Result<Vec<u8>> {
@@ -260,6 +276,86 @@ impl<'a> Design<'a> {
             stale: false,
             diagnostic: None,
         }
+    }
+    /// Atomically replace the live design with a freshly prepared snapshot while preserving
+    /// monotonic `generation` numbering and publishing invalidations.
+    pub fn replace_with_prepared(
+        &mut self,
+        prepared: PreparedDesign,
+        publish: &mut dyn FnMut(&[Change], VerifiedInputs) -> Result<()>,
+    ) -> Result<()> {
+        let next = Self::from_prepared(self.data.budget, prepared);
+        self.install(next, publish)
+    }
+    /// Refresh the live design with updated `DesignOptions` (e.g. recomputed PATH netlist
+    /// mappings/constraints on hot reload) before evaluating.
+    pub fn refresh_with_options(
+        &mut self,
+        force: bool,
+        options: DesignOptions,
+        publish: &mut dyn FnMut(&[Change], VerifiedInputs) -> Result<()>,
+    ) -> Result<bool> {
+        let s = &mut self.data.snapshot;
+        if s.readonly() {
+            return Ok(false);
+        }
+        let options_changed = self.options.mounts != options.mounts
+            || self.options.netlist_map != options.netlist_map
+            || self.options.netlist_constraints != options.netlist_constraints
+            || self.options.extra_gds_search_paths != options.extra_gds_search_paths;
+        self.diagnostic = None;
+        if !force && !options_changed && !s.changed() {
+            s.saved = s.digest;
+            self.stale = false;
+            return Ok(false);
+        }
+        self.stale = true;
+        let next = self.replacement(options).map_err(|e| {
+            self.diagnostic = e.downcast::<crate::EvaluationFailure>().ok().and_then(|e| e.1);
+            Error::Unavailable("reload failed")
+        })?;
+        self.install(next, publish)?;
+        Ok(true)
+    }
+    /// Like `Scene::select_entry`, but stages updated `netlist_map` / `netlist_constraints`
+    /// on the candidate before evaluating so multi-`@entry` files switching entries resolve
+    /// the newly selected entry's PATH netlists atomically.
+    pub fn select_entry_with_netlists(
+        &mut self,
+        body: &[u8],
+        netlist_map: std::collections::BTreeMap<String, PathBuf>,
+        netlist_constraints: std::collections::BTreeMap<String, crate::NetlistConstraint>,
+        publish: &mut dyn FnMut(&[Change], VerifiedInputs) -> Result<()>,
+    ) -> std::result::Result<(), EntryError> {
+        use EntryError::Rejected;
+        let snapshot = &self.data.snapshot;
+        if snapshot.readonly() || snapshot.opts.single_cell.is_some() {
+            return Err(Rejected(403));
+        }
+        let Json::Object(mut fields) = parse(body).map_err(Rejected)? else {
+            return Err(Rejected(400));
+        };
+        if fields.len() != 1 {
+            return Err(Rejected(400));
+        }
+        let mut options = self.options.clone();
+        options.entry_name = match fields.remove("entry_name") {
+            Some(Json::Null) => None,
+            Some(Json::String(name)) if !name.is_empty() => {
+                snapshot.validate_entry(&name).map_err(Rejected)?;
+                Some(name)
+            }
+            _ => return Err(Rejected(400)),
+        };
+        options.netlist_map = netlist_map;
+        options.netlist_constraints = netlist_constraints;
+        let next = self.replacement(options).map_err(|e| {
+            match e.downcast::<crate::EvaluationFailure>() {
+                Ok(failure) => EntryError::Evaluation(failure.1),
+                Err(_) => Rejected(503),
+            }
+        })?;
+        self.install(next, publish).map_err(|_| Rejected(503))
     }
     pub(crate) fn from_source(
         budget: &'a Budget<'a>,
@@ -420,15 +516,22 @@ impl Scene for Design<'_> {
     }
     fn status(&mut self, latest: Option<&str>) -> std::result::Result<Response<'_>, u16> {
         let s = &self.data.snapshot;
+        let missing_field = if s.meta.missing_netlists.is_empty() {
+            String::new()
+        } else {
+            let encoded = s.meta.missing_netlists_json().encode().map_err(|_| 503u16)?;
+            format!(r#","missing_netlists":{encoded}"#)
+        };
         Ok(Response::Json(format!(
-            r#"{{"generation":"{}","base":"{}","recorded_base":"{}","stale":{},"diagnostics":[{}],"content":"{}","invalidation":{}}}"#,
+            r#"{{"generation":"{}","base":"{}","recorded_base":"{}","stale":{},"diagnostics":[{}],"content":"{}","invalidation":{}{}}}"#,
             self.generation,
             s.saved,
             s.digest,
             self.stale,
             self.diagnostic.as_deref().unwrap_or(""),
             self.data.content,
-            latest.unwrap_or("null")
+            latest.unwrap_or("null"),
+            missing_field
         )))
     }
     fn affects(&self, files: &[SourceFile<'_>]) -> Result<bool> {
@@ -499,6 +602,8 @@ impl Scene for Design<'_> {
                     s.recording.read_sidecar_all().map_err(|_| 503u16)?,
                 ))),
             },
+            // Internal rendering geometry stream for viewer `snapshot()` (matches lenient mode;
+            // user-facing GDS export is gated separately by `export_gds` / UI / wasm `artifact`).
             "/gds" => Ok(Response::Data(s.gds_bytes()?)),
             "/source" => {
                 let bytes =

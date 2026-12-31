@@ -1,6 +1,6 @@
 {
   "name": "@laylark/runtime",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "license": "MIT",
   "description": "Host-driven Laylark evaluation, verification and display sessions for WebAssembly",
   "repository": {

@@ -12,12 +12,14 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod agent_bridge;
+mod assembly;
 mod core_thread;
 mod macos;
 mod menu;
 mod panel;
 mod rgba;
 mod settings;
+mod source_only;
 mod startup;
 
 use std::ffi::OsString;
@@ -653,6 +655,50 @@ async fn pick_open_folder(window: WebviewWindow) -> Option<String> {
 }
 
 #[tauri::command]
+async fn pick_mount_folder(window: WebviewWindow, slot: String) -> Option<String> {
+    let clean_slot = slot.trim();
+    let title = if clean_slot.is_empty() {
+        "Select Mount Directory".to_owned()
+    } else {
+        format!("Select Directory for @{clean_slot}")
+    };
+    let dialog = window.dialog().file().set_parent(&window).set_title(&title);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .ok()??;
+    let path = picked.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn pick_netlist_file(
+    window: WebviewWindow,
+    name: String,
+    default_path: Option<String>,
+) -> Option<String> {
+    let clean_name = name.trim();
+    let title = match (clean_name.is_empty(), default_path.as_deref().map(str::trim).filter(|s| !s.is_empty())) {
+        (false, Some(def)) => format!("Select Netlist File for {clean_name} ({def})"),
+        (false, None) => format!("Select Netlist File for {clean_name}"),
+        (true, _) => "Select Netlist File".to_owned(),
+    };
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title(&title)
+        .add_filter(
+            "Netlist Files",
+            &["sp", "spi", "cir", "scs", "cdl", "net", "ckt", "subckt", "inc", "txt"],
+        );
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())
+        .await
+        .ok()??;
+    let path = picked.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 async fn pick_open_manifest(window: WebviewWindow) -> Option<String> {
     let dialog = window
         .dialog()
@@ -688,6 +734,95 @@ async fn pick_open_gds_files(window: WebviewWindow) -> Vec<String> {
         .filter_map(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().into_owned())
         .collect()
+}
+
+#[tauri::command]
+async fn pick_resource_root_folder(window: WebviewWindow) -> Option<String> {
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Add Resource Library Root (PDK / Cell Library)");
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .ok()??;
+    let path = picked.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn pick_search_path_folder(window: WebviewWindow) -> Option<String> {
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Add Search Path Directory (PATH for Netlists & GDS)");
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
+        .await
+        .ok()??;
+    let path = picked.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn export_eval_config(
+    window: WebviewWindow,
+    core: State<'_, Core>,
+) -> Result<Option<String>, String> {
+    let core_check = core.inner().clone();
+    let (_, default_dir) = tauri::async_runtime::spawn_blocking(move || {
+        core_check.export_eval_config(None)
+    })
+    .await
+    .map_err(|e| core_thread::CoreError::simple(500, e.to_string()).to_ipc_string())?
+    .map_err(|e| e.to_ipc_string())?;
+
+    let mut dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Export eval-config.json")
+        .set_file_name("eval-config.json")
+        .add_filter("Laylark Eval Config (*.json)", &["json"]);
+    if default_dir.is_dir() {
+        dialog = dialog.set_directory(&default_dir);
+    }
+    let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
+        .await
+        .map_err(|e| core_thread::CoreError::simple(500, e.to_string()).to_ipc_string())?;
+    let Some(chosen) = chosen else {
+        return Ok(None);
+    };
+    let dest = chosen
+        .into_path()
+        .map_err(|e| core_thread::CoreError::simple(400, e.to_string()).to_ipc_string())?;
+    let dest_parent = dest.parent().map(std::path::Path::to_path_buf);
+    let core_export = core.inner().clone();
+    let (content, _) = tauri::async_runtime::spawn_blocking(move || {
+        core_export.export_eval_config(dest_parent)
+    })
+    .await
+    .map_err(|e| core_thread::CoreError::simple(500, e.to_string()).to_ipc_string())?
+    .map_err(|e| e.to_ipc_string())?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let temp = dest.with_file_name(format!(".laylark-cfg-{}.tmp", std::process::id()));
+        std::fs::write(&temp, content.as_bytes()).map_err(|e| {
+            core_thread::CoreError::simple(500, format!("Failed to write eval-config.json: {e}"))
+                .to_ipc_string()
+        })?;
+        if let Err(e) = std::fs::rename(&temp, &dest) {
+            let _ = std::fs::remove_file(&temp);
+            return Err(core_thread::CoreError::simple(
+                500,
+                format!("Failed to save {}: {e}", dest.display()),
+            )
+            .to_ipc_string());
+        }
+        Ok(Some(dest.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| core_thread::CoreError::simple(500, e.to_string()).to_ipc_string())?
 }
 
 #[tauri::command]
@@ -1055,10 +1190,13 @@ fn main() {
         .manage(agent_bridge::AgentBridge::default())
         .manage(startup)
         .setup(|app| {
-            let perf = app.state::<settings::Settings>().performance(app.handle());
+            let settings_state = app.state::<settings::Settings>();
+            let perf = settings_state.performance(app.handle());
+            let library = settings_state.resource_library(app.handle());
             let core = app.state::<Core>();
             core.set_default_cache_dir(settings::default_cache_dir(app.handle()).ok());
             core.set_performance(perf);
+            core.set_resource_library(library);
             let handle = app.handle().clone();
             core.set_progress_sink(Arc::new(move |progress| {
                 let _ = handle.emit_to("main", "open-progress", progress);
@@ -1146,9 +1284,14 @@ fn main() {
             pick_open_file,
             pick_open_gds_files,
             pick_open_folder,
+            pick_mount_folder,
+            pick_netlist_file,
+            pick_resource_root_folder,
+            pick_search_path_folder,
             pick_open_manifest,
             pick_cache_dir,
             export_gds,
+            export_eval_config,
             viewport_texts,
             save_style_file,
             settings::load_settings,
@@ -1159,6 +1302,12 @@ fn main() {
             settings::remove_opened_gds,
             settings::get_performance_settings,
             settings::save_performance_settings,
+            settings::get_resource_library,
+            settings::save_resource_library,
+            settings::add_resource_root,
+            settings::remove_resource_root,
+            settings::add_search_path,
+            settings::remove_search_path,
             settings::gds_cache_stats,
             settings::gds_cache_clear,
             menu::sync_menu,

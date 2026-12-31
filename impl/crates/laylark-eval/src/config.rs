@@ -88,6 +88,7 @@ pub fn record_config_spilled_light(
     let mut opts = GenerateOptions::default();
     let pending = decode(json, resolve, &mut cfg, &mut opts);
     opts.cache = delivery.cache;
+    opts.allow_missing_netlists = delivery.allow_missing_netlists;
     let mut docs = engine::delivery::Documents {
         recording: true,
         artifacts: delivery.artifacts,
@@ -135,6 +136,7 @@ fn deliver_config_configured(
     let mut opts = GenerateOptions::default();
     let pending = decode(json, resolve, &mut cfg, &mut opts);
     opts.cache = delivery.cache;
+    opts.allow_missing_netlists = delivery.allow_missing_netlists;
     deliver_configured_mode(
         host,
         &cfg,

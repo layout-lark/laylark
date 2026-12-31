@@ -206,3 +206,172 @@ impl Host for Capture {
         Ok(Some(data))
     }
 }
+
+fn remap_to_ext(sealed_count: u32, p: &VPath) -> Result<VPath, HostError> {
+    let raw = p.root().0.checked_sub(sealed_count).ok_or_else(|| invalid(p))?;
+    VPath::new(RootId(raw), p.rel()).map_err(|_| invalid(p))
+}
+
+fn remap_from_ext(sealed_count: u32, ext: VPath, orig: &VPath) -> Result<VPath, HostError> {
+    let raw = ext.root().0.checked_add(sealed_count).ok_or_else(|| invalid(orig))?;
+    VPath::new(RootId(raw), ext.rel()).map_err(|_| invalid(orig))
+}
+
+/// Composite host for workspace envelopes with externally mounted unbound slots or netlists:
+/// sealed `RootId(0..sealed_count)` always read from immutable `MemHost`; external grants
+/// `RootId(sealed_count..)` capture local disk reads into a `Frozen` host.
+pub(crate) struct HybridCapture {
+    sealed: laylark_host::MemHost,
+    sealed_count: u32,
+    external: Capture,
+    public: Vec<Root>,
+}
+
+impl HybridCapture {
+    pub(crate) fn new(
+        sealed: laylark_host::MemHost,
+        fs: FsHost,
+        roots: Vec<PathBuf>,
+    ) -> io::Result<Self> {
+        let sealed_count = u32::try_from(sealed.roots().len())
+            .map_err(|_| io::Error::other("envelope root table overflow"))?;
+        let external = Capture::new(fs, roots, &[]);
+        let mut public = sealed.roots().to_vec();
+        for r in external.roots() {
+            let shifted = r
+                .id
+                .0
+                .checked_add(sealed_count)
+                .ok_or_else(|| io::Error::other("envelope root table overflow"))?;
+            public.push(Root::new(RootId(shifted), r.kind, format!("grant_{shifted}")));
+        }
+        Ok(Self { sealed, sealed_count, external, public })
+    }
+
+    pub(crate) fn finish(self) -> io::Result<(HybridFrozen, FsHost, Vec<PathBuf>)> {
+        let (external, fs, roots) = self.external.finish()?;
+        Ok((
+            HybridFrozen {
+                sealed: self.sealed,
+                sealed_count: self.sealed_count,
+                external,
+                public: self.public,
+            },
+            fs,
+            roots,
+        ))
+    }
+}
+
+impl Host for HybridCapture {
+    fn roots(&self) -> &[Root] {
+        &self.public
+    }
+    fn stat(&self, p: &VPath) -> Result<Option<Entry>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.stat(p)
+        } else {
+            self.external.stat(&remap_to_ext(self.sealed_count, p)?)
+        }
+    }
+    fn canonical(&self, p: &VPath) -> Result<Option<VPath>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.canonical(p)
+        } else {
+            self.external
+                .canonical(&remap_to_ext(self.sealed_count, p)?)?
+                .map(|r| remap_from_ext(self.sealed_count, r, p))
+                .transpose()
+        }
+    }
+    fn same_file(&self, a: &VPath, b: &VPath) -> Result<bool, HostError> {
+        match (a.root().0 < self.sealed_count, b.root().0 < self.sealed_count) {
+            (true, true) => self.sealed.same_file(a, b),
+            (false, false) => self
+                .external
+                .same_file(&remap_to_ext(self.sealed_count, a)?, &remap_to_ext(self.sealed_count, b)?),
+            _ => Ok(false),
+        }
+    }
+    fn read(&self, p: &VPath) -> Result<Option<Blob>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.read(p)
+        } else {
+            self.external.read(&remap_to_ext(self.sealed_count, p)?)
+        }
+    }
+    fn list(&self, p: &VPath) -> Result<Option<Listing>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.list(p)
+        } else {
+            self.external.list(&remap_to_ext(self.sealed_count, p)?)
+        }
+    }
+}
+
+pub(crate) struct HybridFrozen {
+    sealed: laylark_host::MemHost,
+    sealed_count: u32,
+    external: Frozen,
+    public: Vec<Root>,
+}
+
+impl HybridFrozen {
+    pub(crate) fn sealed_only(sealed: laylark_host::MemHost) -> Self {
+        let sealed_count = sealed.roots().len() as u32;
+        let public = sealed.roots().to_vec();
+        Self { sealed, sealed_count, external: Frozen::default(), public }
+    }
+    pub(crate) fn sealed_count(&self) -> u32 {
+        self.sealed_count
+    }
+    pub(crate) fn sealed(&self) -> &laylark_host::MemHost {
+        &self.sealed
+    }
+}
+
+impl Host for HybridFrozen {
+    fn roots(&self) -> &[Root] {
+        &self.public
+    }
+    fn stat(&self, p: &VPath) -> Result<Option<Entry>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.stat(p)
+        } else {
+            self.external.stat(&remap_to_ext(self.sealed_count, p)?)
+        }
+    }
+    fn canonical(&self, p: &VPath) -> Result<Option<VPath>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.canonical(p)
+        } else {
+            self.external
+                .canonical(&remap_to_ext(self.sealed_count, p)?)?
+                .map(|r| remap_from_ext(self.sealed_count, r, p))
+                .transpose()
+        }
+    }
+    fn same_file(&self, a: &VPath, b: &VPath) -> Result<bool, HostError> {
+        match (a.root().0 < self.sealed_count, b.root().0 < self.sealed_count) {
+            (true, true) => self.sealed.same_file(a, b),
+            (false, false) => self
+                .external
+                .same_file(&remap_to_ext(self.sealed_count, a)?, &remap_to_ext(self.sealed_count, b)?),
+            _ => Ok(false),
+        }
+    }
+    fn read(&self, p: &VPath) -> Result<Option<Blob>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.read(p)
+        } else {
+            self.external.read(&remap_to_ext(self.sealed_count, p)?)
+        }
+    }
+    fn list(&self, p: &VPath) -> Result<Option<Listing>, HostError> {
+        if p.root().0 < self.sealed_count {
+            self.sealed.list(p)
+        } else {
+            self.external.list(&remap_to_ext(self.sealed_count, p)?)
+        }
+    }
+}

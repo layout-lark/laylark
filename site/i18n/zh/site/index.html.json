@@ -167,7 +167,7 @@
   "Sister language to <a href=\"https://rich-netlist.github.io/rnl/\">RNL</a> (schematics in netlists; Laylark generates layout).": "<a href=\"https://rich-netlist.github.io/rnl/\">RNL</a> 姊妹语言（RNL 画原理图，Laylark 生成版图）。",
   "05 · Status": "05 · 现状",
   "Current status": "现状",
-  "<strong>Laylark 0.2.3</strong> ships the Rust CLI, headless <code>render</code>, Tauri Desktop Viewer, and Wasm web viewer.": "<strong>Laylark 0.2.3</strong> 提供 Rust CLI、无头 <code>render</code>、Tauri 桌面查看器与 Wasm 在线查看器。",
+  "<strong>Laylark 0.2.4</strong> ships the Rust CLI, headless <code>render</code>, Tauri Desktop Viewer, and Wasm web viewer.": "<strong>Laylark 0.2.4</strong> 提供 Rust CLI、无头 <code>render</code>、Tauri 桌面查看器与 Wasm 在线查看器。",
   "<strong>Conformance suite</strong> · 2026.12-r1": "<strong>一致性测试套件</strong> · 2026.12-r1",
   "06 · Next": "06 · 深入",
   "Explore further": "深入阅读",

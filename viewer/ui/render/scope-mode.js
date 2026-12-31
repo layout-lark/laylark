@@ -158,8 +158,8 @@ export function sameVectorScope(a, b) {
 }
 
 export function canReuseVectors(scene, key, shown) {
-  return !!scene?.vectorScopeComplete && !scene.coverage && sameVectorScope(scene.vectorScope, key) &&
-    !missingLayers(scene.slots, shown).length;
+  return !!(scene?.vectorScopeComplete || scene?.vectorReusable) && !scene.coverage &&
+    sameVectorScope(scene.vectorScope, key) && !missingLayers(scene.slots, shown).length;
 }
 
 // Whole-scope vectors can still be cheap when a small set of cells is

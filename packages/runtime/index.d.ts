@@ -113,6 +113,7 @@ export type Project = {
   files: Readonly<Record<string, string | Uint8Array>>;
   cache?: boolean;
   steps?: Decimal;
+  allowMissingNetlists?: boolean;
 } & (DirectProject | ConfigProject);
 
 export type FileIdentity = SourceFile | { file: string; root: number; rel: string };
@@ -168,6 +169,7 @@ export interface Recording {
   sources: SourceFile[];
   nodes: RecordedNode[];
   occurrences: Array<{ id: string; node: number; cold: Decimal | null }>;
+  missing_netlists?: Array<{ name: string; declared_path: string }>;
   warnings: Diagnostic[];
 }
 export interface GdsOptions { name?: string }

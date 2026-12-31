@@ -220,12 +220,16 @@ impl Engine<'_, '_> {
         let bad =
             || if root { bad_binding() } else { error(codes::E13_4, "invalid correspondence") };
         let target = self.opt(get(kw, key)).map(|i| self.dv(i)).transpose().map_err(|_| bad())?;
+        let mut has_missing = false;
         let target = match target.as_deref() {
             Some(Domain::Net(net)) => {
                 if root && net.kind() != "subckt"
                     || !root && (!net.binding || !matches!(net.kind(), "subckt" | "device"))
                 {
                     return Err(bad_binding());
+                }
+                if net.is_missing() {
+                    has_missing = true;
                 }
                 part(&mut bytes, &net.identity()?)?;
                 Some(net)
@@ -265,6 +269,7 @@ impl Engine<'_, '_> {
                 let value = match self.data(v) {
                     Data::Str(s) if !s.is_empty() => {
                         if let Some(t) = target
+                            && !t.is_missing()
                             && ((root && !t.has_target(s, name == "devmap")?)
                                 || (!root && name == "netmap" && !t.agrees(local, s)?))
                         {
@@ -274,9 +279,14 @@ impl Engine<'_, '_> {
                     }
                     Data::Domain(view) if name == "devmap" => {
                         let Domain::Net(net) = view.as_ref() else { return Err(bad()) };
+                        if net.is_missing() {
+                            has_missing = true;
+                        }
                         if !net.binding
                             || net.kind() != "device"
-                            || root && !target.ok_or_else(bad_binding)?.parent_of(net)?
+                            || (root
+                                && !has_missing
+                                && !target.ok_or_else(bad_binding)?.parent_of(net)?)
                         {
                             return Err(bad_binding());
                         }
@@ -302,7 +312,7 @@ impl Engine<'_, '_> {
                     if k.is_empty()
                         || s.is_empty()
                         || entries.get(&k).is_some_and(|x| x != s.as_bytes())
-                        || matches!(target, Some(t) if !t.agrees(&k,s)?)
+                        || matches!(target, Some(t) if !t.is_missing() && !t.agrees(&k, s)?)
                     {
                         return Err(bad());
                     }
@@ -311,7 +321,11 @@ impl Engine<'_, '_> {
                 }
             }
         }
-        if bytes.is_empty() {
+        if bytes.is_empty() || has_missing {
+            if has_missing && root {
+                let root_idx = self.run.job.roots.len();
+                self.run.job.missing_binding_roots.insert(root_idx);
+            }
             return Ok(None);
         }
         let hcell = match target {

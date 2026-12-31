@@ -120,6 +120,9 @@ impl Snapshot {
             ("entry".into(), Json::Number(entry.to_string())),
             ("modules".into(), Json::Array(modules)),
         ]);
+        if !self.meta.missing_netlists.is_empty() {
+            fields.insert("missing_netlists".into(), self.meta.missing_netlists_json());
+        }
         if self.readonly() {
             fields.insert("readonly_envelope".into(), Json::Bool(true));
             if let Some(Json::Array(modules)) = fields.get_mut("modules") {
