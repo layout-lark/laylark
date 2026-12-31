@@ -343,13 +343,17 @@ type Headers = BTreeMap<String, String>;
 
 fn send_json(stream: &mut TcpStream, status: u16, reason: &str, body: &Value) -> io::Result<()> {
     let payload = serde_json::to_vec(body).unwrap_or_else(|_| b"{}".to_vec());
-    write!(
-        stream,
+    let header = format!(
         "HTTP/1.1 {status} {reason}\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n\r\n",
         payload.len()
-    )?;
-    stream.write_all(&payload)?;
-    stream.flush()
+    );
+    let mut resp = Vec::with_capacity(header.len() + payload.len());
+    resp.extend_from_slice(header.as_bytes());
+    resp.extend_from_slice(&payload);
+    stream.write_all(&resp)?;
+    stream.flush()?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    Ok(())
 }
 
 fn verify_auth(headers: &Headers, key: &str) -> bool {
@@ -392,38 +396,40 @@ fn origin_allowed(headers: &Headers, port: u16) -> bool {
     true
 }
 
-fn handle_connection(mut stream: TcpStream, runtime: Arc<BridgeRuntime>) -> io::Result<()> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+enum ParsedRequest {
+    Closed,
+    Reply(u16, &'static str, Value),
+    Exec(Vec<u8>),
+}
 
-    let mut reader = BufReader::new(stream.try_clone()?);
+fn read_request(stream: &mut TcpStream, runtime: &BridgeRuntime) -> io::Result<ParsedRequest> {
+    let mut reader = BufReader::new(stream);
     let mut head = Vec::new();
-    let mut bounded = (&mut reader).take(MAX_HEAD_BYTES);
-    loop {
-        if bounded.read_until(b'\n', &mut head)? == 0 {
-            return Ok(());
-        }
-        if head.ends_with(b"\r\n\r\n") {
-            break;
-        }
-        if head.len() as u64 >= MAX_HEAD_BYTES {
-            return send_json(
-                &mut stream,
-                431,
-                "Request Header Fields Too Large",
-                &json!({"ok": false, "code": "headers_too_large", "error": "Request headers too large"}),
-            );
+    {
+        let mut bounded = (&mut reader).take(MAX_HEAD_BYTES);
+        loop {
+            if bounded.read_until(b'\n', &mut head)? == 0 {
+                return Ok(ParsedRequest::Closed);
+            }
+            if head.ends_with(b"\r\n\r\n") {
+                break;
+            }
+            if head.len() as u64 >= MAX_HEAD_BYTES {
+                return Ok(ParsedRequest::Reply(
+                    431,
+                    "Request Header Fields Too Large",
+                    json!({"ok": false, "code": "headers_too_large", "error": "Request headers too large"}),
+                ));
+            }
         }
     }
 
     let Ok(head_str) = std::str::from_utf8(&head) else {
-        return send_json(
-            &mut stream,
+        return Ok(ParsedRequest::Reply(
             400,
             "Bad Request",
-            &json!({"ok": false, "code": "bad_request", "error": "Invalid UTF-8 headers"}),
-        );
+            json!({"ok": false, "code": "bad_request", "error": "Invalid UTF-8 headers"}),
+        ));
     };
     let mut lines = head_str.lines();
     let mut first = lines.next().unwrap_or_default().split_whitespace();
@@ -434,23 +440,21 @@ fn handle_connection(mut stream: TcpStream, runtime: Arc<BridgeRuntime>) -> io::
     let mut headers = Headers::new();
     for line in lines.filter(|l| !l.is_empty()) {
         let Some((k, v)) = line.split_once(':') else {
-            return send_json(
-                &mut stream,
+            return Ok(ParsedRequest::Reply(
                 400,
                 "Bad Request",
-                &json!({"ok": false, "code": "bad_request", "error": "Malformed header"}),
-            );
+                json!({"ok": false, "code": "bad_request", "error": "Malformed header"}),
+            ));
         };
         if headers
             .insert(k.trim().to_ascii_lowercase(), v.trim().to_string())
             .is_some()
         {
-            return send_json(
-                &mut stream,
+            return Ok(ParsedRequest::Reply(
                 400,
                 "Bad Request",
-                &json!({"ok": false, "code": "bad_request", "error": "Duplicate header"}),
-            );
+                json!({"ok": false, "code": "bad_request", "error": "Duplicate header"}),
+            ));
         }
     }
 
@@ -460,48 +464,44 @@ fn handle_connection(mut stream: TcpStream, runtime: Arc<BridgeRuntime>) -> io::
         || headers.contains_key("transfer-encoding")
         || !origin_allowed(&headers, runtime.port)
     {
-        return send_json(
-            &mut stream,
+        return Ok(ParsedRequest::Reply(
             403,
             "Forbidden",
-            &json!({"ok": false, "code": "forbidden", "error": "Request rejected by local origin guard"}),
-        );
+            json!({"ok": false, "code": "forbidden", "error": "Request rejected by local origin guard"}),
+        ));
     }
 
     if !matches!(
         (method, path),
         ("GET", "/agent/health") | ("POST", "/agent/exec")
     ) {
-        return send_json(
-            &mut stream,
+        return Ok(ParsedRequest::Reply(
             404,
             "Not Found",
-            &json!({"ok": false, "code": "not_found", "error": "Endpoint not found"}),
-        );
+            json!({"ok": false, "code": "not_found", "error": "Endpoint not found"}),
+        ));
     }
 
     let active_key = runtime.current_key();
     if !verify_auth(&headers, &active_key) {
-        return send_json(
-            &mut stream,
+        return Ok(ParsedRequest::Reply(
             401,
             "Unauthorized",
-            &json!({"ok": false, "code": "unauthorized", "error": "Invalid or missing agent bridge key"}),
-        );
+            json!({"ok": false, "code": "unauthorized", "error": "Invalid or missing agent bridge key"}),
+        ));
     }
 
     if method == "GET" && path == "/agent/health" {
-        return send_json(
-            &mut stream,
+        return Ok(ParsedRequest::Reply(
             200,
             "OK",
-            &json!({
+            json!({
                 "ok": true,
                 "shell": "desktop",
                 "version": env!("CARGO_PKG_VERSION"),
                 "port": runtime.port
             }),
-        );
+        ));
     }
 
     let content_length = headers
@@ -509,22 +509,35 @@ fn handle_connection(mut stream: TcpStream, runtime: Arc<BridgeRuntime>) -> io::
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(u64::MAX);
     if content_length > MAX_EXEC_BODY {
-        return send_json(
-            &mut stream,
+        return Ok(ParsedRequest::Reply(
             413,
             "Payload Too Large",
-            &json!({"ok": false, "code": "payload_too_large", "error": "Request body exceeds limit"}),
-        );
+            json!({"ok": false, "code": "payload_too_large", "error": "Request body exceeds limit"}),
+        ));
     }
     let mut body = vec![0u8; content_length as usize];
-    if let Err(_) = reader.read_exact(&mut body) {
-        return send_json(
-            &mut stream,
+    if reader.read_exact(&mut body).is_err() {
+        return Ok(ParsedRequest::Reply(
             400,
             "Bad Request",
-            &json!({"ok": false, "code": "bad_request", "error": "Incomplete request body"}),
-        );
+            json!({"ok": false, "code": "bad_request", "error": "Incomplete request body"}),
+        ));
     }
+    Ok(ParsedRequest::Exec(body))
+}
+
+fn handle_connection(mut stream: TcpStream, runtime: Arc<BridgeRuntime>) -> io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+
+    let body = match read_request(&mut stream, &runtime)? {
+        ParsedRequest::Closed => return Ok(()),
+        ParsedRequest::Reply(status, reason, payload) => {
+            return send_json(&mut stream, status, reason, &payload);
+        }
+        ParsedRequest::Exec(body) => body,
+    };
     let Ok(payload) = serde_json::from_slice::<Value>(&body) else {
         return send_json(
             &mut stream,
@@ -781,24 +794,63 @@ pub fn parse_agent_exec_args(
 }
 
 fn read_http_response(stream: &mut TcpStream) -> Result<(u16, Value), String> {
-    let mut raw = Vec::new();
-    stream
-        .take(MAX_CLI_RESPONSE)
-        .read_to_end(&mut raw)
-        .map_err(|e| format!("failed reading bridge response: {e}"))?;
-    let Some(split) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
-        return Err("malformed HTTP response from agent bridge".into());
-    };
-    let head = std::str::from_utf8(&raw[..split])
+    let mut reader = BufReader::new(stream);
+    let mut head = Vec::new();
+    {
+        let mut bounded = (&mut reader).take(MAX_HEAD_BYTES);
+        loop {
+            let n = bounded
+                .read_until(b'\n', &mut head)
+                .map_err(|e| format!("failed reading bridge response: {e}"))?;
+            if n == 0 {
+                return Err("malformed HTTP response from agent bridge".into());
+            }
+            if head.ends_with(b"\r\n\r\n") {
+                break;
+            }
+            if head.len() as u64 >= MAX_HEAD_BYTES {
+                return Err("HTTP response headers from agent bridge exceeded limit".into());
+            }
+        }
+    }
+    let head_str = std::str::from_utf8(&head[..head.len() - 4])
         .map_err(|_| "invalid UTF-8 response headers from agent bridge")?;
-    let status = head
-        .lines()
+    let mut lines = head_str.lines();
+    let status = lines
         .next()
         .and_then(|l| l.split_whitespace().nth(1))
         .and_then(|s| s.parse::<u16>().ok())
         .ok_or("missing HTTP status code from agent bridge")?;
-    let body = &raw[split + 4..];
-    let parsed: Value = serde_json::from_slice(body)
+    let mut content_length: Option<u64> = None;
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':')
+            && k.trim().eq_ignore_ascii_case("content-length")
+        {
+            let parsed_len = v
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| "invalid Content-Length from agent bridge")?;
+            if parsed_len > MAX_CLI_RESPONSE {
+                return Err("bridge response body exceeded size limit".into());
+            }
+            content_length = Some(parsed_len);
+        }
+    }
+    let body = if let Some(len) = content_length {
+        let mut buf = vec![0u8; len as usize];
+        reader
+            .read_exact(&mut buf)
+            .map_err(|e| format!("failed reading bridge response body: {e}"))?;
+        buf
+    } else {
+        let mut buf = Vec::new();
+        reader
+            .take(MAX_CLI_RESPONSE)
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("failed reading bridge response: {e}"))?;
+        buf
+    };
+    let parsed: Value = serde_json::from_slice(&body)
         .map_err(|e| format!("invalid JSON response (HTTP {status}): {e}"))?;
     Ok((status, parsed))
 }
@@ -1047,6 +1099,35 @@ mod tests {
         assert_eq!(code, 503);
         assert_eq!(reply["ok"], false);
         assert_eq!(reply["code"], "bridge_stopped");
+    }
+
+    #[test]
+    fn read_http_response_respects_content_length_without_waiting_for_eof() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().unwrap().port();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let server = thread::spawn(move || {
+            let (mut conn, _) = listener.accept().expect("accept");
+            let payload = br#"{"ok":true,"framed":1}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+                payload.len()
+            );
+            conn.write_all(resp.as_bytes()).unwrap();
+            conn.write_all(payload).unwrap();
+            conn.flush().unwrap();
+            // Intentionally keep the socket open until the client finishes reading.
+            let _ = done_rx.recv_timeout(Duration::from_secs(5));
+        });
+
+        let mut client = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let (status, body) = read_http_response(&mut client).expect("framed response");
+        assert_eq!(status, 200);
+        assert_eq!(body, json!({"ok": true, "framed": 1}));
+
+        let _ = done_tx.send(());
+        server.join().unwrap();
     }
 
     #[test]
