@@ -553,6 +553,189 @@ export function formatMemoryLimitMessage(diag, t) {
   return t(zh, en) + suffix;
 }
 
+export function formatRuntimeFailureMessage(error, t) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const raw = String(error?.message ?? error ?? '');
+  if (code === 'WASM_START_TIMEOUT' || /Runtime startup timed out|运行时启动超时/i.test(raw)) {
+    return t(
+      'WebAssembly 运行时启动超时，工作线程已重启（请检查网络后重试）',
+      'Runtime startup timed out · worker restarted'
+    );
+  }
+  if (code === 'EVAL_TIMEOUT' || /Evaluation timed out|求值超时/i.test(raw)) {
+    return t(
+      '求值超时，工作线程已重启（请点击重试）',
+      'Evaluation timed out · worker restarted'
+    );
+  }
+  if (
+    code === 'WASM_LOAD' ||
+    /Failed to (?:fetch|load) Wasm|Missing local Wasm|WebAssembly worker failed to start|WebAssembly runtime failed to load|运行时加载失败/i.test(
+      raw
+    )
+  ) {
+    return raw.startsWith('WebAssembly') || raw.includes('运行时加载失败')
+      ? raw
+      : t(`WebAssembly 运行时加载失败：${raw}`, `WebAssembly runtime failed to load: ${raw}`);
+  }
+  return null;
+}
+
+export function classifySourceOnlyState(state) {
+  const msg = String(state?.message ?? '');
+  const code = typeof state?.code === 'string' ? state.code : '';
+  const diags = Array.isArray(state?.diagnostics) ? state.diagnostics : [];
+  const asm = state?.assembly ?? null;
+  const missing = Array.isArray(asm?.missing_mounts) ? asm.missing_mounts : [];
+  const missingNets = Array.isArray(asm?.missing_netlists) ? asm.missing_netlists : [];
+
+  if (code === 'WASM_START_TIMEOUT' || /Runtime startup timed out|运行时启动超时/i.test(msg)) {
+    return { kind: 'wasm-start-timeout', retryable: true, isInfra: true };
+  }
+  if (
+    code === 'WASM_LOAD' ||
+    /Failed to (?:fetch|load) Wasm|Missing local Wasm|WebAssembly worker failed to start|WebAssembly runtime failed to load|WebAssembly\.compile|CompileError|运行时加载失败/i.test(
+      msg
+    )
+  ) {
+    return { kind: 'wasm-load', retryable: true, isInfra: true };
+  }
+  if (code === 'EVAL_TIMEOUT' || /Evaluation timed out|求值超时/i.test(msg)) {
+    return { kind: 'eval-timeout', retryable: true, isInfra: true };
+  }
+  if (state?.isMemoryLimit || code === 'limit:memory' || diags.some((d) => isMemoryLimitDiagnostic(d))) {
+    return { kind: 'memory-limit', retryable: true, isInfra: true };
+  }
+
+  const hasDepDiag =
+    diags.some((d) => d?.code === 'E4-9' || d?.code === 'E14-1') ||
+    missing.some((m) => !!m?.from_diagnostic) ||
+    missingNets.some((n) => !!n?.from_diagnostic);
+  const hasOtherLangDiag = diags.some(
+    (d) => typeof d?.code === 'string' && /^E\d+-\d+$/.test(d.code) && d.code !== 'E4-9' && d.code !== 'E14-1'
+  );
+  const hasExplicitMessage = msg.trim().length > 0;
+
+  if (missing.length > 0 || missingNets.length > 0) {
+    if (hasDepDiag || !hasExplicitMessage) {
+      return { kind: 'missing-deps', retryable: false, isInfra: false };
+    }
+    return { kind: 'eval-error', retryable: !hasOtherLangDiag, isInfra: !hasOtherLangDiag };
+  }
+
+  if (code === 'WORKER_ERROR' || /WebAssembly worker|Wasm instance replaced/i.test(msg)) {
+    return { kind: 'eval-error', retryable: true, isInfra: true };
+  }
+  return { kind: 'source-only', retryable: false, isInfra: false };
+}
+
+export function describeSourceOnlyCard(state, { canPick = false, canRetry = false, readonly = false } = {}, t) {
+  const cls = classifySourceOnlyState(state);
+  const asm = state?.assembly ?? null;
+  const missing = Array.isArray(asm?.missing_mounts) ? asm.missing_mounts : [];
+  const missingNets = Array.isArray(asm?.missing_netlists) ? asm.missing_netlists : [];
+  const showRetry = cls.retryable && canRetry;
+
+  if (cls.kind === 'wasm-start-timeout') {
+    return {
+      ...cls,
+      showMissingDeps: false,
+      showRetry,
+      title: t('Wasm 运行时启动超时', 'WebAssembly Startup Timed Out'),
+      description: t(
+        '浏览器下载或编译 WebAssembly 运行时超时，后台工作线程已重启。请检查网络连接后点击下方「重试」。',
+        'Downloading or compiling the WebAssembly runtime timed out and the worker was restarted. Check your connection and click Retry.'
+      )
+    };
+  }
+  if (cls.kind === 'wasm-load') {
+    return {
+      ...cls,
+      showMissingDeps: false,
+      showRetry,
+      title: t('Wasm 运行时加载失败', 'WebAssembly Runtime Failed to Load'),
+      description: t(
+        '无法加载或初始化 WebAssembly 运行时，请检查网络连接或浏览器兼容环境后点击下方「重试」。',
+        'Could not load or initialize the WebAssembly runtime. Check your network or browser environment and click Retry.'
+      )
+    };
+  }
+  if (cls.kind === 'eval-timeout') {
+    return {
+      ...cls,
+      showMissingDeps: false,
+      showRetry,
+      title: t('运行超时', 'Evaluation Timed Out'),
+      description: t(
+        '版图求值或渲染超时，后台工作线程已重启。可点击下方「重试」重新运行当前设计。',
+        'Layout evaluation timed out and the worker was restarted. Click Retry below to run again.'
+      )
+    };
+  }
+  if (cls.kind === 'memory-limit') {
+    return {
+      ...cls,
+      showMissingDeps: false,
+      showRetry,
+      title: t('超出浏览器内存上限', 'Browser Memory Limit Exceeded'),
+      description: t(
+        '当前设计超出浏览器 WebAssembly 内存预算，建议改用原生桌面版 Laylark Desktop 打开，或点击「重试」。',
+        'This design exceeded the browser WebAssembly memory budget. Open it in Laylark Desktop or click Retry.'
+      )
+    };
+  }
+  if (cls.kind === 'eval-error') {
+    return {
+      ...cls,
+      showMissingDeps: false,
+      showRetry,
+      title: t('求值失败', 'Evaluation Failed'),
+      description: readonly
+        ? t(
+            '当前只读会话未能完成版图求值，具体错误见下方说明。',
+            'This read-only session could not finish layout evaluation. See the error details below.'
+          )
+        : t(
+            '源码与诊断信息已加载到左侧「源码与问题」面板，修复并保存后将自动重新渲染。',
+            'Source and diagnostics are loaded in the Source & Problems panel. Fix and save to render.'
+          )
+    };
+  }
+  if (cls.kind === 'missing-deps') {
+    const title =
+      missing.length > 0 && missingNets.length > 0
+        ? t('缺少挂载目录与网表文件', 'Missing Mounts & Netlists')
+        : missing.length > 0
+          ? t('缺少挂载槽位目录', 'Missing Mount Directories')
+          : t('缺少网表文件', 'Missing Netlist Files');
+    return {
+      ...cls,
+      showMissingDeps: true,
+      showRetry: false,
+      title,
+      description: canPick
+        ? t(
+            '源码已加载到左侧编辑器。请从已登记资源库一键手动选择或浏览本地路径（@slot 不会自动静默绑定），选定后将自动重新求值并渲染版图。',
+            'Source is loaded in the editor. Select a registered root or browse a local path (@slots are never auto-bound) to evaluate and render the layout.'
+          )
+        : t(
+            '源码已加载，但当前只读会话缺少以下外部依赖，无法渲染版图。',
+            'Source is loaded, but this read-only session is missing required external inputs.'
+          )
+    };
+  }
+  return {
+    ...cls,
+    showMissingDeps: false,
+    showRetry: false,
+    title: t('仅源码模式 · 未生成版图', 'Source-Only · No Layout Rendered'),
+    description: t(
+      '源码与诊断信息已加载到左侧「源码与问题」面板，修复并保存后将自动渲染版图。',
+      'Source code and diagnostics are loaded in the Source & Problems panel. Fix and save to render the layout.'
+    )
+  };
+}
+
 export function formatOpenProgress(ev, t) {
   const stage = String(ev?.stage || 'building');
   const stageLabels = {

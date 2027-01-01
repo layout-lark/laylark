@@ -85,16 +85,20 @@ function makeMockElement(tag, id = '') {
   };
 }
 
-test('runtime-worker.js preserves exact viewer_stage.py substitution anchors', () => {
+test('runtime-worker.js uses single-layer createRuntime and preserves exact viewer_stage.py substitution anchors', () => {
   const src = fs.readFileSync(path.join(uiDir, 'shells/runtime-worker.js'), 'utf8');
   for (const anchor of [
     "'/packages/runtime/",
     "'/assets/laylark_wasm.wasm'",
-    'createWorkerRuntime(await r.arrayBuffer())'
+    'createRuntime(module)'
   ]) {
     const count = src.split(anchor).length - 1;
     assert.equal(count, 1, `expected exact 1 occurrence of ${anchor} in runtime-worker.js`);
   }
+  assert.ok(!src.includes('createWorkerRuntime'), 'runtime-worker.js must not spawn a nested worker via createWorkerRuntime');
+  assert.doesNotMatch(src, /\bnew\s+Worker\b/, 'runtime-worker.js must not spawn a nested Worker');
+  assert.ok(src.includes('compileStreaming'), 'runtime-worker.js should prefer WebAssembly.compileStreaming');
+  assert.ok(src.includes('arrayBuffer()'), 'runtime-worker.js must fall back to arrayBuffer() compilation');
   assert.ok(src.includes('cancelRgba'), 'runtime-worker.js must handle out-of-band cancelRgba');
   assert.ok(src.includes("method==='renderRgba'"), 'runtime-worker.js must stream renderRgba');
   assert.ok(src.includes('RGBA_UNSUPPORTED'), 'runtime-worker.js must signal RGBA_UNSUPPORTED on older runtimes');

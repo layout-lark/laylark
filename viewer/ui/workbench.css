@@ -3269,13 +3269,15 @@ body.desktop {
   color: var(--yellow);
   word-break: break-word;
 }
-.source-only-entries {
+.source-only-entries,
+.source-only-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
-.source-only-entries button {
-  padding: 5px 10px;
+.source-only-entries button,
+.source-only-actions button {
+  padding: 6px 12px;
   font-size: 12px;
 }
 .lib-user-mounts {

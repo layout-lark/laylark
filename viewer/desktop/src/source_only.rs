@@ -634,11 +634,139 @@ fn strip_lyk_comments(text: &str) -> String {
     stripped
 }
 
-fn extract_netlists_from_chunk(decorator_args: &str, body: &str) -> Vec<DeclaredNetlist> {
+fn parse_netlist_map_inner(
+    inner: &str,
+    out: &mut Vec<DeclaredNetlist>,
+    seen: &mut BTreeSet<String>,
+) {
+    let mut cur = inner;
+    while !cur.trim().is_empty() {
+        let Some((key, after_k)) = parse_quoted_str(cur) else {
+            break;
+        };
+        let Some(after_colon) = after_k.trim_start().strip_prefix(':') else {
+            break;
+        };
+        let val_s = after_colon.trim_start();
+        let (mut decl, next_cur) = if let Some((p, vtail)) = parse_quoted_str(val_s) {
+            (
+                DeclaredNetlist {
+                    path: p,
+                    ..Default::default()
+                },
+                vtail,
+            )
+        } else if let Some((obj_inner, vtail)) = scan_balanced_block(val_s, b'{', b'}') {
+            (parse_netlist_dict_value(obj_inner), vtail)
+        } else {
+            break;
+        };
+        if valid_netlist_name(&key) && seen.insert(key.clone()) {
+            decl.name = key;
+            out.push(decl);
+        }
+        let vtail = next_cur.trim_start();
+        cur = vtail.strip_prefix(',').unwrap_or("");
+    }
+}
+
+fn is_ident_start(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_'
+}
+
+fn is_ident_continue(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn extract_top_level_dict_constants(cleaned: &str) -> BTreeMap<String, &str> {
+    let mut consts: BTreeMap<String, &str> = BTreeMap::new();
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0usize;
+    for (idx, b) in cleaned.bytes().enumerate() {
+        if b == b'\n' {
+            lines.push((start, idx));
+            start = idx + 1;
+        }
+    }
+    if start < cleaned.len() {
+        lines.push((start, cleaned.len()));
+    }
+
+    let mut li = 0usize;
+    while li < lines.len() {
+        let (ls, le) = lines[li];
+        let line = &cleaned[ls..le];
+        let bytes = line.as_bytes();
+        if bytes.is_empty() || !is_ident_start(bytes[0]) {
+            li += 1;
+            continue;
+        }
+        let mut i = 1usize;
+        while i < bytes.len() && is_ident_continue(bytes[i]) {
+            i += 1;
+        }
+        let ident = &line[..i];
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' || bytes.get(i + 1) == Some(&b'=') {
+            li += 1;
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+            i += 1;
+        }
+        let rhs_start = ls + i;
+        let rhs_trimmed = line[i..].trim();
+        if rhs_trimmed.starts_with('{') {
+            if let Some((inner, tail)) = scan_balanced_block(&cleaned[rhs_start..], b'{', b'}') {
+                consts.insert(ident.to_owned(), inner);
+                let after = cleaned.len() - tail.len();
+                while li < lines.len() && lines[li].1 < after {
+                    li += 1;
+                }
+                li += 1;
+                continue;
+            }
+        } else if rhs_trimmed.starts_with('(') {
+            if let Some((paren_inner, tail)) = scan_balanced_block(&cleaned[rhs_start..], b'(', b')')
+            {
+                let trimmed_inner = paren_inner.trim();
+                if let Some((dict_inner, dict_tail)) =
+                    scan_balanced_block(trimmed_inner, b'{', b'}')
+                    && dict_tail.trim().is_empty()
+                {
+                    consts.insert(ident.to_owned(), dict_inner);
+                }
+                let after = cleaned.len() - tail.len();
+                while li < lines.len() && lines[li].1 < after {
+                    li += 1;
+                }
+                li += 1;
+                continue;
+            }
+        } else if !rhs_trimmed.is_empty()
+            && is_ident_start(rhs_trimmed.as_bytes()[0])
+            && rhs_trimmed.bytes().all(is_ident_continue)
+            && let Some(&existing) = consts.get(rhs_trimmed)
+        {
+            consts.insert(ident.to_owned(), existing);
+        }
+        li += 1;
+    }
+    consts
+}
+
+fn extract_netlists_from_chunk(
+    decorator_args: &str,
+    body: &str,
+    top_level_dicts: &BTreeMap<String, &str>,
+) -> Vec<DeclaredNetlist> {
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
 
-    // Scan `netlists={...}` outside string literals in `decorator_args`.
+    // Scan `netlists={...}` and `netlists=IDENT` outside string literals in `decorator_args`.
     let bytes = decorator_args.as_bytes();
     let mut i = 0usize;
     let mut in_q: Option<u8> = None;
@@ -670,41 +798,31 @@ fn extract_netlists_from_chunk(decorator_args: &str, body: &str) -> Vec<Declared
             let trimmed = after.trim_start();
             if before_ok
                 && let Some(after_eq) = trimmed.strip_prefix('=')
-                && let Some((inner, tail)) = scan_balanced_block(after_eq.trim_start(), b'{', b'}')
+                && !after_eq.starts_with('=')
             {
-                let mut cur = inner;
-                while !cur.trim().is_empty() {
-                    let Some((key, after_k)) = parse_quoted_str(cur) else {
-                        break;
-                    };
-                    let Some(after_colon) = after_k.trim_start().strip_prefix(':') else {
-                        break;
-                    };
-                    let val_s = after_colon.trim_start();
-                    let (mut decl, next_cur) = if let Some((p, vtail)) = parse_quoted_str(val_s) {
-                        (
-                            DeclaredNetlist {
-                                path: p,
-                                ..Default::default()
-                            },
-                            vtail,
-                        )
-                    } else if let Some((obj_inner, vtail)) =
-                        scan_balanced_block(val_s, b'{', b'}')
-                    {
-                        (parse_netlist_dict_value(obj_inner), vtail)
-                    } else {
-                        break;
-                    };
-                    if valid_netlist_name(&key) && seen.insert(key.clone()) {
-                        decl.name = key;
-                        out.push(decl);
-                    }
-                    let vtail = next_cur.trim_start();
-                    cur = vtail.strip_prefix(',').unwrap_or("");
+                let val_s = after_eq.trim_start();
+                if let Some((inner, tail)) = scan_balanced_block(val_s, b'{', b'}') {
+                    parse_netlist_map_inner(inner, &mut out, &mut seen);
+                    i = decorator_args.len() - tail.len();
+                    continue;
                 }
-                i = decorator_args.len() - tail.len();
-                continue;
+                let val_bytes = val_s.as_bytes();
+                if !val_bytes.is_empty() && is_ident_start(val_bytes[0]) {
+                    let mut end = 1usize;
+                    while end < val_bytes.len() && is_ident_continue(val_bytes[end]) {
+                        end += 1;
+                    }
+                    let ident = &val_s[..end];
+                    let tail = &val_s[end..];
+                    let next_ch = tail.trim_start().as_bytes().first().copied();
+                    if matches!(next_ch, None | Some(b',' | b')'))
+                        && let Some(&inner) = top_level_dicts.get(ident)
+                    {
+                        parse_netlist_map_inner(inner, &mut out, &mut seen);
+                    }
+                    i = decorator_args.len() - tail.len();
+                    continue;
+                }
             }
             i += 8;
             continue;
@@ -743,7 +861,10 @@ fn is_at_entry_prefix(line: &str) -> bool {
     rest.is_empty() || rest.starts_with('(') || rest.starts_with(' ') || rest.starts_with('\t')
 }
 
-fn scan_entry_netlist_groups(cleaned: &str) -> Vec<(String, Vec<DeclaredNetlist>)> {
+fn scan_entry_netlist_groups(
+    cleaned: &str,
+    top_level_dicts: &BTreeMap<String, &str>,
+) -> Vec<(String, Vec<DeclaredNetlist>)> {
     let mut lines: Vec<(usize, usize)> = Vec::new();
     let mut start = 0usize;
     for (idx, b) in cleaned.bytes().enumerate() {
@@ -852,14 +973,19 @@ fn scan_entry_netlist_groups(cleaned: &str) -> Vec<(String, Vec<DeclaredNetlist>
         } else {
             cleaned.len()
         };
-        let decls = extract_netlists_from_chunk(decorator_args, &cleaned[body_start..body_end]);
+        let decls = extract_netlists_from_chunk(
+            decorator_args,
+            &cleaned[body_start..body_end],
+            top_level_dicts,
+        );
         entries.push((fn_name, decls));
     }
     entries
 }
 
-/// Best-effort scan for `netlists={...}` declarations scoped to the active `@entry`
-/// (preserving `path`, `roots`, `format`, `section`, `md5`) and fallback `netlist("name")` calls.
+/// Best-effort scan for `netlists={...}` (and top-level constant `netlists=IDENT`) declarations
+/// scoped to the active `@entry` (preserving `path`, `roots`, `format`, `section`, `md5`) and
+/// fallback `netlist("name")` calls.
 ///
 /// - When `entry_name` is `Some(target)` (non-empty), extracts only `def <target>`'s declarations.
 /// - When `entry_name` is `None`:
@@ -872,7 +998,8 @@ pub(crate) fn extract_entry_netlists_for(
     entry_name: Option<&str>,
 ) -> Vec<DeclaredNetlist> {
     let cleaned = strip_lyk_comments(text);
-    let entries = scan_entry_netlist_groups(&cleaned);
+    let top_level_dicts = extract_top_level_dict_constants(&cleaned);
+    let entries = scan_entry_netlist_groups(&cleaned, &top_level_dicts);
     let target = entry_name.map(str::trim).filter(|s| !s.is_empty());
 
     if let Some(target_name) = target {
@@ -885,7 +1012,7 @@ pub(crate) fn extract_entry_netlists_for(
     }
 
     if entries.is_empty() {
-        return extract_netlists_from_chunk(&cleaned, &cleaned);
+        return extract_netlists_from_chunk(&cleaned, &cleaned, &top_level_dicts);
     }
     if entries.len() == 1 {
         return entries.into_iter().next().unwrap().1;
@@ -2103,5 +2230,175 @@ impl SourceOnlyDesign {
                 Ok(PromoteOutcome::StillSourceOnly)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assembly::{ManifestAssembly, SessionAssembly, resolve_path_netlists};
+    use crate::settings::ResourceLibrary;
+
+    #[test]
+    fn extract_entry_netlists_resolves_top_level_schematic_constant_and_local_hit() {
+        let src = r#"from __future__ import laylark_0_2
+
+load("@cells/sky130.lyk", "Sky130")
+
+SCHEMATIC = {"sch": {"path": "ota.spi", "format": "spice"}}
+MULTILINE_NETS = {
+    "sch": {
+        "path": "nested/ota.spi",  # inline comment
+        "roots": ["local", "shared"],
+        "format": "spice",
+        "section": "tt",
+        "md5": "0123456789abcdef0123456789abcdef",
+    },
+    "aux": "aux.cdl",
+}
+ALIASED = MULTILINE_NETS
+PAREN_NETS = (
+    {"bias": {"path": "bias.sp", "format": "spectre"}}
+)
+
+@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid)
+def sky():
+    pass
+
+@entry(tech=Sky130, dbu=Sky130.dbu, grid=Sky130.grid, netlists=SCHEMATIC)
+def sky_ota2():
+    sch = netlist("sch").subckts["ota"]
+
+@entry(netlists=ALIASED)
+def multi_entry():
+    sch = netlist("sch")
+
+@entry(netlists=PAREN_NETS)
+def paren_entry():
+    b = netlist("bias")
+"#;
+
+        assert!(extract_entry_netlists_for(src, Some("sky")).is_empty());
+        assert_eq!(
+            extract_entry_netlists_for(src, Some("sky_ota2")),
+            vec![DeclaredNetlist {
+                name: "sch".to_owned(),
+                path: "ota.spi".to_owned(),
+                roots: Vec::new(),
+                format: Some("spice".to_owned()),
+                section: None,
+                md5: None,
+            }]
+        );
+        assert_eq!(
+            extract_entry_netlists_for(src, Some("multi_entry")),
+            vec![
+                DeclaredNetlist {
+                    name: "sch".to_owned(),
+                    path: "nested/ota.spi".to_owned(),
+                    roots: vec!["local".to_owned(), "shared".to_owned()],
+                    format: Some("spice".to_owned()),
+                    section: Some("tt".to_owned()),
+                    md5: Some("0123456789abcdef0123456789abcdef".to_owned()),
+                },
+                DeclaredNetlist {
+                    name: "aux".to_owned(),
+                    path: "aux.cdl".to_owned(),
+                    roots: Vec::new(),
+                    format: None,
+                    section: None,
+                    md5: None,
+                },
+            ]
+        );
+        assert_eq!(
+            extract_entry_netlists_for(src, Some("paren_entry")),
+            vec![DeclaredNetlist {
+                name: "bias".to_owned(),
+                path: "bias.sp".to_owned(),
+                roots: Vec::new(),
+                format: Some("spectre".to_owned()),
+                section: None,
+                md5: None,
+            }]
+        );
+
+        // Verify local app/ota.spi hit prevents false PATH override / false missing_netlists.
+        let tmp = std::env::temp_dir().join(format!(
+            "laylark_schematic_const_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let app_dir = tmp.join("app");
+        let path_dir = tmp.join("search_path");
+        fs::create_dir_all(&app_dir).unwrap();
+        fs::create_dir_all(&path_dir).unwrap();
+        fs::write(app_dir.join("main.lyk"), src).unwrap();
+        fs::write(app_dir.join("ota.spi"), "* local ota\n.subckt ota a b\n.ends\n").unwrap();
+        fs::write(path_dir.join("ota.spi"), "* search path decoy\n.subckt ota a b\n.ends\n").unwrap();
+        let cfg_path = tmp.join("eval-config.json");
+        fs::write(
+            &cfg_path,
+            r#"{
+  "schema": "laylark.eval_config",
+  "schema_version": "0.2",
+  "entry_root": "app",
+  "entry_file": "main.lyk",
+  "entry_name": "sky_ota2",
+  "roots": { "app": { "path": "app" } }
+}"#,
+        )
+        .unwrap();
+
+        let manifest = ManifestAssembly::from_config_file(&cfg_path, Some("sky_ota2".to_owned()));
+        let library = ResourceLibrary {
+            roots: Vec::new(),
+            search_paths: vec![path_dir.to_string_lossy().into_owned()],
+        };
+        let res = resolve_path_netlists(
+            &manifest,
+            &SessionAssembly::default(),
+            &library,
+            Some(src),
+            None,
+            Some("sky_ota2"),
+        );
+        assert!(
+            res.local_netlists.contains_key("sch"),
+            "local app/ota.spi must be detected in local_netlists: {:?}",
+            res.local_netlists
+        );
+        assert!(
+            res.unique_netlists.is_empty(),
+            "local app/ota.spi hit must not be overridden by PATH: {:?}",
+            res.unique_netlists
+        );
+        assert!(
+            res.ambiguous_netlists.is_empty(),
+            "local app/ota.spi hit must not report ambiguous PATH netlists: {:?}",
+            res.ambiguous_netlists
+        );
+
+        // Removing local app/ota.spi falls back to PATH while preserving `format: "spice"` from SCHEMATIC.
+        fs::remove_file(app_dir.join("ota.spi")).unwrap();
+        let res_path = resolve_path_netlists(
+            &manifest,
+            &SessionAssembly::default(),
+            &library,
+            Some(src),
+            None,
+            Some("sky_ota2"),
+        );
+        assert!(res_path.local_netlists.is_empty());
+        assert!(res_path.unique_netlists.contains_key("sch"));
+        assert_eq!(
+            res_path
+                .unique_constraints
+                .get("sch")
+                .and_then(|c| c.format.as_deref()),
+            Some("spice")
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

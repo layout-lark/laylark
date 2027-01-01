@@ -928,7 +928,94 @@ function stripLykComments(text) {
     .join('\n');
 }
 
-function extractNetlistsFromChunk(decoratorArgs, body) {
+function parseNetlistMapInner(inner, out, seen, validName) {
+  let cur = 0;
+  while (cur < inner.length) {
+    while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+    if (cur >= inner.length) break;
+    const kTok = parseQuotedAt(inner, cur);
+    if (!kTok) break;
+    cur = kTok.next;
+    while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+    if (inner[cur] !== ':') break;
+    cur++;
+    const strVal = parseQuotedAt(inner, cur);
+    let entry = null;
+    if (strVal) {
+      entry = { name: kTok.value.trim(), default_path: strVal.value };
+      cur = strVal.next;
+    } else {
+      const objVal = scanBalancedAt(inner, cur, '{', '}');
+      if (!objVal) break;
+      entry = { name: kTok.value.trim(), ...parseNetlistDictInner(objVal.inner) };
+      cur = objVal.next;
+    }
+    if (entry && validName(entry.name) && !seen.has(entry.name)) {
+      seen.add(entry.name);
+      out.push(entry);
+    }
+    while (cur < inner.length && /\s/.test(inner[cur])) cur++;
+    if (inner[cur] === ',') cur++;
+    else break;
+  }
+}
+
+function extractTopLevelDictConstants(cleaned) {
+  const consts = new Map();
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] === '\n') {
+      lines.push([start, i]);
+      start = i + 1;
+    }
+  }
+  if (start < cleaned.length) lines.push([start, cleaned.length]);
+
+  let li = 0;
+  while (li < lines.length) {
+    const [ls, le] = lines[li];
+    const line = cleaned.slice(ls, le);
+    if (!line || line[0] === ' ' || line[0] === '\t') {
+      li++;
+      continue;
+    }
+    const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(?!=)[ \t]*/);
+    if (!m) {
+      li++;
+      continue;
+    }
+    const ident = m[1];
+    const rhsStart = ls + m[0].length;
+    const rhs = cleaned.slice(rhsStart, le).trim();
+    if (rhs.startsWith('{')) {
+      const blk = scanBalancedAt(cleaned, rhsStart, '{', '}');
+      if (blk) {
+        consts.set(ident, blk.inner);
+        while (li < lines.length && lines[li][1] < blk.next) li++;
+        li++;
+        continue;
+      }
+    } else if (rhs.startsWith('(')) {
+      const paren = scanBalancedAt(cleaned, rhsStart, '(', ')');
+      if (paren) {
+        const innerDict = scanBalancedAt(paren.inner, 0, '{', '}');
+        if (innerDict && !paren.inner.slice(innerDict.next).trim()) {
+          consts.set(ident, innerDict.inner);
+        }
+        while (li < lines.length && lines[li][1] < paren.next) li++;
+        li++;
+        continue;
+      }
+    } else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(rhs) && consts.has(rhs)) {
+      consts.set(ident, consts.get(rhs));
+    }
+    li++;
+  }
+  return consts;
+}
+
+function extractNetlistsFromChunk(decoratorArgs, body, topLevelDicts = null) {
   const out = [],
     seen = new Set();
   const validName = (n) => !!n && !/[\/\\\0]/.test(n) && n.trim() === n;
@@ -954,40 +1041,26 @@ function extractNetlistsFromChunk(decoratorArgs, body) {
       const beforeOk = i === 0 || !/[A-Za-z0-9_]/.test(decoratorArgs[i - 1]);
       let after = i + 8;
       while (after < decoratorArgs.length && /\s/.test(decoratorArgs[after])) after++;
-      if (beforeOk && decoratorArgs[after] === '=') {
-        const dict = scanBalancedAt(decoratorArgs, after + 1, '{', '}');
+      if (beforeOk && decoratorArgs[after] === '=' && decoratorArgs[after + 1] !== '=') {
+        let valStart = after + 1;
+        while (valStart < decoratorArgs.length && /\s/.test(decoratorArgs[valStart])) valStart++;
+        const dict = scanBalancedAt(decoratorArgs, valStart, '{', '}');
         if (dict) {
-          let cur = 0;
-          const inner = dict.inner;
-          while (cur < inner.length) {
-            while (cur < inner.length && /\s/.test(inner[cur])) cur++;
-            if (cur >= inner.length) break;
-            const kTok = parseQuotedAt(inner, cur);
-            if (!kTok) break;
-            cur = kTok.next;
-            while (cur < inner.length && /\s/.test(inner[cur])) cur++;
-            if (inner[cur] !== ':') break;
-            cur++;
-            const strVal = parseQuotedAt(inner, cur);
-            let entry = null;
-            if (strVal) {
-              entry = { name: kTok.value.trim(), default_path: strVal.value };
-              cur = strVal.next;
-            } else {
-              const objVal = scanBalancedAt(inner, cur, '{', '}');
-              if (!objVal) break;
-              entry = { name: kTok.value.trim(), ...parseNetlistDictInner(objVal.inner) };
-              cur = objVal.next;
-            }
-            if (entry && validName(entry.name) && !seen.has(entry.name)) {
-              seen.add(entry.name);
-              out.push(entry);
-            }
-            while (cur < inner.length && /\s/.test(inner[cur])) cur++;
-            if (inner[cur] === ',') cur++;
-            else break;
-          }
+          parseNetlistMapInner(dict.inner, out, seen, validName);
           i = dict.next;
+          continue;
+        }
+        const identMatch = decoratorArgs.slice(valStart).match(/^([A-Za-z_][A-Za-z0-9_]*)/);
+        if (identMatch) {
+          const ident = identMatch[1];
+          const identEnd = valStart + ident.length;
+          let peek = identEnd;
+          while (peek < decoratorArgs.length && /\s/.test(decoratorArgs[peek])) peek++;
+          const nextCh = decoratorArgs[peek];
+          if ((nextCh === undefined || nextCh === ',' || nextCh === ')') && topLevelDicts?.has(ident)) {
+            parseNetlistMapInner(topLevelDicts.get(ident), out, seen, validName);
+          }
+          i = identEnd;
           continue;
         }
       }
@@ -1014,7 +1087,7 @@ function isAtEntryPrefix(line) {
   return ch === undefined || ch === '(' || ch === ' ' || ch === '\t';
 }
 
-function scanEntryNetlistGroups(cleaned) {
+function scanEntryNetlistGroups(cleaned, topLevelDicts = null) {
   const lines = [];
   let start = 0;
   for (let i = 0; i < cleaned.length; i++) {
@@ -1090,7 +1163,7 @@ function scanEntryNetlistGroups(cleaned) {
       li++;
     }
     const bodyEnd = li < lines.length ? lines[li][0] : cleaned.length;
-    entries.push([fnName, extractNetlistsFromChunk(decoratorArgs, cleaned.slice(bodyStart, bodyEnd))]);
+    entries.push([fnName, extractNetlistsFromChunk(decoratorArgs, cleaned.slice(bodyStart, bodyEnd), topLevelDicts)]);
   }
   return entries;
 }
@@ -1115,7 +1188,8 @@ function sameNetlistDecl(a, b) {
 export function extractEntryNetlists(text, entryName = null) {
   if (typeof text !== 'string') return [];
   const cleaned = stripLykComments(text);
-  const entries = scanEntryNetlistGroups(cleaned);
+  const topLevelDicts = extractTopLevelDictConstants(cleaned);
+  const entries = scanEntryNetlistGroups(cleaned, topLevelDicts);
   const target = typeof entryName === 'string' && entryName.trim() ? entryName.trim() : null;
 
   if (target) {
@@ -1125,7 +1199,7 @@ export function extractEntryNetlists(text, entryName = null) {
     return [];
   }
 
-  if (!entries.length) return extractNetlistsFromChunk(cleaned, cleaned);
+  if (!entries.length) return extractNetlistsFromChunk(cleaned, cleaned, topLevelDicts);
   if (entries.length === 1) return entries[0][1];
 
   const order = [];
@@ -1640,7 +1714,16 @@ export function drafts(input,includeText=true) {
   return {modules,roots,entry:modules.findIndex(m=>m.root===primary && m.file===entryFile)};
 }
 
-export function guarded(make=()=>new Worker(new URL('./runtime-worker.js',import.meta.url),{type:'module'}),ms=15000) {
+export const DEFAULT_EVAL_TIMEOUT_MS = 30000;
+export const DEFAULT_START_TIMEOUT_MS = 90000;
+
+export function guarded(
+  make = () => new Worker(new URL('./runtime-worker.js', import.meta.url), { type: 'module' }),
+  ms = DEFAULT_EVAL_TIMEOUT_MS,
+  startMs = undefined
+) {
+  const evalTimeoutMs = ms;
+  const startTimeoutMs = startMs ?? (ms < DEFAULT_EVAL_TIMEOUT_MS ? ms : DEFAULT_START_TIMEOUT_MS);
   let worker,id=0,ready=false,generation=0,capabilities=null,activeToken=null;
   const cancelled=new Set();
   function reset() {
@@ -1657,19 +1740,38 @@ export function guarded(make=()=>new Worker(new URL('./runtime-worker.js',import
     return new Promise((resolve,reject)=>{
       const ticket=++id;
       const reqToken=method==='renderRgba' ? args?.[0]?.token ?? null : null;
+      const isStart=method==='start';
+      const timeoutMs=isStart ? startTimeoutMs : evalTimeoutMs;
       let timer,patchError=null;
       const finish=()=>{
         clearTimeout(timer);
         if (reqToken!=null && activeToken===reqToken) activeToken=null;
       };
-      const fail=e=>{finish();reset();reject(Error(e.message));};
+      const fail=e=>{
+        finish();
+        reset();
+        const msg=e && typeof e.message==='string' && e.message
+          ? e.message
+          : (isStart ? 'WebAssembly worker failed to start' : 'WebAssembly worker crashed');
+        const err=Error(msg);
+        if (e?.code) err.code=e.code;
+        else if (isStart) err.code='WASM_LOAD';
+        reject(err);
+      };
       const arm=()=>{
         clearTimeout(timer);
-        timer=setTimeout(()=>fail(Error('Evaluation timed out · worker restarted')),ms);
+        timer=setTimeout(()=>fail(Object.assign(
+          Error(isStart ? 'Runtime startup timed out · worker restarted' : 'Evaluation timed out · worker restarted'),
+          {code:isStart ? 'WASM_START_TIMEOUT' : 'EVAL_TIMEOUT'}
+        )),timeoutMs);
       };
       if (reqToken!=null) activeToken=reqToken;
       arm();
       worker.onerror=fail;
+      worker.onmessageerror=()=>fail(Object.assign(
+        Error('WebAssembly worker message error'),
+        {code:isStart ? 'WASM_LOAD' : 'WORKER_ERROR'}
+      ));
       worker.onmessage=({data})=>{
         if (!data || data.id!==ticket) return;
         if (Object.prototype.hasOwnProperty.call(data,'patch')) {
@@ -1687,7 +1789,12 @@ export function guarded(make=()=>new Worker(new URL('./runtime-worker.js',import
         }
         finish();
         if (patchError) reject(patchError);
-        else if (data.error) reject(Object.assign(Error(data.error.message),data.error));
+        else if (data.error) {
+          if (isStart) reset();
+          const err=Object.assign(Error(data.error.message || (isStart ? 'WebAssembly runtime failed to start' : 'Worker error')),data.error);
+          if (isStart && !err.code) err.code='WASM_LOAD';
+          reject(err);
+        }
         else resolve(data.value);
       };
       worker.postMessage({id:ticket,method,args});

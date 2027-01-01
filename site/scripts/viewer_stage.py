@@ -83,8 +83,8 @@ def stage_viewer(repo, out, wasm):
     for name in ("serve.js", "session.js", "embed.js", "wasm.js", "envelope.js"):
         shutil.copyfile(ui / "shells" / name, shells / name)
     adapt(ui / "shells/runtime-worker.js", shells / "runtime-worker.js",
-          ("createWorkerRuntime(await r.arrayBuffer())",
-           "createWorkerRuntime(await r.arrayBuffer(), {limit: 512 * 1024 * 1024})"),
+          ("createRuntime(module)",
+           "createRuntime(module, {limit: 512 * 1024 * 1024})"),
           ("'/packages/runtime/", "'../../packages/runtime/"),
           ("'/assets/laylark_wasm.wasm'", "new URL('../laylark_wasm.wasm', import.meta.url)"))
 

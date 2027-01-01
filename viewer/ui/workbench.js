@@ -58,6 +58,9 @@ import {
   formatOpenProgress,
   isMemoryLimitDiagnostic,
   formatMemoryLimitMessage,
+  formatRuntimeFailureMessage,
+  classifySourceOnlyState,
+  describeSourceOnlyCard,
   planProgressivePasses,
   sameDesktopPathKey
 } from './render/progressive.js';
@@ -2217,7 +2220,7 @@ export async function start(session, native, channel, options = {}) {
 
   async function refresh(rev, opts = {}) {
     const targetInput = opts.input ?? input;
-    if (!native && targetInput && !targetInput.gdsFile && (opts.preloadDrafts || opts.freshOpen)) {
+    if (!native && targetInput && (opts.preloadDrafts || opts.freshOpen)) {
       if (opts.input) {
         clearTimeout(editTimer);
         input = targetInput;
@@ -2226,12 +2229,12 @@ export async function start(session, native, channel, options = {}) {
           styles = targetInput.styles ?? [];
           for (const file of styles) palettes.set(file.name, [file]);
         }
-        if (opts.snapshotBaseline) {
+        if (opts.snapshotBaseline && !targetInput.gdsFile) {
           snapshotBaseline(targetInput.files);
           dirty = false;
         }
       }
-      if (opts.preloadDrafts && workerDrafts) {
+      if (!targetInput.gdsFile && opts.preloadDrafts && workerDrafts) {
         const initial = workerDrafts(targetInput);
         if (channel) {
           for (const m of initial.modules) m.readonly = true;
@@ -2315,7 +2318,10 @@ export async function start(session, native, channel, options = {}) {
           : [];
       sourceOnlyState = {
         assembly: activeAssembly,
-        message: msg
+        message: msg,
+        code: firstDiag?.code ?? null,
+        diagnostics: diags,
+        isMemoryLimit: false
       };
       syncAssemblyUi();
       renderSourceOnlyCard();
@@ -2596,9 +2602,10 @@ export async function start(session, native, channel, options = {}) {
       opts.onFailure?.(e);
       const d = e.diagnostic;
       const isMemLimit = isMemoryLimitDiagnostic(d) || isMemoryLimitDiagnostic(e);
+      const runtimeMsg = !d ? formatRuntimeFailureMessage(e, t) : null;
       const msg = isMemLimit
         ? formatMemoryLimitMessage(d ?? e, t)
-        : (d && [d.code, d.message].filter(Boolean).join(' · ')) || recovery(e);
+        : runtimeMsg || (d && [d.code, d.message].filter(Boolean).join(' · ')) || recovery(e);
       if (opts.keepPriorOnFailure && scene) {
         if (presented?.scene === scene && currentRecording()) presented.version = rev;
         stale = prevStale;
@@ -2607,28 +2614,44 @@ export async function start(session, native, channel, options = {}) {
         editor.diagnostics([e.diagnostic ?? { message: msg }]);
         return;
       }
-      const currentDiagnostics = e.diagnostics?.length ? e.diagnostics : [d ?? { message: msg }];
+      const errCode = d?.code ?? e?.code ?? null;
+      const currentDiagnostics = e.diagnostics?.length ? e.diagnostics : [d ?? { ...(errCode ? { code: errCode } : {}), message: msg }];
+      const failureClass = classifySourceOnlyState({
+        assembly: null,
+        message: msg,
+        code: errCode,
+        diagnostics: currentDiagnostics,
+        isMemoryLimit: isMemLimit
+      });
       displayFailure = msg;
-      const sourceOnly = !native && !scene && !!editor.active;
+      const sourceOnly = !native && !scene && (!!editor.active || (failureClass.isInfra && !!input));
       stale = sourceOnly ? '' : 'Stale · ' + displayFailure;
       banner(isMemLimit || sourceOnly ? msg : stale, isMemLimit ? 'memory-limit' : '');
       editor.diagnostics(currentDiagnostics);
       el('state').textContent = isMemLimit
         ? t('超出浏览器内存上限 · 请改用桌面端', 'Web memory limit exceeded · Use Laylark Desktop')
-        : sourceOnly
-          ? t('仅源码 · 未生成版图', 'Source only · No layout')
-          : 'Recording unavailable';
-      if (sourceOnly && !channel && el('p2') && !el('p2').hidden && !docks.visible(2)) {
+        : failureClass.kind === 'wasm-start-timeout' || failureClass.kind === 'eval-timeout'
+          ? t('运行超时 · 可重试', 'Timed out · Retry available')
+          : failureClass.kind === 'wasm-load'
+            ? t('运行时加载失败 · 可重试', 'Runtime failed to load · Retry available')
+            : sourceOnly
+              ? t('仅源码 · 未生成版图', 'Source only · No layout')
+              : 'Recording unavailable';
+      if (sourceOnly && !failureClass.isInfra && !channel && el('p2') && !el('p2').hidden && !docks.visible(2)) {
         docks.activate(2);
       }
       if (sourceOnly) {
-        activeAssembly = wasmMountHelpers
-          ? wasmMountHelpers.buildWebAssembly(input, lastDraftModules, currentDiagnostics, [], webResourceLibrary)
-          : null;
+        activeAssembly =
+          !failureClass.isInfra && wasmMountHelpers
+            ? wasmMountHelpers.buildWebAssembly(input, lastDraftModules, currentDiagnostics, [], webResourceLibrary)
+            : null;
         activeMissingNetlists = Array.isArray(activeAssembly?.missing_netlists) ? activeAssembly.missing_netlists : [];
         sourceOnlyState = {
           assembly: activeAssembly,
-          message: msg
+          message: msg,
+          code: errCode,
+          diagnostics: currentDiagnostics,
+          isMemoryLimit: isMemLimit
         };
         syncAssemblyUi();
         renderSourceOnlyCard();
@@ -3852,30 +3875,15 @@ export async function start(session, native, channel, options = {}) {
     const manualNetlists = Array.isArray(asm?.netlists) ? asm.netlists.filter((n) => n.source === 'manual') : [];
     const canPickMounts = !!asm?.can_patch_mounts && !channel;
     const canPickNetlists = !!asm?.can_patch_netlists && !channel;
+    const canRetry = (!native && !!input) || (desktop && !!session.opened);
+    const cardInfo = describeSourceOnlyCard(
+      { ...sourceOnlyState, assembly: asm },
+      { canPick: canPickMounts || canPickNetlists, canRetry, readonly: !!channel || !entry },
+      t
+    );
 
-    if (missing.length > 0 || missingNets.length > 0) {
-      const titleText =
-        missing.length > 0 && missingNets.length > 0
-          ? t('缺少挂载目录与网表文件', 'Missing Mounts & Netlists')
-          : missing.length > 0
-            ? t('缺少挂载槽位目录', 'Missing Mount Directories')
-            : t('缺少网表文件', 'Missing Netlist Files');
-      card.append(
-        node('h3', titleText),
-        node(
-          'p',
-          canPickMounts || canPickNetlists
-            ? t(
-                '源码已加载到左侧编辑器。请从已登记资源库一键手动选择或浏览本地路径（@slot 不会自动静默绑定），选定后将自动重新求值并渲染版图。',
-                'Source is loaded in the editor. Select a registered root or browse a local path (@slots are never auto-bound) to evaluate and render the layout.'
-              )
-            : t(
-                '源码已加载，但当前只读会话缺少以下外部依赖，无法渲染版图。',
-                'Source is loaded, but this read-only session is missing required external inputs.'
-              ),
-          'mut'
-        )
-      );
+    if (cardInfo.showMissingDeps) {
+      card.append(node('h3', cardInfo.title), node('p', cardInfo.description, 'mut'));
 
       const list = node('div', '', 'source-only-mounts');
       missing.forEach((item, idx) => {
@@ -4007,18 +4015,19 @@ export async function start(session, native, channel, options = {}) {
       });
       card.append(list);
     } else {
-      card.append(
-        node('h3', t('仅源码模式 · 未生成版图', 'Source-Only · No Layout Rendered')),
-        node(
-          'p',
-          t(
-            '源码与诊断信息已加载到左侧「源码与问题」面板，修复并保存后将自动渲染版图。',
-            'Source code and diagnostics are loaded in the Source & Problems panel. Fix and save to render the layout.'
-          ),
-          'mut'
-        )
-      );
-      if (entryList.length > 1 && !activeEntry && !channel) {
+      card.append(node('h3', cardInfo.title), node('p', cardInfo.description, 'mut'));
+      if (cardInfo.showRetry) {
+        const actRow = node('div', '', 'source-only-actions');
+        const retryBtn = button(actRow, t('重试', 'Retry'), () => {
+          retryBtn.disabled = true;
+          sourceOnlyState = null;
+          renderSourceOnlyCard();
+          void reload({ fitView: true, freshOpen: true, forceRefresh: desktop });
+        });
+        retryBtn.className = 'primary source-only-retry';
+        card.append(actRow);
+      }
+      if (cardInfo.kind === 'source-only' && entryList.length > 1 && !activeEntry && !channel) {
         const entryRow = node('div', '', 'source-only-entries');
         for (const name of entryList) {
           const b = button(entryRow, `@entry ${name}`, () => switchEntry(name));
