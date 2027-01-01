@@ -587,7 +587,7 @@ fn view_from(dir: &std::path::Path, args: &[&str], watch: Option<&str>) {
         {
             let r = request("GET", &format!("/assets/{file}"), &"0".repeat(64), 200);
             assert!(r.contains(&format!("Content-Type: {mime}\r\n")));
-            assert!(r.contains("default-src 'none'") && r.contains("img-src 'self' blob:"));
+            assert!(r.contains("default-src 'none'") && r.contains("img-src 'self' data: blob:"));
         }
     } else {
         assert!(landing.contains("script-src 'none'"));

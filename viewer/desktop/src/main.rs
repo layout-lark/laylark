@@ -1484,13 +1484,17 @@ mod tests {
             })
             .collect();
         let scope = "https://github.com/layout-lark/laylark/*";
+        let pa_scope = "https://plain-analog.github.io/*";
         let expected_opener = serde_json::json!({
             "identifier": "opener:allow-open-url",
-            "allow": [{ "url": scope }]
+            "allow": [
+                { "url": scope },
+                { "url": pa_scope }
+            ]
         });
         assert_eq!(opener, vec![&expected_opener]);
 
-        // Frontend update checker URLs must strictly match the repository and API whitelist.
+        // Frontend update checker and ecosystem badge URLs must strictly match the allowlist.
         let updates_js = include_str!("../../ui/render/updates.js");
         assert!(
             updates_js.contains("https://api.github.com/repos/layout-lark/laylark/releases?"),
@@ -1499,6 +1503,17 @@ mod tests {
         assert!(
             updates_js.contains(&format!("{}releases", scope.trim_end_matches('*'))),
             "updates.js must point to layout-lark/laylark/releases"
+        );
+        let badges_js = include_str!("../../ui/render/ecosystem-badges.js");
+        assert!(
+            badges_js.contains("https://plain-analog.github.io/")
+                && badges_js.contains("https://plain-analog.github.io/zh/")
+                && badges_js.contains("data:image/svg+xml;charset=utf-8,"),
+            "ecosystem-badges.js must package offline data-URI badges and point strictly to plain-analog.github.io"
+        );
+        assert!(
+            !badges_js.contains("https://plain-analog.github.io/badges/"),
+            "ecosystem-badges.js must not fetch badges over the network at runtime"
         );
 
         // Windows NSIS hooks: register .lyk/.gds/.gdsii via OpenWithProgids + Capabilities,

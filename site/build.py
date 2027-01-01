@@ -983,6 +983,39 @@ def _lines_arg(arg):
     return name, int(a), int(b or a)
 
 
+PA_SITE_URL = "https://plain-analog.github.io/"
+PA_BADGES_URL = "https://plain-analog.github.io/badges/v1/"
+
+
+def pa_badge(kind, code):
+    """PlainAnalog Included ecosystem badge with dual light/dark <img> for manual + OS theme sync."""
+    is_zh = isinstance(code, str) and (code == "zh" or code.startswith("zh-"))
+    href = PA_SITE_URL + ("zh/" if is_zh else "")
+    if kind == "topbar":
+        slug = "included-zh" if is_zh else "included"
+        w, h = (146, 24) if is_zh else (170, 24)
+        alt = "PlainAnalog 收录" if is_zh else "PlainAnalog Included"
+        cls = "pa-badge pa-badge-topbar"
+        extra = ""
+    elif kind in ("card", "footer"):
+        slug = "card-included-zh" if is_zh else "card-included"
+        w, h = (227, 40) if is_zh else (236, 40)
+        alt = "PlainAnalog 已收录" if is_zh else "Included in PlainAnalog Design Flow"
+        cls = f"pa-badge pa-badge-{kind}"
+        extra = ' loading="lazy"' if kind == "footer" else ""
+    else:
+        raise BuildError(f"pa_badge: unknown kind {kind!r}")
+    alt_q = html.escape(alt, quote=True)
+    return (
+        f'<a class="{cls}" href="{href}" rel="noopener">'
+        f'<img class="pa-badge-light" src="{PA_BADGES_URL}{slug}-light.svg" '
+        f'width="{w}" height="{h}" alt="{alt_q}" decoding="async"{extra}>'
+        f'<img class="pa-badge-dark" src="{PA_BADGES_URL}{slug}-dark.svg" '
+        f'width="{w}" height="{h}" alt="{alt_q}" decoding="async"{extra}>'
+        f'</a>'
+    )
+
+
 class Context:
     """What the markers of one page in one language are replaced by. The markers are expanded
     after the page is localized: what they make is in the page's language already, from the
@@ -1027,6 +1060,15 @@ class Context:
         title = html.escape(self.msg("draft_badge_title"), quote=True)
         label = html.escape(self.msg("draft_badge"))
         return f'\n    <span class="brand-sub draft-tag" title="{title}">{label}</span>'
+
+    def m_pa_badge_topbar(self):
+        return pa_badge("topbar", self.text_code)
+
+    def m_pa_badge_card(self):
+        return pa_badge("card", self.text_code)
+
+    def m_pa_badge_footer(self):
+        return pa_badge("footer", self.text_code)
 
     def m_footer_note(self):
         return self.msg("footer_publish" if self.site.publish else "footer_draft")

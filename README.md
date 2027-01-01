@@ -1,5 +1,13 @@
 # Laylark
 
+<a href="https://plain-analog.github.io/" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://plain-analog.github.io/badges/v1/included-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://plain-analog.github.io/badges/v1/included-light.svg">
+    <img alt="PlainAnalog Included" src="https://plain-analog.github.io/badges/v1/included.svg" height="24">
+  </picture>
+</a>
+
 **Laylark** is a closed, deterministic layout description language and native Rust toolchain for analog and mixed-signal integrated circuits, paired with headless PNG/SVG plotting, a Tauri 2 native Desktop Viewer for large GDSII streams, and a WebAssembly browser viewer.
 
 - **Website & Guided Tour**: <https://layout-lark.github.io/laylark/> ([English](https://layout-lark.github.io/laylark/en/) · [简体中文](https://layout-lark.github.io/laylark/zh/))

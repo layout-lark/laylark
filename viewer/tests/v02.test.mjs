@@ -150,15 +150,27 @@ test('native module graph stays mounted, CSP compatible and free of persistent s
     const text=readFileSync(url,'utf8');
     const isPrefs=url.href.endsWith('/render/color-scheme.js');
     const isUpdates=url.href===new URL('render/updates.js',base).href;
+    const isBadges=url.href===new URL('render/ecosystem-badges.js',base).href;
     assert.doesNotMatch(text,/innerHTML|sessionStorage|document\.cookie|\beval\(/);
-    if (!isUpdates) {
+    if (!isUpdates && !isBadges) {
       assert.doesNotMatch(text,/https?:\/\//);
-    } else {
+    } else if (isUpdates) {
       const allowed=[
         'https://api.github.com/repos/layout-lark/laylark/releases?per_page=30',
         'https://github.com/layout-lark/laylark/releases'
       ];
       const urls=[...text.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m)=>m[0]);
+      assert.deepEqual(urls.sort(),allowed);
+      let stripped=text;
+      for (const u of allowed) stripped=stripped.split(u).join('');
+      assert.doesNotMatch(stripped,/https?:\/\//);
+    } else {
+      const allowed=[
+        'http://www.w3.org/2000/svg',
+        'https://plain-analog.github.io/',
+        'https://plain-analog.github.io/zh/'
+      ];
+      const urls=[...new Set([...text.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m)=>m[0]))];
       assert.deepEqual(urls.sort(),allowed);
       let stripped=text;
       for (const u of allowed) stripped=stripped.split(u).join('');

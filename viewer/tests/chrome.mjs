@@ -34,7 +34,7 @@ const server=createServer((req,res)=>{
     path.startsWith('/assets/')?'viewer/ui/'+path.slice(8):path.startsWith('/packages/')?path.slice(1):null;
   const type={svg:'image/svg+xml',png:'image/png',woff2:'font/woff2',json:'application/json',js:'text/javascript',css:'text/css',wasm:'application/wasm'}[path.split('.').pop()]??'text/html';
   res.setHeader('Content-Type',type+'; charset=utf-8');
-  if(!built)res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-src 'self'");
+  if(!built)res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'");
   if (path==='/host') return res.end('<!doctype html><title>Host</title>');
   if (path==='/favicon.ico') return res.writeHead(204).end();
   if (!file || !/^[\w./:-]+$/.test(path)) return res.writeHead(404).end();

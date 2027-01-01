@@ -313,6 +313,8 @@ section[id], .panel.dl[id], .fact[id], .sub-h[id] { scroll-margin-top: 72px; }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
 
 /* the title block of a drawing: the project's facts */
+.hero-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.hero-badge { display: flex; align-items: center; }
 .titleblock {
   margin: 0; border: 1.5px solid var(--ink); background: var(--panel); font-size: 14px;
   display: grid; grid-template-columns: 104px 1fr;
@@ -331,7 +333,7 @@ section[id], .panel.dl[id], .fact[id], .sub-h[id] { scroll-margin-top: 72px; }
 
 @media (max-width: 1000px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-  .titleblock { max-width: 560px; }
+  .hero-side, .titleblock { max-width: 560px; }
 }
 
 /* ---------- Code ---------- */
@@ -1091,6 +1093,29 @@ td.kind { color: var(--ink-3); white-space: nowrap; }
 .foot ul { margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; }
 .foot p { max-width: 44em; margin-top: 10px; }
 .foot-mark { display: inline-flex; align-items: center; gap: 9px; font-size: 22px; color: var(--ink); }
+.foot-badge { margin-top: 14px; display: flex; align-items: center; }
+
+/* PlainAnalog ecosystem badges (dual <img> syncs manual #theme-btn + OS theme; alt stays legible offline) */
+.pa-badge {
+  display: inline-flex; align-items: center; flex: none;
+  text-decoration: none; color: var(--ink-2);
+  font: 600 12.5px/1.3 var(--f-body); vertical-align: middle;
+  border-radius: 8px;
+  transition: opacity .15s ease;
+}
+.pa-badge:hover { opacity: .92; text-decoration: none; }
+.pa-badge img { height: auto; }
+.pa-badge .pa-badge-light { display: block; }
+.pa-badge .pa-badge-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pa-badge .pa-badge-light { display: none; }
+  :root:not([data-theme="light"]) .pa-badge .pa-badge-dark { display: block; }
+}
+:root[data-theme="dark"] .pa-badge .pa-badge-light { display: none; }
+:root[data-theme="dark"] .pa-badge .pa-badge-dark { display: block; }
+@media (max-width: 1240px) {
+  .pa-badge-topbar { display: none; }
+}
 @media (max-width: 760px) { .foot-grid { grid-template-columns: 1fr; } }
 
 /* ---------- Narrow screens ---------- */

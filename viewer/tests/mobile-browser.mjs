@@ -71,7 +71,7 @@ const server = createServer((req, res) => {
   res.setHeader('Content-Type', type + '; charset=utf-8');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-src 'self'"
+    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'"
   );
   if (path === '/host') return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#111;display:grid;place-items:center;}</style><title>Embed Host</title>');
   if (path === '/favicon.ico') return res.writeHead(204).end();

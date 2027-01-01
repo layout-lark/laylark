@@ -61,7 +61,7 @@ def stage_viewer(repo, out, wasm):
 
     csp = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
            "style-src 'self' 'unsafe-inline'; connect-src 'self' https:; "
-           "worker-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'")
+           "worker-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'")
     adapt(ui / "index.html", out / "index.html",
           ("<head>", f'<head>\n<meta http-equiv="Content-Security-Policy" content="{csp}">'),
           ('href="/assets/', 'href="./assets/'), ('src="/assets/', 'src="./assets/'),

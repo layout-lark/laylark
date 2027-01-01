@@ -1,4 +1,5 @@
 import { el, node, t, icon, tip, positionRailMenu, LOCALES } from './chrome.js';
+import { plainAnalogBadge } from './ecosystem-badges.js';
 import { formatPitch } from './grid.js';
 import { saveGridPrefs } from './color-scheme.js';
 
@@ -537,6 +538,35 @@ export function commands({
       ),
       'about-body'
     );
+    const badge = plainAnalogBadge(document.documentElement.lang);
+    const eco = node('div', '', 'about-ecosystem');
+    const ecoLink = document.createElement('a');
+    ecoLink.className = 'about-pa-link';
+    ecoLink.href = badge.href;
+    ecoLink.target = '_blank';
+    ecoLink.rel = 'noopener noreferrer';
+    ecoLink.title = badge.alt;
+    const makeBadgeImg = (cls, src) => {
+      const img = document.createElement('img');
+      img.className = cls;
+      img.src = src;
+      img.width = badge.width;
+      img.height = badge.height;
+      img.alt = badge.alt;
+      img.decoding = 'async';
+      return img;
+    };
+    ecoLink.append(
+      makeBadgeImg('pa-badge-dark', badge.darkSrc),
+      makeBadgeImg('pa-badge-light', badge.lightSrc)
+    );
+    if (typeof session?.browse === 'function') {
+      ecoLink.onclick = (e) => {
+        e?.preventDefault?.();
+        void Promise.resolve(session.browse(badge.href)).catch(() => {});
+      };
+    }
+    eco.append(ecoLink);
     const legal = node(
       'p',
       t(
@@ -549,7 +579,7 @@ export function commands({
     form.method = 'dialog';
     const closeBtn = node('button', t('关闭', 'Close'), 'primary');
     form.append(closeBtn);
-    dlg.append(brandRow, rt, body, legal, form);
+    dlg.append(brandRow, rt, body, eco, legal, form);
     dlg.showModal();
   }
 

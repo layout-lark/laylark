@@ -540,6 +540,65 @@ class Sources(unittest.TestCase):
                 self.assertIn(f'class="is-on" aria-current="page" href="benchmarks.html">{nav_label}</a>', page)
                 self.assertIn("https://github.com/layout-lark/laylark-bench", page)
 
+    def test_plain_analog_ecosystem_badges(self):
+        layout_src = build.read_src("_layout.html")
+        index_src = build.read_src("index.html")
+        css_src = build.read_src("assets/site.css")
+        self.assertIn("{{pa-badge-topbar}}", layout_src)
+        self.assertIn("{{pa-badge-footer}}", layout_src)
+        self.assertIn("{{pa-badge-card}}", index_src)
+
+        # Dual-theme CSS rules respond to both manual #theme-btn ([data-theme="dark"]) and OS dark mode
+        self.assertIn(':root[data-theme="dark"] .pa-badge .pa-badge-light { display: none; }', css_src)
+        self.assertIn(':root[data-theme="dark"] .pa-badge .pa-badge-dark { display: block; }', css_src)
+        self.assertIn(':root:not([data-theme="light"]) .pa-badge .pa-badge-light { display: none; }', css_src)
+        self.assertIn(':root:not([data-theme="light"]) .pa-badge .pa-badge-dark { display: block; }', css_src)
+        self.assertRegex(css_src, r"@media\s*\(max-width:\s*1240px\)\s*\{\s*\.pa-badge-topbar\s*\{\s*display:\s*none;\s*\}\s*\}")
+        # Never set line-height: 0 on .pa-badge so offline alt text remains readable
+        m_pa = re.search(r"\.pa-badge\s*\{([^}]*)\}", css_src)
+        self.assertIsNotNone(m_pa)
+        self.assertNotRegex(m_pa.group(1), r"line-height\s*:\s*0(?:\D|$)")
+        self.assertIn("display: inline-flex", m_pa.group(1))
+
+        # Build-time expansion branches strictly on zh / zh-* vs non-zh (e.g. en, ja)
+        for code, is_zh in (("zh", True), ("zh-Hant", True), ("en", False), ("ja", False)):
+            href = "https://plain-analog.github.io/zh/" if is_zh else "https://plain-analog.github.io/"
+            tb = build.pa_badge("topbar", code)
+            card = build.pa_badge("card", code)
+            foot = build.pa_badge("footer", code)
+            self.assertIn(f'href="{href}" rel="noopener"', tb)
+            self.assertIn(f'href="{href}" rel="noopener"', card)
+            self.assertIn(f'href="{href}" rel="noopener"', foot)
+            if is_zh:
+                self.assertIn('included-zh-light.svg" width="146" height="24" alt="PlainAnalog 收录"', tb)
+                self.assertIn('included-zh-dark.svg" width="146" height="24" alt="PlainAnalog 收录"', tb)
+                self.assertIn('card-included-zh-light.svg" width="227" height="40" alt="PlainAnalog 已收录"', card)
+                self.assertIn('card-included-zh-dark.svg" width="227" height="40" alt="PlainAnalog 已收录"', card)
+                self.assertIn('card-included-zh-light.svg" width="227" height="40" alt="PlainAnalog 已收录" decoding="async" loading="lazy"', foot)
+                self.assertIn('card-included-zh-dark.svg" width="227" height="40" alt="PlainAnalog 已收录" decoding="async" loading="lazy"', foot)
+            else:
+                self.assertIn('included-light.svg" width="170" height="24" alt="PlainAnalog Included"', tb)
+                self.assertIn('included-dark.svg" width="170" height="24" alt="PlainAnalog Included"', tb)
+                self.assertIn('card-included-light.svg" width="236" height="40" alt="Included in PlainAnalog Design Flow"', card)
+                self.assertIn('card-included-dark.svg" width="236" height="40" alt="Included in PlainAnalog Design Flow"', card)
+                self.assertIn('card-included-light.svg" width="236" height="40" alt="Included in PlainAnalog Design Flow" decoding="async" loading="lazy"', foot)
+                self.assertIn('card-included-dark.svg" width="236" height="40" alt="Included in PlainAnalog Design Flow" decoding="async" loading="lazy"', foot)
+                self.assertEqual(build.check_leaks(tb + card + foot, f"pa-badge ({code})", "en"), [])
+
+        # Rendered pages expand topbar + footer badges cleanly with zero leaks
+        with tempfile.TemporaryDirectory() as tmp:
+            site = build.Site(None, None, tmp, ["en", "zh"], publish=True,
+                              viewer_version="0.2.9", core_version="0.2.8")
+            site._brand_cache["24"] = "<svg/>"
+            site._brand_cache["22"] = "<svg/>"
+            for code in ("en", "zh"):
+                page = site.render_page("tools", "tools.html", code)
+                self.assertEqual(build.check_leaks(page, f"tools.html ({code})", code), [])
+                self.assertIn('class="pa-badge pa-badge-topbar"', page)
+                self.assertIn('class="pa-badge pa-badge-footer"', page)
+                self.assertEqual(page.count('class="pa-badge-light"'), 2)
+                self.assertEqual(page.count('class="pa-badge-dark"'), 2)
+
 
 class BrandLogo(unittest.TestCase):
     def test_brand_logo_all_four_entries_check_full(self):
@@ -875,9 +934,27 @@ class PublicReleaseStaging(unittest.TestCase):
             stats = stage_public_release.stage_public_release(out)
             self.assertEqual(stats["viewer_scenes"], len(json.loads(build.read_src("cases.json"))))
             for p in (out / "site").rglob("*.html"):
-                self.assertNotRegex(p.read_text("utf-8"), r"""(?:src|poster)=["'](?:https?:)?//""")
+                rel = p.relative_to(out / "site").as_posix()
+                txt = p.read_text("utf-8")
+                if rel.startswith("viewer/"):
+                    self.assertNotRegex(txt, r"""(?:src|poster)=["'](?:https?:)?//""", msg=rel)
+                else:
+                    self.assertNotRegex(txt, r"""<script\b[^>]*\bsrc=["'](?:https?:)?//""", msg=rel)
+                    self.assertNotRegex(txt, r"""\bposter=["'](?:https?:)?//""", msg=rel)
+                    for m in re.finditer(r"""<([a-z0-9-]+)\b[^>]*\bsrc=["']((?:https?:)?//[^"']+)["']""", txt, re.I):
+                        tag, url = m.group(1).lower(), m.group(2)
+                        self.assertEqual(tag, "img", msg=f"{rel}: unexpected external <{tag} src={url!r}>")
+                        self.assertTrue(
+                            url.startswith("https://plain-analog.github.io/badges/v1/"),
+                            msg=f"{rel}: unexpected external image URL {url!r}",
+                        )
             for code, viewer_cta in (("en", "Open Online Viewer"), ("zh", "打开在线查看器")):
                 idx_page = (out / "site" / code / "index.html").read_text("utf-8")
+                self.assertIn('class="pa-badge pa-badge-topbar"', idx_page)
+                self.assertIn('class="pa-badge pa-badge-card"', idx_page)
+                self.assertIn('class="pa-badge pa-badge-footer"', idx_page)
+                self.assertEqual(idx_page.count('class="pa-badge-light"'), 3)
+                self.assertEqual(idx_page.count('class="pa-badge-dark"'), 3)
                 self.assertIn('data-pdk-btn="sky130"', idx_page)
                 self.assertIn('data-pdk-btn="gf180mcu"', idx_page)
                 self.assertIn(f'../viewer/index.html?case=inv-sky&amp;lang={code}', idx_page)
